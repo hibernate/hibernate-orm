@@ -10,11 +10,12 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.engine.jdbc.connections.internal.ConnectionProviderInitiator;
 import org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProvider;
 import org.hibernate.internal.util.config.ConfigurationHelper;
-import org.jspecify.annotations.NonNull;
 
 /**
  * A special connection provider that is shared across test runs for better performance.
@@ -75,7 +76,7 @@ public class SharedDriverManagerConnectionProvider extends DriverManagerConnecti
 	private Boolean supportsIsValid;
 
 	@Override
-	public void configure(@NonNull Map<String, Object> configurationValues) {
+	public void configure(@Nonnull Map<String, Object> configurationValues) {
 		final Config c = new Config( configurationValues );
 		if ( !c.isCompatible( config ) ) {
 			if ( config != null ) {
@@ -216,7 +217,8 @@ public class SharedDriverManagerConnectionProvider extends DriverManagerConnecti
 	}
 
 	private static final Set<String> DRIVER_REQUIRES_NEW_CONNECTION_ON_TIMEZONE_CHANGE = Set.of(
-			"org.h2.Driver", "org.hsqldb.jdbc.JDBCDriver", "org.firebirdsql.jdbc.FBDriver" );
+			"org.h2.Driver", "org.hsqldb.jdbc.JDBCDriver", "org.firebirdsql.jdbc.FBDriver",
+			"cubrid.jdbc.driver.CUBRIDDriver" );
 
 	public void onDefaultTimeZoneChange() {
 		if ( DRIVER_REQUIRES_NEW_CONNECTION_ON_TIMEZONE_CHANGE.contains( config.driverClassName ) ) {

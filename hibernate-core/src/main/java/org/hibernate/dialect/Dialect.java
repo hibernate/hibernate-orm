@@ -1,9 +1,11 @@
 package org.hibernate.dialect;
 
-
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.type.spi.DdlTypeBuilder;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
 import org.hibernate.dialect.type.spi.EnumSupport;
 import org.hibernate.dialect.type.spi.EnumSupports;
 import org.hibernate.dialect.type.spi.ObjectNullBindingStrategy;
@@ -11,6 +13,7 @@ import org.hibernate.dialect.type.spi.ObjectNullBindingStrategy;
 import org.hibernate.dialect.type.spi.StandardDdlTypes;
 
 import org.hibernate.dialect.array.spi.ArraySupport;
+import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
 import org.hibernate.dialect.jdbc.spi.JdbcMetadataOverrides;
 import org.hibernate.dialect.jdbc.spi.LobMergeStrategy;
 import org.hibernate.dialect.jdbc.spi.ParameterLimits;
@@ -57,6 +60,7 @@ import jakarta.persistence.TemporalType;
 import jakarta.annotation.Nullable;
 import org.hibernate.HibernateException;
 import org.hibernate.Incubating;
+import org.hibernate.Internal;
 import org.hibernate.LockOptions;
 import org.hibernate.ScrollMode;
 import org.hibernate.SPI;
@@ -73,6 +77,7 @@ import org.hibernate.dialect.function.CastStrEmulation;
 import org.hibernate.dialect.function.CoalesceIfnullEmulation;
 import org.hibernate.dialect.function.CommonFunctionFactory;
 import org.hibernate.dialect.function.CurrentFunction;
+import org.hibernate.dialect.function.CurrentInstantFunction;
 import org.hibernate.dialect.function.ExtractFunction;
 import org.hibernate.dialect.function.InsertSubstringOverlayEmulation;
 import org.hibernate.dialect.function.LocatePositionEmulation;
@@ -193,6 +198,7 @@ import org.hibernate.type.descriptor.jdbc.ArrayJdbcTypeConstructor;
 import org.hibernate.type.descriptor.jdbc.BlobJdbcType;
 import org.hibernate.type.descriptor.jdbc.ClobJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
+import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.descriptor.jdbc.LongNVarcharJdbcType;
 import org.hibernate.type.descriptor.jdbc.LongVarbinaryJdbcType;
@@ -764,6 +770,61 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 		return DirectJavaTimeJdbcSupports.jdbc42();
 	}
 
+	/// Whether, with [temporal preservation][org.hibernate.cfg.MappingSettings#TEMPORAL_PRESERVATION]
+	/// enabled, a value of the exact Java Time class is exchanged through
+	/// the JDBC type registered for that class itself, such as
+	/// [org.hibernate.type.SqlTypes#LOCAL_DATE_TIME] for a `LocalDateTime`,
+	/// although the JDBC driver does not [exchange it directly][#getDirectJavaTimeJdbcSupport()].
+	///
+	/// For a Dialect which, with temporal preservation enabled, registers a
+	/// JDBC type under that type code which preserves the value in some
+	/// other way than by handing it to the driver. Not consulted when
+	/// temporal preservation is disabled.
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	@SPI({ IMPLEMENT, SUPPLY })
+	public boolean usesJavaTimeJdbcTypeForTemporalPreservation(Class<?> javaTimeType) {
+		return false;
+	}
+
+	/// Report how the exact combination of Java type and JDBC type stores a
+	/// Java Time value on this database with its JDBC driver. Consulted only
+	/// when [temporal preservation][org.hibernate.cfg.MappingSettings#TEMPORAL_PRESERVATION]
+	/// is enabled.
+	///
+	/// The answer must rest on evidence about the database and the driver,
+	/// identified by the exact classes of the two descriptors. Do not infer
+	/// an answer from a SQL type code, from a Java class alone, or from a
+	/// descriptor's superclass. Anything which has not been assessed must be
+	/// reported as [TemporalPreservation#unknown()], which is the default.
+	/// The report qualifies the required temporal parts within its stated domain;
+	/// fractional seconds remain subject to the mapped column precision.
+	///
+	/// The answer must be deterministic and must not use a JDBC connection.
+	/// It is requested for every bound and extracted Java Time value, so it
+	/// should be cheap.
+	///
+	/// A subclass of a Dialect inherits its answers. A subclass for a
+	/// different database or driver must override them.
+	///
+	/// Where the answer is [TemporalPreservation#unknown()], a JDBC type
+	/// which implements [org.hibernate.type.descriptor.jdbc.TemporalJdbcType]
+	/// is asked to report for itself.
+	///
+	/// @param javaType the Java type of the value at the JDBC boundary, after
+	///        any attribute conversion
+	/// @param jdbcType the JDBC type which binds and extracts the value
+	///
+	/// @return the non-null report
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	@SPI({ IMPLEMENT, SUPPLY })
+	public TemporalPreservation getTemporalPreservation(JavaType<?> javaType, JdbcType jdbcType) {
+		return TemporalPreservation.unknown();
+	}
+
 	/*
 	 * Initialize the given registry with any dialect-specific functions.
 	 * <p>
@@ -1190,7 +1251,7 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 		);
 		functionRegistry.register(
 				"offset_datetime",
-				new CurrentFunction(
+				new CurrentInstantFunction(
 						"offset_datetime",
 						currentTemporalSupport.currentTimestampWithTimeZone(),
 						offsetDateTimeType
@@ -1203,7 +1264,7 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 
 		functionRegistry.register(
 				"instant",
-				new CurrentFunction(
+				new CurrentInstantFunction(
 						"instant",
 						currentTemporalSupport.currentTimestampWithTimeZone(),
 						instantType
@@ -2269,6 +2330,21 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 		return SubquerySupport.STANDARD;
 	}
 
+	/// Supplies the arithmetic syntax of this database, for the cases where
+	/// databases differ in how a binary arithmetic expression is written.
+	///
+	/// Return one non-null, immutable profile whose values remain stable for this
+	/// Dialect's lifetime. When refining a family Dialect, start from
+	/// `ArithmeticSupport.builder(super.getArithmeticSupport())` and change only
+	/// the differing attribute.
+	///
+	/// @return this Dialect's stable arithmetic-syntax profile
+	/// @since 8.0
+	@SPI({ IMPLEMENT, SUPPLY })
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.STANDARD;
+	}
+
 	/// Supplies the expression-coercion adaptations required by this database.
 	///
 	/// Return one non-null, immutable profile whose values remain stable for this
@@ -2658,6 +2734,7 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	}
 
 	/// Supply schema-export support for comments attached to database objects.
+	/// By default, comments are emitted as ordinary SQL comments in the DDL.
 	///
 	/// This strategy does not control query comments, hints, SQL AST decoration,
 	/// or statement inspection. Return one stable, non-null strategy.
@@ -2666,7 +2743,7 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	/// @since 8.0
 	@SPI({ IMPLEMENT, SUPPLY })
 	public SchemaCommentSupport getSchemaCommentSupport() {
-		return SchemaCommentSupports.none();
+		return SchemaCommentSupports.sqlComment();
 	}
 
 	/// Supplies the strategy used to extract projected column aliases from JDBC
@@ -2776,6 +2853,14 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 		return StringValueSemantics.STANDARD;
 	}
 
+	/// Whether a VARBINARY column preserves trailing zero bytes.
+	///
+	/// @since 8.1
+	@SPI({ IMPLEMENT, SUPPLY })
+	public boolean preservesTrailingZeroBytes() {
+		return true;
+	}
+
 	/// Supply the stable strategy used for unique-key representation and DDL.
 	///
 	/// Return a stock profile from [UniqueDelegates], or a stable provider-owned
@@ -2867,6 +2952,14 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	@SPI({ IMPLEMENT, SUPPLY })
 	public GeneratedValuesSupport getGeneratedValuesSupport() {
 		return GeneratedValuesSupport.STANDARD;
+	}
+
+	/// Whether JDBC can execute an INSERT sourced by a SELECT in the given mode.
+	///
+	/// @since 8.0
+	@SPI({ USE, IMPLEMENT, SUPPLY })
+	public boolean supports(InsertSelectExecution execution) {
+		return true;
 	}
 
 	/// Supply the stable overrides applied to raw JDBC metadata reports.
@@ -3080,6 +3173,19 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 		return AggregateSupports.standard();
 	}
 
+	/// Supply key rotation for [org.hibernate.annotations.Encrypted] attributes.
+	/// Ordinary reads and writes do not require key rotation support.
+	///
+	/// @return this dialect's key rotation support, or `null` if unsupported
+	/// @see KeyRotationSupport
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	@SPI({ USE, IMPLEMENT, SUPPLY })
+	public @Nullable KeyRotationSupport getKeyRotationSupport() {
+		return null;
+	}
+
+
 	/// Whether mapped aggregate structures may be represented as database
 	/// user-defined types.
 	///
@@ -3292,6 +3398,9 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	/// update and bootstrap services; implementations must return an operation
 	/// for the same [OptionalTableUpdateOperationRequest#mutationTarget] and must
 	/// not retain the request.
+	/// An optional row may be deleted only if the assignments and the stored
+	/// values of all unassigned state columns leave it empty. A missing optional
+	/// row needs inserting only if the insert supplies state.
 	///
 	/// @return a non-null operation for the supplied optional-table update
 	/// @see OptionalTableUpdateOperationRequest
@@ -3532,6 +3641,42 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	@SPI({ IMPLEMENT, SUPPLY })
 	public ObjectNullBindingStrategy getObjectNullBindingStrategy() {
 		return ObjectNullBindingStrategy.SET_NULL;
+	}
+
+	/// Whether this database supports fetching a collection with
+	/// [org.hibernate.FetchMethod#NESTED], aggregating its elements into a
+	/// single value of the row of the owner using the `json_array` and
+	/// `json_arrayagg` functions.
+	///
+	/// A false result means that such collections are fetched using a
+	/// secondary select.
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	@SPI({ IMPLEMENT, SUPPLY })
+	public boolean supportsNestedCollectionFetch() {
+		return false;
+	}
+
+	/// Whether the JDBC driver converts the local date and time held by a
+	/// column to a [java.sql.Date] or [java.sql.Timestamp] using the rules
+	/// of `java.time`, where other drivers use the calendar of `java.sql`.
+	/// For such a driver:
+	///
+	/// - a date before 1582 is not a date of the Julian calendar,
+	/// - a date before its time zone adopted a standard time has the offset
+	///   of the local mean time, and
+	/// - a time which is repeated when daylight saving time ends is the first
+	///   of the two, and not the second.
+	///
+	/// So the two kinds of driver return different dates and times for such
+	/// values, and for no others.
+	///
+	/// @since 8.1
+	@Internal
+	@Incubating(since = "8.1")
+	public boolean convertsJdbcTemporalsUsingJavaTime() {
+		return false;
 	}
 
 	/// Whether schema-management DDL commands require a short delay before

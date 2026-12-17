@@ -12,6 +12,9 @@ import static org.hibernate.SPI.Role.USE;
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
 
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
 import org.hibernate.dialect.type.spi.TimeZoneSupport;
 
 
@@ -38,6 +41,8 @@ import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractors;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.JdbcType;
 
 import jakarta.persistence.TemporalType;
 
@@ -241,5 +246,24 @@ public class DB2zDialect extends DB2Dialect implements TemporalOperationSupport 
 	public ValuesListSupport getValuesListSupport() {
 		// DB2 z/OS has a VALUES statement, but that doesn't support multiple values
 		return ValuesListSupport.INSERT_ONLY;
+	}
+
+	/// Nothing has been assessed for Db2 for z/OS, which is a different database than
+	/// Db2 for Linux, UNIX and Windows.
+	@Override
+	public TemporalPreservation getTemporalPreservation(
+			JavaType<?> javaType,
+			JdbcType jdbcType) {
+		return TemporalPreservation.unknown();
+	}
+
+	@Override
+	public boolean usesJavaTimeJdbcTypeForTemporalPreservation(Class<?> javaTimeType) {
+		return false;
+	}
+
+	@Override
+	public DirectJavaTimeJdbcSupport getDirectJavaTimeJdbcSupport() {
+		return DirectJavaTimeJdbcSupports.none();
 	}
 }

@@ -1,0 +1,58 @@
+package org.hibernate.orm.test.type.temporal.preservation;
+
+import java.util.Map;
+
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.registry.StandardServiceRegistry;
+import org.hibernate.boot.spi.MetadataImplementor;
+import org.hibernate.boot.spi.MetadataBuilderImplementor;
+import org.hibernate.models.spi.ModelsContext;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.testing.jdbc.SQLStatementInspector;
+import org.hibernate.testing.util.ServiceRegistryUtil;
+
+/// Independently owned factories for mapping and database-origin assertions.
+///
+/// @author Steve Ebersole
+final class TemporalPreservationTestScope implements AutoCloseable {
+	final StandardServiceRegistry registry;
+	final MetadataImplementor metadata;
+	final ModelsContext models;
+	final SessionFactoryImplementor factory;
+	final SQLStatementInspector sql = new SQLStatementInspector();
+
+	TemporalPreservationTestScope(Map<String, ?> settings, Class<?>... classes) {
+		var builder = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( "hibernate.type.temporal_preservation", true )
+				.applySetting( "hibernate.hbm2ddl.auto", "create-drop" )
+				.applySetting( "hibernate.cache.use_second_level_cache", false )
+				.applySetting( "hibernate.cache.use_query_cache", false )
+				.applySetting( "hibernate.session_factory.statement_inspector", sql );
+		settings.forEach( builder::applySetting );
+		registry = builder.build();
+		try {
+			var sources = new MetadataSources( registry );
+			for ( var type : classes ) {
+				sources.addAnnotatedClass( type );
+			}
+			var metadataBuilder = (MetadataBuilderImplementor) sources.getMetadataBuilder();
+			models = metadataBuilder.getBootstrapContext().getModelsContext();
+			metadata = (MetadataImplementor) metadataBuilder.build();
+			factory = (SessionFactoryImplementor) metadata.buildSessionFactory();
+		}
+		catch (RuntimeException | Error failure) {
+			registry.close();
+			throw failure;
+		}
+	}
+
+	@Override
+	public void close() {
+		try {
+			factory.close();
+		}
+		finally {
+			registry.close();
+		}
+	}
+}

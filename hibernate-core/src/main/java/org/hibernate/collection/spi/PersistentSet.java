@@ -17,6 +17,8 @@ import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.type.Type;
 
+import jakarta.annotation.Nonnull;
+
 
 /**
  * A persistent wrapper for a {@link java.util.Set}. The underlying
@@ -90,10 +92,19 @@ public class PersistentSet<E> extends AbstractPersistentCollection<E> implements
 
 	@Override
 	public void initializeEmptyCollection(CollectionPersister persister) {
-		assert set == null;
+		assert set == null || isInitializing();
 		//noinspection unchecked
 		set = (Set<E>) persister.getCollectionSemantics().instantiateRaw( 0, persister );
 		endRead();
+	}
+
+	@Override
+	protected boolean initializeEmptyWhileLoading(@Nonnull CollectionPersister persister) {
+		if ( set == null ) {
+			//noinspection unchecked
+			set = (Set<E>) persister.getCollectionSemantics().instantiateRaw( 0, persister );
+		}
+		return true;
 	}
 
 	@Override
@@ -360,6 +371,10 @@ public class PersistentSet<E> extends AbstractPersistentCollection<E> implements
 	public boolean hasDeletes(CollectionPersister persister) {
 		final Type elementType = persister.getElementType();
 		final java.util.Map<?,?> sn = (java.util.Map<?,?>) getSnapshot();
+		if ( sn == null ) {
+			// the collection was never initialized, so it has no deletes
+			return false;
+		}
 
 		Iterator<?> itr = sn.keySet().iterator();
 		while ( itr.hasNext() ) {

@@ -7,6 +7,7 @@ import java.util.Properties;
 
 import org.hibernate.jpa.boot.spi.PersistenceUnitDescriptor;
 
+import static org.hibernate.internal.util.config.ConfigurationHelper.maskSensitiveSetting;
 import static org.hibernate.jpa.internal.JpaLogger.JPA_LOGGER;
 
 
@@ -86,8 +87,9 @@ public final class LogHelper {
 			if ( properties != null ) {
 				Enumeration<?> names = properties.propertyNames();
 				while ( names.hasMoreElements() ) {
-					String name = (String) names.nextElement();
-					builder.append( "\n\t\t" ).append( name ).append( ": " ).append( properties.getProperty( name ) );
+					final var name = (String) names.nextElement();
+					builder.append( "\n\t\t" ).append( name ).append( ": " )
+							.append( maskSensitiveSetting( name, properties.getProperty( name ) ) );
 				}
 			}
 			builder.append( "]" );

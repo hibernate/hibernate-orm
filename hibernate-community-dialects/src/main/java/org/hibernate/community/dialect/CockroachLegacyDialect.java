@@ -1,5 +1,6 @@
 package org.hibernate.community.dialect;
 
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -16,6 +17,9 @@ import static org.hibernate.SPI.Role.USE;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
+
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
 import org.hibernate.dialect.type.spi.StandardDdlTypes;
 
 import org.hibernate.dialect.type.spi.TypeSizingProfile;
@@ -165,6 +169,12 @@ import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering
  * @author Yoobin Yoon
  */
 public class CockroachLegacyDialect extends Dialect implements CurrentTemporalSupport, TemporalFormatSupport, TemporalOperationSupport {
+
+	@Override
+	public DirectJavaTimeJdbcSupport getDirectJavaTimeJdbcSupport() {
+		return DirectJavaTimeJdbcSupports.local();
+	}
+
 	private IfExistsSupport ifExistsSupport;
 	private SchemaDropSupport schemaDropSupport;
 
@@ -642,6 +652,13 @@ public class CockroachLegacyDialect extends Dialect implements CurrentTemporalSu
 	}
 
 	@Override
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.builder( super.getArithmeticSupport() )
+				.integerDivisionForm( ArithmeticSupport.IntegerDivisionForm.FLOOR )
+				.build();
+	}
+
+	@Override
 	public PredicateSupport getPredicateSupport() {
 		return PredicateSupport.builder( super.getPredicateSupport() )
 				.caseInsensitiveLikeOperator( "ilike" )
@@ -667,6 +684,12 @@ public class CockroachLegacyDialect extends Dialect implements CurrentTemporalSu
 	@SPI({ USE, IMPLEMENT })
 	public IndexNameQualification nameQualification() {
 		return IndexNameQualification.UNQUALIFIED;
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public org.hibernate.dialect.schema.spi.SchemaCommentSupport getSchemaCommentSupport() {
+		return org.hibernate.dialect.schema.spi.SchemaCommentSupports.commentOn();
 	}
 
 	@Override
@@ -872,6 +895,24 @@ public class CockroachLegacyDialect extends Dialect implements CurrentTemporalSu
 			default:
 				throw new IllegalArgumentException();
 		}
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String currentTime() {
+		return "localtime";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String currentTimestamp() {
+		return "localtimestamp";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String currentTimestampWithTimeZone() {
+		return "current_timestamp";
 	}
 
 	/**

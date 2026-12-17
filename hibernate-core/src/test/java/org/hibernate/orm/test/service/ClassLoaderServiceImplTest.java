@@ -14,7 +14,6 @@ import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.registry.classloading.internal.ClassLoaderServiceImpl;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
-import org.hibernate.internal.util.ConfigHelper;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.util.ServiceRegistryUtil;
@@ -97,8 +96,8 @@ public class ClassLoaderServiceImplTest {
 		@Override
 		protected Enumeration<URL> findResources(String name) throws IOException {
 			if (name.equals( "META-INF/services/org.hibernate.boot.model.TypeContributor" )) {
-				final URL serviceUrl = ConfigHelper.findAsResource(
-						"org/hibernate/orm/test/service/org.hibernate.boot.model.TypeContributor" );
+				final URL serviceUrl = ClassLoaderServiceImplTest.class.getResource(
+						"/org/hibernate/orm/test/service/org.hibernate.boot.model.TypeContributor" );
 				return new Enumeration<>() {
 					boolean hasMore = true;
 

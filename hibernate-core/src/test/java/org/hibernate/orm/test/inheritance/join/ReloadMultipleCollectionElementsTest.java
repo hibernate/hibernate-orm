@@ -85,11 +85,12 @@ public class ReloadMultipleCollectionElementsTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testResolveElementOfInitializedCollection(SessionFactoryScope scope) {
 		scope.inTransaction( s -> {
 			// First load all customers with their flights collection and corresponding customers
 			List<Customer> customers = s.createQuery(
-					"from Customer c join fetch c.flights f join fetch f.customers order by c.id",
+					"from Customer c join fetch c.flights f left join fetch f.customers order by c.id",
 					Customer.class
 			).getResultList();
 			assertEquals( 2, customers.size() );

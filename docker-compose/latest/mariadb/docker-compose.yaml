@@ -1,6 +1,6 @@
 services:
   mariadb:
-    image: ${MARIADB_IMAGE:-docker.io/library/mariadb:13.0@sha256:d4fdec0510ad498e4f3127da30a99df3745bd6d5e611ae6ac5f76403d9284a8d}
+    image: ${MARIADB_IMAGE:-docker.io/library/mariadb:13.1@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c}
     container_name: mariadb
     environment:
       MARIADB_USER: hibernate_orm_test

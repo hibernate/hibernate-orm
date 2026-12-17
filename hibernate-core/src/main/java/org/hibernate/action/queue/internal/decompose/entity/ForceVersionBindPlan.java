@@ -1,6 +1,7 @@
 package org.hibernate.action.queue.internal.decompose.entity;
 
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.action.queue.spi.bind.BindPlan;
 import org.hibernate.action.queue.spi.bind.Checkers;
@@ -13,6 +14,7 @@ import org.hibernate.engine.internal.TenantIdHelper;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.entity.mutation.RowLocation;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -23,6 +25,7 @@ public class ForceVersionBindPlan implements BindPlan, OperationResultChecker {
 	private final EntityPersister persister;
 	private final Object entity;
 	private final Object entityId;
+	private final @Nonnull RowLocation rowLocation;
 	private final Object oldVersion;
 	private final Object newVersion;
 
@@ -31,12 +34,14 @@ public class ForceVersionBindPlan implements BindPlan, OperationResultChecker {
 			EntityPersister persister,
 			Object entity,
 			Object entityId,
+			@Nonnull RowLocation rowLocation,
 			Object oldVersion,
 			Object newVersion) {
 		this.tableDescriptor = tableDescriptor;
 		this.persister = persister;
 		this.entity = entity;
 		this.entityId = entityId;
+		this.rowLocation = rowLocation;
 		this.oldVersion = oldVersion;
 		this.newVersion = newVersion;
 	}
@@ -71,7 +76,13 @@ public class ForceVersionBindPlan implements BindPlan, OperationResultChecker {
 		);
 		jdbcValueBindings.bindRestriction( -1, oldVersion, persister.getVersionMapping() );
 		TenantIdHelper.validateIdentifierTenant( entityId, persister, session );
-		TenantIdHelper.bindTenantRestriction( persister, flushOperation.getJdbcOperation(), jdbcValueBindings, session );
+		persister.getRowLocator().bindRestrictions(
+				rowLocation,
+				tableDescriptor.name(),
+				jdbcValueBindings,
+				flushOperation.getJdbcOperation(),
+				session
+		);
 	}
 
 	@Override

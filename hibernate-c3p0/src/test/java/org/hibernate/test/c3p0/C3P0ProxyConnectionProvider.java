@@ -6,11 +6,11 @@ import java.util.HashMap;
 import java.util.Map;
 import javax.sql.DataSource;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.c3p0.internal.C3P0ConnectionProvider;
 
 import org.hibernate.testing.util.ReflectionUtil;
 
-import org.jspecify.annotations.NonNull;
 import org.mockito.Answers;
 import org.mockito.Mockito;
 
@@ -22,7 +22,7 @@ public class C3P0ProxyConnectionProvider extends C3P0ConnectionProvider {
 	private final Map<Connection, Connection> connectionSpyMap = new HashMap<>();
 
 	@Override
-	public void configure(@NonNull Map<String, Object> props) {
+	public void configure(@Nonnull Map<String, Object> props) {
 		super.configure( props );
 		DataSource ds = unwrap( DataSource.class );
 		DataSource dataSource = Mockito.mock(
@@ -49,7 +49,7 @@ public class C3P0ProxyConnectionProvider extends C3P0ConnectionProvider {
 	}
 
 	@Override
-	public void closeConnection(Connection connection) throws SQLException {
+	public void closeConnection(@Nonnull Connection connection) throws SQLException {
 		final Connection originalConnection = connectionSpyMap.get( connection );
 		super.closeConnection( originalConnection != null ? originalConnection : connection);
 	}

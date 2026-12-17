@@ -28,6 +28,7 @@ import org.hibernate.resource.transaction.spi.TransactionStatus;
 import static java.util.Collections.addAll;
 import static java.util.Collections.emptyList;
 import static org.hibernate.resource.transaction.backend.jta.internal.JtaLogging.JTA_LOGGER;
+import static org.hibernate.resource.transaction.internal.TransactionCompletion.notifyAfterCompletion;
 import static org.hibernate.resource.transaction.spi.TransactionStatus.ACTIVE;
 import static org.hibernate.resource.transaction.spi.TransactionStatus.NOT_ACTIVE;
 
@@ -335,40 +336,90 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 	// SynchronizationCallbackTarget ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 	@Override
+	public void validateBeforeCompletion() {
+		try {
+			transactionCoordinatorOwner.validateBeforeCompletion();
+			for ( var observer : observers() ) {
+				observer.validateBeforeCompletion();
+			}
+		}
+		catch (RuntimeException failure) {
+			throw completionFailure( null, failure );
+		}
+	}
+
+	private RuntimeException completionFailure(RuntimeException primary, RuntimeException failure) {
+		if ( primary != null ) {
+			if ( primary != failure ) {
+				primary.addSuppressed( failure );
+			}
+			return primary;
+		}
+		try {
+			// Synchronization-only platforms may never create a transaction delegate.
+			// In that case the propagated beforeCompletion failure aborts completion.
+			if ( physicalTransactionDelegate != null ) {
+				physicalTransactionDelegate.markRollbackOnly();
+			}
+		}
+		catch (RuntimeException markingFailure) {
+			if ( markingFailure != failure ) {
+				failure.addSuppressed( markingFailure );
+			}
+		}
+		return failure;
+	}
+
+	@Override
 	public void beforeCompletion() {
 		JTA_LOGGER.notifyingJtaObserversBeforeCompletion();
+		RuntimeException failure = null;
 		try {
 			transactionCoordinatorOwner.beforeTransactionCompletion();
 		}
-		catch ( Exception e ) {
-			physicalTransactionDelegate.markRollbackOnly();
-			throw e;
+		catch (RuntimeException e) {
+			failure = completionFailure( null, e );
 		}
 		finally {
-			synchronizationRegistry.notifySynchronizationsBeforeTransactionCompletion();
-			for ( var transactionObserver : observers() ) {
-				transactionObserver.beforeCompletion();
+			try {
+				synchronizationRegistry.notifySynchronizationsBeforeTransactionCompletion();
+				for ( var transactionObserver : observers() ) {
+					transactionObserver.beforeCompletion();
+				}
 			}
+			catch (RuntimeException e) {
+				failure = completionFailure( failure, e );
+			}
+		}
+		if ( failure == null ) {
+			try {
+				transactionCoordinatorOwner.beforeTransactionCommit();
+			}
+			catch (RuntimeException e) {
+				failure = completionFailure( null, e );
+			}
+		}
+		if ( failure != null ) {
+			throw failure;
 		}
 	}
 
 	@Override
 	public void afterCompletion(boolean successful, boolean delayed) {
+		afterCompletion( successful ? Status.STATUS_COMMITTED : Status.STATUS_UNKNOWN, delayed );
+	}
+
+	@Override
+	public void afterCompletion(int status, boolean delayed) {
 		if ( transactionCoordinatorOwner.isActive() ) {
 			JTA_LOGGER.notifyingJtaObserversAfterCompletion();
-
-			final int statusToSend = successful ? Status.STATUS_COMMITTED : Status.STATUS_UNKNOWN;
-			synchronizationRegistry.notifySynchronizationsAfterTransactionCompletion( statusToSend );
-
-//			afterCompletionAction.doAction( this, statusToSend );
-
-			transactionCoordinatorOwner.afterTransactionCompletion( successful, delayed );
-
-			for ( var transactionObserver : observers() ) {
-				transactionObserver.afterCompletion( successful, delayed );
+			try {
+				synchronizationRegistry.notifySynchronizationsAfterTransactionCompletion( status );
+				notifyAfterCompletion( transactionCoordinatorOwner, this::observers, status == Status.STATUS_COMMITTED, delayed );
 			}
-
-			synchronizationRegistered = false;
+			finally {
+				synchronizationRegistered = false;
+			}
 		}
 	}
 

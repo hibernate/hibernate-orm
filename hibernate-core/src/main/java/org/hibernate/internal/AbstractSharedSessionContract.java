@@ -20,12 +20,15 @@ import jakarta.persistence.criteria.CriteriaStatement;
 import jakarta.persistence.metamodel.Metamodel;
 import jakarta.persistence.sql.EntityMapping;
 import jakarta.persistence.sql.ResultSetMapping;
+import org.hibernate.exception.AfterTransactionCompletionException;
+import org.hibernate.Batch;
+import org.hibernate.exception.BeforeTransactionCompletionException;
 import org.hibernate.CacheMode;
 import org.hibernate.EntityNameResolver;
 import org.hibernate.StatementObserver;
 import org.hibernate.audit.AuditLog;
-import org.hibernate.audit.spi.ChangelogSupplier;
 import org.hibernate.audit.spi.AuditWorkQueue;
+import org.hibernate.temporal.spi.HistoryWorkQueue;
 import org.hibernate.Filter;
 import org.hibernate.HibernateException;
 import org.hibernate.Interceptor;
@@ -38,6 +41,8 @@ import org.hibernate.Transaction;
 import org.hibernate.UnknownEntityTypeException;
 import org.hibernate.binder.internal.TenantIdBinder;
 import org.hibernate.boot.spi.SessionFactoryOptions;
+import org.hibernate.batch.internal.BatchImpl;
+import org.hibernate.batch.internal.BatchRegistry;
 import org.hibernate.bytecode.enhance.spi.interceptor.SessionAssociationMarkers;
 import org.hibernate.cache.spi.CacheTransactionSynchronization;
 import org.hibernate.dialect.Dialect;
@@ -50,7 +55,9 @@ import org.hibernate.engine.creation.internal.SharedStatelessSessionBuilderImpl;
 import org.hibernate.engine.creation.internal.options.SharedStatefulOptions;
 import org.hibernate.engine.creation.internal.options.SharedStatelessOptions;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.extension.internal.AbstractExtensible;
 import org.hibernate.engine.extension.spi.Extension;
+import org.hibernate.engine.extension.spi.ExtensionIntegration;
 import org.hibernate.engine.extension.spi.ExtensionIntegrationContext;
 import org.hibernate.engine.extension.spi.ExtensionIntegrationService;
 import org.hibernate.engine.internal.SessionEventListenerManagerImpl;
@@ -188,7 +195,7 @@ import static org.hibernate.query.sqm.internal.SqmUtil.verifyIsSelectStatement;
  *
  * @author Steve Ebersole
  */
-abstract class AbstractSharedSessionContract
+abstract class AbstractSharedSessionContract extends AbstractExtensible
 		implements SharedSessionContractImplementor, ExtensionIntegrationContext {
 
 	@Nonnull
@@ -225,6 +232,14 @@ abstract class AbstractSharedSessionContract
 
 	private final boolean autoJoinTransactions;
 	private final boolean isTransactionCoordinatorShared;
+	private transient BatchRegistry batchRegistry;
+	/// The session whose transaction this session shares, if any. A changeset
+	/// belongs to a transaction, so its identifier, and the history and audit
+	/// work pending for it, are held by the session which owns the transaction.
+	@Nullable
+	private transient final SharedSessionContractImplementor transactionOwner;
+	private final boolean isInterceptorShared;
+	private final boolean shouldReleaseInterceptor;
 	@Nonnull
 	private final PhysicalConnectionHandlingMode connectionHandlingMode;
 
@@ -247,8 +262,6 @@ abstract class AbstractSharedSessionContract
 
 	@Nullable
 	private transient Object currentChangesetId;
-	@Nullable
-	private transient Object currentChangesetContext;
 
 	private boolean criteriaCopyTreeEnabled;
 	private boolean criteriaPlanCacheEnabled;
@@ -273,25 +286,27 @@ abstract class AbstractSharedSessionContract
 	@Nullable
 	private transient SessionAssociationMarkers sessionAssociationMarkers;
 
-	@Nonnull
-	private transient final Map<Class<?>, Object> extensions;
-
 	AbstractSharedSessionContract(SessionFactoryImpl factory, SessionCreationOptions options) {
 		this.factory = factory;
 
 		factoryOptions = factory.getSessionFactoryOptions();
+		tenantIdentifier = getTenantId( factoryOptions, options );
+		rootTenant = validateTenantAndCheckIfRoot();
+
 		jdbcServices = factory.getJdbcServices();
 		cacheTransactionSynchronization =
 				factory.getCache().getRegionFactory()
 						.createTransactionContext( this );
 
-		tenantIdentifier = getTenantId( factoryOptions, options );
-		final var tenantResolver = factory.getCurrentTenantIdentifierResolver();
-		rootTenant = tenantResolver != null && tenantResolver.isRoot( tenantIdentifier );
 		readOnly = options.isReadOnly();
 		jdbcBatchSize = options.getJdbcBatchSize();
 		cacheMode = options.getInitialCacheMode();
 		interceptor = interpret( options.resolveInterceptor( factory ) );
+		isInterceptorShared = options.isInterceptorShared();
+		if ( isInterceptorShared ) {
+			factory.getInterceptorStrategy().registerSharedUse( interceptor );
+		}
+		shouldReleaseInterceptor = options.shouldReleaseInterceptor();
 		jdbcTimeZone = options.getJdbcTimeZone();
 
 		sessionEventsManager = createSessionEventsManager( factoryOptions, options );
@@ -308,6 +323,7 @@ abstract class AbstractSharedSessionContract
 		if ( options instanceof SharedSessionCreationOptions sharedOptions
 				&& sharedOptions.isTransactionCoordinatorShared() ) {
 			isTransactionCoordinatorShared = true;
+			transactionOwner = sharedOptions.getTransactionOwner();
 			if ( options.getConnection() != null ) {
 				throw new SessionException( "Cannot simultaneously share transaction context and specify connection" );
 			}
@@ -339,6 +355,7 @@ abstract class AbstractSharedSessionContract
 		}
 		else {
 			isTransactionCoordinatorShared = false;
+			transactionOwner = null;
 			autoJoinTransactions = options.shouldAutoJoinTransactions();
 			connectionHandlingMode = options.getPhysicalConnectionHandlingMode();
 			jdbcSessionContext = createJdbcSessionContext( options.getStatementObserver(), statementInspector );
@@ -349,14 +366,7 @@ abstract class AbstractSharedSessionContract
 					.buildTransactionCoordinator( jdbcCoordinator, this );
 		}
 
-		extensions = new HashMap<>();
-		for ( var integration : factory.getServiceRegistry()
-				.requireService( ExtensionIntegrationService.class )
-				.extensionIntegrations() ) {
-			extensions.put( integration.getExtensionType(),
-					integration.createExtension( this ) );
-		}
-
+		initializeExtensions();
 		rowLevelSecurityEnabled = isRowLevelSecurityEnabled();
 	}
 
@@ -853,6 +863,15 @@ abstract class AbstractSharedSessionContract
 		return tenantIdentifier;
 	}
 
+	private boolean validateTenantAndCheckIfRoot() {
+		final var resolver = factory.getCurrentTenantIdentifierResolver();
+		if ( resolver == null ) {
+			return false;
+		}
+		resolver.validateTenantIdentifier( tenantIdentifier );
+		return resolver.isRoot( tenantIdentifier );
+	}
+
 	boolean isReadOnly() {
 		return readOnly;
 	}
@@ -886,19 +905,17 @@ abstract class AbstractSharedSessionContract
 	}
 
 	void afterTransactionBeginEvents() {
-		final var transaction = getTransactionIfAccessible();
+		final var transaction = accessTransaction();
 		runInterceptorCallback( () -> interceptor.afterTransactionBegin( transaction ) );
 	}
 
 	void beforeTransactionCompletionEvents() {
 		SESSION_LOGGER.beforeTransactionCompletion();
-		try {
-			final var transaction = getTransactionIfAccessible();
-			runInterceptorCallback( () -> interceptor.beforeTransactionCompletion( transaction ) );
-		}
-		catch (Throwable t) {
-			SESSION_LOGGER.exceptionInBeforeTransactionCompletionInterceptor( t );
-		}
+		final var transaction = accessTransaction();
+		runTransactionCompletionInterceptor(
+				() -> interceptor.beforeTransactionCompletion( transaction ),
+				BeforeTransactionCompletionException::new
+		);
 	}
 
 	void afterTransactionCompletionEvents(boolean successful) {
@@ -910,28 +927,32 @@ abstract class AbstractSharedSessionContract
 			statistics.endTransaction(successful);
 		}
 
-		try {
-			final var transaction = getTransactionIfAccessible();
-			runInterceptorCallback( () -> interceptor.afterTransactionCompletion( transaction ) );
-		}
-		catch (Throwable t) {
-			SESSION_LOGGER.exceptionInAfterTransactionCompletionInterceptor( t );
-		}
+		final var transaction = accessTransaction();
+		runTransactionCompletionInterceptor(
+				() -> interceptor.afterTransactionCompletion( transaction ),
+				failure -> new AfterTransactionCompletionException( successful, failure )
+		);
 	}
 
-	@Nullable
-	private Transaction getTransactionIfAccessible() {
-		// We do not want an exception to be thrown if the transaction
-		// is not accessible. If the transaction is not accessible,
-		// then return null.
-		return isTransactionAccessible() ? accessTransaction() : null;
+	private void runTransactionCompletionInterceptor(
+			Runnable callback,
+			Function<RuntimeException, ? extends RuntimeException> wrap) {
+		try {
+			runInterceptorCallback( callback );
+		}
+		catch (RuntimeException e) {
+			throw wrap.apply( e );
+		}
 	}
 
 	protected void addSharedSessionTransactionObserver(@Nonnull TransactionCoordinator transactionCoordinator) {
 	}
 
 	protected void removeSharedSessionTransactionObserver(@Nonnull TransactionCoordinator transactionCoordinator) {
-		transactionCoordinator.invalidate();
+		// A child closing must not invalidate the transaction still owned by its parent.
+		if ( !isTransactionCoordinatorShared ) {
+			transactionCoordinator.invalidate();
+		}
 	}
 
 	protected void prepareForAutoClose() {
@@ -1052,6 +1073,7 @@ abstract class AbstractSharedSessionContract
 	public void close() {
 		checkSessionReentrancy();
 		if ( !closed || waitingForAutoClose ) {
+			abandonOpenBatches();
 			try {
 				delayedAfterCompletion();
 			}
@@ -1061,6 +1083,11 @@ abstract class AbstractSharedSessionContract
 				}
 				else {
 					throw e;
+				}
+			}
+			finally {
+				if ( shouldReleaseInterceptor ) {
+					factory.getInterceptorStrategy().releaseInterceptor( interceptor );
 				}
 			}
 
@@ -1218,7 +1245,10 @@ abstract class AbstractSharedSessionContract
 
 	@Override
 	public Object getCurrentChangesetIdentifier() {
-		if ( currentChangesetId != null ) {
+		if ( transactionOwner != null ) {
+			return transactionOwner.getCurrentChangesetIdentifier();
+		}
+		else if ( currentChangesetId != null ) {
 			return currentChangesetId;
 		}
 		else if ( isTransactionInProgress() ) {
@@ -1238,25 +1268,7 @@ abstract class AbstractSharedSessionContract
 	}
 
 	private Object generateCurrentChangesetIdentifier() {
-		if ( changesetIdSupplier == null ) {
-			return null;
-		}
-		if ( changesetIdSupplier instanceof ChangelogSupplier<?> changelogSupplier ) {
-			final var changesetContext = changelogSupplier.generateContext( this );
-			currentChangesetContext = changesetContext;
-			changelogSupplier.registerLegacyContext( this, changesetContext );
-			return changesetContext.changesetId();
-		}
-		return changesetIdSupplier.generateIdentifier( this );
-	}
-
-	@Override
-	public @Nullable Object getCurrentChangesetContext() {
-		if ( currentChangesetContext != null ) {
-			return currentChangesetContext;
-		}
-		getCurrentChangesetIdentifier();
-		return currentChangesetContext;
+		return changesetIdSupplier == null ? null : changesetIdSupplier.generateIdentifier( this );
 	}
 
 	@Override
@@ -1319,7 +1331,12 @@ abstract class AbstractSharedSessionContract
 
 	protected void clearTransactionStartInstant() {
 		currentChangesetId = null;
-		currentChangesetContext = null;
+		if ( auditWorkQueue != null ) {
+			auditWorkQueue.clear();
+		}
+		if ( historyWorkQueue != null ) {
+			historyWorkQueue.clear();
+		}
 	}
 
 	@Override
@@ -1461,8 +1478,7 @@ abstract class AbstractSharedSessionContract
 	public JdbcConnectionAccess getJdbcConnectionAccess() {
 		// See class-level Javadoc for a discussion of the concurrent-access safety of this method
 		if ( jdbcConnectionAccess == null ) {
-			if ( !factoryOptions.isMultiTenancyEnabled() ) {
-				// we might still be using schema-based multitenancy
+			if ( factory.multiTenantConnectionProvider == null ) {
 				jdbcConnectionAccess = new NonContextualJdbcConnectionAccess(
 						readOnly,
 						sessionEventsManager,
@@ -1471,7 +1487,7 @@ abstract class AbstractSharedSessionContract
 				);
 			}
 			else {
-				// we're using datasource-based multitenancy
+				// An explicitly configured multitenant provider takes precedence over mappers
 				jdbcConnectionAccess = new ContextualJdbcConnectionAccess(
 						tenantIdentifier,
 						readOnly,
@@ -1533,14 +1549,43 @@ abstract class AbstractSharedSessionContract
 		}
 	}
 
-	private AuditWorkQueue auditWorkQueue;
+	@Override
+	public void beforeTransactionCommit() {
+		// Current rows must include the work of callbacks and every shared session.
+		jdbcCoordinator.executeBatch();
+		if ( historyWorkQueue != null ) {
+			historyWorkQueue.writeRevisions( this );
+		}
+		if ( auditWorkQueue != null ) {
+			auditWorkQueue.writeAuditRows( this );
+		}
+		jdbcCoordinator.executeBatch();
+	}
+
+	private transient AuditWorkQueue auditWorkQueue;
 
 	@Override
 	public AuditWorkQueue getAuditWorkQueue() {
+		if ( transactionOwner != null ) {
+			return transactionOwner.getAuditWorkQueue();
+		}
 		if ( auditWorkQueue == null ) {
 			auditWorkQueue = new AuditWorkQueue();
 		}
 		return auditWorkQueue;
+	}
+
+	private transient HistoryWorkQueue historyWorkQueue;
+
+	@Override
+	public HistoryWorkQueue getHistoryWorkQueue() {
+		if ( transactionOwner != null ) {
+			return transactionOwner.getHistoryWorkQueue();
+		}
+		if ( historyWorkQueue == null ) {
+			historyWorkQueue = new HistoryWorkQueue();
+		}
+		return historyWorkQueue;
 	}
 
 	@Override
@@ -1549,6 +1594,7 @@ abstract class AbstractSharedSessionContract
 		final Object temporalId = getLoadQueryInfluencers().getTemporalIdentifier();
 		return temporalId != null
 			&& temporalId != AuditLog.ALL_CHANGESETS
+			&& ( persister.getTemporalMapping() != null || persister.getAuditMapping() != null )
 				? new TemporalEntityKey( id, persister, temporalId )
 				: new EntityKey( id, persister );
 	}
@@ -1765,6 +1811,54 @@ abstract class AbstractSharedSessionContract
 	public MutationQuery createMutationQuery(String hql) {
 		checksBeforeQueryCreation();
 		return buildHqlMutationQuery( hql, interpretHql( hql ) );
+	}
+
+	@Override
+	@Nonnull
+	public Batch createBatch(@Nonnull String hql, Batch.Option... options) {
+		checksBeforeQueryCreation();
+		final var query = (MutationQueryImpl<?>) buildHqlMutationQuery( hql, interpretHql( hql ) );
+		return BatchImpl.create( query, options, this, batchRegistry() );
+	}
+
+	@Override
+	@Nonnull
+	public Batch createBatch(@Nonnull CriteriaStatement<?> criteriaStatement, Batch.Option... options) {
+		checksBeforeQueryCreation();
+		final var query = new MutationQueryImpl<>( (SqmDmlStatement<?>) criteriaStatement, this );
+		applyQuerySettingsAndHints( query );
+		return BatchImpl.create( query, options, this, batchRegistry() );
+	}
+
+	private BatchRegistry batchRegistry() {
+		if ( batchRegistry == null ) {
+			batchRegistry = new BatchRegistry();
+		}
+		return batchRegistry;
+	}
+
+	/**
+	 * End any {@link Batch} which is still open, and, if there was one, abandon
+	 * the work of the transaction, since rows of the batch which were already
+	 * sent to the database must not be kept.
+	 */
+	protected final void abandonOpenBatches() {
+		if ( batchRegistry != null && batchRegistry.endAll() ) {
+			try {
+				if ( isTransactionInProgress() ) {
+					if ( isTransactionCoordinatorShared || factory.transactionCoordinatorBuilder.isJta() ) {
+						// A stateless session's markForRollbackOnly() is a no-op.
+						accessTransaction().markRollbackOnly();
+					}
+					else {
+						accessTransaction().rollback();
+					}
+				}
+			}
+			catch (RuntimeException e) {
+				SESSION_LOGGER.warn( "Unable to roll back transaction with open Batch when closing session", e );
+			}
+		}
 	}
 
 	private <T> MutationQueryImplementor<T> buildHqlMutationQuery(String hql, HqlInterpretation<T> interpretation) {
@@ -2582,9 +2676,16 @@ abstract class AbstractSharedSessionContract
 		return sessionAssociationMarkers;
 	}
 
-	@Override
-	public <E extends Extension> E getExtension(Class<E> extension) {
-		return extension.cast( extensions.get( extension ) );
+	private void initializeExtensions() {
+		for ( var integration : factory.getServiceRegistry()
+				.requireService( ExtensionIntegrationService.class )
+				.extensionIntegrations() ) {
+			initializeExtension( integration );
+		}
+	}
+
+	private <E extends Extension> void initializeExtension(ExtensionIntegration<E> integration) {
+		createExtension( integration.getExtensionType(), () -> integration.createExtension( this ) );
 	}
 
 	@Serial
@@ -2634,6 +2735,9 @@ abstract class AbstractSharedSessionContract
 
 		factory = SessionFactoryImpl.deserialize( ois );
 		factoryOptions = factory.getSessionFactoryOptions();
+		if ( rootTenant != validateTenantAndCheckIfRoot() ) {
+			throw new SecurityException( "Root tenant status changed since the session was serialized" );
+		}
 		jdbcServices = factory.getJdbcServices();
 
 		//TODO: this isn't quite right, see createSessionEventsManager()
@@ -2652,6 +2756,7 @@ abstract class AbstractSharedSessionContract
 		entityNameResolver = new CoordinatingEntityNameResolver( factory, interceptor, this );
 
 		changesetIdSupplier = initializeChangesetIdSupplier( factory );
+		initializeExtensions();
 	}
 
 	protected static CacheRetrieveMode determineCacheRetrieveMode(Map<String, Object> settings) {

@@ -4,18 +4,29 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.SQLWarning;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+import org.hibernate.engine.jdbc.connections.spi.JdbcConnectionAccess;
 import org.hibernate.engine.jdbc.internal.FormatStyle;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.jdbc.spi.SqlExceptionHelper;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.engine.transaction.jta.platform.spi.JtaPlatform;
 import org.hibernate.jdbc.AbstractReturningWork;
 import org.hibernate.jdbc.AbstractWork;
 import org.hibernate.dialect.temptable.spi.TemporaryTableExporter;
+import org.hibernate.resource.transaction.backend.jta.internal.JtaIsolationDelegate;
+import org.hibernate.resource.transaction.spi.TransactionCoordinatorBuilder;
 
+import static jakarta.transaction.Status.STATUS_NO_TRANSACTION;
+import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
+import static org.hibernate.engine.transaction.internal.jta.JtaStatusHelper.getStatus;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -23,6 +34,74 @@ import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 public class TemporaryTableHelper {
 
 	public static final String SESSION_ID_COLUMN_NAME = "hib_sess_id";
+
+	/**
+	 * Run factory startup and shutdown DDL outside the caller's JTA transaction.
+	 * Even acquiring the connection can enlist it in the current transaction.
+	 */
+	public static boolean executeDdl(
+			SessionFactoryImplementor factory,
+			JdbcConnectionAccess connectionAccess,
+			Consumer<Connection> work,
+			Runnable connectionUnavailable
+	) {
+		final var registry = factory.getServiceRegistry();
+		if ( registry.requireService( TransactionCoordinatorBuilder.class ).isJta() ) {
+			final var platform = registry.requireService( JtaPlatform.class );
+			final var manager = platform.retrieveTransactionManager();
+			if ( manager != null ) {
+				final var delegate = new JtaIsolationDelegate(
+						connectionAccess,
+						factory.getJdbcServices().getSqlExceptionHelper(),
+						manager
+				);
+				return delegate.delegateCallable(
+						() -> executeDdl( connectionAccess, work, connectionUnavailable ),
+						false
+				);
+			}
+			// A UserTransaction alone does not let us suspend the transaction.
+			final var transaction = platform.retrieveUserTransaction();
+			if ( transaction != null && getStatus( transaction ) != STATUS_NO_TRANSACTION ) {
+				connectionUnavailable.run();
+				return false;
+			}
+		}
+		return executeDdl( connectionAccess, work, connectionUnavailable );
+	}
+
+	private static boolean executeDdl(
+			JdbcConnectionAccess connectionAccess,
+			Consumer<Connection> work,
+			Runnable connectionUnavailable
+	) {
+		final Connection connection;
+		try {
+			connection = connectionAccess.obtainConnection();
+		}
+		catch (UnsupportedOperationException e) {
+			// A user-supplied connection is unavailable during factory startup and shutdown.
+			connectionUnavailable.run();
+			return false;
+		}
+		catch (SQLException e) {
+			QUERY_MESSAGE_LOGGER.unableToObtainIdTableConnection( e );
+			return false;
+		}
+
+		try {
+			work.accept( connection );
+			return true;
+		}
+		finally {
+			try {
+				connectionAccess.releaseConnection( connection );
+			}
+			catch (SQLException e) {
+				JDBC_LOGGER.unableToReleaseConnection( e );
+			}
+		}
+	}
 
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	// Creation
@@ -177,12 +256,12 @@ public class TemporaryTableHelper {
 					return CORE_LOGGER.isDebugEnabled();
 				}
 
-				public void prepare(SQLWarning warning) {
+				public void prepare(@Nonnull SQLWarning warning) {
 					CORE_LOGGER.warningsCreatingTempTable( warning );
 				}
 
 				@Override
-				protected void logWarning(String description, String message) {
+				protected void logWarning(@Nonnull String description, @Nullable String message) {
 					CORE_LOGGER.debug( description );
 					CORE_LOGGER.debug( message );
 				}

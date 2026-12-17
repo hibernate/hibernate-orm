@@ -7,12 +7,16 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 
+import org.hibernate.SPI;
 import org.hibernate.boot.model.relational.Database;
 import org.hibernate.engine.jdbc.BinaryStream;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.TypeConfiguration;
+
+import static org.hibernate.SPI.Role.IMPLEMENT;
+import static org.hibernate.SPI.Role.USE;
 
 /**
  * Descriptor for {@link Types#BLOB BLOB} handling.
@@ -22,9 +26,14 @@ import org.hibernate.type.spi.TypeConfiguration;
  * @author Brett Meyer
  * @author Loïc Lefèvre
  */
+@SPI({ USE, IMPLEMENT })
 public abstract class BlobJdbcType implements JdbcType {
 
-	private BlobJdbcType() {
+	/**
+	 * Constructor for provider subclasses.
+	 */
+	@SPI(IMPLEMENT)
+	protected BlobJdbcType() {
 	}
 
 	@Override

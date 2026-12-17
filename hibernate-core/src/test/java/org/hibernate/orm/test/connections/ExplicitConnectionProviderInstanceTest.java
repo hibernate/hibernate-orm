@@ -1,12 +1,12 @@
 package org.hibernate.orm.test.connections;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
 import org.hibernate.testing.util.ServiceRegistryUtil;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -38,12 +38,13 @@ public class ExplicitConnectionProviderInstanceTest  {
 		public static final TestingConnectionProviderImpl INSTANCE = new TestingConnectionProviderImpl();
 
 		@Override
+		@Nonnull
 		public Connection getConnection() throws SQLException {
-			return null;
+			throw new UnsupportedOperationException( "Testing" );
 		}
 
 		@Override
-		public void closeConnection(Connection connection) {
+		public void closeConnection(@Nonnull Connection connection) {
 		}
 
 		@Override
@@ -52,12 +53,12 @@ public class ExplicitConnectionProviderInstanceTest  {
 		}
 
 		@Override
-		public boolean isUnwrappableAs(@NonNull Class<?> unwrapType) {
+		public boolean isUnwrappableAs(@Nonnull Class<?> unwrapType) {
 			return false;
 		}
 
 		@Override
-		public <T> T unwrap(@NonNull Class<T> unwrapType) {
+		public <T> T unwrap(@Nonnull Class<T> unwrapType) {
 			return null;
 		}
 	}

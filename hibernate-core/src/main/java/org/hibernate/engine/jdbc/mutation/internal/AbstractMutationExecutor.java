@@ -151,12 +151,9 @@ public abstract class AbstractMutationExecutor implements MutationExecutor {
 			checkResults( resultChecker, statementDetails, affectedRowCount, -1 );
 		}
 		catch (ConstraintViolationException cve) {
-			if ( cve.getKind() == UNIQUE ) {
-				// Assume this is a primary key violation
+			if ( cve.getKind() == UNIQUE
+					&& statementDetails.getExpectation().canRetry() ) {
 				try {
-					// If this check does not throw an error, the statement must be retried
-					resultChecker.checkResult( statementDetails, java.sql.Statement.EXECUTE_FAILED, -1 );
-
 					// In a concurrent insert-or-update scenario, the insert part can fail, so we need to retry the
 					// statement one last time to ensure we write the correct data for this transaction
 					final int affectedRowCount =

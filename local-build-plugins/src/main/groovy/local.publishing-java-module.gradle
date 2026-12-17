@@ -33,33 +33,47 @@ def moduleVersionAlignmentDependencies = configurations.dependencyScope("moduleV
 def moduleVersionAlignment = configurations.resolvable("moduleVersionAlignment") {
     extendsFrom(moduleVersionAlignmentDependencies.get())
 }
+
+def bomAlignmentDependencies = configurations.dependencyScope("bomAlignmentDependencies") {
+    dependencies.add(project.dependencies.create(project) { transitive = false })
+    dependencies.add(project.dependencies.create(project.dependencies.platform(project(":hibernate-bom"))))
+}
+def bomAlignment = configurations.resolvable("bomAlignment") {
+    extendsFrom(bomAlignmentDependencies.get())
+}
+
 def verifyModuleVersionAlignment = tasks.register("verifyModuleVersionAlignment") {
     group = "verification"
     description = "Verify module version alignment"
 
-    def rootComponent = moduleVersionAlignment.flatMap {
+    def platformRootComponent = moduleVersionAlignment.flatMap {
+        it.incoming.getResolutionResult().rootComponent
+    }
+    def bomRootComponent = bomAlignment.flatMap {
         it.incoming.getResolutionResult().rootComponent
     }
     def projectPath = project.path
 
     doLast {
-        if (!rootComponent
-                .get()
-                .dependencies
-                .find {
-                    it instanceof ResolvedDependencyResult &&
-                            it.selected.id instanceof ProjectComponentIdentifier &&
-                            it.selected.id.projectPath == ":hibernate-platform"
-                }
-                .selected
-                .dependencies
-                .any {
-                    it instanceof ResolvedDependencyResult &&
-                            it.constraint &&
-                            it.selected.id instanceof ProjectComponentIdentifier &&
-                            it.selected.id.projectPath == projectPath
-                }) {
-            throw new GradleException(":hibernate-platform is missing dependency on $projectPath")
+        [':hibernate-platform': platformRootComponent, ':hibernate-bom': bomRootComponent].each { bomPath, rootComponent ->
+            if (!rootComponent
+                    .get()
+                    .dependencies
+                    .find {
+                        it instanceof ResolvedDependencyResult &&
+                                it.selected.id instanceof ProjectComponentIdentifier &&
+                                it.selected.id.projectPath == bomPath
+                    }
+                    .selected
+                    .dependencies
+                    .any {
+                        it instanceof ResolvedDependencyResult &&
+                                it.constraint &&
+                                it.selected.id instanceof ProjectComponentIdentifier &&
+                                it.selected.id.projectPath == projectPath
+                    }) {
+                throw new GradleException("$bomPath is missing dependency on $projectPath")
+            }
         }
     }
 }
@@ -96,13 +110,26 @@ publishingExtension.publications.named("publishedArtifacts", MavenPublication) {
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // Releasing
 
+def releaseChecksTask = tasks.register("releaseChecks") {
+    group = "release"
+    description = "Perform checks prior to starting release tasks.  Dependency of `releasePrepare`.  Apply dependencies here on sub-projects to run specific tasks prior to release preparation."
+
+    dependsOn tasks.forbiddenApis
+    dependsOn tasks.formatChecks
+    dependsOn tasks.spotlessCheck
+    dependsOn tasks.verifyModuleVersionAlignment
+}
+
 def releasePrepareTask = tasks.register("releasePrepare") {
     group = "release"
     description = "See :release:releasePrepare for details.  Here we hook in testing and checks ensure publish-ability"
 
-    dependsOn tasks.check
+    dependsOn releaseChecksTask
+
+    // NOTE : `generateMetadataFileForPublishedArtifactsPublication` triggers many of the tasks we want run here - source-generation, compile, jar
     dependsOn tasks.generateMetadataFileForPublishedArtifactsPublication
     dependsOn tasks.generatePomFileForPublishedArtifactsPublication
+
     // we depend on publishAllPublicationsToStagingRepository to make sure that the artifacts are "published" to a local staging directory
     // used by JReleaser during the release process
     dependsOn tasks.publishAllPublicationsToStagingRepository

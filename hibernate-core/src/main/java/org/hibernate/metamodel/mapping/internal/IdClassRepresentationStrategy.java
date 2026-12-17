@@ -1,15 +1,18 @@
 package org.hibernate.metamodel.mapping.internal;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.util.Locale;
 import java.util.function.Supplier;
 
 import org.hibernate.HibernateException;
+import org.hibernate.mapping.Component;
 import org.hibernate.mapping.Property;
 import org.hibernate.accessor.MultiValueReader;
 import org.hibernate.accessor.MultiValueWriter;
 import org.hibernate.metamodel.RepresentationMode;
+import org.hibernate.metamodel.internal.EmbeddableInstantiatorPojoIndirecting;
 import org.hibernate.metamodel.internal.EmbeddableInstantiatorPojoStandard;
 import org.hibernate.metamodel.internal.EmbeddableInstantiatorRecordIndirecting;
 import org.hibernate.metamodel.internal.EmbeddableInstantiatorRecordStandard;
@@ -28,32 +31,55 @@ public class IdClassRepresentationStrategy implements EmbeddableRepresentationSt
 	private final PropertyAccessorService propertyAccessorService;
 
 	public IdClassRepresentationStrategy(
-			PropertyAccessorService propertyAccessorService,
-			IdClassEmbeddable idClassEmbeddable,
+			@Nonnull PropertyAccessorService propertyAccessorService,
+			@Nonnull IdClassEmbeddable idClassEmbeddable,
+			@Nonnull Component idClassSource,
 			boolean simplePropertyOrder,
-			Supplier<String[]> attributeNamesAccess) {
+			@Nonnull Supplier<String[]> attributeNamesAccess) {
 		idClassType = idClassEmbeddable.getMappedJavaType();
 		final var javaTypeClass = idClassType.getJavaTypeClass();
 		if ( javaTypeClass.isRecord() ) {
+			final var accessorFactory = propertyAccessorService.hibernateAccessorFactory();
 			instantiator = simplePropertyOrder
-					? new EmbeddableInstantiatorRecordStandard( javaTypeClass )
-					: EmbeddableInstantiatorRecordIndirecting.of( javaTypeClass, attributeNamesAccess.get() );
+					? new EmbeddableInstantiatorRecordStandard( javaTypeClass, accessorFactory )
+					: EmbeddableInstantiatorRecordIndirecting.of( javaTypeClass, attributeNamesAccess.get(), accessorFactory );
+		}
+		else if ( idClassSource.getInstantiator() != null ) {
+			idClassSource.sortProperties();
+			instantiator = EmbeddableInstantiatorPojoIndirecting.of(
+					idClassSource.getPropertyNames(),
+					idClassSource.getInstantiator(),
+					idClassSource.getInstantiatorPropertyNames(),
+					propertyAccessorService.hibernateAccessorFactory()
+			);
 		}
 		else {
 			instantiator = new EmbeddableInstantiatorPojoStandard(
 					idClassType.getJavaTypeClass(),
-					() -> idClassEmbeddable
+					() -> idClassEmbeddable,
+					propertyAccessorService.hibernateAccessorFactory()
 			);
 		}
 		this.propertyAccessorService = propertyAccessorService;
 	}
 
+	IdClassRepresentationStrategy(
+			@Nonnull PropertyAccessorService propertyAccessorService,
+			@Nonnull IdClassEmbeddable idClassEmbeddable,
+			@Nonnull EmbeddableInstantiator instantiator) {
+		this.idClassType = idClassEmbeddable.getMappedJavaType();
+		this.instantiator = instantiator;
+		this.propertyAccessorService = propertyAccessorService;
+	}
+
 	@Override
+	@Nonnull
 	public EmbeddableInstantiator getInstantiator() {
 		return instantiator;
 	}
 
 	@Override
+	@Nonnull
 	public RepresentationMode getMode() {
 		return RepresentationMode.POJO;
 	}
@@ -71,12 +97,14 @@ public class IdClassRepresentationStrategy implements EmbeddableRepresentationSt
 	}
 
 	@Override
+	@Nonnull
 	public JavaType<?> getMappedJavaType() {
 		return idClassType;
 	}
 
 	@Override
-	public PropertyAccess resolvePropertyAccess(Property bootAttributeDescriptor) {
+	@Nonnull
+	public PropertyAccess resolvePropertyAccess(@Nonnull Property bootAttributeDescriptor) {
 		final var strategy = bootAttributeDescriptor.getPropertyAccessStrategy( idClassType.getJavaTypeClass() );
 
 		if ( strategy == null ) {

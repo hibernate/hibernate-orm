@@ -89,8 +89,9 @@ ext {
                     'jdbc.driver': 'net.sourceforge.jtds.jdbc.Driver',
                     'jdbc.user'  : 'hibernate_orm_test',
                     'jdbc.pass'  : 'hibernate_orm_test',
-                    // Disable prepared statement caching to avoid issues with changing schemas
-                    'jdbc.url'   : 'jdbc:jtds:sybase://' + dbHost + ':9000/hibernate_orm_test_$worker;maxStatements=0;cacheMetaData=false',
+                    // Disable prepared statement caching to avoid issues with changing schemas.
+                    // Match jTDS's startup flag to ASE's CHAINED OFF so Hibernate can apply the requested mode.
+                    'jdbc.url'   : 'jdbc:jtds:sybase://' + dbHost + ':9000/hibernate_orm_test_$worker;maxStatements=0;cacheMetaData=false;autoCommit=true',
                     'jdbc.datasource' : 'net.sourceforge.jtds.jdbc.Driver',
 //                        'jdbc.datasource' : 'net.sourceforge.jtds.jdbcx.JtdsDataSource',
                     'connection.init_sql' : 'set ansinull on'
@@ -130,7 +131,9 @@ ext {
                     'jdbc.driver': 'org.mariadb.jdbc.Driver',
                     'jdbc.user'  : 'root',
                     'jdbc.pass'  : 'hibernate_orm_test',
-                    'jdbc.url'   : 'jdbc:mariadb://' + dbHost + '/hibernate_orm_test_$worker',
+                    // Connector/J 4.0.0 attempts unsupported bulk execution of INSERT ... SELECT.
+                    // Keep JDBC batching, but disable the bulk protocol (https://jira.mariadb.org/browse/CONJ-548).
+                    'jdbc.url'   : 'jdbc:mariadb://' + dbHost + '/hibernate_orm_test_$worker?useBulkStmts=false&useBulkStmtsForInserts=false&sslMode=disable',
                     'jdbc.datasource' : 'org.mariadb.jdbc.Driver',
 //                        'jdbc.datasource' : 'org.mariadb.jdbc.MariaDbDataSource',
                     'connection.init_sql' : ''
@@ -377,7 +380,7 @@ ext {
             spannerpgsql : [
                     'db.dialect' : 'org.hibernate.dialect.SpannerPostgreSQLDialect',
                     'jdbc.driver': 'com.google.cloud.spanner.jdbc.JdbcDriver',
-                    'jdbc.user'  : 'root',
+                    'jdbc.user'  : '',
                     'jdbc.pass'  : '',
                     'jdbc.url'   : 'jdbc:cloudspanner://' + dbHost + ':9010/projects/orm-test-project/instances/orm-test-instance/databases/orm-test-db_$worker?lenient=true;autoconfigemulator=true;dialect=postgresql;defaultsequencekind=bit_reversed_positive;unknownLength=255;',
                     'jdbc.datasource': 'com.google.cloud.spanner.jdbc.JdbcDriver',

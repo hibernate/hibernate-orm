@@ -44,6 +44,7 @@ import org.hibernate.stat.QueryStatistics;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.FailureExpected;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
@@ -91,22 +92,22 @@ import static org.junit.Assert.assertEquals;
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsTemporaryTable.class)
 @DomainModel(
 		xmlMappings = {
-				"/org/hibernate/orm/test/hql/Animal.hbm.xml",
-				"/org/hibernate/orm/test/hql/FooBarCopy.hbm.xml",
-				"/org/hibernate/orm/test/hql/SimpleEntityWithAssociation.hbm.xml",
-				"/org/hibernate/orm/test/hql/CrazyIdFieldNames.hbm.xml",
-				"/org/hibernate/orm/test/hql/Image.hbm.xml",
-				"/org/hibernate/orm/test/hql/ComponentContainer.hbm.xml",
-				"/org/hibernate/orm/test/hql/VariousKeywordPropertyEntity.hbm.xml",
-				"/org/hibernate/orm/test/hql/Constructor.hbm.xml",
+				"/org/hibernate/orm/test/hql/Animal.orm.xml",
+				"/org/hibernate/orm/test/hql/FooBarCopy.orm.xml",
+				"/org/hibernate/orm/test/hql/SimpleEntityWithAssociation.orm.xml",
+				"/org/hibernate/orm/test/hql/CrazyIdFieldNames.orm.xml",
+				"/org/hibernate/orm/test/hql/Image.orm.xml",
+				"/org/hibernate/orm/test/hql/ComponentContainer.orm.xml",
+				"/org/hibernate/orm/test/hql/VariousKeywordPropertyEntity.orm.xml",
+				"/org/hibernate/orm/test/hql/Constructor.orm.xml",
 				"/org/hibernate/orm/test/batchfetch/ProductLine.xml",
 				"/org/hibernate/orm/test/cid/Customer.orm.xml",
 				"/org/hibernate/orm/test/cid/Order.orm.xml",
 				"/org/hibernate/orm/test/cid/LineItem.orm.xml",
 				"/org/hibernate/orm/test/cid/Product.orm.xml",
 				"/org/hibernate/orm/test/any/xml/Properties.xml",
-				"/org/hibernate/orm/test/legacy/Commento.hbm.xml",
-				"/org/hibernate/orm/test/legacy/Marelo.hbm.xml"
+				"/org/hibernate/orm/test/legacy/Commento.orm.xml",
+				"/org/hibernate/orm/test/legacy/Marelo.orm.xml"
 		},
 		annotatedClasses = {
 				Department.class,
@@ -1571,13 +1572,14 @@ public class ASTParserLoadingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testMultipleBagFetchesFail(SessionFactoryScope scope) {
 		scope.inSession(
 				s -> {
 					scope.inTransaction(
 							session -> {
 								try {
-									s.createQuery( "from Human h join fetch h.friends f join fetch f.friends fof", Human.class )
+									s.createQuery( "from Human h join fetch h.friends f left join fetch f.friends fof", Human.class )
 											.list();
 									fail( "failure expected" );
 								}
@@ -1709,11 +1711,11 @@ public class ASTParserLoadingTest {
 	@JiraKey(value = "HHH-1830")
 	@SkipForDialect(dialectClass = DerbyDialect.class,
 			reason = "Derby doesn't see that the subquery is functionally dependent")
-	public void testAggregatedJoinAlias(SessionFactoryScope scope) {
+	public void testCollectionSizeWithJoin(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
 					session.createQuery(
-									"select p.id, size( descendants ) " +
+									"select p.id, size( p.offspring ) " +
 									"from Animal p " +
 									"left outer join p.offspring descendants " +
 									"group by p.id", Object[].class )
@@ -1723,11 +1725,10 @@ public class ASTParserLoadingTest {
 	}
 
 	@Test
-	@FailureExpected(jiraKey = "HHH-14533")
 	@JiraKey(value = "HHH-14533")
 	@SkipForDialect(dialectClass = DerbyDialect.class,
 			reason = "Derby doesn't see that the subquery is functionally dependent")
-	public void testAggregatedJoinAlias2(SessionFactoryScope scope) {
+	public void testCountOfRestrictedJoin(SessionFactoryScope scope) {
 		Map<Long, Set> descendants = new HashMap<>();
 		scope.inTransaction(
 				session -> {
@@ -1779,7 +1780,7 @@ public class ASTParserLoadingTest {
 					assertThat( results.size() ).isEqualTo( 14 );
 
 					List<Object[]> results2 = session.createQuery(
-									"select p.id, size( descendants ) " +
+									"select p.id, size( p.offspring ) " +
 									"from Animal p " +
 									"left outer join p.offspring descendants " +
 									"group by p.id order by p.id", Object[].class )
@@ -1803,7 +1804,7 @@ public class ASTParserLoadingTest {
 
 					// The following query results will depend on #intValue
 					results2 = session.createQuery(
-									"select p.id, size( descendants ) " +
+									"select p.id, count( descendants ) " +
 									"from Animal p " +
 									"left outer join p.offspring descendants " +
 									"where descendants.intValue > 1 " +
@@ -1811,13 +1812,13 @@ public class ASTParserLoadingTest {
 							.list();
 
 					// Expect results for ids:        				4, 6, 8, 10, 12
-					// Expected size(descendants.initValue > 1):    1, 1, 2,  1,  2
+					// Expected count(descendants.intValue > 1):    1, 1, 2,  1,  2
 					assertThat( results2.size() ).isEqualTo( 5 );
-					assertThat( results2.get( 0 )[1] ).isEqualTo( 1 );
-					assertThat( results2.get( 1 )[1] ).isEqualTo( 1 );
-					assertThat( results2.get( 2 )[1] ).isEqualTo( 2 );
-					assertThat( results2.get( 3 )[1] ).isEqualTo( 1 );
-					assertThat( results2.get( 4 )[1] ).isEqualTo( 2 );
+					assertThat( results2.get( 0 )[1] ).isEqualTo( 1L );
+					assertThat( results2.get( 1 )[1] ).isEqualTo( 1L );
+					assertThat( results2.get( 2 )[1] ).isEqualTo( 2L );
+					assertThat( results2.get( 3 )[1] ).isEqualTo( 1L );
+					assertThat( results2.get( 4 )[1] ).isEqualTo( 2L );
 				}
 		);
 	}
@@ -2157,6 +2158,7 @@ public class ASTParserLoadingTest {
 
 	@Test
 	@JiraKey(value = "HHH-9305")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	@SuppressWarnings({"unchecked"})
 	public void testSelectClauseImplicitJoinOrderByJoinedProperty(SessionFactoryScope scope) {
 		scope.inTransaction(
@@ -2203,14 +2205,16 @@ public class ASTParserLoadingTest {
 
 					verifyAnimalZooSelection( q );
 
+					// the zoo is a result for each of its animals
 					List<Zoo> zoos = q.list();
-					assertThat( zoos.size() ).isEqualTo( 2 );
+					assertThat( zoos.size() ).isEqualTo( 3 );
 					assertThat( zoos.get( 0 ).getName() ).isEqualTo( otherZoo.getName() );
 					assertThat( zoos.get( 0 ).getMammals().size() ).isEqualTo( 2 );
 					assertThat( zoos.get( 0 ).getAnimals().size() ).isEqualTo( 2 );
-					assertThat( zoos.get( 1 ).getName() ).isEqualTo( zoo.getName() );
-					assertThat( zoos.get( 1 ).getMammals().size() ).isEqualTo( 1 );
-					assertThat( zoos.get( 1 ).getAnimals().size() ).isEqualTo( 1 );
+					assertThat( zoos.get( 1 ) ).isSameAs( zoos.get( 0 ) );
+					assertThat( zoos.get( 2 ).getName() ).isEqualTo( zoo.getName() );
+					assertThat( zoos.get( 2 ).getMammals().size() ).isEqualTo( 1 );
+					assertThat( zoos.get( 2 ).getAnimals().size() ).isEqualTo( 1 );
 				}
 		);
 	}
@@ -3524,6 +3528,7 @@ public class ASTParserLoadingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testResultTransformerScalarQueries(SessionFactoryScope scope) throws Exception {
 		createTestBaseData( scope );
 
@@ -3560,10 +3565,11 @@ public class ASTParserLoadingTest {
 					List results = session.createQuery( "select a from Animal a, Animal b order by a.id", Animal.class )
 							.setTupleTransformer( (tuple, aliases) -> tuple[0] )
 							.list();
-					assertThat( results.size() ).as( "Incorrect result size" ).isEqualTo( 2 );
+					// each animal is a result for each animal of the second root
+					assertThat( results.size() ).as( "Incorrect result size" ).isEqualTo( 4 );
 					assertThat( results.get( 0 ) ).as( "Incorrect return type" ).isInstanceOf( Animal.class );
 					Animal firstAnimal = (Animal) results.get( 0 );
-					Animal secondAnimal = (Animal) results.get( 1 );
+					Animal secondAnimal = (Animal) results.get( 2 );
 					assertThat( firstAnimal.getDescription() ).isEqualTo( "Mammal #1" );
 					assertThat( secondAnimal.getDescription() ).isEqualTo( "Mammal #2" );
 				}

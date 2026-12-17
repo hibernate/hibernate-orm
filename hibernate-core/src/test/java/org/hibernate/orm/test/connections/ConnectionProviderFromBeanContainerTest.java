@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.connections;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.H2Dialect;
@@ -11,7 +12,6 @@ import org.hibernate.service.ServiceRegistry;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.util.ServiceRegistryUtil;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -120,22 +120,23 @@ public class ConnectionProviderFromBeanContainerTest {
 	public static class DummyConnectionProvider implements ConnectionProvider {
 
 		@Override
-		public boolean isUnwrappableAs(@NonNull Class<?> unwrapType) {
+		public boolean isUnwrappableAs(@Nonnull Class<?> unwrapType) {
 			return false;
 		}
 
 		@Override
-		public <T> T unwrap(@NonNull Class<T> unwrapType) {
+		public <T> T unwrap(@Nonnull Class<T> unwrapType) {
 			return null;
 		}
 
 		@Override
+		@Nonnull
 		public Connection getConnection() throws SQLException {
-			return null;
+			throw new UnsupportedOperationException( "Testing" );
 		}
 
 		@Override
-		public void closeConnection(Connection connection) throws SQLException {
+		public void closeConnection(@Nonnull Connection connection) throws SQLException {
 
 		}
 

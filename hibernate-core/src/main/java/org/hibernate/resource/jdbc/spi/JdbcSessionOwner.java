@@ -58,6 +58,20 @@ public interface JdbcSessionOwner {
 	 */
 	void beforeTransactionCompletion();
 
+	/// Final database work after completion callbacks and shared-session flushes,
+	/// but before the physical commit. Not invoked if an earlier callback failed.
+	default void beforeTransactionCommit() {
+	}
+
+	/**
+	 * Validate retained state before completion, including when the owner is inactive/closed.
+	 * Must not access services destroyed by factory closure.
+	 *
+	 * @since 8.0
+	 */
+	default void validateBeforeCompletion() {
+	}
+
 	/**
 	 * An after-completion callback to the owner.
 	 *

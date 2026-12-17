@@ -33,6 +33,7 @@ public class Join implements AttributeContainer, AuxiliaryTableHolder, Serializa
 	private PersistentClass persistentClass;
 	private boolean inverse;
 	private boolean optional;
+	private String sqlRestriction;
 	private boolean disableForeignKeyCreation;
 
 	// Custom SQL
@@ -113,6 +114,14 @@ public class Join implements AttributeContainer, AuxiliaryTableHolder, Serializa
 		auxiliaryColumns.put( name, column );
 	}
 
+	public String getSqlRestriction() {
+		return sqlRestriction;
+	}
+
+	public void setSqlRestriction(String sqlRestriction) {
+		this.sqlRestriction = sqlRestriction;
+	}
+
 	public KeyValue getKey() {
 		return key;
 	}
@@ -146,6 +155,13 @@ public class Join implements AttributeContainer, AuxiliaryTableHolder, Serializa
 		primaryKey.setName( PK_ALIAS.toAliasString( table.getName() ) );
 		table.setPrimaryKey(primaryKey);
 		primaryKey.addColumns( getKey() );
+		if ( persistentClass.addPartitionKeyToPrimaryKey() ) {
+			for ( var property : properties ) {
+				if ( property.getValue().isPartitionKey() ) {
+					primaryKey.addColumns( property.getValue() );
+				}
+			}
+		}
 	}
 
 	public int getPropertySpan() {

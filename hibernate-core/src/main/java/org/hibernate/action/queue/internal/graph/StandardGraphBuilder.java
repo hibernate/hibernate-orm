@@ -7,12 +7,14 @@ import org.hibernate.action.queue.spi.PlanningOptions;
 import org.hibernate.action.queue.internal.constraint.Constraint;
 import org.hibernate.action.queue.internal.constraint.DeferrableConstraintMode;
 import org.hibernate.action.queue.internal.constraint.ForeignKey;
+import org.hibernate.action.queue.internal.constraint.ForeignKeyValueExtractor;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.action.queue.internal.plan.FlushOperationGroup;
 import org.hibernate.action.queue.internal.constraint.ConstraintModel;
 import org.hibernate.action.queue.internal.constraint.UniqueConstraint;
 import org.hibernate.action.queue.internal.constraint.UniqueSlot;
 import org.hibernate.action.queue.internal.constraint.UniqueSlotExtractor;
+import org.hibernate.action.queue.internal.decompose.entity.EntityInsertBindPlan;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.SelectableMappings;
 import org.hibernate.persister.entity.EntityPersister;
@@ -96,7 +98,7 @@ public class StandardGraphBuilder implements GraphBuilder {
 			outgoing.put( node, new ArrayList<>() );
 			if ( !hasExecutionPrerequisites ) {
 				for ( var operation : group.operations() ) {
-					if ( operation.getExecutionPrerequisite() != null ) {
+					if ( !operation.getExecutionPrerequisites().isEmpty() ) {
 						hasExecutionPrerequisites = true;
 						break;
 					}
@@ -129,6 +131,20 @@ public class StandardGraphBuilder implements GraphBuilder {
 				deferrableConstraintMode
 		);
 
+		if ( !constraintModel.generatedIdentifierReferencesByTargetTable().isEmpty() ) {
+			for ( var node : nodes ) {
+				if ( node.group().needsIdPrePhase() ) {
+					final String target = node.group().tableExpression();
+					final var producer = List.of( node );
+					for ( var reference : constraintModel.getGeneratedIdentifierReferences( target ) ) {
+						final String key = reference.keyTable();
+						edgeId = createInsertToInsertEdges( reference, key, target, producer, insertNodeByTable.get( key ),
+								outgoing, edgeId, deferrableConstraintMode );
+						edgeId = createInsertToUpdateEdges( reference, producer, updateNodeByTable.get( key ), outgoing, edgeId );
+					}
+				}
+			}
+		}
 		edgeId = createInsertToOrderUpdateEdges( insertNodeByTable, updateNodeByTable, outgoing, edgeId );
 		if ( hasExecutionPrerequisites ) {
 			edgeId = createExecutionPrerequisiteEdges( nodes, outgoing, edgeId );
@@ -175,15 +191,13 @@ public class StandardGraphBuilder implements GraphBuilder {
 		for ( var node : nodes ) {
 			final Set<GroupNode> prerequisites = new HashSet<>();
 			for ( var operation : node.group().operations() ) {
-				final var prerequisite = operation.getExecutionPrerequisite();
-				if ( prerequisite != null ) {
+				for ( var prerequisite : operation.getExecutionPrerequisites() ) {
 					final var prerequisiteNode = nodesByOperation.get( prerequisite );
 					if ( prerequisiteNode == null ) {
 						throw new IllegalStateException( "Flush operation prerequisite is missing from the execution graph" );
 					}
 					if ( prerequisiteNode != node && prerequisites.add( prerequisiteNode ) ) {
-						outgoing.get( prerequisiteNode ).add( GraphEdge.requiredOrder(
-								prerequisiteNode, node, prerequisiteNode, node, Util.EMPTY_SELECTABLES, null, edgeId++ ) );
+						outgoing.get( prerequisiteNode ).add( GraphEdge.executionPrerequisite( prerequisiteNode, node, edgeId++ ) );
 					}
 				}
 			}
@@ -347,6 +361,7 @@ public class StandardGraphBuilder implements GraphBuilder {
 				}
 				else {
 					breakable = foreignKey.nullable()
+								&& !insertsRequiredKeys( foreignKey, childInsert )
 								&& (!avoidBreakingDeferrable()
 										|| !isEffectivelyDeferred( foreignKey, deferrableConstraintMode ));
 				}
@@ -380,6 +395,20 @@ public class StandardGraphBuilder implements GraphBuilder {
 		return edgeId;
 	}
 
+	/// Whether the group inserts a row whose key cannot be nulled to break a cycle.
+	private static boolean insertsRequiredKeys(ForeignKey foreignKey, GroupNode insert) {
+		if ( foreignKey.requiredKeyEntityNames().isEmpty() ) {
+			return false;
+		}
+		for ( FlushOperation operation : insert.group().operations() ) {
+			if ( operation.getBindPlan() instanceof EntityInsertBindPlan bindPlan
+					&& foreignKey.requiredKeyEntityNames().contains( bindPlan.getEntityPersister().getEntityName() ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/// Create DELETE -> DELETE edges: child -> parent (delete child before parent).
 	/// When a table has multiple groups (self-referential FK), create edges for all combinations.
 	private long createDeleteToDeleteEdges(
@@ -392,26 +421,87 @@ public class StandardGraphBuilder implements GraphBuilder {
 			return edgeId;
 		}
 
+		if ( constraintModel.isOnCycle( foreignKey ) ) {
+			// The deletes of tables in a cycle are grouped per entity: order only the rows which reference each other,
+			// since ordering every pair makes the tables' cycle a cycle between rows which don't form one
+			return createRowDeleteToDeleteEdges( foreignKey, parentDeletes, childDeletes, outgoing, edgeId );
+		}
+
 		for ( GroupNode parentDelete : parentDeletes ) {
 			for ( GroupNode childDelete : childDeletes ) {
-				// DELETE edges can't be broken with NULL strategy (would need to re-insert row)
-				// Breaking relies on deferrable constraints or action queue ordering
-				// Ordinal-based cycle breaking in CycleBreaker will prefer to keep forward-flowing edges
-				// Edge direction for DELETE: child -> parent (reversed!)
-				final GraphEdge edge = GraphEdge.requiredOrder(
-						parentDelete,
-						childDelete,
-						childDelete,
-						parentDelete,
-						foreignKey.keyColumns(),
-						foreignKey,
-						edgeId++
-				);
-
-				outgoing.get( childDelete ).add( edge );
+				edgeId = addDeleteToDeleteEdge( foreignKey, parentDelete, childDelete, outgoing, edgeId );
 			}
 		}
 
+		return edgeId;
+	}
+
+	private long createRowDeleteToDeleteEdges(
+			ForeignKey foreignKey,
+			List<GroupNode> parentDeletes,
+			List<GroupNode> childDeletes,
+			Map<GroupNode, List<GraphEdge>> outgoing,
+			long edgeId) {
+		final ForeignKeyValueExtractor extractor = new ForeignKeyValueExtractor( session );
+		final List<GroupNode> unresolvedParents = new ArrayList<>();
+		final Map<List<Object>, List<GroupNode>> parentsByKey = new HashMap<>();
+		for ( GroupNode parentDelete : parentDeletes ) {
+			final var keys = extractor.extractTargetValues( foreignKey, parentDelete.group().operations() );
+			if ( keys == null ) {
+				unresolvedParents.add( parentDelete );
+			}
+			else {
+				for ( List<Object> key : keys ) {
+					parentsByKey.computeIfAbsent( key, k -> new ArrayList<>() ).add( parentDelete );
+				}
+			}
+		}
+
+		for ( GroupNode childDelete : childDeletes ) {
+			final var references = extractor.extractKeyValues( foreignKey, childDelete.group().operations() );
+			final List<GroupNode> referencedParents;
+			if ( references == null ) {
+				referencedParents = parentDeletes;
+			}
+			else {
+				referencedParents = new ArrayList<>( unresolvedParents );
+				for ( List<Object> reference : references ) {
+					for ( GroupNode parentDelete : parentsByKey.getOrDefault( reference, List.of() ) ) {
+						if ( !referencedParents.contains( parentDelete ) ) {
+							referencedParents.add( parentDelete );
+						}
+					}
+				}
+			}
+			for ( GroupNode parentDelete : referencedParents ) {
+				edgeId = addDeleteToDeleteEdge( foreignKey, parentDelete, childDelete, outgoing, edgeId );
+			}
+		}
+
+		return edgeId;
+	}
+
+	private static long addDeleteToDeleteEdge(
+			ForeignKey foreignKey,
+			GroupNode parentDelete,
+			GroupNode childDelete,
+			Map<GroupNode, List<GraphEdge>> outgoing,
+			long edgeId) {
+		// DELETE edges can't be broken with NULL strategy (would need to re-insert row)
+		// Breaking relies on deferrable constraints or action queue ordering
+		// Ordinal-based cycle breaking in CycleBreaker will prefer to keep forward-flowing edges
+		// Edge direction for DELETE: child -> parent (reversed!)
+		final GraphEdge edge = GraphEdge.requiredOrder(
+				parentDelete,
+				childDelete,
+				childDelete,
+				parentDelete,
+				foreignKey.keyColumns(),
+				foreignKey,
+				edgeId++
+		);
+
+		outgoing.get( childDelete ).add( edge );
 		return edgeId;
 	}
 

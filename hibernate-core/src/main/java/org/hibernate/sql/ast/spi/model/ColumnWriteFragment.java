@@ -11,6 +11,7 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 import org.hibernate.sql.ast.spi.query.expression.SqlTypedExpression;
 
 /**
@@ -53,6 +54,10 @@ public class ColumnWriteFragment implements SqlTypedExpression {
 		this.parameters = parameters;
 		this.selectableMapping = selectableMapping;
 		this.expression = expression;
+	}
+
+	public boolean isTransformed() {
+		return selectableMapping.getValueTransformer() != null && !(expression instanceof JdbcParameter);
 	}
 
 	public String getFragment() {

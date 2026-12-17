@@ -1,5 +1,7 @@
 package org.hibernate.query.sqm.mutation.internal.temptable;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
@@ -35,6 +37,7 @@ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
+import org.hibernate.sql.exec.spi.SessionJdbcParameter;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
 import java.sql.PreparedStatement;
@@ -49,6 +52,22 @@ import java.util.function.Function;
  */
 public final class ExecuteWithTemporaryTableHelper {
 	private ExecuteWithTemporaryTableHelper() {
+	}
+
+	public static @Nullable JdbcParameter createSessionUidParameter(
+			@Nonnull TemporaryTable temporaryTable,
+			@Nonnull Function<SharedSessionContractImplementor, String> sessionUidAccess
+	) {
+		final var column = temporaryTable.getSessionUidColumn();
+		if ( column == null ) {
+			return null;
+		}
+		return new SessionJdbcParameter( column ) {
+			@Override
+			protected Object getSessionValue(@Nonnull SharedSessionContractImplementor session) {
+				return UUID.fromString( sessionUidAccess.apply( session ) );
+			}
+		};
 	}
 
 	public static CacheableSqmInterpretation<InsertSelectStatement, JdbcOperationQueryMutation> createMatchingIdsIntoIdTableInsert(
@@ -86,6 +105,7 @@ public final class ExecuteWithTemporaryTableHelper {
 		idTableInsert.setSourceSelectStatement( matchingIdSelection );
 
 		matchingIdSelection.getFromClause().addRoot( mutatingTableGroup );
+		matchingIdSelection.getSelectClause().makeDistinct( mutatingTableGroup.hasRealJoins() );
 
 		mutatingEntityDescriptor.getIdentifierMapping().forEachSelectable(
 				(selectionIndex, selection) -> {
@@ -128,9 +148,10 @@ public final class ExecuteWithTemporaryTableHelper {
 		lockOptions.setLockMode( LockMode.WRITE );
 		// Visit the table joins and reset the lock mode if we encounter OUTER joins that are not supported
 		final var sourceSelectStatement = temporaryTableInsert.getSourceSelectStatement();
+		final var outerJoinLocking = jdbcEnvironment.getDialect().getLockingSupport().getMetadata().getOuterJoinLockingType();
 		if ( sourceSelectStatement != null
-				&& jdbcEnvironment.getDialect().getLockingSupport().getMetadata().getOuterJoinLockingType()
-						== OuterJoinLockingType.UNSUPPORTED ) {
+				&& (outerJoinLocking == OuterJoinLockingType.UNSUPPORTED
+						|| outerJoinLocking == OuterJoinLockingType.NON_NULL_TARGETS) ) {
 			sourceSelectStatement.visitQuerySpecs( querySpec -> {
 				querySpec.getFromClause().visitTableJoins( tableJoin -> {
 					if ( tableJoin.isInitialized()
@@ -330,7 +351,7 @@ public final class ExecuteWithTemporaryTableHelper {
 						session
 				);
 			}
-			final var resultSet = jdbcCoordinator.getResultSetReturn().execute( preparedStatement, sqlSelect );
+			final var resultSet = jdbcCoordinator.getResultSetReturn().extract( preparedStatement, sqlSelect );
 			final var rowNumbers = new int[rows];
 			try {
 				int rowIndex = 0;

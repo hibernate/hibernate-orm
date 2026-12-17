@@ -65,7 +65,7 @@ public class BatchingPlanStepExecutor extends StandardPlanStepExecutor implement
 
 	@Override
 	public void executePreparable(PreparableMutationOperation preparable, FlushOperation flushOperation) {
-		if ( !preparable.canBeBatched( flushOperation.getShapeKey(), batchSize ) ) {
+		if ( !canBeBatched( preparable, flushOperation ) ) {
 			if ( batchKey != null ) {
 				executeBatch();
 			}
@@ -91,6 +91,10 @@ public class BatchingPlanStepExecutor extends StandardPlanStepExecutor implement
 		}
 	}
 
+	private boolean canBeBatched(PreparableMutationOperation operation, FlushOperation flushOperation) {
+		return !flushOperation.isBatchingDisabled() && operation.canBeBatched( flushOperation.getShapeKey(), batchSize );
+	}
+
 	private void prepareBatch(FlushOperation flushOperation, PreparableMutationOperation preparable) {
 		final var operationShapeKey = flushOperation.getShapeKey();
 		if ( batchKey == null ) {
@@ -105,7 +109,10 @@ public class BatchingPlanStepExecutor extends StandardPlanStepExecutor implement
 	@Override
 	protected boolean beforeOperationExecution(FlushOperation flushOperation) {
 		final var callback = flushOperation.getPreExecutionCallback();
-		if ( batchKey != null && callback != null && callback.requiresBatchFlush() ) {
+		if ( batchKey != null && callback != null
+				&& ( callback.requiresBatchFlush() || !batchKey.equals( flushOperation.getShapeKey() ) ) ) {
+			// Complete preceding statements and their callbacks before validating
+			// values used to choose this operation's statement.
 			executeBatch();
 		}
 		return super.beforeOperationExecution( flushOperation );
@@ -131,7 +138,7 @@ public class BatchingPlanStepExecutor extends StandardPlanStepExecutor implement
 				|| flushOperation.isExecutionSkipped()
 				|| flushOperation.getBindPlan().getGeneratedValuesCollector() != null
 				|| !(flushOperation.getJdbcOperation() instanceof PreparableMutationOperation preparable)
-				|| !preparable.canBeBatched( flushOperation.getShapeKey(), batchSize ) ) {
+				|| !canBeBatched( preparable, flushOperation ) ) {
 			super.afterOperationExecution( flushOperation, newlyManagedEntityConsumer, fixupOperationConsumer );
 		}
 	}
@@ -162,11 +169,11 @@ public class BatchingPlanStepExecutor extends StandardPlanStepExecutor implement
 		batchOperations[currentBatchIndex] = flushOperation;
 		batchOperationCompletions[currentBatchIndex] = completesOperation;
 
-		final var resultChecker = flushOperation.getOperationResultChecker();
 		try {
 			batch.addToBatch(
 					valueBindings::beforeStatement,
-					resultChecker == null ? null : resultChecker::checkResult
+					// The operation itself, so that the batch can ask whether a row must match
+					flushOperation.getOperationResultChecker() == null ? null : flushOperation
 			);
 		}
 		catch (ConstraintViolationException cve) {
@@ -192,6 +199,10 @@ public class BatchingPlanStepExecutor extends StandardPlanStepExecutor implement
 	private JdbcValueBindings getReusableValueBindings(
 			PreparableMutationOperation preparable,
 			FlushOperation flushOperation) {
+		if ( preparable.getExpectation().canRetry() ) {
+			// A retried batch binds its rows again, so each row keeps its own values
+			return new JdbcValueBindings( flushOperation.getMutatingTableDescriptor(), preparable );
+		}
 		if ( reusableValueBindingsOperation != preparable ) {
 			reusableValueBindingsOperation = preparable;
 			reusableValueBindings = new JdbcValueBindings( flushOperation.getMutatingTableDescriptor(), preparable );

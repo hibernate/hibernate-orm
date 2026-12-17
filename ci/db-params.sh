@@ -4,25 +4,16 @@ dbParam=$RDBMS
 containerName=
 goal=
 if [ "$RDBMS" == "h2" ] || [ "$RDBMS" == "" ]; then
-  # This is the default.
-  #   - special check for Jenkins CI jobs where we don't want to run releasePrepare
-  if [[ "$CI_SYSTEM" != "jenkins" ]] && [[ "$TCK_RUN" != "true" ]]; then
-    goal="releasePrepare"
-    # Settings needed for `releasePrepare` execution - for asciidoctor doc rendering
-    export GRADLE_OPTS=-Dorg.gradle.jvmargs='-Dlog4j2.disableJmx -Xmx4g -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError -Duser.language=en -Duser.country=US -Duser.timezone=UTC -Dfile.encoding=UTF-8'
-  fi
+  goal=""
   dbParam=
 elif [ "$RDBMS" == "hsqldb" ]; then
   goal="-Pdb=hsqldb"
   dbParam=
-elif [ "$RDBMS" == "hsqldb_2_6" ]; then
-  goal="-Pdb=hsqldb -PdbVersion=${DB_VERSION:-2.6}"
-  dbParam=
 elif [ "$RDBMS" == "mysql" ]; then
   goal="-Pdb=mysql"
   containerName=mysql
-elif [ "$RDBMS" == "mysql_8_0" ]; then
-  goal="-Pdb=mysql -PdbVersion=${DB_VERSION:-8.0}"
+elif [ "$RDBMS" == "mysql_8_4" ]; then
+  goal="-Pdb=mysql -PdbVersion=${DB_VERSION:-8.4}"
   containerName=mysql
 elif [ "$RDBMS" == "mariadb" ]; then
   goal="-Pdb=mariadb"
@@ -36,8 +27,8 @@ elif [ "$RDBMS" == "postgresql" ]; then
 elif [ "$RDBMS" == "postgis" ]; then
   goal="-Pdb=postgis"
   containerName=postgis
-elif [ "$RDBMS" == "postgis_14" ]; then
-  goal="-Pdb=postgis -PdbVersion=${DB_VERSION:-14}"
+elif [ "$RDBMS" == "postgis_15" ]; then
+  goal="-Pdb=postgis -PdbVersion=${DB_VERSION:-15}"
   containerName=postgis
 elif [ "$RDBMS" == "gaussdb"  ]; then
   goal="-Pdb=gaussdb -DdbHost=localhost:8000"
@@ -45,8 +36,8 @@ elif [ "$RDBMS" == "gaussdb"  ]; then
 elif [ "$RDBMS" == "edb" ]; then
   goal="-Pdb=edb -DdbHost=localhost:5444"
   containerName=edb
-elif [ "$RDBMS" == "edb_14" ]; then
-  goal="-Pdb=edb -DdbHost=localhost:5444 -PdbVersion=${DB_VERSION:-14}"
+elif [ "$RDBMS" == "edb_15" ]; then
+  goal="-Pdb=edb -DdbHost=localhost:5444 -PdbVersion=${DB_VERSION:-15}"
   containerName=edb
 elif [ "$RDBMS" == "oracle" ]; then
   goal="-Pdb=oracle"
@@ -112,6 +103,10 @@ elif [ "$RDBMS" == "base-database-service-26ai-rac" ]; then
 elif [ "$RDBMS" == "db2" ]; then
   goal="-Pdb=db2"
   containerName=db2
+elif [ "$RDBMS" == "db2_non_utc" ]; then
+  # Same JDBC configuration; the instance runs in Asia/Kathmandu.
+  goal="-Pdb=db2"
+  containerName=db2
 elif [ "$RDBMS" == "db2_11_5" ]; then
   goal="-Pdb=db2_old"
   containerName=db2
@@ -123,7 +118,7 @@ elif [ "$RDBMS" == "mssql_2017" ]; then
   containerName=mssql
 # Exclude some Sybase tests on CI because they use `xmltable` function which has a memory leak on the DB version in CI
 elif [ "$RDBMS" == "sybase" ]; then
-  goal="-Pdb=sybase -PexcludeTests=**.GenerateSeriesTest*"
+  goal="-Pdb=sybase_jconn -PexcludeTests=**.GenerateSeriesTest*"
   containerName=sybase
 elif [ "$RDBMS" == "sybase_jconn" ]; then
   goal="-Pdb=sybase_jconn -PexcludeTests=**.GenerateSeriesTest*"

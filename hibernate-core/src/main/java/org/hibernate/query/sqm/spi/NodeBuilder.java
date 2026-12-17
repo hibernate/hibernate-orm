@@ -19,6 +19,7 @@ import java.util.Set;
 import jakarta.annotation.Nullable;
 import jakarta.annotation.Nonnull;
 import jakarta.persistence.criteria.BooleanExpression;
+import org.hibernate.Internal;
 import org.hibernate.jpa.spi.JpaCompliance;
 import org.hibernate.metamodel.model.domain.JpaMetamodel;
 import org.hibernate.query.spi.ImmutableEntityUpdateQueryHandlingMode;
@@ -1345,6 +1346,20 @@ public interface NodeBuilder extends HibernateCriteriaBuilder, SqmCreationContex
 	@Override
 	<T> SqmExpression<T> literal(@Nonnull T value);
 
+	/**
+	 * Creates a literal or bound parameter using the type inferred from the given
+	 * expression.
+	 */
+	@Nonnull
+	<T> SqmExpression<T> value(@Nullable T value, @Nullable SqmExpression<? extends T> typeInferenceSource);
+
+	/**
+	 * Creates a parameter bound to the given value, with the given "type inference"
+	 * information. The value is bound even when criteria values are inlined as literals.
+	 */
+	@Nonnull
+	<T> SqmExpression<T> valueParameter(@Nullable T value, @Nullable SqmExpression<? extends T> typeInferenceSource);
+
 	@Nonnull
 	@Override
 	<T> List<? extends SqmExpression<T>> literals(@Nonnull T[] values);
@@ -1665,9 +1680,20 @@ public interface NodeBuilder extends HibernateCriteriaBuilder, SqmCreationContex
 			@Nonnull Expression<? extends Y> lower,
 			@Nonnull Expression<? extends Y> upper);
 
-	SqmPredicate between(Expression<?> value, Expression<?> lower, Expression<?> upper, boolean negated);
+	@Internal
+	@Nonnull
+	SqmPredicate between(
+			@Nonnull Expression<?> value,
+			@Nonnull Expression<?> lower,
+			@Nonnull Expression<?> upper,
+			boolean negated);
 
-	SqmPredicate comparison(Expression<?> x, ComparisonOperator operator, Expression<?> y);
+	@Internal
+	@Nonnull
+	SqmPredicate comparison(
+			@Nonnull Expression<?> x,
+			@Nonnull ComparisonOperator operator,
+			@Nonnull Expression<?> y);
 
 	@Nonnull
 	@Override

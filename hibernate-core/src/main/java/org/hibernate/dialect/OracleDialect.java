@@ -1,5 +1,15 @@
 package org.hibernate.dialect;
 
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
+import org.hibernate.dialect.encryption.internal.OracleKeyRotationSupport;
+import org.hibernate.dialect.schema.spi.IndexDdlRequest;
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
+import org.hibernate.type.descriptor.jdbc.OffsetDateTimeJdbcType;
+import org.hibernate.type.descriptor.jdbc.OffsetTimeJdbcType;
+import org.hibernate.type.descriptor.jdbc.TimestampUtcAsOffsetDateTimeJdbcType;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
+import org.hibernate.dialect.type.internal.StandardTemporalPreservations;
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
 
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
@@ -43,6 +53,7 @@ import org.hibernate.dialect.function.spi.Replacer;
 import org.hibernate.dialect.jdbc.spi.OracleTypes;
 import org.hibernate.dialect.jdbc.spi.ParameterLimits;
 
+import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
 import org.hibernate.dialect.jdbc.spi.OracleServerConfiguration;
 
 import org.hibernate.dialect.type.spi.TimeZoneSupport;
@@ -95,6 +106,10 @@ import org.hibernate.dialect.temptable.spi.TemporaryTableStrategies;
 import org.hibernate.dialect.temptable.spi.StandardGlobalTemporaryTableStrategy;
 import org.hibernate.dialect.temptable.spi.TemporaryTableStrategy;
 import org.hibernate.dialect.type.spi.OracleJdbcTypes;
+import org.hibernate.dialect.type.internal.OracleInstantAtUtcJdbcType;
+import org.hibernate.dialect.type.internal.OracleLocalTimeJdbcType;
+import org.hibernate.boot.spi.MetadataBuildingContext;
+import org.hibernate.type.descriptor.java.LocalTimeJavaType;
 import org.hibernate.dialect.unique.spi.UniqueDelegates;
 import org.hibernate.dialect.unique.spi.UniqueDelegate;
 import org.hibernate.engine.config.spi.ConfigurationService;
@@ -192,6 +207,9 @@ import static org.hibernate.type.SqlTypes.FLOAT;
 import static org.hibernate.type.SqlTypes.GEOMETRY;
 import static org.hibernate.type.SqlTypes.INTEGER;
 import static org.hibernate.type.SqlTypes.JSON;
+import static org.hibernate.type.SqlTypes.MATERIALIZED_BLOB;
+import static org.hibernate.type.SqlTypes.MATERIALIZED_CLOB;
+import static org.hibernate.type.SqlTypes.MATERIALIZED_NCLOB;
 import static org.hibernate.type.SqlTypes.NUMERIC;
 import static org.hibernate.type.SqlTypes.NVARCHAR;
 import static org.hibernate.type.SqlTypes.REAL;
@@ -287,6 +305,16 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 					supportsTypeIfExists() ? ExistenceCheckPlacement.BEFORE_NAME : ExistenceCheckPlacement.NONE
 			)
 	);
+	private final CteSupport cteSupport = CteSupport.builder()
+			.placement( CteSupport.Placement.TOP_LEVEL )
+			.recursiveFeatures(
+					CteSupport.RecursiveFeature.RECURSIVE,
+					CteSupport.RecursiveFeature.SEARCH,
+					CteSupport.RecursiveFeature.CYCLE
+			)
+			.requiresRecursiveKeyword( false )
+			.build();
+	private final MutationSyntaxSupport mutationSyntaxSupport = MutationSyntaxSupport.of( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );
 	private final UniqueDelegate uniqueDelegate = UniqueDelegates.createTable( this );
 	private final SequenceSupport oracleSequenceSupport = OracleSequenceSupport.getInstance(this);
 	private final StandardTableExporter oracleTableExporter = new StandardTableExporter( this ) {
@@ -368,6 +396,11 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 		return extended;
 	}
 
+	@Override
+	public KeyRotationSupport getKeyRotationSupport() {
+		return OracleKeyRotationSupport.INSTANCE;
+	}
+
 	public boolean isApplicationContinuity() {
 		return applicationContinuity;
 	}
@@ -412,6 +445,7 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 		functionFactory.tanh();
 		functionFactory.log();
 		functionFactory.log10_log();
+		functionFactory.rand_dbmsRandomValue();
 		functionFactory.soundex();
 		functionFactory.trim2();
 		functionFactory.initcap();
@@ -567,6 +601,13 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 	}
 
 	@Override
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.builder( super.getArithmeticSupport() )
+				.integerDivisionForm( ArithmeticSupport.IntegerDivisionForm.FLOOR )
+				.build();
+	}
+
+	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public SqlAstTranslatorFactory getSqlAstTranslatorFactory() {
 		return new StandardSqlAstTranslatorFactory() {
@@ -594,6 +635,13 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 	@SPI({ USE, IMPLEMENT })
 	public String currentTimestamp() {
 		return currentTimestampWithTimeZone();
+	}
+
+	/// The current date and time at UTC as a `TIMESTAMP` without a time zone,
+	/// whatever the time zone of the session.
+	@Override
+	public String currentUtcTimestamp() {
+		return "sys_extract_utc(systimestamp)";
 	}
 
 	@Override
@@ -691,6 +739,12 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 			case CLOB:
 				// Oracle doesn't like casting to clob
 				return "to_clob(?1)";
+			case NCLOB:
+				// Oracle doesn't like casting to nclob
+				return "to_nclob(?1)";
+			case BLOB:
+				// Oracle doesn't like casting to blob
+				return "to_blob(?1)";
 			case DATE:
 				if ( from == CastType.STRING ) {
 					return "to_date(?1,'YYYY-MM-DD')";
@@ -805,7 +859,7 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 				pattern.append( "(?3+numtodsinterval(?2,'second'))" );
 				break;
 			default:
-				throw new SemanticException( unit + " is not a legal field" );
+				throw new SemanticException( unit + " is not a legal field", (String) null );
 		}
 		return pattern.toString();
 	}
@@ -876,7 +930,7 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 				pattern.append( ")" );
 				break;
 			default:
-				throw new SemanticException( "Unrecognized field: " + unit );
+				throw new SemanticException( "Unrecognized field: " + unit, (String) null );
 		}
 		return pattern.toString();
 	}
@@ -896,7 +950,7 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 			case SECOND:
 				break;
 			default:
-				throw new SemanticException( unit + " is not a legal field" );
+				throw new SemanticException( unit + " is not a legal field", (String) null );
 		}
 		pattern.append( ")" );
 		pattern.append( unit.conversionFactor( toUnit, this ) );
@@ -981,6 +1035,75 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 		// We need the DDL type during runtime to produce the proper encoding in certain functions
 		ddlTypeRegistry.addDescriptor( StandardDdlTypes.simple( BIT, "number(1,0)", this ) );
 
+	}
+
+	/// Assessed for Oracle with the Oracle JDBC driver. Oracle uses the Julian
+	/// calendar before 1582-10-15, so that earlier dates keep their fields but
+	/// denote a different day in database arithmetic, hence the first day.
+	@Override
+	public TemporalPreservation getTemporalPreservation(JavaType<?> javaType, JdbcType jdbcType) {
+		var preservation = StandardTemporalPreservations.directLocal(
+				javaType,
+				jdbcType,
+				StandardTemporalPreservations.GREGORIAN_START
+		);
+		if ( preservation == TemporalPreservation.unknown()
+				&& StandardTemporalPreservations.isPair(
+						javaType,
+						jdbcType,
+						LocalTimeJavaType.class,
+						OracleLocalTimeJdbcType.class
+				) ) {
+			// Stored in a TIMESTAMP column, on the first day of 1970, and exchanged
+			// with the driver as a LocalDateTime. A LocalTime exchanged as such is not
+			// preserved: what is stored depends on the default time zone of the JVM.
+			preservation = TemporalPreservation.ofTime();
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.instant(
+					javaType,
+					jdbcType,
+					TimestampUtcAsOffsetDateTimeJdbcType.class,
+					TemporalPreservation.InstantBasis.NATIVE,
+					StandardTemporalPreservations.GREGORIAN_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// Held as its date and time at UTC in a plain TIMESTAMP column, for the
+			// columns which are part of a primary key, where Oracle does not allow
+			// a TIMESTAMP WITH TIME ZONE. Exchanged with the driver as a LocalDateTime.
+			preservation = StandardTemporalPreservations.instant(
+					javaType,
+					jdbcType,
+					OracleInstantAtUtcJdbcType.class,
+					TemporalPreservation.InstantBasis.UTC_CONVENTION,
+					StandardTemporalPreservations.GREGORIAN_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// The column keeps the instant, but the offset only to the minute, so
+			// an offset with seconds is lost. The later first day keeps clear of
+			// values whose date differs between UTC and their own offset around
+			// the start of the Gregorian calendar.
+			preservation = StandardTemporalPreservations.offsetOrZoned(
+					javaType,
+					jdbcType,
+					OffsetDateTimeJdbcType.class,
+					TemporalPreservation.Level.UNSUPPORTED,
+					StandardTemporalPreservations.TIMESTAMP_READ_SAFE_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// Stored in a TIMESTAMP WITH TIME ZONE column, on the first day of 1970.
+			// The column keeps the time at UTC, but the offset only to the minute.
+			preservation = StandardTemporalPreservations.offsetTime(
+					javaType,
+					jdbcType,
+					OffsetTimeJdbcType.class,
+					TemporalPreservation.Level.UNSUPPORTED
+			);
+		}
+		return preservation;
 	}
 
 	@Override
@@ -1118,9 +1241,22 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 		useValueLOB = configurationService.getSetting( ORACLE_VALUE_LOB_ENABLED, StandardConverters.BOOLEAN, true );
 
 		super.contributeTypes( typeContributions, serviceRegistry );
+		if ( MetadataBuildingContext.isTemporalPreservationEnabled( serviceRegistry ) ) {
+			// A LocalTime is exchanged with the driver as a LocalDateTime, since what the
+			// driver stores for a LocalTime depends on the default time zone of the JVM.
+			typeContributions.contributeJdbcType( OracleLocalTimeJdbcType.INSTANCE );
+		}
 		if ( ConfigurationHelper.getPreferredSqlTypeCodeForBoolean( serviceRegistry, this ) == BIT ) {
 			typeContributions.contributeJdbcType( OracleJdbcTypes.booleanType() );
 		}
+		// Values exceeding the maximum VARCHAR2 or RAW bind size must be bound as LOB
+		typeContributions.contributeJdbcType( OracleJdbcTypes.clob() );
+		typeContributions.contributeJdbcType( OracleJdbcTypes.nclob() );
+		typeContributions.contributeJdbcType( OracleJdbcTypes.blob() );
+		final var lobJdbcTypeRegistry = typeContributions.getTypeConfiguration().getJdbcTypeRegistry();
+		lobJdbcTypeRegistry.addDescriptor( MATERIALIZED_CLOB, OracleJdbcTypes.materializedClob() );
+		lobJdbcTypeRegistry.addDescriptor( MATERIALIZED_NCLOB, OracleJdbcTypes.materializedNClob() );
+		lobJdbcTypeRegistry.addDescriptor( MATERIALIZED_BLOB, OracleJdbcTypes.materializedBlob() );
 		typeContributions.contributeJdbcType( OracleJdbcTypes.xml() );
 		typeContributions.contributeJdbcTypeConstructor( OracleJdbcTypes.xmlArrayConstructor() );
 		if ( OracleJdbcTypes.isDriverUsable( serviceRegistry ) ) {
@@ -1283,8 +1419,26 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 
 	@Override
 	@SPI({ USE, IMPLEMENT })
+	public String createTail(IndexDdlRequest request) {
+		return request.online() ? " online" : "";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String dropIndexCommand(String table, String name, String qualifiedName, boolean online) {
+		return "drop index " + qualifiedName + ( online ? " online" : "" );
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
 	public String alterColumnType(AlterColumnTypeRequest request) {
 		return "modify " + request.columnName() + " " + request.columnType();
+	}
+
+	@Override
+	public boolean supports(InsertSelectExecution execution) {
+		// The Oracle driver appends a RETURNING clause, which Oracle rejects on INSERT ... SELECT.
+		return execution != InsertSelectExecution.GENERATED_KEYS && super.supports( execution );
 	}
 
 	@Override
@@ -1518,15 +1672,7 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 
 	@Override
 	public CteSupport getCteSupport() {
-		return CteSupport.builder()
-				.placement( CteSupport.Placement.TOP_LEVEL )
-				.recursiveFeatures(
-						CteSupport.RecursiveFeature.RECURSIVE,
-						CteSupport.RecursiveFeature.SEARCH,
-						CteSupport.RecursiveFeature.CYCLE
-				)
-				.requiresRecursiveKeyword( false )
-				.build();
+		return cteSupport;
 	}
 
 	@Override
@@ -1753,7 +1899,7 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 
 	@Override
 	public MutationSyntaxSupport getMutationSyntaxSupport() {
-		return MutationSyntaxSupport.of( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );
+		return mutationSyntaxSupport;
 	}
 
 	public int getDriverMajorVersion() {
@@ -1822,9 +1968,12 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 	@Override
 	@SPI({ USE, IMPLEMENT })
 	public String getSetOperatorSqlString(SetOperator setOperator) {
-		return setOperator == SetOperator.EXCEPT && getVersion().isBefore( 21 )
-				? "minus"
-				: super.getSetOperatorSqlString( setOperator );
+		// EXCEPT and EXCEPT ALL fail after a parenthesized operand on Oracle 23.
+		return switch ( setOperator ) {
+			case EXCEPT -> "minus";
+			case EXCEPT_ALL -> "minus all";
+			default -> super.getSetOperatorSqlString( setOperator );
+		};
 	}
 
 	@Override

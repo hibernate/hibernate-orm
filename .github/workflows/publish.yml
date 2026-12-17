@@ -1,0 +1,34 @@
+# Use the GitHub ref as the publishing target. Maintainers and the shared scheduler
+# both dispatch this entry point, and the reusable workflow submits the request.
+name: Publish release or snapshot
+run-name: "${{ inputs.operation }}${{ inputs.dry-run && ' dry run' || '' }} / ${{ github.ref_name }}"
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [Release, Snapshot]
+        required: true
+      dry-run:
+        description: Dry run
+        type: boolean
+        default: false
+      version:
+        description: Version (leave blank to rely on inference, available for snapshots or for patch releases x.y.1+ on some branches)
+        type: string
+      highlights:
+        description: Optional release highlights
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    uses: hibernate/.github/.github/workflows/publish-project.yml@main
+    with:
+      operation: ${{ inputs.operation }}
+      dry-run: ${{ inputs.dry-run }}
+      version: ${{ inputs.version }}
+      highlights: ${{ inputs.highlights }}
+    secrets: inherit

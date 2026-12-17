@@ -25,9 +25,6 @@ import org.hibernate.query.sqm.tree.spi.select.SqmAliasedNode;
 import org.hibernate.query.sqm.tree.spi.select.SqmSubQuery;
 import org.hibernate.spi.NavigablePath;
 
-import jakarta.persistence.criteria.Join;
-import jakarta.persistence.criteria.Root;
-
 /**
  * Container for indexing needed while building an SQM tree.
  *
@@ -52,7 +49,7 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 	}
 
 	private String handleAliasCaseSensitivity(String alias) {
-		return jpaCompliance.isJpaQueryComplianceEnabled()
+		return alias != null && jpaCompliance.isJpaQueryComplianceEnabled()
 				? alias.toLowerCase( Locale.getDefault() )
 				: alias;
 	}
@@ -205,7 +202,7 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 
 		var parentProcessingState = associatedProcessingState.getParentProcessingState();
 		if ( searchParent && parentProcessingState != null ) {
-			X parentRegistered;
+			SqmFrom<?, ?> parentRegistered;
 			do {
 				parentRegistered =
 						parentProcessingState.getPathRegistry()
@@ -215,7 +212,8 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 			while (parentProcessingState != null && parentRegistered == null);
 			if ( parentRegistered != null ) {
 				// If a parent query contains the alias, we need to create a correlation on the subquery
-				final var correlated = correlate( parentRegistered );
+				final var subquery = (SqmSubQuery<?>) associatedProcessingState.getProcessingQuery();
+				final var correlated = subquery.correlate( parentRegistered );
 				register( correlated );
 				//noinspection unchecked
 				return (X) correlated;
@@ -233,19 +231,6 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 		return null;
 	}
 
-	private <X extends SqmFrom<?, ?>> SqmFrom<?, ?> correlate(X parentRegistered) {
-		final var selectQuery = (SqmSubQuery<?>) associatedProcessingState.getProcessingQuery();
-		if ( parentRegistered instanceof Root<?> root ) {
-			return selectQuery.correlate( root );
-		}
-		else if ( parentRegistered instanceof Join<?, ?> join ) {
-			return selectQuery.correlate( join );
-		}
-		else {
-			throw new UnsupportedOperationException( "Can't correlate from node: " + parentRegistered );
-		}
-	}
-
 	@Override
 	public <X extends SqmFrom<?, ?>> @Nullable X findFromExposing(String navigableName) {
 		// todo (6.0) : atm this checks every from-element every time, the idea being to make sure there
@@ -258,7 +243,8 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 			if ( definesAttribute( fromElement.getReferencedPathSource(), navigableName ) ) {
 				if ( found != null ) {
 					throw new SemanticException( "Ambiguous unqualified attribute reference '" + navigableName +
-							"' (qualify the attribute reference by an identification variable)" );
+							"' (qualify the attribute reference by an identification variable)",
+							associatedProcessingState.getCreationState() instanceof SemanticQueryBuilder<?> builder ? builder.getQuery() : null );
 				}
 				found = fromElement;
 			}
@@ -285,6 +271,23 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 	}
 
 	@Override
+	public List<SqmFrom<?, ?>> findAllFromExposing(String navigableName) {
+		final List<SqmFrom<?, ?>> found = new ArrayList<>();
+		for ( var fromElement : sqmFromByPath.values() ) {
+			if ( definesAttribute( fromElement.getReferencedPathSource(), navigableName ) ) {
+				found.add( fromElement );
+			}
+		}
+		if ( found.isEmpty() ) {
+			final var processingState = associatedProcessingState.getParentProcessingState();
+			if ( processingState != null ) {
+				return processingState.getPathRegistry().findAllFromExposing( navigableName );
+			}
+		}
+		return found;
+	}
+
+	@Override
 	public <X extends SqmFrom<?, ?>> X resolveFrom(NavigablePath navigablePath, Function<NavigablePath, SqmFrom<?, ?>> creator) {
 		final var existing = sqmFromByPath.get( navigablePath );
 		if ( existing != null ) {
@@ -303,7 +306,8 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 	public <X extends SqmFrom<?, ?>> X resolveFromByPath(NavigablePath navigablePath) {
 		final X from = findFromByPath( navigablePath );
 		if ( from == null ) {
-			throw new SemanticException( "Cannot resolve find from by navigable path '" + navigablePath + "'" );
+			throw new SemanticException( "Cannot resolve find from by navigable path '" + navigablePath + "'",
+					associatedProcessingState.getCreationState() instanceof SemanticQueryBuilder<?> builder ? builder.getQuery() : null );
 		}
 		return from;
 	}
@@ -319,7 +323,8 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 		else {
 			final var lhs = path.getLhs();
 			if ( lhs == null ) {
-				throw new SemanticException( "Cannot resolve path '" + path + "'" );
+				throw new SemanticException( "Cannot resolve path '" + path + "'",
+						associatedProcessingState.getCreationState() instanceof SemanticQueryBuilder<?> builder ? builder.getQuery() : null );
 			}
 			final var sqmFrom = resolveFrom( lhs ).join( path.getNavigablePath().getLocalName() );
 			register( sqmFrom );
@@ -339,7 +344,7 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 		final String aliasToUse = handleAliasCaseSensitivity( alias );
 		for ( int i = 0; i < simpleSelectionNodes.size(); i++ ) {
 			final var node = simpleSelectionNodes.get( i );
-			if ( aliasToUse.equals( node.getAlias() ) ) {
+			if ( aliasToUse.equals( handleAliasCaseSensitivity( node.getAlias() ) ) ) {
 				return node;
 			}
 		}
@@ -353,7 +358,7 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 			// NOTE: 1-based
 			for ( int i = 0; i < simpleSelectionNodes.size(); i++ ) {
 				final var node = simpleSelectionNodes.get( i );
-				if ( aliasToUse.equals( node.getAlias() ) ) {
+				if ( aliasToUse.equals( handleAliasCaseSensitivity( node.getAlias() ) ) ) {
 					return i + 1;
 				}
 			}

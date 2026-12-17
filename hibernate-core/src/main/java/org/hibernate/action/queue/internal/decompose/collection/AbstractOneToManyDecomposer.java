@@ -111,7 +111,7 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 						writeIndexOrdinal,
 						ordinalBase,
 						session,
-						operations
+						operations::add
 				);
 			}
 		}
@@ -127,7 +127,7 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 					writeIndexOrdinal,
 					ordinalBase,
 					session,
-					operations
+					operations::add
 			) );
 		}
 		else {
@@ -170,13 +170,13 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 			int writeIndexOrdinal,
 			int ordinalBase,
 			SharedSessionContractImplementor session,
-			List<FlushOperation> operations) {
+			Consumer<FlushOperation> operationConsumer) {
 		final var jdbcOperations = selectJdbcOperations( entry, session );
 		final var insertRowPlan = jdbcOperations.insertRowPlan();
 		if ( insertRowPlan != null
 				&& ( inclusionAlreadyTested
 						|| collection.includeInRecreate( entry, entryPosition, collection, attribute ) ) ) {
-			operations.add( new FlushOperation(
+			operationConsumer.accept( new FlushOperation(
 					jdbcOperations.tableDescriptor(),
 					MutationKind.UPDATE,
 					insertRowPlan.jdbcOperation(),
@@ -199,12 +199,12 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 					entryPosition,
 					ordinalBase,
 					session,
-					operations::add
+					operationConsumer
 			);
 		}
 
 		if ( jdbcOperations.updateIndexPlan() != null ) {
-			operations.add( new FlushOperation(
+			operationConsumer.accept( new FlushOperation(
 					jdbcOperations.tableDescriptor(),
 					MutationKind.UPDATE_ORDER,
 					jdbcOperations.updateIndexPlan().jdbcOperation(),
@@ -239,7 +239,6 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 		var postUpdateHandling = new PostCollectionUpdateHandling(
 				persister,
 				collection,
-				key,
 				action.getAffectedOwner(),
 				action.getAffectedOwnerId(),
 				DecompositionSupport.generateCacheKey( action, session )
@@ -265,17 +264,7 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 		}
 		else if ( !persister.isAffectedByEnabledFilters( session ) && collection.empty() ) {
 			if ( !action.isEmptySnapshot() ) {
-				final var removeOperation = buildRemoveOperation( persister.getCollectionTableDescriptor() );
-				if ( removeOperation != null ) {
-					operations.add( new FlushOperation(
-							persister.getCollectionTableDescriptor(),
-							MutationKind.UPDATE,
-							removeOperation,
-							new RemoveBindPlan( key, persister, mutationPlanContributor ),
-							calculateOrdinal( ordinalBase, Slot.DELETE ),
-							"RemoveAllRows(" + persister.getRolePath() + ")"
-					) );
-				}
+				planRemoveAll( key, ordinalBase, operations::add );
 			}
 		}
 		else {
@@ -343,11 +332,19 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 				planRemoveAll( key, ordinalBase, operationConsumer );
 			}
 			collection.preInsert( persister );
-			replaceAll.currentRows().forEach( (entry, position) -> planInsert(
+			final var attribute = persister.getAttributeMapping();
+			final int insertOrdinal = calculateOrdinal( ordinalBase, Slot.INSERT );
+			final int writeIndexOrdinal = calculateOrdinal( ordinalBase, Slot.WRITEINDEX );
+			// like a recreation, write the index columns of an inverse collection
+			replaceAll.currentRows().forEach( (entry, position) -> planRecreateEntry(
 					entry,
 					position,
+					true,
 					collection,
 					key,
+					attribute,
+					insertOrdinal,
+					writeIndexOrdinal,
 					ordinalBase,
 					session,
 					operationConsumer
@@ -359,14 +356,25 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 		);
 	}
 
-	private void planRemoveAll(
+	/// Plans the removal of every row of the collection as part of an update,
+	/// with one operation for each table which holds its rows.
+	protected void planRemoveAll(
 			Object key,
 			int ordinalBase,
 			Consumer<FlushOperation> operationConsumer) {
-		final var removeOperation = buildRemoveOperation( persister.getCollectionTableDescriptor() );
+		final var tableDescriptor = persister.getCollectionTableDescriptor();
+		planRemoveAll( tableDescriptor, buildRemoveOperation( tableDescriptor ), key, ordinalBase, operationConsumer );
+	}
+
+	protected final void planRemoveAll(
+			TableDescriptor tableDescriptor,
+			MutationOperation removeOperation,
+			Object key,
+			int ordinalBase,
+			Consumer<FlushOperation> operationConsumer) {
 		if ( removeOperation != null ) {
 			operationConsumer.accept( new FlushOperation(
-					persister.getCollectionTableDescriptor(),
+					tableDescriptor,
 					MutationKind.UPDATE,
 					removeOperation,
 					new RemoveBindPlan( key, persister, mutationPlanContributor ),
@@ -377,16 +385,19 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 	}
 
 	private void applyFrozenChangeSet(
-			CollectionChangeSet changeSet,
+			CollectionChangeSet frozenChangeSet,
 			PersistentCollection<?> collection,
 			Object key,
 			int ordinalBase,
 			SharedSessionContractImplementor session,
 			Consumer<FlushOperation> operationConsumer) {
-		if ( changeSet.isEmpty() ) {
+		if ( frozenChangeSet.isEmpty() ) {
 			return;
 		}
-		if ( persister.hasIndex() && hasNumericChangeSetIndexes( changeSet ) ) {
+		final var changeSet = replacementsAsRemovalsAndAdditions( frozenChangeSet );
+		final boolean map = persister.getCollectionSemantics().getCollectionClassification().isMap();
+		// the keys of a map are not positions, even when they are numbers
+		if ( !map && persister.hasIndex() && hasNumericChangeSetIndexes( changeSet ) ) {
 			applyIndexedChangeSet( changeSet, collection, key, ordinalBase, session, operationConsumer );
 			return;
 		}
@@ -412,12 +423,11 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 				) );
 			}
 		}
-		final boolean map = persister.getCollectionSemantics().getCollectionClassification().isMap();
 		for ( var addition : changeSet.additions() ) {
 			final Object rowValue = map
-					? new SimpleImmutableEntry<>( addition.index(), addition.element() )
+					? new SimpleImmutableEntry<>( addition.rowKey(), addition.element() )
 					: addition.element();
-			final int rowPosition = addition.index() instanceof Number number ? number.intValue() : -1;
+			final int rowPosition = map ? -1 : addition.bindingPosition();
 			planInsert(
 					rowValue,
 					rowPosition,
@@ -438,12 +448,31 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 							jdbcOperations.tableDescriptor(),
 							jdbcOperations.updateIndexPlan(),
 							calculateOrdinal( ordinalBase, Slot.WRITEINDEX ),
-							"WriteIndex[" + addition.index() + "](" + persister.getRolePath() + ")",
+							"WriteIndex[" + addition.rowKey() + "](" + persister.getRolePath() + ")",
 							operationConsumer
 					);
 				}
 			}
 		}
+	}
+
+	/// A one-to-many has no row of its own to update when an element is replaced by another entity.
+	/// The old element leaves the collection, and the new element joins it at the same index.
+	private static CollectionChangeSet replacementsAsRemovalsAndAdditions(CollectionChangeSet changeSet) {
+		if ( changeSet.valueChanges().isEmpty() ) {
+			return changeSet;
+		}
+		final var removals = new ArrayList<>( changeSet.removals() );
+		final var additions = new ArrayList<>( changeSet.additions() );
+		for ( var valueChange : changeSet.valueChanges() ) {
+			if ( valueChange.oldValue() != null ) {
+				removals.add( valueChange.replacedRow() );
+			}
+			additions.add( new CollectionChangeSet.Addition(
+					valueChange.newValue(), valueChange.rowKey(), valueChange.entryPosition()
+			) );
+		}
+		return new CollectionChangeSet( removals, additions, changeSet.shifts(), List.of() );
 	}
 
 	private void planInsert(
@@ -515,7 +544,7 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 			}
 		}
 		for ( var addition : changeSet.additions() ) {
-			if ( !( addition.index() instanceof Number ) ) {
+			if ( !( addition.rowKey() instanceof Number ) ) {
 				return false;
 			}
 		}
@@ -533,6 +562,8 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 			int ordinalBase,
 			SharedSessionContractImplementor session,
 			Consumer<FlushOperation> operationConsumer) {
+		contributeIndexChanges( collection, key, ordinalBase, session, operationConsumer );
+		contributeElementRevisions( collection, key, ordinalBase, session, operationConsumer );
 		mutationPlanContributor.contributeCollectionChange(
 				new CollectionMutationPlanContributor.CollectionChangeContext(
 						persister,
@@ -730,17 +761,17 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 								collection,
 								key,
 								addition.element(),
-								( (Number) addition.index() ).intValue()
+								addition.bindingPosition()
 						),
 						insertOrdinal,
-						"InsertRow[" + addition.index() + "](" + persister.getRolePath() + ")"
+						"InsertRow[" + addition.rowKey() + "](" + persister.getRolePath() + ")"
 				) );
 				contributeAdditionalInsert(
 						jdbcOperations,
 						collection,
 						key,
 						addition.element(),
-						( (Number) addition.index() ).intValue(),
+						addition.bindingPosition(),
 						ordinalBase,
 						session,
 						operationConsumer
@@ -751,11 +782,11 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 						collection,
 						key,
 						addition.element(),
-						( (Number) addition.index() ).intValue(),
+						addition.bindingPosition(),
 						jdbcOperations.tableDescriptor(),
 						jdbcOperations.updateIndexPlan(),
 						writeIndexOrdinal,
-						"WriteIndex[" + addition.index() + "](" + persister.getRolePath() + ")",
+						"WriteIndex[" + addition.rowKey() + "](" + persister.getRolePath() + ")",
 						operationConsumer
 				);
 			}
@@ -816,6 +847,10 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 			}
 		}
 
+		if ( !operations.isEmpty() ) {
+			contributeIndexChanges( collection, key, ordinalBase, session, operations::add );
+			contributeElementRevisions( collection, key, ordinalBase, session, operations::add );
+		}
 		operations.forEach( operationConsumer );
 	}
 
@@ -925,6 +960,50 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 			else {
 				MODEL_MUTATION_LOGGER.noRowsToDelete();
 			}
+		}
+	}
+
+	private void contributeIndexChanges(PersistentCollection<?> collection, Object key, int ordinalBase,
+			SharedSessionContractImplementor session, Consumer<FlushOperation> operationConsumer) {
+		if ( persister.hasAuditedIndex() ) {
+			final var snapshot = persister.getReplacementIndexSnapshot( collection, key, session );
+			operationConsumer.accept( DecompositionSupport.createNoOpCallbackCarrier(
+					persister.getCollectionTableDescriptor(),
+					ordinalBase * 1_000 + 900,
+					executionSession -> {
+						persister.visitElementsWithChangedIndex( collection, key, snapshot, executionSession,
+								(entry, element) -> executionSession.getAuditWorkQueue().indexedElementChanged( entry ) );
+					}
+			) );
+		}
+	}
+
+	/// Records the elements whose rows are written by the planned operations,
+	/// when a revision of an element holds a column written by the collection.
+	private void contributeElementRevisions(PersistentCollection<?> collection, Object key, int ordinalBase,
+			SharedSessionContractImplementor session, Consumer<FlushOperation> operationConsumer) {
+		if ( persister.hasElementRevisions() ) {
+			// the snapshot of the collection is replaced when the operations complete
+			final var elements = persister.getWrittenElements( collection, key, session );
+			if ( !elements.isEmpty() ) {
+				operationConsumer.accept( DecompositionSupport.createNoOpCallbackCarrier(
+						persister.getCollectionTableDescriptor(),
+						ordinalBase * 1_000 + 900,
+						executionSession -> persister.recordElementRevisions( elements, executionSession )
+				) );
+			}
+		}
+	}
+
+	/// Records the elements whose rows are written by the removal of every row
+	/// of a collection, when a revision of an element holds a column written
+	/// by the collection. The elements are identified just before the removal.
+	protected final void recordRemovedElementRevisions(FlushOperation removeOperation, Object key) {
+		if ( persister.hasElementRevisions() ) {
+			removeOperation.setPreExecutionCallback( executionSession -> {
+				persister.recordElementRevisions( persister.getRemovedElements( key, executionSession ), executionSession );
+				return true;
+			} );
 		}
 	}
 
@@ -1242,6 +1321,9 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 			elementType.getIdentifierMapping().forEachColumn( (index, selectableMapping) -> {
 				updateBuilder.addKeyRestriction( selectableMapping );
 			} );
+			if ( persister.isIndexWrittenWithKeyRestriction() ) {
+				updateBuilder.addKeyRestrictionsLeniently( attributeMapping.getKeyDescriptor().getKeyPart() );
+			}
 
 			return new CollectionJdbcOperations.UpdateRowPlan(
 					updateBuilder.buildMutation().createMutationOperation( null, factory ),
@@ -1290,6 +1372,17 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 				jdbcValueBindings::bindRestriction,
 				session
 		);
+		if ( persister.isIndexWrittenWithKeyRestriction() ) {
+			attributeMapping.getKeyDescriptor().getKeyPart().decompose(
+					key,
+					(valueIndex, jdbcValue, jdbcValueMapping) -> {
+						if ( !jdbcValueMapping.isFormula() ) {
+							jdbcValueBindings.bindRestriction( valueIndex, jdbcValue, jdbcValueMapping );
+						}
+					},
+					session
+			);
+		}
 	}
 
 	/// Generates operation to perform "delete" SQL in the form -

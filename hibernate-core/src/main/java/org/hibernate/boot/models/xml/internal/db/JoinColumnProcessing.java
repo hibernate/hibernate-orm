@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.hibernate.MappingException;
 import org.hibernate.annotations.JoinColumnOrFormula;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbForeignKeyImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbJoinColumnImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbMapKeyJoinColumnImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbPrimaryKeyJoinColumnImpl;
@@ -162,9 +163,15 @@ public class JoinColumnProcessing {
 	 */
 	public static void applyPrimaryKeyJoinColumns(
 			List<JaxbPrimaryKeyJoinColumnImpl> jaxbJoinColumns,
+			JaxbForeignKeyImpl jaxbPrimaryKeyForeignKey,
 			MutableMemberDetails memberDetails,
 			XmlDocumentContext xmlDocumentContext) {
-		if ( CollectionHelper.isEmpty( jaxbJoinColumns ) ) {
+		// A <primary-key-foreign-key/> without any <primary-key-join-column/> becomes an empty container
+		//   @PrimaryKeyJoinColumns(value = {}, foreignKey = @ForeignKey(...))
+		// which maps the association to the primary key with defaulted join columns.
+		// Without either element nothing is applied: a @PrimaryKeyJoinColumns would turn the association
+		// into a true one-to-one.
+		if ( CollectionHelper.isEmpty( jaxbJoinColumns ) && jaxbPrimaryKeyForeignKey == null ) {
 			return;
 		}
 
@@ -174,10 +181,22 @@ public class JoinColumnProcessing {
 				xmlDocumentContext.getModelBuildingContext()
 		);
 
+		// creates on the attribute
+		//   @PrimaryKeyJoinColumns(
+		//       value = { @PrimaryKeyJoinColumn(...), ... },   // from <primary-key-join-column/>
+		//       foreignKey = @ForeignKey(...)                  // from <primary-key-foreign-key/>, if present
+		//   )
+		// There is no @PrimaryKeyForeignKey annotation, PrimaryKeyJoinColumns#foreignKey carries it instead.
 		columnsUsage.value( transformPrimaryKeyJoinColumns(
 				jaxbJoinColumns,
 				xmlDocumentContext
 		) );
+		if ( jaxbPrimaryKeyForeignKey != null ) {
+			columnsUsage.foreignKey( ForeignKeyProcessing.createNestedForeignKeyAnnotation(
+					jaxbPrimaryKeyForeignKey,
+					xmlDocumentContext
+			) );
+		}
 	}
 
 	private static final PrimaryKeyJoinColumn[] NO_PRIMARY_KEY_JOIN_COLUMNS = new PrimaryKeyJoinColumn[0];
@@ -200,18 +219,33 @@ public class JoinColumnProcessing {
 
 	public static void applyMapKeyJoinColumns(
 			List<JaxbMapKeyJoinColumnImpl> jaxbJoinColumns,
+			JaxbForeignKeyImpl jaxbMapKeyForeignKey,
 			MutableMemberDetails memberDetails,
 			XmlDocumentContext xmlDocumentContext) {
-		if ( CollectionHelper.isEmpty( jaxbJoinColumns ) ) {
+		if ( CollectionHelper.isEmpty( jaxbJoinColumns ) && jaxbMapKeyForeignKey == null ) {
 			return;
 		}
 
+		final var modelsContext = xmlDocumentContext.getModelBuildingContext();
+		// A <map-key-foreign-key/> without <map-key-join-column/> only supplements the mapping:
+		// keep the join columns already declared (in override mode, by annotations)
+		final MapKeyJoinColumn[] joinColumns = CollectionHelper.isEmpty( jaxbJoinColumns )
+				? memberDetails.getRepeatedAnnotationUsages( JpaAnnotations.MAP_KEY_JOIN_COLUMN, modelsContext )
+				: transformMapKeyJoinColumns( jaxbJoinColumns, xmlDocumentContext );
+
+		// There is no @MapKeyForeignKey, the foreign key is carried by @MapKeyJoinColumns#foreignKey
 		final MapKeyJoinColumnsJpaAnnotation joinColumnsUsage = (MapKeyJoinColumnsJpaAnnotation) memberDetails.replaceAnnotationUsage(
 				JpaAnnotations.MAP_KEY_JOIN_COLUMN,
 				JpaAnnotations.MAP_KEY_JOIN_COLUMNS,
-				xmlDocumentContext.getModelBuildingContext()
+				modelsContext
 		);
-		joinColumnsUsage.value( transformMapKeyJoinColumns( jaxbJoinColumns, xmlDocumentContext ) );
+		joinColumnsUsage.value( joinColumns );
+		if ( jaxbMapKeyForeignKey != null ) {
+			joinColumnsUsage.foreignKey( ForeignKeyProcessing.createNestedForeignKeyAnnotation(
+					jaxbMapKeyForeignKey,
+					xmlDocumentContext
+			) );
+		}
 	}
 
 	private static final MapKeyJoinColumn[] NO_KEY_JOIN_COLUMNS = new MapKeyJoinColumn[0];

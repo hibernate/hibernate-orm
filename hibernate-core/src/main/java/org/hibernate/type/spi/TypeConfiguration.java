@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
@@ -45,8 +46,9 @@ import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.internal.SessionFactoryRegistry;
-import org.hibernate.jpa.spi.JpaCompliance;
+import org.hibernate.internal.util.config.ConfigurationHelper;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.JdbcMapping;
@@ -472,7 +474,7 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 	 * <p>
 	 * Each stage or phase is considered a scope for the {@link TypeConfiguration}.
 	 */
-	private static class Scope implements JdbcTypeIndicators, Serializable {
+	private static class Scope implements JdbcTypeIndicators, WrapperOptions, Serializable {
 		private final TypeConfiguration typeConfiguration;
 
 		private transient MetadataBuildingContext metadataBuildingContext;
@@ -486,6 +488,47 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 		@Nonnull
 		public TypeConfiguration getTypeConfiguration() {
 			return typeConfiguration;
+		}
+
+		@Override
+		@Nonnull
+		public SharedSessionContractImplementor getSession() {
+			throw new UnsupportedOperationException( "No session" );
+		}
+
+		@Override
+		public boolean isTemporalPreservationEnabled() {
+			return sessionFactory == null
+					? MetadataBuildingContext.isTemporalPreservationEnabled(
+							metadataBuildingContext.getBootstrapContext().getServiceRegistry() )
+					: sessionFactory.getSessionFactoryOptions().isTemporalPreservationEnabled();
+		}
+
+		@Override
+		public boolean useLanguageTagForLocale() {
+			return sessionFactory == null
+					? metadataBuildingContext.isPreferLocaleLanguageTagEnabled()
+					: sessionFactory.getSessionFactoryOptions().isPreferLocaleLanguageTagEnabled();
+		}
+
+		@Override
+		public TimeZone getJdbcTimeZone() {
+			return sessionFactory == null
+					? ConfigurationHelper.getJdbcTimeZone( metadataBuildingContext.getBootstrapContext()
+							.getConfigurationService().getSettings() )
+					: sessionFactory.getSessionFactoryOptions().getJdbcTimeZone();
+		}
+
+		@Override
+		@Nonnull
+		public FormatMapper getJsonFormatMapper() {
+			return getSessionFactory().getSessionFactoryOptions().getJsonFormatMapper();
+		}
+
+		@Override
+		@Nonnull
+		public FormatMapper getXmlFormatMapper() {
+			return getSessionFactory().getSessionFactoryOptions().getXmlFormatMapper();
 		}
 
 		@Override
@@ -614,16 +657,6 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 			}
 		}
 
-		private JpaCompliance getJpaCompliance() {
-			if ( metadataBuildingContext != null ) {
-				return metadataBuildingContext.getBootstrapContext().getJpaCompliance();
-			}
-			else if ( sessionFactory != null ) {
-				return sessionFactory.getSessionFactoryOptions().getJpaCompliance();
-			}
-			return null;
-		}
-
 		private void setMetadataBuildingContext(MetadataBuildingContext context) {
 			metadataBuildingContext = context;
 			if ( context != null ) {
@@ -631,7 +664,9 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 			}
 		}
 
-		private SessionFactoryImplementor getSessionFactory() {
+		@Override
+		@Nonnull
+		public SessionFactoryImplementor getSessionFactory() {
 			if ( sessionFactory == null ) {
 				if ( sessionFactoryName == null && sessionFactoryUuid == null ) {
 					throw new HibernateException( "TypeConfiguration was not yet scoped to SessionFactory" );
@@ -835,15 +870,6 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 
 	private static <J> BasicType<J> checkExisting(Class<J> javaClass, BasicType<?> existing) {
 		if ( existing.getJavaType() != canonicalize( javaClass ) ) {
-			throw new IllegalStateException( "Type registration was corrupted for: " + javaClass.getName() );
-		}
-		@SuppressWarnings("unchecked") // safe, we just checked
-		final var basicType = (BasicType<J>) existing;
-		return basicType;
-	}
-
-	private static <J> BasicType<J> checkExistingExact(Class<J> javaClass, BasicType<?> existing) {
-		if ( existing.getJavaType() != javaClass ) {
 			throw new IllegalStateException( "Type registration was corrupted for: " + javaClass.getName() );
 		}
 		@SuppressWarnings("unchecked") // safe, we just checked
@@ -1056,8 +1082,14 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 		return getSessionFactory().getSessionFactoryOptions().getXmlFormatMapper();
 	}
 
+	/**
+	 * Options for binding and extracting values without a session.
+	 * During boot, the options come from the metadata building context.
+	 * JSON and XML format mappers are available once this type configuration
+	 * is scoped to the session factory.
+	 */
 	@Internal
 	public final WrapperOptions getWrapperOptions() {
-		return getSessionFactory().getWrapperOptions();
+		return scope;
 	}
 }

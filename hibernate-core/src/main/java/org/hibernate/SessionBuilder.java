@@ -168,6 +168,8 @@ public interface SessionBuilder extends CommonBuilder {
 	 *
 	 * @return {@code this}, for method chaining
 	 * @since 6.4
+	 *
+	 * @see org.hibernate.SessionCreationOption.TenantId
 	 */
 	@Override
 	@Nonnull
@@ -256,6 +258,8 @@ public interface SessionBuilder extends CommonBuilder {
 	 * @see Session#setFetchBatchSize(int)
 	 *
 	 * @since 7.2
+	 *
+	 * @see org.hibernate.SessionCreationOption.FetchBatchSize
 	 */
 	@Nonnull
 	SessionBuilder defaultBatchFetchSize(int defaultBatchFetchSize);
@@ -269,6 +273,8 @@ public interface SessionBuilder extends CommonBuilder {
 	 * @see Session#setSubselectFetchingEnabled(boolean)
 	 *
 	 * @since 7.2
+	 *
+	 * @see org.hibernate.SessionCreationOption.PreferredFetchMethod
 	 */
 	@Nonnull
 	SessionBuilder subselectFetchEnabled(boolean subselectFetchEnabled);
@@ -278,6 +284,8 @@ public interface SessionBuilder extends CommonBuilder {
 	 * {@linkplain org.hibernate.annotations.Temporal temporal} entity data.
 	 * Instances of temporal entities retrieved in the session represent the
 	 * revisions effective at the given instant.
+	 *
+	 * @see org.hibernate.SessionCreationOption.EffectiveAt
 	 */
 	@Nonnull
 	SessionBuilder asOf(@Nullable Instant instant);
@@ -289,6 +297,8 @@ public interface SessionBuilder extends CommonBuilder {
 	 * temporal} or {@linkplain org.hibernate.annotations.Audited audited}
 	 * entity data. Instances of temporal or audited entities retrieved in
 	 * the session represent the state effective at the given changeset.
+	 *
+	 * @see org.hibernate.SessionCreationOption.EffectiveChangeset
 	 */
 	@Nonnull
 	SessionBuilder atChangeset(@Nullable Object changesetId);

@@ -2,7 +2,6 @@ package org.hibernate.boot.internal;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -31,15 +30,18 @@ import org.hibernate.SessionEventListener;
 import org.hibernate.SessionFactoryObserver;
 import org.hibernate.audit.AuditStrategy;
 import org.hibernate.StatementObserver;
+import org.hibernate.boot.ConflictingInterceptorSettingsException;
 import org.hibernate.boot.model.internal.TemporalHelper;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.temporal.TemporalTableStrategy;
 import org.hibernate.context.spi.MultiTenancy;
 import org.hibernate.cfg.GraphParserSettings;
 import org.hibernate.context.spi.TenantCredentialsMapper;
+import org.hibernate.context.spi.TenantDataSourceMapper;
 import org.hibernate.context.spi.TenantSchemaMapper;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
+import org.hibernate.type.internal.TemporalPreservationSettings;
 import org.hibernate.type.TimeZoneStorageStrategy;
 import org.hibernate.annotations.CacheLayout;
 import org.hibernate.boot.registry.StandardServiceRegistry;
@@ -60,7 +62,8 @@ import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.jdbc.env.spi.JdbcMetadata;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.internal.StatisticalLoggingSessionEventListener;
-import org.hibernate.internal.EmptyInterceptor;
+import org.hibernate.callback.internal.ConfiguredInterceptorImpl;
+import org.hibernate.callback.spi.ConfiguredInterceptor;
 import org.hibernate.internal.util.NullnessHelper;
 import org.hibernate.internal.util.config.ConfigurationHelper;
 import org.hibernate.jpa.HibernateHints;
@@ -70,6 +73,8 @@ import org.hibernate.jpa.internal.util.CacheModeHelper;
 import org.hibernate.jpa.spi.JpaCompliance;
 import org.hibernate.jpa.spi.MutableJpaCompliance;
 import org.hibernate.proxy.EntityNotFoundDelegate;
+import org.hibernate.cfg.CheckHandling;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.query.spi.ImmutableEntityUpdateQueryHandlingMode;
 import org.hibernate.query.criteria.ValueHandlingMode;
 import org.hibernate.query.hql.spi.HqlTranslator;
@@ -164,12 +169,10 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 
 	// Statistics/Interceptor/observers
 	private boolean statisticsEnabled;
-	@Nullable
-	private Interceptor interceptor;
+	@Nonnull
+	private ConfiguredInterceptor configuredInterceptor;
 	@Nullable
 	private StatementObserver statementObserver;
-	@Nullable
-	private Supplier<? extends Interceptor> statelessInterceptorSupplier;
 	@Nullable
 	private StatementInspector statementInspector;
 	@Nullable
@@ -212,12 +215,8 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 
 	// multi-tenancy
 	private boolean multiTenancyEnabled;
-	@Nullable
-	private CurrentTenantIdentifierResolver<Object> currentTenantIdentifierResolver;
-	@Nullable
-	private TenantSchemaMapper<Object> tenantSchemaMapper;
-	@Nullable
-	private TenantCredentialsMapper<Object> tenantCredentialsMapper;
+	@Nonnull
+	private final MultiTenancy multiTenancy;
 
 	// Queries
 	@Nullable
@@ -237,6 +236,7 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 	private final Boolean useOfJdbcNamedParametersEnabled;
 	private boolean namedQueryStartupCheckingEnabled;
 	private final boolean preferJavaTimeJdbcTypes;
+	private final boolean temporalPreservationEnabled;
 	@Nonnull
 	private final DirectJavaTimeJdbcSupport directJavaTimeJdbcSupport;
 	private final boolean preferNativeEnumTypes;
@@ -291,6 +291,8 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 	@Nonnull
 	private final ValueHandlingMode criteriaValueHandlingMode;
 	@Nonnull
+	private final CheckHandling finalPersistentFieldsHandling;
+	@Nonnull
 	private final ImmutableEntityUpdateQueryHandlingMode immutableEntityUpdateQueryHandlingMode;
 
 	@Nullable
@@ -334,12 +336,16 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 		// we cannot use context.getConfigurationService() here because it might be missing some settings
 		// (the StandardServiceRegistry passed in here does not need to be the bootstrap service registry)
 		final var configurationService = serviceRegistry.requireService( ConfigurationService.class );
+		multiTenancy = serviceRegistry.requireService( MultiTenancy.class );
 
 		final var strategySelector = serviceRegistry.requireService( StrategySelector.class );
 		final var jdbcServices = serviceRegistry.requireService( JdbcServices.class );
 
 		final var dialect = jdbcServices.getJdbcEnvironment().getDialect();
-		directJavaTimeJdbcSupport = dialect.getDirectJavaTimeJdbcSupport();
+		directJavaTimeJdbcSupport = TemporalPreservationSettings.javaTimeJdbcTypeSupport(
+				dialect,
+				TemporalPreservationSettings.resolve( configurationService.getSettings() ).preservationEnabled()
+		);
 
 		final Map<String, Object> settings = new HashMap<>();
 		settings.putAll( map( dialect.getDefaultProperties() ) );
@@ -400,8 +406,10 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 		statisticsEnabled =
 				configurationService.getSetting( GENERATE_STATISTICS, BOOLEAN, false );
 
-		interceptor = determineInterceptor( settings, strategySelector );
-		statelessInterceptorSupplier = determineStatelessInterceptor( settings, strategySelector );
+		if ( settings.get( INTERCEPTOR ) != null && settings.get( SESSION_SCOPED_INTERCEPTOR ) != null ) {
+			throw new ConflictingInterceptorSettingsException();
+		}
+		configuredInterceptor = determineConfiguredInterceptor( settings, strategySelector );
 
 		statementObserver = interpretStatementObserver( settings );
 
@@ -452,9 +460,6 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 		auditStrategy = determineAuditStrategy( settings );
 
 		multiTenancyEnabled = MultiTenancy.isMultiTenancyEnabled( serviceRegistry );
-		currentTenantIdentifierResolver = MultiTenancy.getTenantIdentifierResolver( settings, serviceRegistry );
-		tenantSchemaMapper = MultiTenancy.getTenantSchemaMapper( settings, serviceRegistry );
-		tenantCredentialsMapper = MultiTenancy.getTenantCredentialsMapper( settings, serviceRegistry );
 
 		defaultBatchFetchSize = getInt( DEFAULT_BATCH_FETCH_SIZE, settings, -1 );
 		subselectFetchEnabled = getBoolean( USE_SUBSELECT_FETCH, settings );
@@ -497,8 +502,10 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 				configurationService.getSetting( QUERY_STARTUP_CHECKING, BOOLEAN, true );
 
 		preferJavaTimeJdbcTypes = MetadataBuildingContext.isPreferJavaTimeJdbcTypesEnabled( configurationService );
+		temporalPreservationEnabled = TemporalPreservationSettings.resolve( configurationService.getSettings() )
+				.preservationEnabled();
 		preferNativeEnumTypes = MetadataBuildingContext.isPreferNativeEnumTypesEnabled( configurationService );
-		preferLocaleLanguageTagEnabled = MetadataBuildingContext.isPreferNativeEnumTypesEnabled( configurationService );
+		preferLocaleLanguageTagEnabled = MetadataBuildingContext.isPreferLocaleLanguageTagEnabled( configurationService );
 		preferredSqlTypeCodeForBoolean = ConfigurationHelper.getPreferredSqlTypeCodeForBoolean( serviceRegistry );
 		preferredSqlTypeCodeForDuration = ConfigurationHelper.getPreferredSqlTypeCodeForDuration( serviceRegistry );
 		preferredSqlTypeCodeForUuid = ConfigurationHelper.getPreferredSqlTypeCodeForUuid( serviceRegistry );
@@ -572,7 +579,7 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 
 		allowOutOfTransactionUpdateOperations = getBoolean( ALLOW_UPDATE_OUTSIDE_TRANSACTION, settings );
 
-		jdbcTimeZone = getJdbcTimeZone( settings.get( JDBC_TIME_ZONE ) );
+		jdbcTimeZone = ConfigurationHelper.getJdbcTimeZone( settings );
 
 		criteriaValueHandlingMode = ValueHandlingMode.interpret( settings.get( CRITERIA_VALUE_HANDLING_MODE ) );
 		criteriaCopyTreeEnabled = getBoolean( CRITERIA_COPY_TREE, settings, jpaBootstrap );
@@ -584,6 +591,10 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 		jpaCompliance = context.getJpaCompliance();
 
 		failOnPaginationOverCollectionFetchEnabled = getBoolean( FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH, settings );
+
+		finalPersistentFieldsHandling =
+				CheckHandling.interpret(
+						settings.get( MappingSettings.FINAL_PERSISTENT_FIELDS ), CheckHandling.WARN );
 
 		immutableEntityUpdateQueryHandlingMode =
 				ImmutableEntityUpdateQueryHandlingMode.interpret(
@@ -652,26 +663,6 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 		}
 		catch (Exception e) {
 			throw new RuntimeException( "Unable to instantiate StatementObserver - " + setting, e );
-		}
-	}
-
-	@Nullable
-	private TimeZone getJdbcTimeZone(@Nullable Object jdbcTimeZoneValue) {
-		if ( jdbcTimeZoneValue instanceof TimeZone timeZone ) {
-			return timeZone;
-		}
-		else if ( jdbcTimeZoneValue instanceof ZoneId zoneId ) {
-			return TimeZone.getTimeZone( zoneId );
-		}
-		else if ( jdbcTimeZoneValue instanceof String string ) {
-			return TimeZone.getTimeZone( ZoneId.of( string ) );
-		}
-		else if ( jdbcTimeZoneValue != null ) {
-			throw new IllegalArgumentException( "Configuration property " + JDBC_TIME_ZONE
-												+ " value [" + jdbcTimeZoneValue + "] is not supported" );
-		}
-		else {
-			return null;
 		}
 	}
 
@@ -910,55 +901,36 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 		}
 	}
 
-	@Nullable
-	private static Interceptor determineInterceptor(
-			Map<String, Object> configurationSettings,
-			StrategySelector strategySelector) {
-		return strategySelector.resolveStrategy(
-				Interceptor.class,
-				configurationSettings.get( INTERCEPTOR )
-		);
-	}
-
 	@SuppressWarnings("unchecked")
-	@Nullable
-	private static Supplier<? extends Interceptor> determineStatelessInterceptor(
+	@Nonnull
+	private static ConfiguredInterceptor determineConfiguredInterceptor(
 			Map<String, Object> configurationSettings,
 			StrategySelector strategySelector) {
-		final Object setting = configurationSettings.get( SESSION_SCOPED_INTERCEPTOR );
-		if ( setting == null ) {
-			return null;
+		final Object interceptorSetting = configurationSettings.get( INTERCEPTOR );
+		if ( interceptorSetting instanceof Interceptor instance ) {
+			return ConfiguredInterceptorImpl.ofInstance( instance );
 		}
-		else if ( setting instanceof Supplier ) {
-			return (Supplier<? extends Interceptor>) setting;
+		else if ( interceptorSetting != null ) {
+			final Class<? extends Interceptor> clazz =
+					interceptorSetting instanceof Class
+							? (Class<? extends Interceptor>) interceptorSetting
+							: strategySelector.selectStrategyImplementor( Interceptor.class, interceptorSetting.toString() );
+			return ConfiguredInterceptorImpl.ofGlobal( clazz );
 		}
-		else if ( setting instanceof Class ) {
-			return interceptorSupplier( (Class<? extends Interceptor>) setting );
-		}
-		else {
-			return interceptorSupplier(
-					strategySelector.selectStrategyImplementor(
-							Interceptor.class,
-							setting.toString()
-					)
-			);
-		}
-	}
 
-	@Nonnull
-	private static Supplier<? extends Interceptor> interceptorSupplier(Class<? extends Interceptor> clazz) {
-		return () -> {
-			try {
-				return clazz.newInstance();
-			}
-			catch (InstantiationException | IllegalAccessException e) {
-				throw new org.hibernate.InstantiationException(
-						"Could not instantiate session-scoped Interceptor",
-						clazz,
-						e
-				);
-			}
-		};
+		final Object sessionScopedSetting = configurationSettings.get( SESSION_SCOPED_INTERCEPTOR );
+		if ( sessionScopedSetting instanceof Supplier ) {
+			return ConfiguredInterceptorImpl.ofSupplied( (Supplier<? extends Interceptor>) sessionScopedSetting );
+		}
+		else if ( sessionScopedSetting != null ) {
+			final Class<? extends Interceptor> clazz =
+					sessionScopedSetting instanceof Class
+							? (Class<? extends Interceptor>) sessionScopedSetting
+							: strategySelector.selectStrategyImplementor( Interceptor.class, sessionScopedSetting.toString() );
+			return ConfiguredInterceptorImpl.ofScoped( clazz );
+		}
+
+		return ConfiguredInterceptorImpl.none();
 	}
 
 	@Nonnull
@@ -1136,20 +1108,14 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 
 	@Override
 	@Nonnull
-	public Interceptor getInterceptor() {
-		return interceptor == null ? EmptyInterceptor.INSTANCE : interceptor;
+	public ConfiguredInterceptor getConfiguredInterceptor() {
+		return configuredInterceptor;
 	}
 
 	@Override
 	@Nullable
 	public StatementObserver getStatementObserver() {
 		return statementObserver;
-	}
-
-	@Override
-	@Nullable
-	public Supplier<? extends Interceptor> getStatelessInterceptorImplementorSupplier() {
-		return statelessInterceptorSupplier;
 	}
 
 	@Override
@@ -1342,25 +1308,31 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 
 	@Override
 	public boolean isMultiTenancyEnabled() {
-		return multiTenancyEnabled;
+		return multiTenancyEnabled || multiTenancy.getTenantDataSourceMapper() != null;
 	}
 
 	@Override
 	@Nullable
 	public TenantSchemaMapper<Object> getTenantSchemaMapper() {
-		return tenantSchemaMapper;
+		return multiTenancy.getTenantSchemaMapper();
+	}
+
+	@Override
+	@Nullable
+	public TenantDataSourceMapper<Object> getTenantDataSourceMapper() {
+		return multiTenancy.getTenantDataSourceMapper();
 	}
 
 	@Override
 	@Nullable
 	public TenantCredentialsMapper<Object> getTenantCredentialsMapper() {
-		return tenantCredentialsMapper;
+		return multiTenancy.getTenantCredentialsMapper();
 	}
 
 	@Override
 	@Nullable
 	public CurrentTenantIdentifierResolver<Object> getCurrentTenantIdentifierResolver() {
-		return currentTenantIdentifierResolver;
+		return multiTenancy.getTenantIdentifierResolver();
 	}
 
 	@Override
@@ -1520,6 +1492,11 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 	}
 
 	@Override
+	public CheckHandling getFinalPersistentFieldsHandling() {
+		return finalPersistentFieldsHandling;
+	}
+
+	@Override
 	@Nonnull
 	public ImmutableEntityUpdateQueryHandlingMode getImmutableEntityUpdateQueryHandlingMode() {
 		return immutableEntityUpdateQueryHandlingMode;
@@ -1626,6 +1603,11 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 	}
 
 	@Override
+	public boolean isTemporalPreservationEnabled() {
+		return temporalPreservationEnabled;
+	}
+
+	@Override
 	public boolean isPreferNativeEnumTypesEnabled() {
 		return preferNativeEnumTypes;
 	}
@@ -1724,27 +1706,19 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 	}
 
 	public void applyInterceptor(@Nullable Interceptor interceptor) {
-		this.interceptor = interceptor;
+		this.configuredInterceptor = interceptor == null
+				? ConfiguredInterceptorImpl.none()
+				: ConfiguredInterceptorImpl.ofInstance( interceptor );
 	}
 
 	public void applyStatelessInterceptor(@Nonnull Class<? extends Interceptor> statelessInterceptorClass) {
-		applyStatelessInterceptorSupplier(
-				() -> {
-					try {
-						return statelessInterceptorClass.newInstance();
-					}
-					catch (InstantiationException | IllegalAccessException e) {
-						throw new HibernateException(
-								"Could not supply stateless Interceptor of class '"
-								+ statelessInterceptorClass.getName() + "'", e
-						);
-					}
-				}
-		);
+		this.configuredInterceptor = ConfiguredInterceptorImpl.ofScoped( statelessInterceptorClass );
 	}
 
 	public void applyStatelessInterceptorSupplier(@Nullable Supplier<? extends Interceptor> statelessInterceptorSupplier) {
-		this.statelessInterceptorSupplier = statelessInterceptorSupplier;
+		this.configuredInterceptor = statelessInterceptorSupplier == null
+				? ConfiguredInterceptorImpl.none()
+				: ConfiguredInterceptorImpl.ofSupplied( statelessInterceptorSupplier );
 	}
 
 	public void applySqmFunctionRegistry(@Nullable SqmFunctionRegistry sqmFunctionRegistry) {
@@ -1820,18 +1794,15 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 	}
 
 	public void applyCurrentTenantIdentifierResolver(@Nullable CurrentTenantIdentifierResolver<?> resolver) {
-		//noinspection unchecked
-		this.currentTenantIdentifierResolver = (CurrentTenantIdentifierResolver<Object>) resolver;
+		multiTenancy.setCurrentTenantIdentifierResolver( resolver );
 	}
 
 	public void applyTenantSchemaMapper(@Nullable TenantSchemaMapper<?> mapper) {
-		//noinspection unchecked
-		this.tenantSchemaMapper = (TenantSchemaMapper<Object>) mapper;
+		multiTenancy.setTenantSchemaMapper( mapper );
 	}
 
 	public void applyTenantCredentialsMapper(@Nullable TenantCredentialsMapper<?> mapper) {
-		//noinspection unchecked
-		this.tenantCredentialsMapper = (TenantCredentialsMapper<Object>) mapper;
+		multiTenancy.setTenantCredentialsMapper( mapper );
 	}
 
 	public void enableNamedQueryCheckingOnStartup(boolean enabled) {

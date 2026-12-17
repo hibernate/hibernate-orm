@@ -2,9 +2,15 @@ package org.hibernate.dialect;
 
 import java.sql.SQLException;
 
+import jakarta.annotation.Nullable;
+import org.hibernate.JDBCException;
+import org.hibernate.exception.LockAcquisitionException;
+import org.hibernate.exception.SnapshotIsolationException;
+
 import static org.hibernate.jdbc.spi.JdbcExceptionHelper.extractErrorCode;
 
 import java.time.LocalDate;
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -40,6 +46,7 @@ import org.hibernate.dialect.sql.ast.spi.MutationKind;
 import org.hibernate.dialect.sql.ast.spi.MutationSyntaxCapability;
 import org.hibernate.dialect.sql.ast.spi.MutationSyntaxSupport;
 import org.hibernate.dialect.sql.ast.spi.NullOrderingSupport;
+import org.hibernate.dialect.sql.ast.spi.PredicateSupport;
 import org.hibernate.dialect.sql.ast.spi.RowValueSupport;
 import org.hibernate.dialect.sql.ast.spi.SingleRowTableSupport;
 import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
@@ -215,6 +222,14 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 	public CurrentTemporalSupport getCurrentTemporalSupport() {
 		return this;
 	}
+	private final CteSupport cteSupport = CteSupport.builder()
+			.placement( CteSupport.Placement.TOP_LEVEL )
+			.supportsCteHeaderColumnList( false )
+			.build();
+	private final MutationSyntaxSupport mutationSyntaxSupport = MutationSyntaxSupport.builder()
+			.capability( MutationKind.UPDATE, MutationSyntaxCapability.REQUIRES_WHERE )
+			.capability( MutationKind.DELETE, MutationSyntaxCapability.REQUIRES_WHERE )
+			.build();
 	private final TypeSizingProfile typeSizingProfile = TypeSizingProfile.builder( super.getTypeSizingProfile() )
 			.maxVarcharLength( 2_621_440 ).maxVarcharCapacity( 2_621_440 )
 			.maxNVarcharLength( 2_621_440 ).maxNVarcharCapacity( 2_621_440 )
@@ -297,15 +312,10 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 		final boolean hasUpdatableBindings = optionalTableUpdate.getValueBindings().stream()
 				.anyMatch( ColumnValueBinding::isAttributeUpdatable );
 		if ( hasUpdatableBindings ) {
-			// If an entity contains BOTH updatable properties and read-only properties
-			// (like `@Column(updatable = false)`), we MUST fall back to Hibernate's core UPDATE-then-INSERT
-			// mutation workflow to protect the immutable state from being unintentionally overwritten,
-			// as Spanner's native `INSERT OR UPDATE` statement updates all columns.
-			// Spanner's native `INSERT OR UPDATE` statement does not support a `WHERE` clause,
-			// so optimistic locking checks cannot be applied there.
-			final boolean hasNonUpdatableBindings = optionalTableUpdate.getValueBindings().stream()
-					.anyMatch( binding -> !binding.isAttributeUpdatable() );
-			if ( hasNonUpdatableBindings || optionalTableUpdate.getNumberOfOptimisticLockBindings() > 0 ) {
+			// INSERT OR UPDATE uses the same column list for both writes and has no WHERE clause.
+			final boolean needsSeparateColumnLists = optionalTableUpdate.getValueBindings().stream()
+					.anyMatch( binding -> !binding.isAttributeInsertable() || !binding.isAttributeUpdatable() );
+			if ( needsSeparateColumnLists || optionalTableUpdate.getNumberOfOptimisticLockBindings() > 0 ) {
 				return super.createOptionalTableUpdateOperation( request );
 			}
 		}
@@ -354,21 +364,21 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 		final DdlTypeRegistry ddlTypeRegistry = typeContributions.getTypeConfiguration().getDdlTypeRegistry();
 		ddlTypeRegistry.addDescriptor( StandardDdlTypes.simple( JSON, columnType( JSON ),this ));
 		ddlTypeRegistry.addDescriptor(
-				StandardDdlTypes.builder( VARCHAR, columnType( VARCHAR ), this )
+				StandardDdlTypes.builder( VARCHAR, columnType( LONG32VARCHAR ), this )
 						.castTypeNamePattern( castType( VARCHAR ) )
 						.castTypeName( castType( VARCHAR ) )
 				.withTypeCapacity( getTypeSizingProfile().maxVarcharLength(), columnType( VARCHAR ) )
 				.build()
 		);
 		ddlTypeRegistry.addDescriptor(
-				StandardDdlTypes.builder( NVARCHAR, columnType( NVARCHAR ), this )
+				StandardDdlTypes.builder( NVARCHAR, columnType( LONG32NVARCHAR ), this )
 						.castTypeNamePattern( castType( NVARCHAR ) )
 						.castTypeName( castType( NVARCHAR ) )
 				.withTypeCapacity( getTypeSizingProfile().maxNVarcharLength(), columnType( NVARCHAR ) )
 				.build()
 		);
 		ddlTypeRegistry.addDescriptor(
-				StandardDdlTypes.builder( VARBINARY, columnType( VARBINARY ), this )
+				StandardDdlTypes.builder( VARBINARY, columnType( LONG32VARBINARY ), this )
 						.castTypeNamePattern( castType( VARBINARY ) )
 						.castTypeName( castType( VARBINARY ) )
 				.withTypeCapacity( getTypeSizingProfile().maxVarbinaryLength(), columnType( VARBINARY ) )
@@ -848,25 +858,29 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 		// Spanner uses backslash escaping, so escape single quotes and backslashes with \
 		// We also explicitly escape newlines (\n) because Spanner forbids raw line breaks
 		// inside standard quoted strings
-		StringBuilder builder = new StringBuilder( literal.length() + 2 );
-		builder.append( '\'' );
+		appender.append( '\'' );
+		appendLiteralContent( appender, literal );
+		appender.append( '\'' );
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public void appendLiteralContent(SqlAppender appender, String literal) {
 		for ( int i = 0; i < literal.length(); i++ ) {
 			final char c = literal.charAt( i );
 			switch ( c ) {
 				case '\'':
 				case '\\':
-					builder.append( '\\' );
-					builder.append( c );
+					appender.append( '\\' );
+					appender.append( c );
 					break;
 				case '\n':
-					builder.append( "\\n" );
+					appender.append( "\\n" );
 					break;
 				default:
-					builder.append( c );
+					appender.append( c );
 			}
 		}
-		builder.append( '\'' );
-		appender.appendSql( builder.toString() );
 	}
 
 	@Override
@@ -1038,7 +1052,7 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 				case YEAR:
 				case QUARTER:
 				case MONTH:
-					throw new SemanticException( "Illegal unit for timestamp_add(): " + unit );
+					throw new SemanticException( "Illegal unit for timestamp_add(): " + unit, (String) null );
 				case WEEK:
 					return "timestamp_add(?3, interval cast(?2 * 7 as int64) day)";
 				case SECOND:
@@ -1054,7 +1068,7 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 				case MINUTE:
 				case HOUR:
 				case NATIVE:
-					throw new SemanticException( "Illegal unit for date_add(): " + unit );
+					throw new SemanticException( "Illegal unit for date_add(): " + unit, (String) null );
 				default:
 					return "date_add(?3, interval cast(?2 as int64) ?1)";
 			}
@@ -1070,7 +1084,7 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 				case YEAR:
 				case QUARTER:
 				case MONTH:
-					throw new SemanticException( "Illegal unit for timestamp_diff(): " + unit );
+					throw new SemanticException( "Illegal unit for timestamp_diff(): " + unit, (String) null );
 				case WEEK:
 					return "div(timestamp_diff(?3, ?2, day), 7)";
 				case NATIVE:
@@ -1177,6 +1191,15 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 	@SPI({ IMPLEMENT, SUPPLY })
 	public UniqueDelegate getUniqueDelegate() {
 		return SPANNER_UNIQUE_DELEGATE;
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public boolean supportsOnDeleteAction(org.hibernate.annotations.OnDeleteAction action) {
+		return switch ( action ) {
+			case NO_ACTION, CASCADE, SET_NULL -> true;
+			case RESTRICT, SET_DEFAULT -> false;
+		};
 	}
 
 	@Override
@@ -1432,17 +1455,28 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 
 	@Override
 	public CteSupport getCteSupport() {
-		return CteSupport.builder()
-				.placement( CteSupport.Placement.TOP_LEVEL )
-				.supportsCteHeaderColumnList( false )
-				.build();
+		return cteSupport;
 	}
 
 	@Override
 	public MutationSyntaxSupport getMutationSyntaxSupport() {
-		return MutationSyntaxSupport.builder()
-				.capability( MutationKind.UPDATE, MutationSyntaxCapability.REQUIRES_WHERE )
-				.capability( MutationKind.DELETE, MutationSyntaxCapability.REQUIRES_WHERE )
+		return mutationSyntaxSupport;
+	}
+
+	@Override
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.builder( super.getArithmeticSupport() )
+				.integerDivisionForm( ArithmeticSupport.IntegerDivisionForm.DIV_FUNCTION )
+				.build();
+	}
+
+	@Override
+	public PredicateSupport getPredicateSupport() {
+		return PredicateSupport.builder( super.getPredicateSupport() )
+				.capabilities(
+						PredicateSupport.Capability.DISTINCT_FROM,
+						PredicateSupport.Capability.TRUTHNESS
+				)
 				.build();
 	}
 
@@ -1461,6 +1495,10 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 	@SPI({ IMPLEMENT, SUPPLY })
 	public SQLExceptionConversionDelegate buildSQLExceptionConversionDelegate() {
 		return (sqlException, message, sql) -> {
+			final var concurrencyException = convertConcurrencyException( sqlException, message, sql );
+			if ( concurrencyException != null ) {
+				return concurrencyException;
+			}
 			final String sqlMessage = sqlException.getMessage();
 			if ( sqlMessage != null ) {
 				Matcher matcher = NOT_NULL_PATTERN.matcher( sqlMessage );
@@ -1499,6 +1537,22 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 			}
 			return null;
 		};
+	}
+
+	static @Nullable JDBCException convertConcurrencyException(SQLException sqlException, String message, String sql) {
+		boolean aborted = false;
+		// SQLException's iterator includes both causes and chained JDBC exceptions.
+		for ( var cause : sqlException ) {
+			// Use the driver's specific type without a dependency on the Spanner client.
+			if ( cause.getClass().getName().equals(
+					"com.google.cloud.spanner.AbortedDueToConcurrentModificationException" ) ) {
+				return new SnapshotIsolationException( message, sqlException, sql );
+			}
+			if ( cause instanceof SQLException jdbcException && jdbcException.getErrorCode() == 10 ) {
+				aborted = true;
+			}
+		}
+		return aborted ? new LockAcquisitionException( message, sqlException, sql ) : null;
 	}
 
 	private String extractConstraintName(String name) {

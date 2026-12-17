@@ -69,6 +69,13 @@ class FetchProfileHelper {
 			// validate the specified association fetch
 			final var fetchablePart = owner.findByPath( association.getAssociationPath() );
 			validateFetchablePart( fetchablePart, profileName, association );
+			if ( fetchStyle == FetchStyle.NESTED && !( fetchablePart instanceof PluralAttributeMapping ) ) {
+				throw new HibernateException( String.format(
+						"Fetch profile [%s] specified nested fetching of an association that is not a collection - %s",
+						profileName,
+						association.getRole()
+				) );
+			}
 			if ( fetchablePart instanceof FetchProfileAffectee fetchProfileAffectee ) {
 				fetchProfileAffectee.registerAffectingFetchProfile( profileName );
 			}
@@ -84,6 +91,7 @@ class FetchProfileHelper {
 			case JOIN -> FetchStyle.JOIN;
 			case SELECT -> FetchStyle.SELECT;
 			case SUBSELECT -> FetchStyle.SUBSELECT;
+			case NESTED -> FetchStyle.NESTED;
 		};
 	}
 

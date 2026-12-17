@@ -5,6 +5,7 @@ import org.hibernate.dialect.schema.spi.CommentPlacement;
 import org.hibernate.dialect.schema.spi.CommentRequest;
 import org.hibernate.dialect.schema.spi.CommentTarget;
 import org.hibernate.dialect.schema.spi.SchemaCommentSupport;
+import org.hibernate.sql.spi.SqlComments;
 
 /// Hibernate-owned stock schema-comment rendering profiles.
 ///
@@ -16,6 +17,17 @@ public enum StandardSchemaCommentSupport implements SchemaCommentSupport {
 		@Override
 		public CommentPlacement placement(CommentTarget target) {
 			return CommentPlacement.NONE;
+		}
+	},
+	SQL_COMMENT {
+		@Override
+		public CommentPlacement placement(CommentTarget target) {
+			return CommentPlacement.INLINE;
+		}
+
+		@Override
+		protected String inline(CommentRequest request) {
+			return " /* " + SqlComments.escape( request.comment() ) + " */";
 		}
 	},
 	COMMENT_ON {
@@ -51,6 +63,9 @@ public enum StandardSchemaCommentSupport implements SchemaCommentSupport {
 
 	@Override
 	public String render(CommentRequest request) {
+		if ( request.comment().isBlank() ) {
+			return "";
+		}
 		return switch ( placement( request.target() ) ) {
 			case NONE -> "";
 			case INLINE -> inline( request );

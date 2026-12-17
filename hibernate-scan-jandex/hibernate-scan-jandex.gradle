@@ -15,3 +15,8 @@ dependencies {
 	testImplementation libs.test.shrinkwrap
 	testImplementation libs.jakarta.data
 }
+
+// The tests in this module don't use the database selected with -Pdb
+tasks.named( "ciDatabaseCheck" ) {
+	setDependsOn( [] )
+}

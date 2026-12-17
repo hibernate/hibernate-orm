@@ -75,5 +75,11 @@ public interface JdbcValuesSourceProcessingState {
 
 	void registerSubselects();
 
+	/**
+	 * Register a deferred collection assignment to run after collections from
+	 * the outermost result have been loaded, and before post-load callbacks.
+	 */
+	void registerCollectionAssignment(Runnable assignment);
+
 	void finishUp();
 }

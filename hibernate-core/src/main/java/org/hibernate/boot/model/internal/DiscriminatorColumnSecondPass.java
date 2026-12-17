@@ -37,8 +37,11 @@ public class DiscriminatorColumnSecondPass implements SecondPass {
 		if ( !hasNotNullDiscriminatorValue( rootClass ) // a "not null" discriminator is a catch-all
 				&& !rootClass.getDiscriminator().hasFormula() // can't add check constraints to formulas
 				&& !rootClass.isForceDiscriminator() ) { // the usecase for "forced" discriminators is that there are some rogue values
-			final var column = rootClass.getDiscriminator().getColumns().get( 0 );
-			column.addCheckConstraint( new CheckConstraint( checkConstraint( rootClass, column ) ) );
+			final var values = discriminatorValues( rootClass );
+			if ( !values.isEmpty() ) {
+				final var column = rootClass.getDiscriminator().getColumns().get( 0 );
+				column.addCheckConstraint( new CheckConstraint( checkConstraint( column, values ) ) );
+			}
 		}
 	}
 
@@ -66,10 +69,10 @@ public class DiscriminatorColumnSecondPass implements SecondPass {
 		return false;
 	}
 
-	private String checkConstraint(PersistentClass rootClass, Column column) {
+	private String checkConstraint(Column column, List<String> values) {
 		return dialect.getEnumSupport().getCheckCondition(
 				column.getQuotedName( dialect ),
-				discriminatorValues( rootClass ),
+				values,
 				column.getType().getJdbcType()
 		);
 	}

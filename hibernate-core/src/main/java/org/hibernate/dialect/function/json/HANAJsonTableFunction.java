@@ -22,6 +22,7 @@ import org.hibernate.query.sqm.tree.spi.SqmTypedNode;
 import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
 import org.hibernate.query.sqm.tree.spi.expression.SqmJsonTableFunction;
 import org.hibernate.spi.NavigablePath;
+import org.hibernate.sql.ast.spi.query.cte.CteMaterialization;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.ast.internal.ColumnQualifierCollectorSqlAstWalker;
 import org.hibernate.sql.ast.spi.creation.FromClauseAccess;
@@ -36,6 +37,7 @@ import org.hibernate.sql.ast.spi.query.expression.JsonExistsErrorBehavior;
 import org.hibernate.sql.ast.spi.query.expression.JsonPathPassingClause;
 import org.hibernate.sql.ast.spi.query.expression.JsonTableErrorBehavior;
 import org.hibernate.sql.ast.spi.query.expression.JsonTableExistsColumnDefinition;
+import org.hibernate.sql.ast.spi.query.expression.JsonTableNestedColumnDefinition;
 import org.hibernate.sql.ast.spi.query.expression.SelfRenderingExpression;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.from.FunctionTableGroup;
@@ -72,6 +74,9 @@ public class HANAJsonTableFunction extends JsonTableFunction {
 			SetReturningFunctionType tupleType,
 			String tableIdentifierVariable,
 			SqlAstTranslator<?> walker) {
+		final Expression jsonPathExpression = arguments.jsonPath() == null
+				? null
+				: HANAJsonPathHelper.toHANAJsonPath( arguments.jsonPath(), walker );
 		sqlAppender.appendSql( "json_table(" );
 		arguments.jsonDocument().accept( walker );
 		if ( arguments.jsonDocument() instanceof TableColumnReferenceExpression expression ) {
@@ -85,44 +90,45 @@ public class HANAJsonTableFunction extends JsonTableFunction {
 				sqlAppender.appendSql( "'," );
 			}
 
-			if ( arguments.jsonPath() != null ) {
+			if ( jsonPathExpression != null ) {
 				final JsonPathPassingClause passingClause = arguments.passingClause();
 				final String rawJsonPath;
 				if ( passingClause != null ) {
 					rawJsonPath = JsonPathHelper.inlinedJsonPathIncludingPassingClause(
-							arguments.jsonPath(),
+							jsonPathExpression,
 							passingClause,
 							walker
 					);
 				}
 				else {
-					rawJsonPath = walker.getLiteralValue( arguments.jsonPath() );
+					rawJsonPath = walker.getLiteralValue( jsonPathExpression );
 				}
 				assert rawJsonPath.charAt( 0 ) == '$';
 				final String jsonPath = "$.v" + rawJsonPath.substring( 1 );
 
 				sqlAppender.appendSql( "nested path " );
-				sqlAppender.appendSingleQuoteEscapedString( jsonPath );
+				sqlAppender.appendLiteral( jsonPath );
 				sqlAppender.appendSql( " columns" );
 			}
 			else {
 				sqlAppender.appendSql( "nested path '$.v' columns" );
 			}
 		}
-		else if ( arguments.jsonPath() != null ) {
+		else if ( jsonPathExpression != null ) {
 			sqlAppender.appendSql( ',' );
 			final JsonPathPassingClause passingClause = arguments.passingClause();
 			if ( passingClause != null ) {
 				JsonPathHelper.appendInlinedJsonPathIncludingPassingClause(
 						sqlAppender,
 						"",
-						arguments.jsonPath(),
+						jsonPathExpression,
 						passingClause,
 						walker
 				);
 			}
 			else {
-				arguments.jsonPath().accept( walker );
+				// HANA requires the JSON path to be a literal
+				sqlAppender.appendLiteral( walker.getLiteralValue( jsonPathExpression ) );
 			}
 			sqlAppender.appendSql( " columns" );
 		}
@@ -157,9 +163,26 @@ public class HANAJsonTableFunction extends JsonTableFunction {
 	}
 
 	@Override
+	protected int renderJsonNestedColumnDefinition(
+			SqlAppender sqlAppender,
+			JsonTableNestedColumnDefinition definition,
+			int clauseLevel,
+			SqlAstTranslator<?> walker) {
+		return super.renderJsonNestedColumnDefinition(
+				sqlAppender,
+				new JsonTableNestedColumnDefinition(
+						HANAJsonPathHelper.toHANAJsonPath( definition.jsonPath() ),
+						definition.columns()
+				),
+				clauseLevel,
+				walker
+		);
+	}
+
+	@Override
 	protected void renderColumnPath(String name, @Nullable String jsonPath, SqlAppender sqlAppender, SqlAstTranslator<?> walker) {
 		if ( jsonPath != null ) {
-			super.renderColumnPath( name, jsonPath, sqlAppender, walker );
+			super.renderColumnPath( name, HANAJsonPathHelper.toHANAJsonPath( jsonPath ), sqlAppender, walker );
 		}
 		else {
 			// HANA requires a path
@@ -291,10 +314,14 @@ public class HANAJsonTableFunction extends JsonTableFunction {
 							);
 							final Expression wrapperExpression = new JsonWrapperExpression( idColumns, tableQualifier, argument );
 							cteQuery.getSelectClause().addSqlSelection( new SqlSelectionImpl( wrapperExpression ) );
-							cteContainer.addCteStatement( new CteStatement(
+							final CteStatement cteStatement = new CteStatement(
 									new CteTable( tableName, cteColumns ),
-									new SelectStatement( cteQuery )
-							) );
+									new SelectStatement( cteQuery ),
+									// We need the CTE to be rendered as such, since we refer to the "table" name,
+									// so we add this hint to prevent inlining
+									CteMaterialization.NOT_MATERIALIZED
+							);
+							cteContainer.addCteStatement( cteStatement );
 							sqlArguments.set( 0, new TableColumnReferenceExpression( argument, tableName, idColumns ) );
 							return querySpec;
 						} );
@@ -337,7 +364,7 @@ public class HANAJsonTableFunction extends JsonTableFunction {
 					addIdColumns( embeddableModelPart, idColumns );
 				}
 				else {
-					throw new QueryException( "Unsupported model part container: " + modelPartContainer );
+					throw new QueryException( "Unsupported model part container: " + modelPartContainer, (String) null );
 				}
 			}
 

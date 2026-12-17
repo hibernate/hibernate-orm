@@ -13,6 +13,7 @@ import net.bytebuddy.jar.asm.MethodVisitor;
 import net.bytebuddy.jar.asm.Opcodes;
 import net.bytebuddy.jar.asm.Type;
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.bytecode.internal.bytebuddy.BytecodeProviderImpl;
 import org.hibernate.engine.spi.CompositeOwner;
 import org.hibernate.engine.spi.CompositeTracker;
@@ -22,6 +23,7 @@ import org.hibernate.engine.spi.PersistentAttributeInterceptable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
+import java.util.BitSet;
 import java.util.List;
 
 import static java.lang.reflect.Modifier.isFinal;
@@ -34,14 +36,26 @@ public class SetPropertyValues implements ByteCodeAppender {
 	private final boolean enhanced;
 	private final String internalClazzName;
 	private final EnhancerImplConstants constants;
+	private final @Nullable BitSet skippedProperties;
 
 	public SetPropertyValues(Class<?> clazz, String[] propertyNames, Member[] setters, EnhancerImplConstants constants) {
+		this( clazz, propertyNames, setters, constants, null );
+	}
+
+	public SetPropertyValues(
+			Class<?> clazz,
+			String[] propertyNames,
+			Member[] setters,
+			EnhancerImplConstants constants,
+			@Nullable BitSet skippedProperties
+	) {
 		this.clazz = clazz;
 		this.propertyNames = propertyNames;
 		this.setters = setters;
 		this.enhanced = Managed.class.isAssignableFrom( clazz );
 		this.internalClazzName = Type.getInternalName( clazz );
 		this.constants = constants;
+		this.skippedProperties = skippedProperties;
 	}
 
 	@Override
@@ -119,6 +133,9 @@ public class SetPropertyValues implements ByteCodeAppender {
 		Label currentLabel = null;
 		Label nextLabel = new Label();
 		for ( int index = 0; index < setters.length; index++ ) {
+			if ( skippedProperties != null && skippedProperties.get( index ) ) {
+				continue;
+			}
 			final Member setterMember = setters[index];
 			if ( setterMember == BytecodeProviderImpl.EMBEDDED_MEMBER ) {
 				// The embedded property access does a no-op

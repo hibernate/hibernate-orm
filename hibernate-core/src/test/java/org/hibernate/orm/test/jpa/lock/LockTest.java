@@ -20,9 +20,11 @@ import org.hibernate.Session;
 import org.hibernate.TransactionException;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.community.dialect.AltibaseDialect;
+import org.hibernate.community.dialect.CUBRIDDialect;
 import org.hibernate.community.dialect.FirebirdDialect;
 import org.hibernate.community.dialect.GaussDBDialect;
 import org.hibernate.community.dialect.InformixDialect;
+import org.hibernate.community.dialect.TiDBDialect;
 import org.hibernate.dialect.HANADialect;
 import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.community.dialect.DerbyDialect;
@@ -35,6 +37,7 @@ import org.hibernate.dialect.SQLServerDialect;
 
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.dialect.lock.internal.PessimisticEntityLockException;
+import org.hibernate.exception.TransactionSerializationException;
 import org.hibernate.testing.orm.ConcurrencyCheckResult;
 import org.hibernate.testing.orm.TransactionConcurrencyChecks;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -514,8 +517,17 @@ public class LockTest extends EntityManagerFactoryBasedFunctionalTest {
 				doInJPA( this::entityManagerFactory, writer -> {
 					writer.find( Lock.class, lock.getId() ).setName( "renamed" );
 				} );
-				final var failure = assertThrows( RollbackException.class, transaction::commit );
-				assertInstanceOf( OptimisticLockException.class, failure.getCause() );
+				var failure = assertThrows( RollbackException.class, transaction::commit );
+				while (failure.getCause() instanceof RollbackException) {
+					failure = (RollbackException) failure.getCause();
+				}
+				if ( failure.getCause() instanceof TransactionSerializationException ) {
+					// Some databases have a higher isolation level and throw a transaction serialization exception
+					// when running the query, instead of returning no rows to allow our code to throw
+				}
+				else {
+					assertInstanceOf( OptimisticLockException.class, failure.getCause() );
+				}
 			}
 			finally {
 				if ( transaction.isActive() ) {
@@ -1291,6 +1303,8 @@ public class LockTest extends EntityManagerFactoryBasedFunctionalTest {
 	@SkipForDialect(dialectClass = FirebirdDialect.class, reason = "Seems like FK constraint checks are not compatible with exclusive locks")
 	@SkipForDialect(dialectClass = AltibaseDialect.class, reason = "Seems like FK constraint checks are not compatible with exclusive locks")
 	@SkipForDialect(dialectClass = GaussDBDialect.class, reason = "The USTORE storage engine does not support For Key Share and For No Key Update")
+	@SkipForDialect(dialectClass = CUBRIDDialect.class, reason = "the foreign-key check waits for a shared lock on the exclusively locked parent row and nothing bounds the wait, so the broker drops the idle lock holder at its session timeout and that connection can no longer commit")
+	@SkipForDialect(dialectClass = TiDBDialect.class, reason = "In a pessimistic transaction, the foreign-key check locks the parent row, which waits for the exclusive lock")
 	public void testLockInsertFkTarget() {
 		assertTimeout( Duration.ofSeconds(70), () -> {
 			Lock lock = new Lock();
@@ -1334,6 +1348,8 @@ public class LockTest extends EntityManagerFactoryBasedFunctionalTest {
 	@SkipForDialect(dialectClass = FirebirdDialect.class, reason = "Seems like FK constraint checks are not compatible with exclusive locks")
 	@SkipForDialect(dialectClass = AltibaseDialect.class, reason = "FK constraint checks are not compatible with exclusive locks")
 	@SkipForDialect(dialectClass = GaussDBDialect.class, reason = "The USTORE storage engine does not support For Key Share and For No Key Update")
+	@SkipForDialect(dialectClass = CUBRIDDialect.class, reason = "the foreign-key check waits for a shared lock on the exclusively locked parent row and nothing bounds the wait, so the broker drops the idle lock holder at its session timeout and that connection can no longer commit")
+	@SkipForDialect(dialectClass = TiDBDialect.class, reason = "In a pessimistic transaction, the foreign-key check locks the parent row, which waits for the exclusive lock")
 	public void testLockUpdateFkTarget() {
 		assertTimeout( Duration.ofSeconds(70), () -> {
 			Lock lock1 = new Lock();

@@ -34,12 +34,46 @@ public interface AuditLog extends AutoCloseable {
 	void close();
 
 	/**
-	 * A special changeset identifier that selects all
+	 * A special changeset identifier that allows access to all
 	 * historical revisions from an audit log table without
-	 * filtering. Pass this magic value to
+	 * restricting them to a single changeset. Pass this value to
 	 * {@link org.hibernate.SessionBuilder#atChangeset(Object)
-	 * atChangeset()} to obtain a session that reads all audit
-	 * rows, including deletions.
+	 * atChangeset()} to obtain a session whose queries read all
+	 * audit rows, including deletions. Query predicates, enabled
+	 * filters, and SQL restrictions still apply.
+	 * <p>
+	 * To access historical revisions, a query must be used.
+	 * Direct lookups by primary key or natural id, including
+	 * {@code find()}, {@code findMultiple()}, and
+	 * {@code getReference()}, always read current state.
+	 * <p>
+	 * A query may return distinct instances representing different
+	 * revisions of the same entity, with the same entity identifier.
+	 * Historical instances are read-only. Current entity instances
+	 * loaded in the same session are not made read-only by this
+	 * setting.
+	 * <p>
+	 * Entity graphs containing only audited entities are closed
+	 * within a given effective changeset.
+	 * <ul>
+	 * <li>A to-one association to an audited entity is always
+	 *     loaded at the effective changeset of the owning entity.
+	 * <li>Similarly, a collection is always loaded at the effective
+	 *     changeset as its owning entity. A mapped collection never
+	 *     combines elements from different effective changesets.
+	 * </ul>
+	 * <p>
+	 * Associations and collections belonging to entities without
+	 * history always resolve to current state, even when their
+	 * elements are audited entities.
+	 * <p>
+	 * Queries rooted at an entity annotated
+	 * {@link org.hibernate.annotations.Audited @Audited} select all
+	 * recorded revisions. Queries rooted at an entity annotated
+	 * {@link org.hibernate.annotations.Temporal @Temporal} select
+	 * only the current versions. A temporal entity reached through
+	 * an association from a historical entity is read at the owning
+	 * entity's effective changeset.
 	 * <p>
 	 * Usage:
 	 * <pre>
@@ -55,7 +89,7 @@ public interface AuditLog extends AutoCloseable {
 	 *
 	 * @see #getHistory(Class, Object)
 	 */
-	Object ALL_CHANGESETS = new Object();
+	Object ALL_CHANGESETS = ChangesetSelection.ALL;
 
 	/**
 	 * List all changeset identifiers where the given entity
@@ -73,7 +107,7 @@ public interface AuditLog extends AutoCloseable {
 	 * (ADD/MOD/DEL) for an entity at a specific changeset.
 	 *
 	 * @param entityClass the audited entity class
-	 * @param id "at the entity identifier
+	 * @param id the entity identifier
 	 * @param changesetId the changeset identifier
 	 *
 	 * @return the modification type, or {@code null} if the
@@ -115,8 +149,8 @@ public interface AuditLog extends AutoCloseable {
 	 * When {@code includeDeletions} is {@code false}, this
 	 * behaves identically to {@link #find(Class, Object, Object)},
 	 * returning {@code null} for DEL revisions. When {@code true},
-	 * the entity state at deletion is returned instead of
-	 * {@code null}.
+	 * the last recorded state of the deleted entity is
+	 * returned instead of {@code null}.
 	 *
 	 * @param entityClass the audited entity class
 	 * @param id the entity identifier
@@ -192,7 +226,7 @@ public interface AuditLog extends AutoCloseable {
 	 * (ADD/MOD/DEL).
 	 * <p>
 	 * For DEL entries, the entity snapshot reflects the state
-	 * at the moment of deletion.
+	 * which the previous changeset left the entity with.
 	 *
 	 * @param entityClass the audited entity class
 	 * @param id the entity identifier
@@ -328,3 +362,6 @@ public interface AuditLog extends AutoCloseable {
 	<T> Map<Object, T> findChangesets(Class<T> changelogClass, Set<?> changesetIds);
 
 }
+
+// Enum identity survives serialization of a disconnected audit session.
+enum ChangesetSelection { ALL }

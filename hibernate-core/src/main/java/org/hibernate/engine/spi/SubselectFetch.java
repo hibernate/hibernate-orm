@@ -138,17 +138,26 @@ public class SubselectFetch {
 				final var querySpec = loadingSqlAst.getQuerySpec();
 				final var subselectFetch = subselectFetches.computeIfAbsent(
 						path,
-						navigablePath -> new SubselectFetch(
-								querySpec,
-								querySpec.getFromClause().findTableGroup( path ),
-								loadingJdbcParameters,
-								loadingJdbcParameterBindings,
-								new HashSet<>()
-						)
+						navigablePath -> {
+							final var tableGroup = querySpec.getFromClause().findTableGroup( navigablePath );
+							// an entity read from a nested row, for example, the element of a
+							// FetchMethod.NESTED collection, has no table group in this query
+							return tableGroup == null
+									? null
+									: new SubselectFetch(
+											querySpec,
+											tableGroup,
+											loadingJdbcParameters,
+											loadingJdbcParameterBindings,
+											new HashSet<>()
+									);
+						}
 				);
-				final var entityKey = holder.getEntityKey();
-				subselectFetch.resultingEntityKeys.add( entityKey );
-				batchFetchQueue.addSubselect( entityKey, subselectFetch );
+				if ( subselectFetch != null ) {
+					final var entityKey = holder.getEntityKey();
+					subselectFetch.resultingEntityKeys.add( entityKey );
+					batchFetchQueue.addSubselect( entityKey, subselectFetch );
+				}
 			}
 		}
 	}

@@ -12,9 +12,9 @@ dependencies {
 
     testImplementation project( ':hibernate-core' )
     testImplementation libs.jandex
+}
 
-    // todo : to get rid of these
-    testImplementation libs.test.junit4
-    testImplementation libs.test.junit4Engine
-
+// The tests in this module don't use the database selected with -Pdb
+tasks.named( "ciDatabaseCheck" ) {
+	setDependsOn( [] )
 }

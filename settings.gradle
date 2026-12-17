@@ -15,7 +15,7 @@ pluginManagement {
 plugins {
     id 'org.hibernate.orm.build.env-settings'
     id 'org.hibernate.orm.build.jdks-settings'
-    id 'com.gradle.develocity' version '4.5.1'
+    id 'com.gradle.develocity' version '4.6.1'
     id 'com.gradle.common-custom-user-data-gradle-plugin' version '2.8.0'
 }
 
@@ -90,7 +90,9 @@ dependencyResolutionManagement {
                 overrideableVersion("gradle.libs.versions.derby", "derby")
                 overrideableVersion("gradle.libs.versions.h2gis", "h2gis")
                 overrideableVersion("gradle.libs.versions.hsqldb", "hsqldb")
-                overrideableVersion("gradle.libs.versions.persistenceTck", "persistenceTck")
+                // NOTE : the Jakarta Persistence TCK version defaults to the `jpa` version
+                //  and is overridden with `gradle.libs.versions.persistenceTck`.
+                //  See hibernate-tck-runner.gradle
             }
         }
     }
@@ -106,8 +108,7 @@ if ( !JavaVersion.current().java11Compatible ) {
 
 buildCache {
     local {
-        // do not use local build cache for CI jobs, period!
-        enabled = !settings.ext.isCiEnvironment
+        enabled = true
     }
     remote(develocity.buildCache) {
         enabled = settings.ext.useRemoteCache
@@ -125,6 +126,7 @@ include 'hibernate-envers'
 include 'hibernate-spatial'
 
 include 'hibernate-platform'
+include 'hibernate-bom'
 
 include 'hibernate-community-dialects'
 include 'hibernate-vector'
@@ -140,6 +142,8 @@ include 'hibernate-micrometer'
 include 'hibernate-graalvm'
 include 'hibernate-integrationtest-java-modules'
 
+include 'hibernate-kotlin-tests'
+
 include 'hibernate-dialect-provider-tooling'
 project(':hibernate-dialect-provider-tooling').projectDir = new File(rootProject.projectDir, "tooling/hibernate-dialect-provider")
 
@@ -147,12 +151,10 @@ include 'local-build-asciidoctor-extensions'
 
 include 'documentation'
 include 'release'
-include 'reporting'
 
-// Not all JDK implementations support JFR
-if ( "OpenJDK Runtime Environment".equals( System.getProperty( "java.runtime.name" ) ) ) {
-    include 'hibernate-jfr'
-}
+include 'hibernate-jfr'
+
+include 'hibernate-agent'
 
 include 'hibernate-scan-jandex'
 
@@ -190,4 +192,3 @@ rootProject.children.each { project ->
     assert project.buildFile.exists()
     assert project.buildFile.isFile()
 }
-include 'hibernate-platform'

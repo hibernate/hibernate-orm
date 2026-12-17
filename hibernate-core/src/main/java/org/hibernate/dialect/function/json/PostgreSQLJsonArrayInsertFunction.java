@@ -12,6 +12,8 @@ import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.type.spi.TypeConfiguration;
 
+import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.isNullLiteral;
+
 /**
  * PostgreSQL json_array_insert function.
  */
@@ -47,11 +49,11 @@ public class PostgreSQLJsonArrayInsertFunction extends AbstractJsonArrayInsertFu
 		for ( JsonPathHelper.JsonPathElement pathElement : jsonPathElements ) {
 			sqlAppender.appendSql( separator );
 			if ( pathElement instanceof JsonPathHelper.JsonAttribute attribute ) {
-				sqlAppender.appendSingleQuoteEscapedString( attribute.attribute() );
+				sqlAppender.appendLiteral( attribute.attribute() );
 			}
 			else if ( pathElement instanceof JsonPathHelper.JsonParameterIndexAccess ) {
 				final String parameterName = ( (JsonPathHelper.JsonParameterIndexAccess) pathElement ).parameterName();
-				throw new QueryException( "JSON path [" + jsonPath + "] uses parameter [" + parameterName + "] that is not passed" );
+				throw new QueryException( "JSON path [" + jsonPath + "] uses parameter [" + parameterName + "] that is not passed", (String) null );
 			}
 			else {
 				sqlAppender.appendSql( '\'' );
@@ -61,7 +63,7 @@ public class PostgreSQLJsonArrayInsertFunction extends AbstractJsonArrayInsertFu
 			separator = ',';
 		}
 		sqlAppender.appendSql( "]::text[]," );
-		if ( value instanceof Literal literal && literal.getLiteralValue() == null ) {
+		if ( isNullLiteral( value ) ) {
 			sqlAppender.appendSql( "null::jsonb" );
 		}
 		else {

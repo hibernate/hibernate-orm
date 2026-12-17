@@ -55,6 +55,7 @@ import org.hibernate.engine.creation.internal.StatelessSessionBuilderImpl;
 import org.hibernate.engine.creation.internal.options.StatefulOptions;
 import org.hibernate.engine.creation.internal.options.StatelessOptions;
 import org.hibernate.engine.creation.spi.SessionBuilderImplementor;
+import org.hibernate.engine.extension.internal.AbstractExtensible;
 import org.hibernate.engine.jdbc.batch.spi.BatchBuilder;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
 import org.hibernate.engine.jdbc.connections.spi.MultiTenantConnectionProvider;
@@ -106,6 +107,13 @@ import org.hibernate.query.sqm.spi.NodeBuilder;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.relational.SchemaManager;
 import org.hibernate.relational.internal.SchemaManagerImpl;
+import org.hibernate.callback.internal.GlobalInterceptorStrategy;
+import org.hibernate.callback.internal.NoInterceptorStrategy;
+import org.hibernate.callback.internal.ProvidedInterceptorStrategy;
+import org.hibernate.callback.internal.ScopedInterceptorStrategy;
+import org.hibernate.callback.internal.SupplierInterceptorStrategy;
+import org.hibernate.callback.spi.ConfiguredInterceptor;
+import org.hibernate.callback.spi.InterceptorStrategy;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
 import org.hibernate.resource.transaction.spi.TransactionCoordinatorBuilder;
 import org.hibernate.service.ServiceRegistry;
@@ -118,7 +126,6 @@ import org.hibernate.service.spi.SessionFactoryServiceRegistryFactory;
 import org.hibernate.sql.spi.ParameterMarkerStrategy;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMappingProducerProvider;
 import org.hibernate.stat.spi.StatisticsImplementor;
-import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.TypeConfiguration;
 
@@ -141,6 +148,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import static jakarta.persistence.SynchronizationType.SYNCHRONIZED;
 import static java.util.Collections.emptySet;
@@ -179,7 +187,7 @@ import static org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode.DEL
  * @author Chris Cranford
  */
 // Extended by Hibernate Reactive
-public class SessionFactoryImpl implements SessionFactoryImplementor {
+public class SessionFactoryImpl extends AbstractExtensible implements SessionFactoryImplementor {
 
 	private final String name;
 	private final String jndiName;
@@ -209,16 +217,17 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 
 	private final transient Map<String, FilterDefinition> filters;
 	private final transient Collection<FilterDefinition> autoEnabledFilters = new ArrayList<>();
+	private final transient @Nullable CurrentTenantIdentifierResolver<Object> tenantIdentifierResolver;
 	private final transient JavaType<Object> tenantIdentifierJavaType;
 
 	private final transient EventListenerGroups eventListenerGroups;
 	private final transient PersistenceUnitLifecycleCallbacks persistenceUnitLifecycleCallbacks;
 
-	private final transient WrapperOptions wrapperOptions;
 	private final transient SessionBuilderImplementor defaultSessionOpenOptions;
 	private final transient SessionBuilderImplementor temporarySessionOpenOptions;
 	private final transient StatelessSessionBuilder defaultStatelessOptions;
 	private final transient EntityNameResolver entityNameResolver;
+	private final transient InterceptorStrategy interceptorStrategy;
 
 	private final transient SchemaManager schemaManager;
 
@@ -245,6 +254,8 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 		typeConfiguration = bootstrapContext.getTypeConfiguration();
 
 		sessionFactoryOptions = options;
+		// Later changes to the registry must not replace this factory's tenant authorization policy.
+		tenantIdentifierResolver = options.getCurrentTenantIdentifierResolver();
 
 		statementObserver = options.getStatementObserver() == null
 				? IgnoredStatementObserver.IGNORE
@@ -289,7 +300,9 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 			}
 		}
 
-		entityNameResolver = new CoordinatingEntityNameResolver( this, getInterceptor() );
+		interceptorStrategy = createInterceptorStrategy( options.getConfiguredInterceptor(), serviceRegistry );
+		final var factoryInterceptorBean = interceptorStrategy.getFactoryInterceptorBean();
+		entityNameResolver = new CoordinatingEntityNameResolver( this, factoryInterceptorBean );
 		schemaManager = new SchemaManagerImpl( this, bootMetamodel );
 
 		// used for initializing the MappingMetamodelImpl
@@ -303,6 +316,7 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 		observerChain.addObserver( integratorObserver );
 		try {
 			integrate( bootMetamodel, integratorContext, integratorObserver );
+			freezeExtensions();
 
 			bootMetamodel.orderColumns( false );
 			bootMetamodel.validate();
@@ -340,10 +354,6 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 			temporarySessionOpenOptions = defaultSessionOpenOptions == null ? null : buildTemporarySessionOpenOptions();
 			defaultStatelessOptions = defaultSessionOpenOptions == null ? null : withStatelessOptions();
 
-			wrapperOptions = new SessionFactoryBasedWrapperOptions( this );
-
-			currentSessionContext = buildCurrentSessionContext();
-
 			// cache references to some "hot" services:
 			transactionCoordinatorBuilder = serviceRegistry.requireService( TransactionCoordinatorBuilder.class );
 			entityCopyObserverFactory = serviceRegistry.requireService( EntityCopyObserverFactory.class );
@@ -353,11 +363,10 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 			persistenceUnitLifecycleCallbacks =
 					persistenceUnitLifecycleCallbacks( bootMetamodel.getPersistenceUnitLifecycleCallbackDefinitions() );
 
-			final boolean multiTenancyEnabled = options.isMultiTenancyEnabled();
-			connectionProvider =
-					multiTenancyEnabled ? null : serviceRegistry.requireService( ConnectionProvider.class );
 			multiTenantConnectionProvider =
-					multiTenancyEnabled ? serviceRegistry.requireService( MultiTenantConnectionProvider.class ) : null;
+					serviceRegistry.getService( MultiTenantConnectionProvider.class );
+			connectionProvider = multiTenantConnectionProvider == null
+					? serviceRegistry.requireService( ConnectionProvider.class ) : null;
 
 			eventMonitor = loadEventMonitor();
 
@@ -369,6 +378,9 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 			// really know or control who's calling back to us while
 			// we're in an incompletely-initialized state
 			typeConfiguration.scope( this );
+
+			// A custom CurrentSessionContext may access the factory's WrapperOptions in its constructor.
+			currentSessionContext = buildCurrentSessionContext();
 
 			if ( mappingMetamodelImpl.getJpaMetamodel() instanceof JpaMetamodelImpl jpaMetamodel ) {
 				jpaMetamodel.populateStaticMetamodelResultSetMappings( bootMetamodel, this );
@@ -1033,8 +1045,25 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 		return statementObserver;
 	}
 
-	public Interceptor getInterceptor() {
-		return sessionFactoryOptions.getInterceptor();
+	@Override
+	public InterceptorStrategy getInterceptorStrategy() {
+		return interceptorStrategy;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static InterceptorStrategy createInterceptorStrategy(
+			ConfiguredInterceptor configured,
+			ServiceRegistry serviceRegistry) {
+		return switch ( configured.getType() ) {
+			case INSTANCE -> new ProvidedInterceptorStrategy( (Interceptor) configured.getReference() );
+			case GLOBAL -> new GlobalInterceptorStrategy(
+					(Class<? extends Interceptor>) configured.getReference(), serviceRegistry );
+			case SCOPED -> new ScopedInterceptorStrategy(
+					(Class<? extends Interceptor>) configured.getReference(), serviceRegistry );
+			case SUPPLIED -> new SupplierInterceptorStrategy(
+					(Supplier<? extends Interceptor>) configured.getReference() );
+			case NONE -> NoInterceptorStrategy.INSTANCE;
+		};
 	}
 
 	@Override
@@ -1093,7 +1122,7 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 				final var jdbcConnectionAccess = jdbcServices.getBootstrapJdbcConnectionAccess();
 				runtimeMetamodels.getMappingMetamodel().forEachEntityDescriptor(
 						entityPersister -> {
-							final var mutationStrategy = entityPersister.getSqmMultiTableMutationStrategy();
+							final var mutationStrategy = entityPersister.getSqmMultiTableDeleteStrategy();
 							final var insertStrategy = entityPersister.getSqmMultiTableInsertStrategy();
 							if ( mutationStrategy != null ) {
 								mutationStrategy.release( this, jdbcConnectionAccess );
@@ -1457,7 +1486,7 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 	@Override
 	@Nullable
 	public CurrentTenantIdentifierResolver<Object> getCurrentTenantIdentifierResolver() {
-		return getSessionFactoryOptions().getCurrentTenantIdentifierResolver();
+		return tenantIdentifierResolver;
 	}
 
 	@Override
@@ -1587,12 +1616,6 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 
 	@Override
 	@Nonnull
-	public WrapperOptions getWrapperOptions() {
-		return wrapperOptions;
-	}
-
-	@Override
-	@Nonnull
 	public SchemaManager getSchemaManager() {
 		return schemaManager;
 	}
@@ -1618,11 +1641,11 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 		private final PlanningOptions graphPlanningOptions;
 
 		private ModelCreationContext(
-				BootstrapContext bootstrapContext,
-				MetadataImplementor bootMetamodel,
-				MappingMetamodelImplementor mappingMetamodel,
-				TypeConfiguration typeConfiguration,
-				PlanningOptions graphPlanningOptions) {
+				@Nonnull BootstrapContext bootstrapContext,
+				@Nonnull MetadataImplementor bootMetamodel,
+				@Nonnull MappingMetamodelImplementor mappingMetamodel,
+				@Nonnull TypeConfiguration typeConfiguration,
+				@Nonnull PlanningOptions graphPlanningOptions) {
 			this.bootstrapContext = bootstrapContext;
 			this.bootMetamodel = bootMetamodel;
 			this.mappingMetamodel = mappingMetamodel;
@@ -1632,97 +1655,116 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 		}
 
 		@Override
+		@Nonnull
 		public BootstrapContext getBootstrapContext() {
 			return bootstrapContext;
 		}
 
 		@Override
+		@Nonnull
 		public SessionFactoryImplementor getSessionFactory() {
 			// this is bad, we're not yet fully-initialized
 			return SessionFactoryImpl.this;
 		}
 
 		@Override
+		@Nonnull
 		public MetadataImplementor getBootModel() {
 			return bootMetamodel;
 		}
 
 		@Override
+		@Nonnull
 		public MappingMetamodelImplementor getDomainModel() {
 			return mappingMetamodel;
 		}
 
 		@Override
+		@Nonnull
 		public CacheImplementor getCache() {
 			return cacheAccess;
 		}
 
+		@Nonnull
 		public PlanningOptions getGraphPlanningOptions() {
 			return graphPlanningOptions;
 		}
 
 		@Override
+		@Nonnull
 		public Map<String, Object> getSettings() {
 			return settings;
 		}
 
 		@Override
+		@Nonnull
 		public Dialect getDialect() {
 			return jdbcServices.getDialect();
 		}
 
 		@Override
+		@Nonnull
 		public SqmFunctionRegistry getFunctionRegistry() {
 			return queryEngine.getSqmFunctionRegistry();
 		}
 
 		@Override
+		@Nonnull
 		public TypeConfiguration getTypeConfiguration() {
 			return typeConfiguration;
 		}
 
 		@Override
+		@Nonnull
 		public SessionFactoryOptions getSessionFactoryOptions() {
 			return sessionFactoryOptions;
 		}
 
 		@Override
+		@Nonnull
 		public JdbcServices getJdbcServices() {
 			return jdbcServices;
 		}
 
 		@Override
+		@Nonnull
 		public ServiceRegistry getServiceRegistry() {
 			return serviceRegistry;
 		}
 
 		@Override
+		@Nonnull
 		public Map<String, Generator> getGenerators() {
 			return generators;
 		}
 
 		@Override
+		@Nonnull
 		public GeneratorSettings getGeneratorSettings() {
 			return this;
 		}
 
 		@Override
+		@Nullable
 		public String getDefaultCatalog() {
 			return sessionFactoryOptions.getDefaultCatalog();
 		}
 
 		@Override
+		@Nullable
 		public String getDefaultSchema() {
 			return sessionFactoryOptions.getDefaultSchema();
 		}
 
 		@Override
+		@Nonnull
 		public SqlStringGenerationContext getSqlStringGenerationContext() {
 			return sqlStringGenerationContext;
 		}
 
 		@Override
-		public Generator getOrCreateIdGenerator(String rootName, PersistentClass persistentClass) {
+		@Nullable
+		public Generator getOrCreateIdGenerator(@Nonnull String rootName, @Nonnull PersistentClass persistentClass) {
 			final var existing = getGenerators().get( rootName );
 			if ( existing != null ) {
 				return existing;

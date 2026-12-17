@@ -1,5 +1,6 @@
 package org.hibernate.metamodel.spi;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
@@ -22,6 +23,7 @@ public interface ManagedTypeRepresentationStrategy {
 	/**
 	 * The mode represented
 	 */
+	@Nonnull
 	RepresentationMode getMode();
 
 	/**
@@ -35,13 +37,24 @@ public interface ManagedTypeRepresentationStrategy {
 	@Nullable MultiValueWriter getMultiValueWriter();
 
 	/**
+	 * A bulk writer that skips collection property setters which may be deferred.
+	 * The values retain the same positions as in the full writer's input array.
+	 * Returns null if this representation does not support such a writer.
+	 */
+	default @Nullable MultiValueWriter getCollectionSkippingWriter() {
+		return null;
+	}
+
+	/**
 	 * The Java type descriptor for the concrete type.  For dynamic-map models
 	 * this will return the JTD for java.util.Map
 	 */
+	@Nonnull
 	JavaType<?> getMappedJavaType();
 
 	/**
 	 * Create the property accessor object for the specified attribute
 	 */
-	PropertyAccess resolvePropertyAccess(Property bootAttributeDescriptor);
+	@Nullable
+	PropertyAccess resolvePropertyAccess(@Nonnull Property bootAttributeDescriptor);
 }

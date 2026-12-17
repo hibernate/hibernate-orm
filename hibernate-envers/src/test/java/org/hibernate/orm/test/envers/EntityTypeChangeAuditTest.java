@@ -19,6 +19,7 @@ import org.hibernate.envers.RevisionEntity;
 import org.hibernate.envers.RevisionMapping;
 import org.hibernate.jpa.boot.spi.Bootstrap;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryBasedFunctionalTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -43,6 +44,7 @@ public class EntityTypeChangeAuditTest extends EntityManagerFactoryBasedFunction
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20294")
 	public void test() {
 		try (final EntityManagerFactory testEmf = produceEntityManagerFactory()) {
 
@@ -78,11 +80,12 @@ public class EntityTypeChangeAuditTest extends EntityManagerFactoryBasedFunction
 
 				entityManagerFactory.runInTransaction( entityManager -> {
 					//tag::envers-tracking-modified-entities-queries-example2[]
+					var auditReader = AuditReaderFactory.get( entityManager );
+					var revisions = auditReader.getRevisions( ApplicationCustomer.class, 1L );
+					assertThat( revisions ).hasSize( 2 );
 					assertThat(
-							AuditReaderFactory
-									.get( entityManager )
-									.getCrossTypeRevisionChangesReader()
-									.findEntityTypes( 2 )
+							auditReader.getCrossTypeRevisionChangesReader()
+									.findEntityTypes( revisions.get( 1 ) )
 									.iterator().next()
 									.getFirst()
 					).isEqualTo( "org.hibernate.orm.test.envers.EntityTypeChangeAuditTest$ApplicationCustomer" );

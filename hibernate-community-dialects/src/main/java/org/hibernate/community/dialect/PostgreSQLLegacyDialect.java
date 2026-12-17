@@ -2,6 +2,7 @@ package org.hibernate.community.dialect;
 
 import java.sql.SQLException;
 
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -19,11 +20,14 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
 import static org.hibernate.SPI.Role.USE;
 
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
 import org.hibernate.dialect.type.spi.StandardDdlTypes;
 
 import org.hibernate.dialect.type.spi.TypeSizingProfile;
 import org.hibernate.dialect.type.spi.EnumSupport;
 import org.hibernate.dialect.type.spi.EnumSupports;
+import org.hibernate.dialect.type.spi.ObjectNullBindingStrategy;
 import org.hibernate.dialect.type.spi.UserDefinedTypeDdlSupport;
 import org.hibernate.dialect.lob.spi.LobSupport;
 import org.hibernate.dialect.lob.spi.LobSupports;
@@ -197,6 +201,12 @@ import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering
  * @author Yoobin Yoon
  */
 public class PostgreSQLLegacyDialect extends Dialect implements CurrentTemporalSupport, TemporalFormatSupport, TemporalOperationSupport {
+
+	@Override
+	public DirectJavaTimeJdbcSupport getDirectJavaTimeJdbcSupport() {
+		return DirectJavaTimeJdbcSupports.local();
+	}
+
 	private IfExistsSupport ifExistsSupport;
 	private SchemaDropSupport schemaDropSupport;
 
@@ -895,10 +905,18 @@ public class PostgreSQLLegacyDialect extends Dialect implements CurrentTemporalS
 	}
 
 	@Override
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.builder( super.getArithmeticSupport() )
+				.moduloForm( ArithmeticSupport.ModuloForm.OPERATOR )
+				.build();
+	}
+
+	@Override
 	public PredicateSupport getPredicateSupport() {
 		return PredicateSupport.builder( super.getPredicateSupport() )
 				.caseInsensitiveLikeOperator( "ilike" )
 				.capability( PredicateSupport.Capability.DISTINCT_FROM, true )
+				.capability( PredicateSupport.Capability.BOOLEAN_EXPRESSION, true )
 				.build();
 	}
 
@@ -1571,7 +1589,7 @@ public class PostgreSQLLegacyDialect extends Dialect implements CurrentTemporalS
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public RowIdSupport getRowIdSupport() {
-		return RowIdSupports.fixed( "ctid", OTHER );
+		return RowIdSupports.fixed( "ctid", OTHER, false );
 	}
 
 	@Override
@@ -1595,6 +1613,12 @@ public class PostgreSQLLegacyDialect extends Dialect implements CurrentTemporalS
 	@Override
 	public MutationSyntaxSupport getMutationSyntaxSupport() {
 		return MutationSyntaxSupport.of( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public ObjectNullBindingStrategy getObjectNullBindingStrategy() {
+		return ObjectNullBindingStrategy.SET_NULL_WITH_NULL_TYPE;
 	}
 
 	@Override

@@ -1,5 +1,14 @@
 package org.hibernate.dialect;
 
+import org.hibernate.dialect.encryption.internal.H2KeyRotationSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
+import org.hibernate.dialect.function.spi.ExpressionCoercionSupport;
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
+import org.hibernate.type.descriptor.jdbc.OffsetDateTimeJdbcType;
+import org.hibernate.type.descriptor.jdbc.OffsetTimeJdbcType;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
+import org.hibernate.dialect.type.internal.StandardTemporalPreservations;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -11,6 +20,7 @@ import org.hibernate.dialect.temporaltype.spi.TemporalFormatSupport;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTemporalSupport;
 
+import org.hibernate.Internal;
 import org.hibernate.SPI;
 import static org.hibernate.SPI.Role.USE;
 
@@ -50,10 +60,8 @@ import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
 import org.hibernate.dialect.sql.ast.spi.ValuesListSupport;
 
 import jakarta.persistence.TemporalType;
-import jakarta.persistence.Timeout;
 import jakarta.annotation.Nullable;
 import org.hibernate.QueryTimeoutException;
-import org.hibernate.Timeouts;
 import org.hibernate.boot.model.FunctionContributions;
 import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.dialect.aggregate.spi.AggregateSupport;
@@ -197,6 +205,10 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 	public CurrentTemporalSupport getCurrentTemporalSupport() {
 		return this;
 	}
+	private final CteSupport cteSupport = CteSupport.builder()
+			.placement( CteSupport.Placement.TOP_LEVEL )
+			.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
+			.build();
 	private final TypeSizingProfile typeSizingProfile = TypeSizingProfile.builder( super.getTypeSizingProfile() )
 			.maxVarcharLength( 1_048_576 ).maxVarcharCapacity( 1_048_576 )
 			.maxNVarcharLength( 1_048_576 ).maxNVarcharCapacity( 1_048_576 )
@@ -357,11 +369,19 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
+	public KeyRotationSupport getKeyRotationSupport() {
+		return H2KeyRotationSupport.INSTANCE;
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
 	public AggregateSupport getAggregateSupport() {
 		return H2AggregateSupport.valueOf( this );
 	}
 
-	public boolean hasOddDstBehavior() {
+	@Override
+	@Internal
+	public boolean convertsJdbcTemporalsUsingJavaTime() {
 		// H2 1.4.200 has a bug: https://github.com/h2database/h2database/issues/3184
 		return true;
 	}
@@ -540,6 +560,12 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 				}
 				else if ( "JSON".equals( columnTypeName ) ) {
 					return jdbcTypeRegistry.getDescriptor( JSON );
+				}
+				break;
+			// H2 reports a UUID column as BINARY
+			case BINARY:
+				if ( "UUID".equals( columnTypeName ) ) {
+					return jdbcTypeRegistry.getDescriptor( UUID );
 				}
 				break;
 		}
@@ -754,10 +780,71 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 		return TemporalValueSemantics.OFFSET_LITERALS;
 	}
 
+	/// Assessed for H2 with its own JDBC driver. H2 uses the proleptic Gregorian
+	/// calendar and accepts and returns Java Time values directly, including
+	/// an `Instant` for a `timestamp with time zone` column. That column keeps
+	/// the offset of an `OffsetDateTime` as well as its instant.
+	@Override
+	public TemporalPreservation getTemporalPreservation(JavaType<?> javaType, JdbcType jdbcType) {
+		var preservation = StandardTemporalPreservations.directLocal(
+				javaType,
+				jdbcType,
+				StandardTemporalPreservations.COMMON_ERA_START
+		);
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.directLocalTime( javaType, jdbcType );
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.instant(
+					javaType,
+					jdbcType,
+					TimestampUtcAsInstantJdbcType.class,
+					TemporalPreservation.InstantBasis.NATIVE,
+					StandardTemporalPreservations.COMMON_ERA_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// the column keeps the offset, to the second, but not a region
+			preservation = StandardTemporalPreservations.offsetOrZoned(
+					javaType,
+					jdbcType,
+					OffsetDateTimeJdbcType.class,
+					TemporalPreservation.Level.SUPPORTED,
+					StandardTemporalPreservations.COMMON_ERA_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// the column keeps the time and the offset, to the second
+			preservation = StandardTemporalPreservations.offsetTime(
+					javaType,
+					jdbcType,
+					OffsetTimeJdbcType.class,
+					TemporalPreservation.Level.SUPPORTED
+			);
+		}
+		return preservation;
+	}
+
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public TimeZoneSupport getTimeZoneSupport() {
 		return TimeZoneSupport.NATIVE;
+	}
+
+	@Override
+	public ExpressionCoercionSupport getExpressionCoercionSupport() {
+		return ExpressionCoercionSupport.builder( super.getExpressionCoercionSupport() )
+				.requirements(
+						ExpressionCoercionSupport.Requirement.TYPED_ARITHMETIC_PARAMETERS
+				)
+				.build();
+	}
+
+	@Override
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.builder( super.getArithmeticSupport() )
+				.moduloForm( ArithmeticSupport.ModuloForm.OPERATOR )
+				.build();
 	}
 
 	@Override
@@ -768,6 +855,7 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 						PredicateSupport.Capability.DISTINCT_FROM,
 						PredicateSupport.Capability.TRUTHNESS
 				)
+				.capability( PredicateSupport.Capability.BOOLEAN_EXPRESSION, true )
 				.build();
 	}
 
@@ -785,14 +873,6 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 	@Override
 	public LockingSupport getLockingSupport() {
 		return getVersion().isSameOrAfter( 2, 2, 220 ) ? H2LockingSupport.INSTANCE : H2LockingSupport.LEGACY_INSTANCE;
-	}
-
-
-
-
-	private String withRealTimeout(String lockString, Timeout timeout) {
-		assert Timeouts.isRealTimeout( timeout );
-		return lockString + " wait " + Timeouts.getTimeoutInSeconds( timeout );
 	}
 
 	@Override
@@ -969,10 +1049,7 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 
 	@Override
 	public CteSupport getCteSupport() {
-		return CteSupport.builder()
-				.placement( CteSupport.Placement.TOP_LEVEL )
-				.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
-				.build();
+		return cteSupport;
 	}
 
 	@Override
@@ -1152,6 +1229,11 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 		return SingleRowTableSupport.builder( super.getSingleRowTableSupport() )
 				.tableExpression( "dual" )
 				.build();
+	}
+
+	@Override
+	public boolean supportsNestedCollectionFetch() {
+		return true;
 	}
 
 	@Override

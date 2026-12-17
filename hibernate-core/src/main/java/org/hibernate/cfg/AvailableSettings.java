@@ -24,7 +24,7 @@ import org.hibernate.jpa.SpecHints;
  * @author Steve Ebersole
  */
 public interface AvailableSettings
-		extends AccessorSettings, BatchSettings, BytecodeSettings, CacheSettings, EnvironmentSettings, FetchSettings,
+		extends EncryptionSettings, AccessorSettings, BatchSettings, BytecodeSettings, CacheSettings, EnvironmentSettings, FetchSettings,
 		FlushSettings, JdbcSettings, JpaComplianceSettings, ManagedBeanSettings, MappingSettings,
 		MultiTenancySettings, PersistenceSettings, QuerySettings, SchemaToolingSettings,
 		SessionEventSettings, StatisticsSettings, TransactionSettings, ValidationSettings, GraphParserSettings {

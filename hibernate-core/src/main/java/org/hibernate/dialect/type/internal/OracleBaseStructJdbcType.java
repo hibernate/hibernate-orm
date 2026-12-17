@@ -1,5 +1,8 @@
 package org.hibernate.dialect.type.internal;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -41,6 +44,19 @@ public class OracleBaseStructJdbcType extends StructJdbcType {
 	public <X> ValueBinder<X> getBinder(JavaType<X> javaType) {
 		return new BasicBinder<>( javaType, this ) {
 			@Override
+			protected void doBindNull(PreparedStatement st, int index, WrapperOptions options)
+					throws SQLException {
+				// Oracle requires the SQL object type name even when there is no value.
+				st.setNull( index, getJdbcTypeCode(), getStructTypeName() );
+			}
+
+			@Override
+			protected void doBindNull(CallableStatement st, String name, WrapperOptions options)
+					throws SQLException {
+				st.setNull( name, getJdbcTypeCode(), getStructTypeName() );
+			}
+
+			@Override
 			protected void doBind(PreparedStatement st, X value, int index, WrapperOptions options)
 					throws SQLException {
 				st.setObject( index, createJdbcValue( value, options ) );
@@ -53,7 +69,11 @@ public class OracleBaseStructJdbcType extends StructJdbcType {
 			}
 
 			@Override
-			public Object getBindValue(X value, WrapperOptions options) throws SQLException {
+			@Nullable
+			public Object getBindValue(@Nullable X value, @Nonnull WrapperOptions options) throws SQLException {
+				if ( value == null ) {
+					return null;
+				}
 				return createJdbcValue( value, options );
 			}
 		};

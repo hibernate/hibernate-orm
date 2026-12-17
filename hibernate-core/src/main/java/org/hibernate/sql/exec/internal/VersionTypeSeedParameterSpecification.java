@@ -1,19 +1,17 @@
 package org.hibernate.sql.exec.internal;
 
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
+import jakarta.annotation.Nonnull;
 
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
-import org.hibernate.sql.exec.spi.ExecutionContext;
-import org.hibernate.sql.exec.spi.JdbcParameterBindings;
-import org.hibernate.type.descriptor.WrapperOptions;
+import org.hibernate.sql.exec.spi.SessionJdbcParameter;
 
 /**
  * Parameter bind specification used for optimistic lock version seeding (from insert statements).
  *
  * @author Steve Ebersole
  */
-public class VersionTypeSeedParameterSpecification extends AbstractJdbcParameter {
+public class VersionTypeSeedParameterSpecification extends SessionJdbcParameter {
 	private final EntityVersionMapping versionMapping;
 
 	/**
@@ -22,7 +20,7 @@ public class VersionTypeSeedParameterSpecification extends AbstractJdbcParameter
 	 * @param versionMapping The version mapping.
 	 */
 	public VersionTypeSeedParameterSpecification(EntityVersionMapping versionMapping) {
-		super( versionMapping.getJdbcMapping() );
+		super( versionMapping );
 		this.versionMapping = versionMapping;
 	}
 
@@ -31,24 +29,14 @@ public class VersionTypeSeedParameterSpecification extends AbstractJdbcParameter
 	}
 
 	@Override
-	public void bindParameterValue(
-			PreparedStatement statement,
-			int startPosition,
-			JdbcParameterBindings jdbcParamBindings,
-			ExecutionContext executionContext) throws SQLException {
-		//noinspection unchecked
-		getJdbcMapping().getJdbcValueBinder().bind(
-				statement,
-				versionMapping.getJavaType().seed(
-						versionMapping.getLength(),
-						versionMapping.getTemporalPrecision() != null
-								? versionMapping.getTemporalPrecision()
-								: versionMapping.getPrecision(),
-						versionMapping.getScale(),
-						executionContext.getSession()
-				),
-				startPosition,
-				(WrapperOptions) executionContext.getSession()
+	protected Object getSessionValue(@Nonnull SharedSessionContractImplementor session) {
+		return versionMapping.getJavaType().seed(
+				versionMapping.getLength(),
+				versionMapping.getTemporalPrecision() != null
+						? versionMapping.getTemporalPrecision()
+						: versionMapping.getPrecision(),
+				versionMapping.getScale(),
+				session
 		);
 	}
 }

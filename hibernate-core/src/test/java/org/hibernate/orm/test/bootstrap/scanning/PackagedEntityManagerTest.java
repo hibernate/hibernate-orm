@@ -13,7 +13,6 @@ import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.event.service.spi.EventListenerRegistry;
 import org.hibernate.event.spi.EventType;
-import org.hibernate.internal.util.ConfigHelper;
 import org.hibernate.jpa.boot.spi.Bootstrap;
 import org.hibernate.orm.test.jpa.Distributor;
 import org.hibernate.orm.test.jpa.Item;
@@ -294,7 +293,10 @@ public class PackagedEntityManagerTest extends PackagingTestCase {
 		Map<String, Object> properties = ServiceRegistryUtil.createBaseSettings();
 		properties.put( AvailableSettings.JAKARTA_JTA_DATASOURCE, null );
 		Properties p = new Properties();
-		p.load( ConfigHelper.getResourceAsStream( "/overridenpar.properties" ) );
+		try (var stream = Thread.currentThread().getContextClassLoader()
+				.getResourceAsStream( "overridenpar.properties" )) {
+			p.load( stream );
+		}
 		//noinspection rawtypes
 		properties.putAll( (Map) p );
 

@@ -57,7 +57,9 @@ public class OrdinalFunction
 		if ( argumentType.isInteger() ) {
 			singleExpression.accept( walker );
 		}
-		else if ( argumentType.isString() || argumentType.getDefaultSqlTypeCode() == SqlTypes.ENUM ) {
+		else if ( argumentType.isString()
+				|| argumentType.getDefaultSqlTypeCode() == SqlTypes.ENUM
+				|| argumentType.getDefaultSqlTypeCode() == SqlTypes.ORDINAL_ENUM ) {
 
 			EnumJavaType<?> enumJavaType = (EnumJavaType<?>) singleJdbcMapping.getMappedJavaType();
 			Object[] enumConstants = enumJavaType.getJavaTypeClass().getEnumConstants();
@@ -67,7 +69,7 @@ public class OrdinalFunction
 			for ( Object e : enumConstants ) {
 				Enum<?> enumValue = (Enum<?>) e;
 				sqlAppender.appendSql( " when " );
-				sqlAppender.appendSingleQuoteEscapedString( (String) singleJdbcMapping.convertToRelationalValue(
+				sqlAppender.appendLiteral( (String) singleJdbcMapping.convertToRelationalValue(
 						enumValue.toString() ) );
 				sqlAppender.appendSql( " then " );
 				sqlAppender.appendSql( enumValue.ordinal() );
@@ -75,7 +77,7 @@ public class OrdinalFunction
 			sqlAppender.appendSql( " end" );
 		}
 		else {
-			throw new QueryException( "Unsupported enum type passed to 'ordinal()' function: " + argumentType );
+			throw new QueryException( "Unsupported enum type passed to 'ordinal()' function: " + argumentType, (String) null );
 		}
 	}
 

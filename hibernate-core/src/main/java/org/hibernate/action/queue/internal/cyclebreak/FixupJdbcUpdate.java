@@ -98,7 +98,8 @@ public class FixupJdbcUpdate implements PreparableMutationOperation {
 				tableDescriptor,
 				0, // relativePosition
 				isIdentifierTable,
-				false // isInverse
+				false, // isInverse
+				!tableDescriptor.isOptional()
 		);
 	}
 

@@ -30,6 +30,8 @@ import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.type.descriptor.DateTimeUtils;
 
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -38,6 +40,7 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -52,6 +55,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class FractionalSecondsTests {
 	@Test
 	@DomainModel(annotatedClasses = {TestEntity.class, TestEntity0.class, TestEntity3.class, TestEntity9.class} )
+	@DisabledIfSystemProperty(
+			named = "hibernate.type.temporal_preservation",
+			matches = "true",
+			disabledReason = "Asserts the single-column mapping of types which temporal preservation may store in two columns"
+	)
 	void testMapping(DomainModelScope scope) {
 		final MetadataImplementor domainModel = scope.getDomainModel();
 
@@ -61,7 +69,8 @@ public class FractionalSecondsTests {
 		final PersistentClass entityBinding = scope.getEntityBinding( TestEntity.class );
 		checkPrecision( "theInstant", defaultPrecision, entityBinding, domainModel );
 		checkPrecision( "theLocalDateTime", defaultPrecision, entityBinding, domainModel );
-		checkPrecision( "theLocalTime", 0, entityBinding, domainModel );
+		// SQL Server retains an unspecified TIME precision (server default), distinct from explicit zero.
+		checkPrecision( "theLocalTime", dialect instanceof SQLServerDialect ? null : 0, entityBinding, domainModel );
 		checkPrecision( "theOffsetDateTime", defaultPrecision, entityBinding, domainModel );
 		checkPrecision( "theOffsetTime", 0, entityBinding, domainModel );
 		checkPrecision( "theZonedDateTime", defaultPrecision, entityBinding, domainModel );
@@ -83,7 +92,7 @@ public class FractionalSecondsTests {
 
 	private void checkPrecision(
 			String propertyName,
-			int expectedMinimumSize,
+			Integer expectedMinimumSize,
 			PersistentClass entityBinding,
 			MetadataImplementor domainModel) {
 		final Property theInstant = entityBinding.getProperty( propertyName );
@@ -131,6 +140,7 @@ public class FractionalSecondsTests {
 	@SkipForDialect(dialectClass = FirebirdDialect.class, reason = "Firebird does not support specifying a precision on timestamps")
 	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support specifying precision on timestamps")
 	@SkipForDialect(dialectClass = SpannerDialect.class, reason = "Spanner doesn't support specifying precision on timestamps")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsTimestampPrecision0.class)
 	void testUsage0(SessionFactoryScope scope) {
 		final Dialect dialect = scope.getSessionFactory().getJdbcServices().getDialect();
 		final Instant start;
@@ -200,6 +210,7 @@ public class FractionalSecondsTests {
 	@SkipForDialect(dialectClass = HANADialect.class, reason = "HANA does not support specifying a precision on timestamps")
 	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix only supports precision from 1 to 5")
 	@SkipForDialect(dialectClass = FirebirdDialect.class, reason = "Firebird only supports precision of 4")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsMicroSecondPrecision.class)
 	void testUsage9(SessionFactoryScope scope) {
 		final Dialect dialect = scope.getSessionFactory().getJdbcServices().getDialect();
 		final Instant start;

@@ -14,7 +14,6 @@ import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.Configuration;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.hibernate.internal.util.ConfigHelper;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.SimpleValue;
 import org.hibernate.metamodel.mapping.JdbcMapping;
@@ -184,7 +183,7 @@ public class AttributeConverterTest {
 		try {
 			var metadata = (MetadataImplementor) new MetadataSources( ssr )
 					.addAnnotatedClass( Tester.class )
-					.addURL( ConfigHelper.findAsResource( "org/hibernate/test/converter/orm.xml" ) )
+					.addURL( AttributeConverterTest.class.getResource( "/org/hibernate/test/converter/orm.xml" ) )
 					.getMetadataBuilder()
 					.build();
 			final var jdbcTypeRegistry = metadata.getTypeConfiguration()
@@ -218,7 +217,7 @@ public class AttributeConverterTest {
 		try {
 			var metadata = (MetadataImplementor) new MetadataSources( ssr )
 					.addAnnotatedClass( Tester.class )
-					.addURL( ConfigHelper.findAsResource( "org/hibernate/test/converter/package.xml" ) )
+					.addURL( AttributeConverterTest.class.getResource( "/org/hibernate/test/converter/package.xml" ) )
 					.getMetadataBuilder()
 					.build();
 			final var jdbcTypeRegistry = metadata.getTypeConfiguration()

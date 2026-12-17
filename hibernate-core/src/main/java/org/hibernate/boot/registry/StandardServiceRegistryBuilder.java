@@ -20,6 +20,7 @@ import org.hibernate.internal.util.config.ConfigurationHelper;
 import org.hibernate.service.Service;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.service.StandardServiceInitiators;
+import org.hibernate.service.internal.KeySourceInitiator;
 import org.hibernate.service.internal.ProvidedService;
 import org.hibernate.service.spi.ServiceContributor;
 
@@ -112,7 +113,7 @@ public class StandardServiceRegistryBuilder {
 			Map<String,Object> settings,
 			LoadedConfig loadedConfig) {
 		this.bootstrapServiceRegistry = bootstrapServiceRegistry;
-		this.configLoader = new ConfigLoader( bootstrapServiceRegistry );
+		this.configLoader = new ConfigLoader( bootstrapServiceRegistry, settings );
 		this.settings = settings;
 		this.aggregatedCfgXml = loadedConfig;
 		this.initiators = standardInitiatorList();
@@ -147,7 +148,7 @@ public class StandardServiceRegistryBuilder {
 			LoadedConfig loadedConfigBaseline) {
 		this.settings = PropertiesHelper.map( Environment.getProperties() );
 		this.bootstrapServiceRegistry = bootstrapServiceRegistry;
-		this.configLoader = new ConfigLoader( bootstrapServiceRegistry );
+		this.configLoader = new ConfigLoader( bootstrapServiceRegistry, this.settings );
 		this.aggregatedCfgXml = loadedConfigBaseline;
 		this.initiators = standardInitiatorList();
 	}
@@ -369,7 +370,7 @@ public class StandardServiceRegistryBuilder {
 		return StandardServiceRegistryImpl.create(
 				autoCloseRegistry,
 				bootstrapServiceRegistry,
-				initiators,
+				KeySourceInitiator.prepare( initiators, settingsCopy, bootstrapServiceRegistry ),
 				providedServices,
 				settingsCopy
 		);

@@ -1,7 +1,10 @@
 package org.hibernate.dialect;
 
+import jakarta.annotation.Nullable;
+import org.hibernate.dialect.function.spi.ExpressionCoercionSupport;
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
 
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -22,7 +25,8 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
 
 import org.hibernate.dialect.type.spi.DdlTypeBuilder;
-
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
 import org.hibernate.dialect.type.spi.StandardDdlTypes;
 
 import org.hibernate.dialect.type.spi.TypeSizingProfile;
@@ -58,6 +62,7 @@ import org.hibernate.dialect.aggregate.internal.HANAAggregateSupport;
 import org.hibernate.dialect.function.CommonFunctionFactory;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.dialect.function.IntegralTimestampaddFunction;
+import org.hibernate.dialect.function.json.HANAJsonQueryFunction;
 import org.hibernate.dialect.identifier.spi.DelegatingIdentifierHelper;
 import org.hibernate.dialect.identity.internal.HANAIdentityColumnSupport;
 import org.hibernate.dialect.identity.spi.IdentityColumnSupport;
@@ -96,6 +101,7 @@ import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
 import org.hibernate.exception.LockAcquisitionException;
 import org.hibernate.exception.LockTimeoutException;
 import org.hibernate.exception.SQLGrammarException;
+import org.hibernate.exception.TransactionSerializationException;
 import org.hibernate.exception.spi.SQLExceptionConversionDelegate;
 import org.hibernate.exception.spi.TemplatedViolatedConstraintNameExtractor;
 import org.hibernate.exception.spi.ViolatedConstraintNameExtractor;
@@ -104,6 +110,7 @@ import org.hibernate.procedure.spi.CallableStatementSupport;
 import org.hibernate.procedure.spi.CallableStatementSupports;
 import org.hibernate.query.common.TemporalUnit;
 import org.hibernate.query.sqm.CastType;
+import org.hibernate.query.sqm.SetOperator;
 import org.hibernate.dialect.temporaltype.spi.IntervalType;
 import org.hibernate.query.sqm.produce.function.FunctionParameterType;
 import org.hibernate.service.ServiceRegistry;
@@ -113,6 +120,7 @@ import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
+import org.hibernate.dialect.sql.ast.spi.SetOperationSupport;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
@@ -220,8 +228,14 @@ import static org.hibernate.dialect.lob.spi.LobDataExtraction.extractString;
  * @author Jonathan Bregler
  */
 public class HANADialect extends Dialect implements CurrentTemporalSupport, TemporalFormatSupport, TemporalOperationSupport {
+
 	private SchemaDropSupport schemaDropSupport;
 
+
+	@Override
+	public DirectJavaTimeJdbcSupport getDirectJavaTimeJdbcSupport() {
+		return DirectJavaTimeJdbcSupports.none();
+	}
 
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
@@ -241,6 +255,12 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 		return this;
 	}
 	private static final RefCursorSupportFactory REF_CURSOR_SUPPORT_FACTORY = RefCursorSupports.hana();
+	private final MutationSyntaxSupport platformMutationSyntaxSupport =
+			MutationSyntaxSupport.of( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );
+	// HANA doesn't seem to support correlation, so report top-level support only
+	private final CteSupport cteSupport = CteSupport.builder()
+			.placement( CteSupport.Placement.TOP_LEVEL )
+			.build();
 	private final TypeSizingProfile typeSizingProfile = TypeSizingProfile.builder( super.getTypeSizingProfile() )
 			.defaultTimestampPrecision( 7 )
 			.maxTimestampPrecision( 7 )
@@ -545,7 +565,8 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 
 		// Introduced in 2.0 SPS 00
 		functionFactory.jsonValue_no_passing();
-		functionFactory.jsonQuery_no_passing();
+		functionContributions.getFunctionRegistry().register( "json_query",
+				new HANAJsonQueryFunction( typeConfiguration ) );
 		functionFactory.jsonExists_hana();
 
 		functionFactory.unnest_hana();
@@ -574,6 +595,22 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 	 */
 	protected int getMaximumSeriesSize() {
 		return 10000;
+	}
+
+	@Override
+	public ExpressionCoercionSupport getExpressionCoercionSupport() {
+		return ExpressionCoercionSupport.builder( super.getExpressionCoercionSupport() )
+				.requirements(
+						ExpressionCoercionSupport.Requirement.TYPED_ARITHMETIC_PARAMETERS
+				)
+				.build();
+	}
+
+	@Override
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.builder( super.getArithmeticSupport() )
+				.integerDivisionForm( ArithmeticSupport.IntegerDivisionForm.CAST_INTEGER )
+				.build();
 	}
 
 	@Override
@@ -658,6 +695,9 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 					case 133 ->
 						// 133 - Transaction rolled back by detected deadlock
 							new LockAcquisitionException( message, sqlException, sql );
+					case 138 ->
+						// 138 - Transaction serialization failure
+							new TransactionSerializationException( message, sqlException, sql );
 					case 257, 259, 260, 261, 262, 263 ->
 						// 259 - Invalid table name
 						// 260 - Invalid column name
@@ -940,22 +980,26 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 
 		return new DelegatingIdentifierHelper( identifierHelper ) {
 			@Override
-			public Identifier toIdentifier(String text) {
+			@Nullable
+			public Identifier toIdentifier(@Nullable String text) {
 				return normalizeQuoting( Identifier.toIdentifier( text ) );
 			}
 
 			@Override
-			public Identifier toIdentifier(String text, boolean quoted) {
+			@Nullable
+			public Identifier toIdentifier(@Nullable String text, boolean quoted) {
 				return normalizeQuoting( Identifier.toIdentifier( text, quoted ) );
 			}
 
 			@Override
-			public Identifier toIdentifier(String text, boolean quoted, boolean isExplicit) {
+			@Nullable
+			public Identifier toIdentifier(@Nullable String text, boolean quoted, boolean isExplicit) {
 				return normalizeQuoting( Identifier.toIdentifier( text, quoted, false, isExplicit ) );
 			}
 
 			@Override
-			public Identifier normalizeQuoting(Identifier identifier) {
+			@Nullable
+			public Identifier normalizeQuoting(@Nullable Identifier identifier) {
 				Identifier normalizedIdentifier = super.normalizeQuoting( identifier );
 
 				if ( normalizedIdentifier == null ) {
@@ -975,7 +1019,7 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public NamespaceSupport getNamespaceSupport() {
-		return NamespaceSupports.standard( true, true );
+		return NamespaceSupports.standard( false, false );
 	}
 
 
@@ -1711,14 +1755,6 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 				}
 			};
 		}
-
-		public int getMaxLobPrefetchSize() {
-			return this.maxLobPrefetchSize;
-		}
-
-		public boolean isUseUnicodeStringTypes() {
-			return this.useUnicodeStringTypes;
-		}
 	}
 
 	private static class HANANClobJdbcType extends NClobJdbcType {
@@ -1814,10 +1850,6 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 					return doExtract( statement.getNClob( name ), options );
 				}
 			};
-		}
-
-		public int getMaxLobPrefetchSize() {
-			return maxLobPrefetchSize;
 		}
 	}
 
@@ -1916,9 +1948,7 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 
 	@Override
 	public MutationSyntaxSupport getMutationSyntaxSupport() {
-		return isCloud()
-				? MutationSyntaxSupport.NONE
-				: MutationSyntaxSupport.of( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );
+		return isCloud() ? MutationSyntaxSupport.NONE : platformMutationSyntaxSupport;
 	}
 
 
@@ -1942,11 +1972,17 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 	}
 
 	@Override
-	public CteSupport getCteSupport() {
-		// HANA doesn't seem to support correlation, so report top-level support only
-		return CteSupport.builder()
-				.placement( CteSupport.Placement.TOP_LEVEL )
+	public SetOperationSupport getSetOperationSupport() {
+		// HANA only supports the distinct variants of intersect and except
+		return SetOperationSupport.builder( super.getSetOperationSupport() )
+				.operator( SetOperator.INTERSECT_ALL, false )
+				.operator( SetOperator.EXCEPT_ALL, false )
 				.build();
+	}
+
+	@Override
+	public CteSupport getCteSupport() {
+		return cteSupport;
 	}
 
 }

@@ -1,5 +1,8 @@
 package org.hibernate.dialect;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+import org.hibernate.dialect.function.spi.ExpressionCoercionSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupports;
 
@@ -13,6 +16,7 @@ import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
 
 
 
+import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
 import org.hibernate.dialect.jdbc.spi.SybaseDriverKind;
 import org.hibernate.dialect.jdbc.spi.JdbcMetadataOverrides;
 import org.hibernate.dialect.jdbc.spi.ParameterLimits;
@@ -132,6 +136,7 @@ public class SybaseDialect extends AbstractTransactSQLDialect implements Current
 
 	private static final int PARAM_COUNT_LIMIT = 2000;
 
+	private final MutationSyntaxSupport mutationSyntaxSupport = MutationSyntaxSupport.of( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );
 	private final UniqueDelegate uniqueDelegate = UniqueDelegates.skipNullable( this );
 	private final SybaseDriverKind driverKind;
 	private final JdbcMetadataOverrides jdbcMetadataOverrides;
@@ -180,10 +185,17 @@ public class SybaseDialect extends AbstractTransactSQLDialect implements Current
 	}
 
 	@Override
+	public boolean supports(InsertSelectExecution execution) {
+		// jConnect only exposes generated keys for an INSERT with VALUES.
+		return execution == InsertSelectExecution.GENERATED_KEYS
+				? driverKind == SybaseDriverKind.JTDS
+				: super.supports( execution );
+	}
+
+	@Override
 	public DirectJavaTimeJdbcSupport getDirectJavaTimeJdbcSupport() {
-		return driverKind == SybaseDriverKind.JTDS
-				? DirectJavaTimeJdbcSupports.none()
-				: super.getDirectJavaTimeJdbcSupport();
+		// Not even the jconnect driver supports this: https://userapps.support.sap.com/sap/support/knowledge/en/3577433
+		return DirectJavaTimeJdbcSupports.none();
 	}
 
 	@Override
@@ -228,6 +240,15 @@ public class SybaseDialect extends AbstractTransactSQLDialect implements Current
 	@Override
 	public SyntheticTableGroupSupport getSyntheticTableGroupSupport() {
 		return SyntheticTableGroupSupport.SELECT_ONE_FOR_LITERALS;
+	}
+
+	@Override
+	public ExpressionCoercionSupport getExpressionCoercionSupport() {
+		return ExpressionCoercionSupport.builder( super.getExpressionCoercionSupport() )
+				.requirements(
+						ExpressionCoercionSupport.Requirement.CAST_CASE_RESULT_PARAMETER
+				)
+				.build();
 	}
 
 	@Override
@@ -333,6 +354,12 @@ public class SybaseDialect extends AbstractTransactSQLDialect implements Current
 	@SPI({ IMPLEMENT, SUPPLY })
 	public StringValueSemantics getStringValueSemantics() {
 		return StringValueSemantics.CHAR_TRAILING_SPACES_STRIPPED;
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public boolean preservesTrailingZeroBytes() {
+		return false;
 	}
 
 	@Override
@@ -647,7 +674,7 @@ public class SybaseDialect extends AbstractTransactSQLDialect implements Current
 
 	@Override
 	public MutationSyntaxSupport getMutationSyntaxSupport() {
-		return MutationSyntaxSupport.of( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );
+		return mutationSyntaxSupport;
 	}
 
 	@Override
@@ -668,7 +695,8 @@ public class SybaseDialect extends AbstractTransactSQLDialect implements Current
 
 	private static class JTDSSchemaNameResolver implements SchemaNameResolver {
 		@Override
-		public String resolveSchemaName(Connection connection, Dialect dialect) throws SQLException {
+		@Nullable
+		public String resolveSchemaName(@Nonnull Connection connection, @Nonnull Dialect dialect) throws SQLException {
 			try ( var statement = connection.createStatement();
 					var resultSet = statement.executeQuery( "select user_name()" ) ) {
 				return resultSet.next() ? resultSet.getString( 1 ) : null;

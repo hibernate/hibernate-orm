@@ -21,6 +21,7 @@ public final class Constants {
 	public static final String ID_CLASS = "jakarta.persistence.IdClass";
 	public static final String EMBEDDED_ID = "jakarta.persistence.EmbeddedId";
 	public static final String NATURAL_ID = "org.hibernate.annotations.NaturalId";
+	public static final String COMPOSITE_TYPE = "org.hibernate.annotations.CompositeType";
 	public static final String TRANSIENT = "jakarta.persistence.Transient";
 	public static final String BASIC = "jakarta.persistence.Basic";
 	public static final String ONE_TO_ONE = "jakarta.persistence.OneToOne";
@@ -167,13 +168,11 @@ public final class Constants {
 	public static final String MUTINY_SESSION_FACTORY = "org.hibernate.reactive.mutiny.Mutiny.SessionFactory";
 	public static final String MUTINY_SESSION = "org.hibernate.reactive.mutiny.Mutiny.Session";
 	public static final String MUTINY_STATELESS_SESSION = "org.hibernate.reactive.mutiny.Mutiny.StatelessSession";
-	public static final String QUARKUS_SESSION_OPERATIONS = "io.quarkus.hibernate.reactive.panache.common.runtime.SessionOperations";
 	public static final String HIB_ENABLED_FETCH_PROFILE = "org.hibernate.EnabledFetchProfile";
 
 	public static final String TUPLE = "jakarta.persistence.Tuple";
 
 	public static final String INJECT = "jakarta.inject.Inject";
-	public static final String TYPE_LITERAL = "jakarta.enterprise.util.TypeLiteral";
 	public static final String EVENT = "jakarta.enterprise.event.Event";
 
 	public static final String UNI = "io.smallrye.mutiny.Uni";
@@ -208,6 +207,10 @@ public final class Constants {
 	public static final String BOOLEAN = "java.lang.Boolean";
 	public static final String OBJECTS = "java.util.Objects";
 	public static final String ITERABLE = "java.lang.Iterable";
+	public static final String COMPARABLE = "java.lang.Comparable";
+	public static final String OVERRIDE = "java.lang.Override";
+	public static final String SAFE_VARARGS = "java.lang.SafeVarargs";
+	public static final String SUPPRESS_WARNINGS = "java.lang.SuppressWarnings";
 	public static final String COLLECTION = "java.util.Collection";
 	public static final String LIST = "java.util.List";
 	public static final String MAP = "java.util.Map";
@@ -224,10 +227,6 @@ public final class Constants {
 	public static final String JETBRAINS_NULLABLE = "org.jetbrains.annotations.Nullable";
 	public static final String JSPECIFY_NULLABLE = "org.jspecify.annotations.Nullable";
 
-	public static final String PANACHE_ORM_REPOSITORY_BASE = "io.quarkus.hibernate.orm.panache.PanacheRepositoryBase";
-	public static final String PANACHE_ORM_ENTITY_BASE = "io.quarkus.hibernate.orm.panache.PanacheEntityBase";
-	public static final String PANACHE_REACTIVE_REPOSITORY_BASE = "io.quarkus.hibernate.reactive.panache.PanacheRepositoryBase";
-	public static final String PANACHE_REACTIVE_ENTITY_BASE = "io.quarkus.hibernate.reactive.panache.PanacheEntityBase";
 
 	public static final String SPRING_OBJECT_PROVIDER = "org.springframework.beans.factory.ObjectProvider";
 	public static final String SPRING_ENTITY_MANAGER_PROVIDER = SPRING_OBJECT_PROVIDER + "<" + ENTITY_MANAGER + ">";

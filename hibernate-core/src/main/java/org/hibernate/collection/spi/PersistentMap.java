@@ -20,6 +20,8 @@ import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.type.Type;
 
+import jakarta.annotation.Nonnull;
+
 
 /**
  * A persistent wrapper for a {@link java.util.Map}. Underlying collection
@@ -89,10 +91,19 @@ public class PersistentMap<K,E> extends AbstractPersistentCollection<E> implemen
 
 	@Override
 	public void initializeEmptyCollection(CollectionPersister persister) {
-		assert map == null;
+		assert map == null || isInitializing();
 		//noinspection unchecked
 		map = (Map<K,E>) persister.getCollectionSemantics().instantiateRaw( 0, persister );
 		endRead();
+	}
+
+	@Override
+	protected boolean initializeEmptyWhileLoading(@Nonnull CollectionPersister persister) {
+		if ( map == null ) {
+			//noinspection unchecked
+			map = (Map<K,E>) persister.getCollectionSemantics().instantiateRaw( 0, persister );
+		}
+		return true;
 	}
 
 	@Override
@@ -252,7 +263,6 @@ public class PersistentMap<K,E> extends AbstractPersistentCollection<E> implemen
 
 	public void injectLoadedState(PluralAttributeMapping attributeMapping, List<?> loadingState) {
 		assert isInitializing();
-		assert map == null;
 
 		final var collectionDescriptor = attributeMapping.getCollectionDescriptor();
 		final var collectionSemantics = collectionDescriptor.getCollectionSemantics();
@@ -446,7 +456,7 @@ public class PersistentMap<K,E> extends AbstractPersistentCollection<E> implemen
 			return CollectionChangeSet.EMPTY;
 		}
 
-		final boolean isEntityCollection = persister.getElementType().isEntityType();
+		final boolean isEntityCollection = persister.isOneToMany() || persister.isManyToMany();
 
 		if (isEntityCollection) {
 			return computeEntityCollectionChangeSet( snapshot, persister );
@@ -474,13 +484,13 @@ public class PersistentMap<K,E> extends AbstractPersistentCollection<E> implemen
 				removals.add( new CollectionChangeSet.Removal( snapshotValue, snapshotKey ) );
 			}
 			else if ( !elementType.isEqual( snapshotValue, currentValue, persister.getFactory() ) ) {
-				valueChanges.add( new CollectionChangeSet.ValueChange( snapshotValue, currentValue, snapshotKey ) );
+				valueChanges.add( new CollectionChangeSet.ValueChange( snapshotValue, currentValue, snapshotKey, -1 ) );
 			}
 		} );
 
 		// Anything left in the copy is an addition
 		mapCopy.forEach( (key, value) -> {
-			additions.add( new CollectionChangeSet.Addition( value, key ) );
+			additions.add( new CollectionChangeSet.Addition( value, key, -1 ) );
 		} );
 
 		return new CollectionChangeSet(removals, additions, List.of(), valueChanges);
@@ -508,13 +518,13 @@ public class PersistentMap<K,E> extends AbstractPersistentCollection<E> implemen
 			}
 			else if ( elementType.isDirty( currentValue, snapshotValue, getSession() ) ) {
 				// both contained the key, but with different values - treat that as a value change.
-				valueChanges.add( new CollectionChangeSet.ValueChange( snapshotValue, currentValue, snapshotKey ) );
+				valueChanges.add( new CollectionChangeSet.ValueChange( snapshotValue, currentValue, snapshotKey, -1 ) );
 			}
 		} );
 
 		// Anything left in the copy is an addition
 		mapCopy.forEach( (key, value) -> {
-			additions.add( new CollectionChangeSet.Addition( value, key ) );
+			additions.add( new CollectionChangeSet.Addition( value, key, -1 ) );
 		} );
 
 		return new CollectionChangeSet(removals, additions, List.of(), valueChanges);
@@ -534,7 +544,12 @@ public class PersistentMap<K,E> extends AbstractPersistentCollection<E> implemen
 
 	@Override
 	public boolean hasDeletes(CollectionPersister persister) {
-		for ( var entry : ((Map<?,?>) getSnapshot()).entrySet() ) {
+		final Map<?,?> sn = (Map<?,?>) getSnapshot();
+		if ( sn == null ) {
+			// the collection was never initialized, so it has no deletes
+			return false;
+		}
+		for ( var entry : sn.entrySet() ) {
 			if ( entry.getValue() != null && map.get( entry.getKey() ) == null ) {
 				return true;
 			}

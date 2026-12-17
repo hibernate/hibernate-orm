@@ -1,8 +1,8 @@
 package org.hibernate.metamodel.mapping.internal;
 
 import jakarta.annotation.Nonnull;
-
 import jakarta.annotation.Nullable;
+import org.hibernate.FetchMethod;
 import org.hibernate.MappingException;
 import org.hibernate.cache.MutableCacheKeyBuilder;
 import org.hibernate.engine.FetchStyle;
@@ -14,10 +14,10 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.generator.Generator;
 import org.hibernate.spi.IndexedConsumer;
 import org.hibernate.mapping.Collection;
-import org.hibernate.mapping.List;
 import org.hibernate.mapping.Map;
 import org.hibernate.mapping.Property;
 import org.hibernate.metamodel.RepresentationMode;
+import org.hibernate.metamodel.UnsupportedMappingException;
 import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.metamodel.mapping.AttributeMetadata;
 import org.hibernate.metamodel.mapping.AuxiliaryMapping;
@@ -49,21 +49,33 @@ import org.hibernate.models.spi.MethodDetails;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
 import org.hibernate.property.access.spi.PropertyAccess;
+import org.hibernate.metamodel.mapping.internal.CurrentState.TargetRead;
 import org.hibernate.spi.NavigablePath;
+import org.hibernate.sql.ast.spi.query.expression.CaseSearchedExpression;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseGenerator;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBase;
 import org.hibernate.sql.ast.spi.creation.SqlAliasStemHelper;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
+import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.from.CollectionTableGroup;
 import org.hibernate.sql.ast.spi.query.from.AuxiliaryTableReference;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.OneToManyTableGroup;
+import org.hibernate.sql.ast.spi.query.from.PluralTableGroup;
+import org.hibernate.sql.ast.spi.query.from.QueryPartTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
 import org.hibernate.sql.ast.spi.query.from.TableGroupJoinProducer;
+import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
+import org.hibernate.sql.ast.spi.query.predicate.Junction;
 import org.hibernate.sql.ast.spi.query.predicate.PredicateCollector;
 import org.hibernate.sql.results.graph.DomainResult;
 import org.hibernate.sql.results.graph.DomainResultCreationState;
@@ -73,18 +85,25 @@ import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.collection.internal.CollectionDomainResult;
 import org.hibernate.sql.results.graph.collection.internal.DelayedCollectionFetch;
 import org.hibernate.sql.results.graph.collection.internal.EagerCollectionFetch;
+import org.hibernate.sql.results.graph.collection.internal.NestedCollectionFetch;
 import org.hibernate.sql.results.graph.collection.internal.SelectEagerCollectionFetch;
+import org.hibernate.sql.results.internal.SqlSelectionImpl;
+import org.hibernate.type.BasicType;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static java.util.Locale.ROOT;
+import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.StringHelper.subStringNullIfEmpty;
-import static org.hibernate.sql.ast.internal.TableGroupJoinHelper.determineJoinForPredicateApply;
+import static org.hibernate.metamodel.mapping.internal.CurrentState.hasHistory;
+import static org.hibernate.metamodel.mapping.internal.CurrentState.ownerRevision;
+import static org.hibernate.query.sqm.ComparisonOperator.GREATER_THAN;
 
 
 /**
@@ -118,7 +137,7 @@ public class PluralAttributeMappingImpl
 	private final FetchTiming fetchTiming;
 	private final FetchStyle fetchStyle;
 	@Nullable
-	private final AuxiliaryMapping auxiliaryMapping;
+	private AuxiliaryMapping auxiliaryMapping;
 
 	private final String bidirectionalAttributeName;
 
@@ -170,7 +189,7 @@ public class PluralAttributeMappingImpl
 
 		separateCollectionTable = bootDescriptor.isOneToMany() ? null : collectionDescriptor.getTableName();
 
-		final int baseIndex = bootDescriptor instanceof List list ? list.getBaseIndex() : -1;
+		final int baseIndex = bootDescriptor instanceof org.hibernate.mapping.List list ? list.getBaseIndex() : -1;
 		indexMetadata = new IndexMetadata() {
 			@Nullable
 			@Override
@@ -193,6 +212,15 @@ public class PluralAttributeMappingImpl
 		auxiliaryMapping =
 				bootDescriptor.getStateManagement()
 						.createAuxiliaryMapping( this, bootDescriptor, creationProcess );
+		if ( ( auxiliaryMapping instanceof TemporalMapping || auxiliaryMapping instanceof AuditMapping )
+				&& ( bootDescriptor.getCustomSQLInsert() != null
+					|| bootDescriptor.getCustomSQLUpdate() != null
+					|| bootDescriptor.getCustomSQLDelete() != null
+					|| bootDescriptor.getCustomSQLDeleteAll() != null ) ) {
+			throw new UnsupportedMappingException( "Collection '" + bootDescriptor.getRole() + "' is "
+					+ ( auxiliaryMapping instanceof AuditMapping ? "audited" : "temporal" )
+					+ " and so may not be annotated '@SQLInsert', '@SQLUpdate', '@SQLDelete', or '@SQLDeleteAll'" );
+		}
 
 		injectAttributeMapping( elementDescriptor, indexDescriptor, collectionDescriptor, this );
 
@@ -413,11 +441,13 @@ public class PluralAttributeMappingImpl
 	}
 
 	public void finishInitialization(
-			@SuppressWarnings("unused")
 			Property bootProperty,
 			Collection bootDescriptor,
 			@SuppressWarnings("unused")
 			MappingModelCreationProcess creationProcess) {
+		if ( auxiliaryMapping == null && bootDescriptor.isInverse() && collectionDescriptor.isManyToMany() ) {
+			auxiliaryMapping = inverseAuxiliaryMapping( bootProperty, bootDescriptor.getMappedByProperty() );
+		}
 		final boolean hasOrder = bootDescriptor.getOrderBy() != null;
 		final boolean hasManyToManyOrder = bootDescriptor.getManyToManyOrdering() != null;
 
@@ -518,7 +548,8 @@ public class PluralAttributeMappingImpl
 	}
 
 	@Nullable
-	private AuxiliaryMapping getAuxiliaryMapping() {
+	@Override
+	public AuxiliaryMapping getAuxiliaryMapping() {
 		return auxiliaryMapping;
 	}
 
@@ -578,37 +609,244 @@ public class PluralAttributeMappingImpl
 		return false;
 	}
 
+	/**
+	 * The entity which is the given element or index of this collection, if it is
+	 * an entity.
+	 */
+	private static @Nullable EntityMappingType associatedEntity(@Nullable CollectionPart part) {
+		return part instanceof EntityCollectionPart entityPart
+				? entityPart.getAssociatedEntityMappingType()
+				: null;
+	}
+
+	/**
+	 * The auxiliary mapping of the entity which is the given element or index of
+	 * this collection, if any.
+	 */
+	private static @Nullable AuxiliaryMapping auxiliaryMapping(@Nullable CollectionPart part) {
+		final var entity = associatedEntity( part );
+		return entity == null ? null : entity.getAuxiliaryMapping();
+	}
+
+	/**
+	 * The auxiliary mapping of the inverse side of a many-to-many association, which
+	 * reads the rows belonging to the owning side, with the given name.
+	 */
+	private @Nullable AuxiliaryMapping inverseAuxiliaryMapping(Property bootProperty, @Nullable String mappedBy) {
+		final var elementEntity = associatedEntity( elementDescriptor );
+		if ( elementEntity == null || mappedBy == null || mappedBy.isEmpty() ) {
+			return null;
+		}
+		final var owningAttribute =
+				ManyToManyCollectionPart.resolveNamedTargetPart( mappedBy, elementEntity, collectionDescriptor )
+						.asAttributeMapping();
+		final var owningCollection = owningAttribute == null ? null : owningAttribute.asPluralAttributeMapping();
+		final var owningMapping = owningCollection == null ? null : owningCollection.getAuxiliaryMapping();
+		return owningMapping == null ? null : owningMapping.forInverseCollection( bootProperty );
+	}
+
+	/**
+	 * Whether the collection, its element, or its index reads its history, in place
+	 * of its current state, when it is read as of a revision of the owner.
+	 */
+	private boolean readsHistoryAtOwnerRevision(LoadQueryInfluencers influencers) {
+		return readsHistoryAtOwnerRevision( auxiliaryMapping, influencers )
+			|| readsHistoryAtOwnerRevision( auxiliaryMapping( elementDescriptor ), influencers )
+			|| readsHistoryAtOwnerRevision( auxiliaryMapping( indexDescriptor ), influencers );
+	}
+
+	private static boolean readsHistoryAtOwnerRevision(
+			@Nullable AuxiliaryMapping mapping, LoadQueryInfluencers influencers) {
+		return mapping != null && mapping.readsHistoryAtOwnerRevision( influencers );
+	}
+
+	@Nonnull
+	@Override
+	public TableGroup createSubqueryRootTableGroup(
+			@Nonnull NavigablePath navigablePath,
+			@Nonnull PredicateConsumer predicateConsumer,
+			@Nonnull SqlAstCreationState creationState) {
+		final var parentPath = navigablePath.getParent();
+		final var owner = parentPath == null ? null : creationState.getFromClauseAccess().findTableGroup( parentPath );
+		// In an all-revisions query, the collection of an audit revision is the collection as of that revision
+		final var ownerRevision = ownerRevision( navigablePath, creationState );
+		final var targetRead = targetRead( owner, ownerRevision, creationState );
+		final var tableGroup = targetRead.read( creationState.getLoadQueryInfluencers(), () -> createRootTableGroup(
+				true,
+				navigablePath,
+				null,
+				null,
+				() -> predicateConsumer::applyPredicate,
+				creationState
+		) );
+		final Consumer<Predicate> restrictions = predicateConsumer::applyPredicate;
+		applyCollectionRestrictions( tableGroup, restrictions, restrictions, restrictions,
+				ownerRevision, targetRead, false, creationState );
+		return tableGroup;
+	}
+
+	/**
+	 * How the tables of this collection, held by the given owner, are read: as current
+	 * state for a current owner, and from the history tables of a temporal collection,
+	 * element, or index of the collection of a revision.
+	 */
+	private TargetRead targetRead(
+			@Nullable TableGroup owner,
+			@Nullable Expression ownerRevision,
+			SqlAstCreationState creationState) {
+		return TargetRead.of(
+				hasHistory( this ),
+				owner,
+				ownerRevision != null && readsHistoryAtOwnerRevision( creationState.getLoadQueryInfluencers() ),
+				creationState
+		);
+	}
+
+	@Override
+	public void applyCollectionRestrictions(
+			@Nonnull TableGroup tableGroup,
+			@Nonnull Consumer<Predicate> predicateConsumer,
+			@Nonnull SqlAstCreationState creationState) {
+		// A collection read as the root of a query has no owner there to be read as of
+		applyCollectionRestrictions( tableGroup, predicateConsumer, predicateConsumer, predicateConsumer,
+				null, TargetRead.QUERY, false, creationState );
+	}
+
+	private void applyCollectionRestrictions(
+			TableGroup group, Consumer<Predicate> restrictions, Consumer<Predicate> auxiliaryRestrictions,
+			Consumer<Predicate> ownerRestrictions, @Nullable Expression ownerRevision, TargetRead targetRead,
+			boolean preserveCollection, SqlAstCreationState state) {
+		final var influencers = state.getLoadQueryInfluencers();
+		final var filters = influencers.getEnabledFilters();
+		applyBaseRestrictions( restrictions, group, true, filters, false, null, state );
+		applyBaseManyToManyRestrictions( restrictions, group, true, filters, null, state );
+		final var pluralGroup = (PluralTableGroup) group;
+		final var aliases = state.getSqlAliasBaseGenerator();
+		targetRead.read( influencers, () -> {
+			final var nullKey = nullMapKey( pluralGroup, influencers );
+			final var keyEntity = associatedEntity( indexDescriptor );
+			if ( keyEntity != null ) {
+				// Map keys follow load-by-key filter semantics even in an HQL fetch join.
+				final var keyGroup = pluralGroup.getIndexTableGroup();
+				final var keyRestrictions = allowNullKey( nullKey, restrictions );
+				keyEntity.applyBaseRestrictions( keyRestrictions, keyGroup, true, filters, true, null, state );
+				if ( nullKey != null ) {
+					// A native temporal table reference may itself hide the target of a non-null key.
+					final var id = keyEntity.getIdentifierMapping().getSelectable( 0 );
+					final var keyTable = keyGroup.resolveTableReference( id.getContainingTableExpression() );
+					keyRestrictions.accept( new NullnessPredicate( new ColumnReference( keyTable, id ), true ) );
+				}
+			}
+			applyAuxiliaryRestrictions( pluralGroup, auxiliaryRestrictions, influencers,
+					aliases, ownerRevision, ownerRestrictions, nullKey );
+			if ( preserveCollection && ownerRevision != null ) {
+				final var revision = latestVersionStart( pluralGroup, influencers );
+				if ( revision != null ) {
+					// The joined versions coexist iff all are valid at the latest of their
+					// starting revisions. This also holds when no owner row matches.
+					applyAuxiliaryRestrictions( pluralGroup, predicate -> {}, influencers,
+							aliases, revision, auxiliaryRestrictions, nullKey );
+				}
+			}
+		} );
+	}
+
+	/** Returns a common revision to test if two or more versioned tables are joined. */
+	private @Nullable Expression latestVersionStart(PluralTableGroup group, LoadQueryInfluencers influencers) {
+		final var starts = new ArrayList<ColumnReference>( 3 );
+		addVersionStart( starts, auxiliaryMapping, group, collectionDescriptor.getTableName(), influencers );
+		addPartVersionStart( starts, elementDescriptor, group.getElementTableGroup(), influencers );
+		addPartVersionStart( starts, indexDescriptor, group.getIndexTableGroup(), influencers );
+		if ( starts.size() < 2 ) {
+			return null;
+		}
+		Expression latest = starts.get( 0 );
+		for ( int i = 1; i < starts.size(); i++ ) {
+			final var start = starts.get( i );
+			final var later = new CaseSearchedExpression( (BasicType<?>) start.getExpressionType() );
+			later.when( new ComparisonPredicate( start, GREATER_THAN, latest ), start );
+			later.otherwise( latest );
+			latest = later;
+		}
+		return latest;
+	}
+
+	private static void addPartVersionStart(List<ColumnReference> starts, @Nullable CollectionPart part,
+			@Nullable TableGroup group, LoadQueryInfluencers influencers) {
+		final var entity = associatedEntity( part );
+		if ( entity != null ) {
+			addVersionStart( starts, entity.getAuxiliaryMapping(), castNonNull( group ),
+					entity.getEntityPersister().getTableName(), influencers );
+		}
+	}
+
+	private static void addVersionStart(List<ColumnReference> starts, @Nullable AuxiliaryMapping mapping,
+			TableGroup group, String table, LoadQueryInfluencers influencers) {
+		if ( mapping != null ) {
+			final var start = mapping.getVersionStart( table, influencers );
+			if ( start != null ) {
+				starts.add( new ColumnReference( group.resolveTableReference( mapping.resolveTableName( table ) ), start ) );
+			}
+		}
+	}
+
+	private @Nullable Predicate nullMapKey(PluralTableGroup group, LoadQueryInfluencers influencers) {
+		final var key = group instanceof OneToManyTableGroup ? nullableRestrictedMapKey( influencers ) : null;
+		if ( key == null ) {
+			return null;
+		}
+		final var table = group.getElementTableGroup().resolveTableReference( key.getKeyTable() );
+		final var missing = new Junction( Junction.Nature.DISJUNCTION );
+		key.visitKeySelectables( (i, column) ->
+				missing.add( new NullnessPredicate( new ColumnReference( table, column ) ) ) );
+		return missing;
+	}
+
+	private static Consumer<Predicate> allowNullKey(@Nullable Predicate nullKey, Consumer<Predicate> consumer) {
+		if ( nullKey == null ) {
+			return consumer;
+		}
+		return predicate -> {
+			if ( predicate != null && !predicate.isEmpty() ) {
+				consumer.accept( new Junction( Junction.Nature.DISJUNCTION, List.of( nullKey, predicate ), null ) );
+			}
+		};
+	}
+
 	@Override
 	public void applyAuxiliaryRestrictions(
 			@Nonnull TableGroup tableGroup,
 			@Nonnull PredicateConsumer predicateConsumer,
 			@Nonnull LoadQueryInfluencers influencers,
 			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator) {
-		final var descriptor = getCollectionDescriptor();
-		if ( descriptor.isOneToMany() || descriptor.isManyToMany() ) {
-			final var elementDescriptor = (EntityCollectionPart) getElementDescriptor();
-			final var associatedEntityDescriptor = elementDescriptor.getAssociatedEntityMappingType();
-			final var associatedAuxiliaryMapping = associatedEntityDescriptor.getAuxiliaryMapping();
-			if ( associatedAuxiliaryMapping != null ) {
-				associatedAuxiliaryMapping.applyPredicate(
-						associatedEntityDescriptor,
-						predicateConsumer::applyPredicate,
-						tableGroup,
-						sqlAliasBaseGenerator,
-						influencers
-				);
-			}
-		}
+		final var group = (PluralTableGroup) tableGroup;
+		applyAuxiliaryRestrictions( group, predicateConsumer::applyPredicate, influencers,
+				sqlAliasBaseGenerator, null, predicateConsumer::applyPredicate, nullMapKey( group, influencers ) );
+	}
 
-		final var auxiliaryMapping = getAuxiliaryMapping();
+	private void applyAuxiliaryRestrictions(
+			PluralTableGroup group, Consumer<Predicate> restrictions, LoadQueryInfluencers influencers,
+			SqlAliasBaseGenerator aliases, @Nullable Expression ownerRevision, Consumer<Predicate> ownerRestrictions,
+			@Nullable Predicate nullKey) {
+		applyPartRestriction( elementDescriptor, group.getElementTableGroup(), ownerRevision,
+				restrictions, ownerRestrictions, aliases, influencers );
+		applyPartRestriction( indexDescriptor, group.getIndexTableGroup(), ownerRevision,
+				allowNullKey( nullKey, restrictions ), allowNullKey( nullKey, ownerRestrictions ), aliases, influencers );
 		if ( auxiliaryMapping != null ) {
-			auxiliaryMapping.applyPredicate(
-					this,
-					predicateConsumer::applyPredicate,
-					tableGroup,
-					sqlAliasBaseGenerator,
-					influencers
-			);
+			auxiliaryMapping.applyAssociationRestrictions( this, group, ownerRevision,
+					restrictions, ownerRestrictions, aliases, influencers );
+		}
+	}
+
+	private static void applyPartRestriction(
+			@Nullable CollectionPart part, @Nullable TableGroup group, @Nullable Expression ownerRevision,
+			Consumer<Predicate> restrictions, Consumer<Predicate> ownerRestrictions,
+			SqlAliasBaseGenerator aliases, LoadQueryInfluencers influencers) {
+		final var entity = associatedEntity( part );
+		final var auxiliary = entity == null ? null : entity.getAuxiliaryMapping();
+		if ( auxiliary != null ) {
+			auxiliary.applyAssociationRestrictions( entity, castNonNull( group ), ownerRevision,
+					restrictions, ownerRestrictions, aliases, influencers );
 		}
 	}
 
@@ -664,6 +902,14 @@ public class PluralAttributeMappingImpl
 					);
 				}
 				else {
+					final var fetchOptions = creationState.getFetchOptions( fetchablePath );
+					if ( fetchOptions.fetchMethod() == FetchMethod.NESTED ) {
+						final var nestedFetch =
+								NestedCollectionFetch.create( fetchablePath, this, fetchParent, fetchOptions, creationState );
+						if ( nestedFetch != null ) {
+							return nestedFetch;
+						}
+					}
 					return createSelectEagerCollectionFetch(
 							fetchParent,
 							fetchablePath,
@@ -924,8 +1170,12 @@ public class PluralAttributeMappingImpl
 			boolean fetched,
 			boolean addsPredicate,
 			SqlAstCreationState creationState) {
-		final var collectionPredicateCollector = new PredicateCollector();
-		final var tableGroup = createRootTableGroupJoin(
+		final var influencers = creationState.getLoadQueryInfluencers();
+		final var keyPredicateCollector = new PredicateCollector();
+		// In an all-revisions query, the collection of an audit revision is the collection as of that revision
+		final var ownerRevision = ownerRevision( navigablePath, creationState );
+		final var targetRead = targetRead( lhs, ownerRevision, creationState );
+		final var tableGroup = targetRead.read( influencers, () -> createRootTableGroupJoin(
 				navigablePath,
 				lhs,
 				explicitSourceAlias,
@@ -933,40 +1183,19 @@ public class PluralAttributeMappingImpl
 				requestedJoinType,
 				fetched,
 				addsPredicate,
-				collectionPredicateCollector::applyPredicate,
+				keyPredicateCollector::applyPredicate,
 				creationState
-		);
-		final var predicateCollector =
-				tableGroup.getNestedTableGroupJoins().isEmpty()
-						// No nested table group joins means that the predicate has to be pushed to the last join
-						? new PredicateCollector()
-						: collectionPredicateCollector;
-
-		getCollectionDescriptor().applyBaseRestrictions(
-				predicateCollector::applyPredicate,
-				tableGroup,
-				true,
-				creationState.getLoadQueryInfluencers().getEnabledFilters(),
-				false,
-				null,
-				creationState
-		);
-
-		getCollectionDescriptor().applyBaseManyToManyRestrictions(
-				predicateCollector::applyPredicate,
-				tableGroup,
-				true,
-				creationState.getLoadQueryInfluencers().getEnabledFilters(),
-				null,
-				creationState
-		);
-
-		applyAuxiliaryRestrictions(
-				tableGroup,
-				predicateCollector::applyPredicate,
-				creationState.getLoadQueryInfluencers(),
-				creationState.getSqlAliasBaseGenerator()
-		);
+		) );
+		if ( preservesElements( requestedJoinType, navigablePath, creationState ) ) {
+			return targetRead.read( influencers, () -> createElementPreservingJoin(
+					navigablePath, (PluralTableGroup) tableGroup, keyPredicateCollector, creationState ) );
+		}
+		final var restrictionCollector = new PredicateCollector();
+		final var auxiliaryRestrictionCollector = new PredicateCollector();
+		final boolean preserveCollection = requestedJoinType == SqlAstJoinType.RIGHT || requestedJoinType == SqlAstJoinType.FULL;
+		applyCollectionRestrictions( tableGroup, restrictionCollector, auxiliaryRestrictionCollector,
+				preserveCollection ? keyPredicateCollector : auxiliaryRestrictionCollector,
+				ownerRevision, targetRead, preserveCollection, creationState );
 
 		if ( fetched ) {
 			if ( orderByFragment != null ) {
@@ -978,29 +1207,221 @@ public class PluralAttributeMappingImpl
 			}
 		}
 
-		final var tableGroupJoin = new TableGroupJoin(
+		final var restrictions = restrictionCollector.getPredicate();
+		final var auxiliaryRestrictions = auxiliaryRestrictionCollector.getPredicate();
+		final Predicate joinPredicate;
+		if ( restrictions == null && auxiliaryRestrictions == null ) {
+			joinPredicate = keyPredicateCollector.getPredicate();
+		}
+		else if ( preserveCollection ) {
+			// Restrict the preserved operand before joining it to the owner.
+			final var join = joinInsideCollection( tableGroup, creationState );
+			join.applyPredicate( restrictions );
+			join.applyPredicate( auxiliaryRestrictions );
+			joinPredicate = keyPredicateCollector.getPredicate();
+		}
+		else {
+			final var joinForRestrictions = determineJoinForRestrictions( tableGroup );
+			if ( joinForRestrictions != null ) {
+				joinForRestrictions.applyPredicate( restrictions );
+				joinForRestrictions.applyPredicate( auxiliaryRestrictions );
+				joinPredicate = keyPredicateCollector.getPredicate();
+			}
+			else if ( restrictions == null && hasElementOrIndexTableGroupJoin( tableGroup ) ) {
+				final var junction = new Junction( Junction.Nature.CONJUNCTION );
+				junction.add( keyPredicateCollector.getPredicate() );
+				junction.add( new AuxiliaryRestrictions( auxiliaryRestrictions ) );
+				joinPredicate = junction;
+			}
+			else {
+				keyPredicateCollector.applyPredicate( restrictions );
+				keyPredicateCollector.applyPredicate( auxiliaryRestrictions );
+				joinPredicate = keyPredicateCollector.getPredicate();
+			}
+		}
+		return new TableGroupJoin(
 				navigablePath,
 				determineSqlJoinType( lhs, requestedJoinType, fetched ),
 				tableGroup,
-				collectionPredicateCollector.getPredicate()
+				joinPredicate
 		);
-		if ( predicateCollector != collectionPredicateCollector ) {
-			determineJoinForPredicateApply( tableGroupJoin )
-					.applyPredicate( predicateCollector.getPredicate() );
-		}
-		return tableGroupJoin;
 	}
 
-	private boolean hasSoftDelete() {
-		// NOTE: this needs to be done lazily because the associated entity mapping (if one)
-		// does not know its SoftDeleteMapping yet when this is created
-		return auxiliaryMapping instanceof SoftDeleteMapping
-			|| getElementDescriptor() instanceof EntityCollectionPart collectionPart
-					&& collectionPart.getAssociatedEntityMappingType().getSoftDeleteMapping() != null;
+	/**
+	 * Whether a join of the given type preserves the entities which are the elements
+	 * of this collection.
+	 * <p>
+	 * A right join of a many-to-many association returns every entity of the associated
+	 * type, even one which belongs to no collection. So the collection table is joined
+	 * to the owner by an inner join, and the table of the entity is then joined by the
+	 * right join.
+	 */
+	private boolean preservesElements(
+			@Nullable SqlAstJoinType joinType, NavigablePath navigablePath, SqlAstCreationState creationState) {
+		return joinType == SqlAstJoinType.RIGHT
+			&& !collectionDescriptor.isOneToMany()
+			&& associatedEntity( elementDescriptor ) != null
+			// the join of an entity or embeddable which is the key of a map follows the join of the element
+			&& ( indexDescriptor == null || indexDescriptor.asBasicValuedModelPart() != null )
+			// the collection of a revision is read together with the revision of its owner
+			&& ownerRevision( navigablePath, creationState ) == null;
+	}
+
+	/**
+	 * Create an inner join of the collection table, where the given table group has
+	 * a right join of the table of the entity which is the element of the collection.
+	 * <p>
+	 * A row of the collection table is returned only with its owner, so an owner
+	 * which an earlier join excludes brings back no row with no owner. A restriction
+	 * on the collection table belongs to the right join, like the predicate of the
+	 * join, where a row which it hides joins no owner to the entity. A restriction
+	 * on the entity hides the entity itself, so it is applied before the entity is
+	 * joined, since in the predicate of the join it would only leave the entity with
+	 * no owner.
+	 */
+	private TableGroupJoin createElementPreservingJoin(
+			NavigablePath navigablePath,
+			PluralTableGroup tableGroup,
+			PredicateCollector keyPredicateCollector,
+			SqlAstCreationState creationState) {
+		final var influencers = creationState.getLoadQueryInfluencers();
+		final var filters = influencers.getEnabledFilters();
+		final var aliases = creationState.getSqlAliasBaseGenerator();
+		final var elementTableGroup = castNonNull( tableGroup.getElementTableGroup() );
+		// the join of the table of the entity is rendered even if nothing refers to the entity
+		elementTableGroup.getPrimaryTableReference();
+
+		final Consumer<Predicate> rowRestrictions =
+				castNonNull( tableGroup.findTableGroupJoin( elementTableGroup ) )::applyPredicate;
+		applyBaseRestrictions( rowRestrictions, tableGroup, true, filters, false, null, creationState );
+		if ( auxiliaryMapping != null ) {
+			auxiliaryMapping.applyAssociationRestrictions( this, tableGroup, null,
+					rowRestrictions, rowRestrictions, aliases, influencers );
+		}
+
+		final var elementRestrictionCollector = new PredicateCollector();
+		final Consumer<Predicate> elementRestrictions = elementRestrictionCollector::applyPredicate;
+		applyBaseManyToManyRestrictions( elementRestrictions, tableGroup, true, filters, null, creationState );
+		applyPartRestriction( elementDescriptor, elementTableGroup, null,
+				elementRestrictions, elementRestrictions, aliases, influencers );
+		final var restrictions = elementRestrictionCollector.getPredicate();
+		if ( restrictions != null ) {
+			joinInsideCollection( elementTableGroup, creationState ).applyPredicate( restrictions );
+		}
+
+		return new TableGroupJoin( navigablePath, SqlAstJoinType.INNER, tableGroup, keyPredicateCollector.getPredicate() );
+	}
+
+	/**
+	 * Determine the join of the element or index table to which the restrictions
+	 * of the collection are applied, or {@code null} if they belong to the join of
+	 * the collection table itself.
+	 * <p>
+	 * When the joins of the element and index tables are nested, every table is
+	 * in scope of the predicate of the join of the collection table. Otherwise,
+	 * a restriction which refers to the table of the element or index initialized
+	 * the lazy table group of that table, and so it belongs to that join, or to a
+	 * later one. A restriction which refers to the collection table alone stays
+	 * on the join of the collection table, since a join of a table group which is
+	 * never initialized is never rendered, and would take the restriction with it.
+	 */
+	private static @Nullable TableGroupJoin determineJoinForRestrictions(TableGroup collectionTableGroup) {
+		if ( collectionTableGroup.getNestedTableGroupJoins().isEmpty() ) {
+			final var tableGroupJoins = collectionTableGroup.getTableGroupJoins();
+			for ( int i = tableGroupJoins.size() - 1; i >= 0; i-- ) {
+				final var tableGroupJoin = tableGroupJoins.get( i );
+				final var joinedGroup = tableGroupJoin.getJoinedGroup();
+				if ( joinedGroup.isInitialized() && !joinedGroup.isVirtual() ) {
+					return tableGroupJoin;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Whether the collection table group has a join of the table of an element
+	 * or index, to which the restriction of an auxiliary mapping used to belong
+	 * when the joins are not nested.
+	 */
+	private static boolean hasElementOrIndexTableGroupJoin(TableGroup collectionTableGroup) {
+		final var tableGroupJoins =
+				collectionTableGroup.getNestedTableGroupJoins().isEmpty()
+						? collectionTableGroup.getTableGroupJoins()
+						: collectionTableGroup.getNestedTableGroupJoins();
+		return !tableGroupJoins.isEmpty()
+			&& !tableGroupJoins.get( tableGroupJoins.size() - 1 ).getJoinedGroup().isVirtual();
+	}
+
+	/**
+	 * Which joins of the collection a fetch may use is not to change. A join with
+	 * only the restriction of an auxiliary mapping, for example soft delete, added
+	 * to its key predicate was such a join when that restriction belonged to the
+	 * join of the table of an element or index, and so it still is. Where there is
+	 * no such table, for a collection of basic or embeddable values or a one-to-many
+	 * association, the restriction always belonged to this join, and the join was
+	 * never used for a fetch, just as a join with a where restriction or a filter
+	 * never was, nor a join to which anything else was added.
+	 */
+	@Override
+	public boolean isDefaultJoinPredicate(Predicate predicate) {
+		return isSimpleJoinPredicate( predicate )
+			|| predicate instanceof Junction junction
+				&& junction.getNature() == Junction.Nature.CONJUNCTION
+				&& junction.getPredicates().size() == 2
+				&& isSimpleJoinPredicate( junction.getPredicates().get( 0 ) )
+				&& junction.getPredicates().get( 1 ) instanceof AuxiliaryRestrictions;
+	}
+
+	/**
+	 * The restrictions of the auxiliary mappings, in the predicate of a join of
+	 * the collection table, kept apart from the key predicate and from anything
+	 * added to the predicate later, so that they can be recognized.
+	 */
+	private static final class AuxiliaryRestrictions extends Junction {
+		private AuxiliaryRestrictions(Predicate restrictions) {
+			super( Nature.CONJUNCTION );
+			add( restrictions );
+		}
+	}
+
+	private TableGroupJoin joinInsideCollection(TableGroup group, SqlAstCreationState state) {
+		final var nested = group.getNestedTableGroupJoins();
+		for ( int i = nested.size() - 1; i >= 0; i-- ) {
+			final var join = nested.get( i );
+			if ( join.getJoinType() == SqlAstJoinType.INNER && join.getJoinedGroup().isInitialized()
+					&& !join.getJoinedGroup().isVirtual() ) {
+				return join;
+			}
+		}
+		// A basic collection (or an uninitialized element join) has no inner
+		// join on which to put the predicate. Joining a single row preserves multiplicity.
+		final var factory = state.getCreationContext().getSessionFactory();
+		final var path = group.getNavigablePath().append( "restriction" );
+		final var alias = state.getSqlAliasBaseGenerator().createSqlAliasBase( "r" ).generateNewAlias();
+		final var query = new QuerySpec( false );
+		final var one = new QueryLiteral<>( 1, factory.getTypeConfiguration().getBasicTypeForJavaType( Integer.class ) );
+		query.getSelectClause().addSqlSelection( new SqlSelectionImpl( one ) );
+		final var singleRow = new QueryPartTableGroup( path, this, new SelectStatement( query ), alias,
+				List.of( "n" ), false, true, factory );
+		final var join = new TableGroupJoin( path, SqlAstJoinType.INNER, singleRow );
+		group.addNestedTableGroupJoin( join );
+		return join;
+	}
+
+	private boolean requiresOwnerPreservationOnFetch() {
+		return requiresOwnerPreservation( auxiliaryMapping )
+			|| requiresOwnerPreservation( auxiliaryMapping( elementDescriptor ) )
+			|| requiresOwnerPreservation( auxiliaryMapping( indexDescriptor ) );
+	}
+
+	private static boolean requiresOwnerPreservation(@Nullable AuxiliaryMapping mapping) {
+		return mapping != null && mapping.requiresOwnerPreservationOnCollectionFetch();
 	}
 
 	public SqlAstJoinType determineSqlJoinType(TableGroup lhs, @Nullable SqlAstJoinType requestedJoinType, boolean fetched) {
-		if ( hasSoftDelete() ) {
+		if ( fetched && requestedJoinType != SqlAstJoinType.RIGHT && requestedJoinType != SqlAstJoinType.FULL
+				&& requiresOwnerPreservationOnFetch() ) {
 			return SqlAstJoinType.LEFT;
 		}
 		else if ( requestedJoinType == null ) {
@@ -1023,17 +1444,9 @@ public class PluralAttributeMappingImpl
 			boolean fetched,
 			@Nullable Consumer<Predicate> predicateConsumer,
 			SqlAstCreationState creationState) {
-		return createRootTableGroupJoin(
-				navigablePath,
-				lhs,
-				explicitSourceAlias,
-				explicitSqlAliasBase,
-				requestedJoinType,
-				fetched,
-				false,
-				predicateConsumer,
-				creationState
-		);
+		return targetRead( lhs, null, creationState ).read( creationState.getLoadQueryInfluencers(),
+				() -> createRootTableGroupJoin( navigablePath, lhs, explicitSourceAlias, explicitSqlAliasBase,
+						requestedJoinType, fetched, false, predicateConsumer, creationState ) );
 	}
 
 	private TableGroup createRootTableGroupJoin(
@@ -1069,12 +1482,9 @@ public class PluralAttributeMappingImpl
 	}
 
 	private boolean useCollectionTableGroup(SqlAstCreationState creationState) {
-		// For temporal OTM @JoinColumn reads, use CollectionTableGroup with the middle
-		// audit table as primary (like M2M). The FK column isn't in the entity audit table,
-		// so the key must resolve from the middle audit table instead.
 		return !getCollectionDescriptor().isOneToMany()
-				|| auxiliaryMapping instanceof AuditMapping auditMapping
-				&& auditMapping.useAuxiliaryTable( creationState.getLoadQueryInfluencers() );
+				|| auxiliaryMapping != null
+					&& auxiliaryMapping.requiresSeparateMembershipTable( creationState.getLoadQueryInfluencers() );
 	}
 
 	private TableGroup rootTableGroup(
@@ -1148,31 +1558,67 @@ public class PluralAttributeMappingImpl
 						.getSessionFactory()
 		);
 		if ( indexDescriptor instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
+			final var influencers = creationState.getLoadQueryInfluencers();
+			final boolean nullableKey = nullableRestrictedMapKey( influencers ) != null;
+			final boolean nested = nullableKey || isNestedJoin( joinType, addsPredicate, creationState );
+			final var keyJoinType = nullableKey ? SqlAstJoinType.LEFT
+					: nested && hasPartRestriction( indexDescriptor, influencers ) ? SqlAstJoinType.INNER : joinType;
 			final var tableGroupJoin = tableGroupJoinProducer.createTableGroupJoin(
 					navigablePath.append( CollectionPart.Nature.INDEX.getName() ),
 					tableGroup,
 					null,
 					sqlAliasBase,
-					joinType,
+					keyJoinType,
 					fetched,
 					false,
 					creationState
 			);
-			tableGroup.registerIndexTableGroup( tableGroupJoin,
-					isNestedJoin( joinType, addsPredicate, creationState ) );
+			tableGroup.registerIndexTableGroup( tableGroupJoin, nested );
 		}
 
 		return tableGroup;
 	}
 
+	/** The child can belong to a one-to-many map even when its key association is null. */
+	private @Nullable ForeignKeyDescriptor nullableRestrictedMapKey(LoadQueryInfluencers influencers) {
+		if ( indexDescriptor instanceof ManyToManyCollectionPart index && hasPartRestriction( index, influencers ) ) {
+			final var key = index.getForeignKeyDescriptor();
+			for ( int i = 0; i < key.getJdbcTypeCount(); i++ ) {
+				if ( key.getSelectable( i ).isNullable() ) {
+					return key;
+				}
+			}
+		}
+		return null;
+	}
+
+	private static boolean hasPartRestriction(@Nullable CollectionPart part, LoadQueryInfluencers influencers) {
+		final var entity = associatedEntity( part );
+		if ( entity == null ) {
+			return false;
+		}
+		final var auxiliary = entity.getAuxiliaryMapping();
+		return auxiliary != null && ( auxiliary.hasRowRestriction( influencers ) || auxiliary.requiresTargetTableForKeyRead( influencers ) )
+			|| entity.hasWhereRestrictions()
+			|| part.getNature() == CollectionPart.Nature.INDEX && entity.isAffectedByEnabledFilters( influencers, true );
+	}
+
+	@Override
+	public boolean hasRowRestrictions(@Nonnull LoadQueryInfluencers influencers) {
+		return auxiliaryMapping != null && auxiliaryMapping.hasRowRestriction( influencers )
+			|| hasPartRestriction( elementDescriptor, influencers )
+			|| hasPartRestriction( indexDescriptor, influencers )
+			|| PluralAttributeMapping.super.hasRowRestrictions( influencers );
+	}
+
 	private boolean isNestedJoin(SqlAstJoinType joinType, boolean addsPredicate, SqlAstCreationState creationState) {
 		// For inner joins we never need join nesting
 		return joinType != SqlAstJoinType.INNER
-			// For outer joins we need nesting if there might be an on-condition that refers to the element table
+			// For outer joins we need nesting if there might be an on-condition that refers to the element table.
+			// A restriction which hides an element hides the whole row of the collection table, along with the
+			// key of the element or index which is read from it, and the index of a hidden element of a map.
 			&& ( addsPredicate
-					|| collectionDescriptor.hasWhereRestrictions()
-					|| isAffectedByEnabledFilters( creationState.getLoadQueryInfluencers(),
-							creationState.applyOnlyLoadByKeyFilters() ) );
+					|| hasRowRestrictions( creationState.getLoadQueryInfluencers() ) );
 	}
 
 	private TableGroup createCollectionTableGroup(
@@ -1213,7 +1659,9 @@ public class PluralAttributeMappingImpl
 						.getSessionFactory()
 		);
 
-		final boolean nestedJoin = isNestedJoin( joinType, addsPredicate, creationState );
+		// a join which preserves the elements has the element table joined to the collection table by the outer join
+		final boolean nestedJoin = !preservesElements( joinType, navigablePath, creationState )
+				&& isNestedJoin( joinType, addsPredicate, creationState );
 
 		if ( elementDescriptor instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
 			final var tableGroupJoin = tableGroupJoinProducer.createTableGroupJoin(
@@ -1230,9 +1678,16 @@ public class PluralAttributeMappingImpl
 		}
 
 		if ( indexDescriptor instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
+			// an entity which is the key of a map mapped by @MapKey is an association
+			// of the element, so it is joined from the element, whose table has the
+			// foreign key
+			final var elementTableGroup = tableGroup.getElementTableGroup();
+			final boolean joinedFromElement = mapKeyPropertyName != null
+					&& indexDescriptor instanceof EntityCollectionPart
+					&& elementTableGroup != null;
 			final var tableGroupJoin = tableGroupJoinProducer.createTableGroupJoin(
 					navigablePath.append( CollectionPart.Nature.INDEX.getName() ),
-					tableGroup,
+					joinedFromElement ? elementTableGroup : tableGroup,
 					null,
 					sqlAliasBase,
 					nestedJoin ? SqlAstJoinType.INNER : joinType,
@@ -1297,20 +1752,33 @@ public class PluralAttributeMappingImpl
 	}
 
 	@Override
-	public boolean isAffectedByInfluencers(@Nonnull LoadQueryInfluencers influencers, boolean onlyApplyForLoadByKeyFilters) {
-		if ( PluralAttributeMapping.super.isAffectedByInfluencers( influencers, onlyApplyForLoadByKeyFilters )
-				|| auxiliaryMapping != null && auxiliaryMapping.isAffectedByInfluencers( influencers )) {
-			return true;
-		}
-		else {
-			final var descriptor = getCollectionDescriptor();
-			if ( descriptor.isOneToMany() || descriptor.isManyToMany() ) {
-				final var elementDescriptor = (EntityCollectionPart) getElementDescriptor();
-				return elementDescriptor.getAssociatedEntityMappingType()
-						.isAffectedByInfluencers( influencers, onlyApplyForLoadByKeyFilters );
-			}
-			return false;
-		}
+	public boolean isAffectedByRowRestrictions(@Nonnull LoadQueryInfluencers influencers, boolean onlyLoadByKeyFilters) {
+		return isAffectedByEnabledFilters( influencers, onlyLoadByKeyFilters )
+			|| isAuxiliaryMappingAffected( auxiliaryMapping, influencers )
+			|| isPartAffectedByRowRestrictions( elementDescriptor, influencers )
+			|| isPartAffectedByRowRestrictions( indexDescriptor, influencers );
+	}
+
+	private static boolean isPartAffectedByRowRestrictions(@Nullable CollectionPart part, LoadQueryInfluencers influencers) {
+		return isAuxiliaryMappingAffected( auxiliaryMapping( part ), influencers );
+	}
+
+	private static boolean isAuxiliaryMappingAffected(@Nullable AuxiliaryMapping mapping, LoadQueryInfluencers influencers) {
+		return mapping != null && mapping.isAffectedByRowRestrictions( influencers );
+	}
+
+	@Override
+	public boolean isAffectedByInfluencers(@Nonnull LoadQueryInfluencers influencers, boolean onlyLoadByKeyFilters) {
+		return PluralAttributeMapping.super.isAffectedByInfluencers( influencers, onlyLoadByKeyFilters )
+			|| auxiliaryMapping != null && auxiliaryMapping.isAffectedByInfluencers( influencers )
+			|| isPartAffectedByInfluencers( elementDescriptor, influencers, onlyLoadByKeyFilters )
+			|| isPartAffectedByInfluencers( indexDescriptor, influencers, onlyLoadByKeyFilters );
+	}
+
+	private static boolean isPartAffectedByInfluencers(
+			@Nullable CollectionPart part, LoadQueryInfluencers influencers, boolean onlyLoadByKeyFilters) {
+		final var entity = associatedEntity( part );
+		return entity != null && entity.isAffectedByInfluencers( influencers, onlyLoadByKeyFilters );
 	}
 
 	@Override

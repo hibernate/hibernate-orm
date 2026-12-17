@@ -4,6 +4,7 @@ import jakarta.annotation.Nonnull;
 
 import org.hibernate.dialect.temptable.spi.TemporaryTableColumnDescriptor;
 import org.hibernate.engine.jdbc.Size;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
 
@@ -23,6 +24,8 @@ public class TemporaryTableColumn implements TemporaryTableColumnDescriptor, Sql
 	private final Size size;
 	private final boolean nullable;
 	private final boolean primaryKey;
+	private final int sqlTypeCode;
+	private final @Nullable ColumnValueTransformer valueTransformer;
 
 	public TemporaryTableColumn(
 			TemporaryTable containingTable,
@@ -42,6 +45,20 @@ public class TemporaryTableColumn implements TemporaryTableColumnDescriptor, Sql
 			Size size,
 			boolean nullable,
 			boolean primaryKey) {
+		this( containingTable, columnName, jdbcMapping, sqlTypeName, size, nullable, primaryKey,
+				jdbcMapping.getJdbcType().getDdlTypeCode(), null );
+	}
+
+	public TemporaryTableColumn(
+			TemporaryTable containingTable,
+			String columnName,
+			JdbcMapping jdbcMapping,
+			String sqlTypeName,
+			Size size,
+			boolean nullable,
+			boolean primaryKey,
+			int sqlTypeCode,
+			@Nullable ColumnValueTransformer valueTransformer) {
 		this.containingTable = containingTable;
 		this.columnName = columnName;
 		this.jdbcMapping = jdbcMapping;
@@ -49,6 +66,8 @@ public class TemporaryTableColumn implements TemporaryTableColumnDescriptor, Sql
 		this.size = size;
 		this.nullable = nullable;
 		this.primaryKey = primaryKey;
+		this.sqlTypeCode = sqlTypeCode;
+		this.valueTransformer = valueTransformer;
 	}
 
 	public TemporaryTable getContainingTable() {
@@ -88,6 +107,17 @@ public class TemporaryTableColumn implements TemporaryTableColumnDescriptor, Sql
 	@Override
 	public boolean isPrimaryKey() {
 		return primaryKey;
+	}
+
+	@Override
+	public int getSqlTypeCode() {
+		return sqlTypeCode;
+	}
+
+	/// The transformation applied to values written to the mirrored column,
+	/// which is also applied to values written to this column.
+	public @Nullable ColumnValueTransformer getValueTransformer() {
+		return valueTransformer;
 	}
 
 	public @Nullable String getColumnDefinition() {

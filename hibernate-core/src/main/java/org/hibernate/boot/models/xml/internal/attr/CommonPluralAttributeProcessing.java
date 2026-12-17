@@ -13,13 +13,13 @@ import org.hibernate.boot.models.annotations.internal.ListIndexBaseAnnotation;
 import org.hibernate.boot.models.annotations.internal.MapKeyClassJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.MapKeyColumnJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.MapKeyEnumeratedJpaAnnotation;
+import org.hibernate.boot.models.annotations.internal.MapKeyFormulaAnnotation;
 import org.hibernate.boot.models.annotations.internal.MapKeyJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.MapKeyTemporalJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.OrderByJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.OrderColumnJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.SortComparatorAnnotation;
 import org.hibernate.boot.models.xml.internal.XmlAnnotationHelper;
-import org.hibernate.boot.models.xml.internal.db.ForeignKeyProcessing;
 import org.hibernate.boot.models.xml.internal.db.JoinColumnProcessing;
 import org.hibernate.boot.models.xml.spi.XmlDocumentContext;
 import org.hibernate.models.spi.ClassDetails;
@@ -43,6 +43,27 @@ public class CommonPluralAttributeProcessing {
 		if ( jaxbPluralAttribute.isMutable() != null && !jaxbPluralAttribute.isMutable() ) {
 			memberDetails.applyAnnotationUsage( HibernateAnnotations.IMMUTABLE, buildingContext );
 		}
+
+		XmlAnnotationHelper.applyTemporalVersioning(
+				jaxbPluralAttribute.getTemporalVersioning(),
+				memberDetails,
+				xmlDocumentContext
+		);
+		XmlAnnotationHelper.applyExcludeFromTemporalVersioning(
+				jaxbPluralAttribute.getExcludeFromTemporalVersioning(),
+				memberDetails,
+				xmlDocumentContext
+		);
+		XmlAnnotationHelper.applyAudited(
+				jaxbPluralAttribute.getAudited(),
+				memberDetails,
+				xmlDocumentContext
+		);
+		XmlAnnotationHelper.applyExcludeFromAuditing(
+				jaxbPluralAttribute.getExcludeFromAuditing(),
+				memberDetails,
+				xmlDocumentContext
+		);
 
 		if ( jaxbPluralAttribute.getFetchMode() != null ) {
 			final FetchAnnotation fetchAnn = (FetchAnnotation) memberDetails.applyAnnotationUsage(
@@ -159,6 +180,14 @@ public class CommonPluralAttributeProcessing {
 			columnAnn.apply( jaxbPluralAttribute.getMapKeyColumn(), xmlDocumentContext );
 		}
 
+		if ( isNotEmpty( jaxbPluralAttribute.getMapKeyFormula() ) ) {
+			final MapKeyFormulaAnnotation formulaAnn = (MapKeyFormulaAnnotation) memberDetails.applyAnnotationUsage(
+					HibernateAnnotations.MAP_KEY_FORMULA,
+					buildingContext
+			);
+			formulaAnn.value( jaxbPluralAttribute.getMapKeyFormula() );
+		}
+
 		if ( jaxbPluralAttribute.getMapKeyType() != null ) {
 			XmlAnnotationHelper.applyMapKeyUserType( jaxbPluralAttribute.getMapKeyType(), memberDetails, xmlDocumentContext );
 		}
@@ -178,11 +207,10 @@ public class CommonPluralAttributeProcessing {
 
 		JoinColumnProcessing.applyMapKeyJoinColumns(
 				jaxbPluralAttribute.getMapKeyJoinColumns(),
+				jaxbPluralAttribute.getMapKeyForeignKey(),
 				memberDetails,
 				xmlDocumentContext
 		);
-
-		ForeignKeyProcessing.applyForeignKey( jaxbPluralAttribute.getMapKeyForeignKey(), memberDetails, xmlDocumentContext );
 
 		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 		// filters and custom sql

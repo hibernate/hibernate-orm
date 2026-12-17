@@ -1,5 +1,6 @@
 package org.hibernate.processor.annotation;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.processor.model.MetaAttribute;
 import org.hibernate.processor.model.Metamodel;
@@ -24,6 +25,7 @@ import static org.hibernate.processor.util.Constants.JD_ASYNCHRONOUS;
 import static org.hibernate.processor.util.Constants.SPRING_ENTITY_AGENT_PROVIDER;
 import static org.hibernate.processor.util.Constants.SPRING_ENTITY_MANAGER_PROVIDER;
 import static org.hibernate.processor.util.Constants.OBJECTS;
+import static org.hibernate.processor.util.Constants.OVERRIDE;
 import static org.hibernate.processor.util.Constants.VOID;
 import static org.hibernate.processor.util.TypeUtils.hasAnnotation;
 
@@ -108,6 +110,13 @@ public abstract class AbstractAnnotatedMethod implements MetaAttribute {
 		else {
 			return emptyList();
 		}
+	}
+
+	void overrideAnnotation(@Nonnull StringBuilder declaration) {
+		declaration
+				.append('@')
+				.append(annotationMetaEntity.importType(OVERRIDE))
+				.append('\n');
 	}
 
 	void nullCheck(StringBuilder declaration, String paramName) {

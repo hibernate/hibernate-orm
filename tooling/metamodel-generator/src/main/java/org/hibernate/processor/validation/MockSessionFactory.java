@@ -5,11 +5,13 @@ import org.hibernate.Internal;
 import jakarta.annotation.Nonnull;
 import jakarta.persistence.metamodel.Bindable;
 import jakarta.annotation.Nullable;
+
 import org.hibernate.CustomEntityDirtinessStrategy;
 import org.hibernate.EntityNameResolver;
 import org.hibernate.Internal;
 import org.hibernate.MappingException;
 import org.hibernate.SessionFactoryObserver;
+import org.hibernate.UnknownEntityTypeException;
 import org.hibernate.audit.AuditStrategy;
 import org.hibernate.temporal.TemporalTableStrategy;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
@@ -37,11 +39,16 @@ import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.boot.spi.MetadataBuildingOptions;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.spi.SessionFactoryOptions;
+import org.hibernate.callback.internal.ConfiguredInterceptorImpl;
+import org.hibernate.callback.internal.NoInterceptorStrategy;
+import org.hibernate.callback.spi.ConfiguredInterceptor;
+import org.hibernate.callback.spi.InterceptorStrategy;
 import org.hibernate.cache.internal.DisabledCaching;
 import org.hibernate.cache.spi.CacheImplementor;
 import org.hibernate.cache.spi.access.AccessType;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.hibernate.dialect.Dialect;
+import org.hibernate.engine.extension.internal.AbstractExtensible;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.query.internal.NativeQueryInterpreterStandardImpl;
 import org.hibernate.engine.query.spi.NativeQueryInterpreter;
@@ -143,7 +150,7 @@ import static java.util.Collections.singletonList;
  */
 @SuppressWarnings("NullAway")
 @Internal
-public abstract class MockSessionFactory
+public abstract class MockSessionFactory extends AbstractExtensible
 		implements SessionFactoryImplementor, SessionFactoryOptions, QueryEngine, FunctionContributions,
 		MetadataBuildingOptions, MetadataBuildingContext, RuntimeModelCreationContext, BootstrapContext,
 		JdbcTypeIndicators, RuntimeMetamodelsImplementor {
@@ -422,6 +429,18 @@ public abstract class MockSessionFactory
 	@Nonnull
 	public SessionFactoryOptions getSessionFactoryOptions() {
 		return this;
+	}
+
+	@Override
+	@Nonnull
+	public InterceptorStrategy getInterceptorStrategy() {
+		return NoInterceptorStrategy.INSTANCE;
+	}
+
+	@Override
+	@Nonnull
+	public ConfiguredInterceptor getConfiguredInterceptor() {
+		return ConfiguredInterceptorImpl.none();
 	}
 
 	@Override
@@ -727,6 +746,7 @@ public abstract class MockSessionFactory
 	}
 
 	@Override
+	@Nonnull
 	public Dialect getDialect() {
 		return getJdbcServices().getDialect();
 	}
@@ -795,27 +815,40 @@ public abstract class MockSessionFactory
 		}
 
 		@Override
-		public EntityPersister getEntityDescriptor(String entityName) {
-			return createEntityPersister(entityName);
+		@Nonnull
+		public EntityPersister getEntityDescriptor(@Nonnull String entityName) {
+			final var persister = findEntityDescriptor(entityName);
+			if (persister == null) {
+				throw new UnknownEntityTypeException(entityName);
+			}
+			return persister;
 		}
 
 		@Override
-		public CollectionPersister getCollectionDescriptor(String role) {
+		@Nonnull
+		public CollectionPersister getCollectionDescriptor(@Nonnull String role) {
+			final var persister = findCollectionDescriptor(role);
+			if (persister == null) {
+				throw new IllegalArgumentException("Unable to locate persister: " + role);
+			}
+			return persister;
+		}
+
+		@Override
+		@Nullable
+		public CollectionPersister findCollectionDescriptor(@Nonnull String role) {
 			return createCollectionPersister(role);
 		}
 
 		@Override
-		public CollectionPersister findCollectionDescriptor(String role) {
-			return createCollectionPersister(role);
-		}
-
-		@Override
+		@Nonnull
 		public JpaMetamodelImplementor getJpaMetamodel() {
 			return new MockJpaMetamodelImpl();
 		}
 
 		@Override
-		public EntityPersister findEntityDescriptor(String entityName) {
+		@Nullable
+		public EntityPersister findEntityDescriptor(@Nonnull String entityName) {
 			return createEntityPersister(entityName);
 		}
 
@@ -826,26 +859,31 @@ public abstract class MockSessionFactory
 	}
 
 	@Override
+	@Nonnull
 	public SessionFactoryImplementor getSessionFactory() {
 		return MockSessionFactory.this;
 	}
 
 	@Override
+	@Nonnull
 	public BootstrapContext getBootstrapContext() {
 		return this;
 	}
 
 	@Override
+	@Nonnull
 	public MetadataImplementor getBootModel() {
 		return bootModel;
 	}
 
 	@Override
+	@Nonnull
 	public MappingMetamodelImplementor getDomainModel() {
 		return metamodel;
 	}
 
 	@Override
+	@Nonnull
 	public SqmFunctionRegistry getFunctionRegistry() {
 		return functionRegistry;
 	}
@@ -868,6 +906,7 @@ public abstract class MockSessionFactory
 	}
 
 	@Override
+	@Nonnull
 	public Map<String, Object> getSettings() {
 		return emptyMap();
 	}
@@ -1279,7 +1318,7 @@ public abstract class MockSessionFactory
 
 	private <T> EmbeddableTypeImpl<T> createEmbeddableDomainType(String entityName, CompositeType compositeType, ManagedDomainType<T> owner) {
 		final var javaType = new UnknownBasicJavaType<T>(null, compositeType.getReturnedClassName());
-		return new EmbeddableTypeImpl<>( javaType, null, null, true, metamodel.getJpaMetamodel() ) {
+		return new EmbeddableTypeImpl<>( javaType, null, null, metamodel.getJpaMetamodel() ) {
 			@Override
 			public @Nullable SqmPersistentAttribute<T, ?> findAttribute(@Nonnull String name) {
 				return createAttribute(

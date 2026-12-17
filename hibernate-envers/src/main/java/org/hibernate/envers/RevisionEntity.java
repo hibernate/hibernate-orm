@@ -6,11 +6,14 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Marks an entity to be created whenever a new revision is generated. The revisions entity must have
- * an integer-valued unique property (preferably the primary id) annotated with {@link RevisionNumber}
- * and a long-valued property annotated with {@link RevisionTimestamp}. The {@link DefaultRevisionEntity}
- * already has those two fields, so you may extend it, but you may also write your own revision entity
- * from scratch.
+ * Marks an entity to be created whenever a new revision is generated. The revision entity must have a
+ * unique property, preferably its primary identifier, annotated with {@link RevisionNumber} and of type
+ * {@code int}, {@link Integer}, {@code long}, or {@link Long}. It must also have a property annotated
+ * with {@link RevisionTimestamp} and of type {@code long}, {@link Long}, {@link java.util.Date},
+ * {@link java.sql.Date java.sql.Date}, {@link java.time.LocalDateTime}, or {@link java.time.Instant}.
+ * <p>
+ * {@link DefaultRevisionEntity} already declares these properties, so you may extend it or define your
+ * own revision entity from scratch.
  *
  * @author Adam Warski (adam at warski dot org)
  */

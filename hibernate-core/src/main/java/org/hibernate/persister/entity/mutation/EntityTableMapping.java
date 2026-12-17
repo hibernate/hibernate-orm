@@ -17,6 +17,11 @@ import java.util.List;
  */
 @org.hibernate.SPI({ org.hibernate.SPI.Role.USE, org.hibernate.SPI.Role.IMPLEMENT })
 public interface EntityTableMapping extends TableMapping {
+	@Override
+	default boolean shouldCheckRowCount() {
+		return !isOptional();
+	}
+
 	@Nonnull
 	static EntityTableMappingImpl.KeyMapping createKeyMapping(@Nonnull List<EntityTableMappingImpl.KeyColumn> keyColumns, @Nonnull ModelPart identifierPart) {
 		if ( identifierPart instanceof EmbeddableValuedModelPart embeddedModelPart ) {

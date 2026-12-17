@@ -1,5 +1,6 @@
 package org.hibernate.community.dialect;
 
+import org.hibernate.dialect.function.spi.ExpressionCoercionSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupports;
 
@@ -7,6 +8,8 @@ import org.hibernate.dialect.temporaltype.spi.TemporalFormatSupport;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTemporalSupport;
 
+import org.hibernate.LockOptions;
+import org.hibernate.Locking;
 import org.hibernate.SPI;
 import static org.hibernate.SPI.Role.USE;
 
@@ -27,7 +30,10 @@ import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.dialect.AbstractTransactSQLDialect;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.sql.ast.spi.DmlTargetColumnQualifierSupport;
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
 import org.hibernate.dialect.type.spi.NationalizationSupport;
+import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
 import org.hibernate.dialect.jdbc.spi.SybaseDriverKind;
 import org.hibernate.dialect.jdbc.spi.JdbcMetadataOverrides;
 import org.hibernate.dialect.jdbc.spi.ParameterLimits;
@@ -36,6 +42,7 @@ import org.hibernate.dialect.function.CommonFunctionFactory;
 import org.hibernate.dialect.function.CountFunction;
 import org.hibernate.dialect.function.IntegralTimestampaddFunction;
 import org.hibernate.dialect.function.SybaseTruncFunction;
+import org.hibernate.dialect.lock.spi.LockingClauseStrategy;
 import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.lock.spi.StandardLockingSupports;
 import org.hibernate.dialect.namespace.spi.NamespaceSupport;
@@ -64,11 +71,13 @@ import org.hibernate.dialect.sql.ast.spi.SyntheticTableGroupSupport;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
 import org.hibernate.sql.ast.spi.Statement;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.type.JavaObjectType;
 import org.hibernate.type.NullType;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
 import org.hibernate.type.descriptor.jdbc.BlobJdbcType;
 import org.hibernate.type.descriptor.jdbc.ClobJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -131,7 +140,10 @@ public class SybaseLegacyDialect extends AbstractTransactSQLDialect implements C
 				Integer precision,
 				Integer scale,
 				Long length) {
-			switch ( jdbcType.getDdlTypeCode() ) {
+			final JdbcType elementJdbcType = jdbcType instanceof ArrayJdbcType arrayJdbcType
+				? arrayJdbcType.getElementJdbcType()
+				: jdbcType;
+			switch ( elementJdbcType.getDdlTypeCode() ) {
 				case Types.NCLOB:
 				case Types.CLOB:
 				case Types.BLOB:
@@ -172,6 +184,20 @@ public class SybaseLegacyDialect extends AbstractTransactSQLDialect implements C
 
 	public SybaseDriverKind getDriverKind() {
 		return driverKind;
+	}
+
+	@Override
+	public boolean supports(InsertSelectExecution execution) {
+		// jConnect only exposes generated keys for an INSERT with VALUES.
+		return execution == InsertSelectExecution.GENERATED_KEYS
+				? driverKind == SybaseDriverKind.JTDS
+				: super.supports( execution );
+	}
+
+	@Override
+	public DirectJavaTimeJdbcSupport getDirectJavaTimeJdbcSupport() {
+		// Not even the jconnect driver supports this: https://userapps.support.sap.com/sap/support/knowledge/en/3577433
+		return DirectJavaTimeJdbcSupports.none();
 	}
 
 	@Override
@@ -220,6 +246,15 @@ public class SybaseLegacyDialect extends AbstractTransactSQLDialect implements C
 	@Override
 	public SyntheticTableGroupSupport getSyntheticTableGroupSupport() {
 		return SyntheticTableGroupSupport.SELECT_ONE_FOR_LITERALS;
+	}
+
+	@Override
+	public ExpressionCoercionSupport getExpressionCoercionSupport() {
+		return ExpressionCoercionSupport.builder( super.getExpressionCoercionSupport() )
+				.requirements(
+						ExpressionCoercionSupport.Requirement.CAST_CASE_RESULT_PARAMETER
+				)
+				.build();
 	}
 
 	@Override
@@ -305,6 +340,14 @@ public class SybaseLegacyDialect extends AbstractTransactSQLDialect implements C
 								.resolveDescriptor( Object.class )
 				)
 		);
+	}
+
+	@Override
+	public LockingClauseStrategy getLockingClauseStrategy(QuerySpec querySpec, LockOptions lockOptions) {
+		final var strategy = super.getLockingClauseStrategy( querySpec, lockOptions );
+		return lockOptions != null && lockOptions.getFollowOnStrategy() == Locking.FollowOn.FORCE
+				? new SybaseFollowOnLockingClauseStrategy( strategy )
+				: strategy;
 	}
 
 	@Override

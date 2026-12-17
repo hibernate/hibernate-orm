@@ -3,9 +3,10 @@ package org.hibernate.test.c3p0.util;
 import org.hibernate.HibernateException;
 import org.hibernate.c3p0.internal.C3P0ConnectionProvider;
 import org.hibernate.testing.orm.junit.SettingProvider;
-import org.jspecify.annotations.NonNull;
 
 import java.util.Map;
+
+import jakarta.annotation.Nonnull;
 
 import static org.hibernate.testing.jdbc.GradleParallelTestingResolver.resolveFromSettings;
 
@@ -14,7 +15,7 @@ import static org.hibernate.testing.jdbc.GradleParallelTestingResolver.resolveFr
  */
 public class GradleParallelTestingC3P0ConnectionProvider extends C3P0ConnectionProvider {
 	@Override
-	public void configure(@NonNull Map<String, Object> properties) throws HibernateException {
+	public void configure(@Nonnull Map<String, Object> properties) throws HibernateException {
 		resolveFromSettings( properties );
 		super.configure( properties );
 	}

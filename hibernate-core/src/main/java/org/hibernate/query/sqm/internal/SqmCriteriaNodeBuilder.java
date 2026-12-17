@@ -1990,19 +1990,21 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 
 	private <T> BasicType<T> resolveInferredType(T value) {
 		final var typeConfiguration = getTypeConfiguration();
-		final var type = ReflectHelper.getClass( value );
+		final Class<?> type = value instanceof Enum<?> enumValue
+				? enumValue.getDeclaringClass()
+				: ReflectHelper.getClass( value );
 		final var result = typeConfiguration.getBasicTypeForJavaType( type );
 		if ( result == null && value instanceof Enum<?> enumValue ) {
 			return (BasicType<T>)
 					resolveEnumType( typeConfiguration, enumValue );
 		}
 		else {
-			return result;
+			return (BasicType<T>) result;
 		}
 	}
 
 	private static <E extends Enum<E>> BasicType<E> resolveEnumType(TypeConfiguration configuration, Enum<E> enumValue) {
-		final var enumJavaType = new EnumJavaType<>( ReflectHelper.getClass( enumValue ) );
+		final var enumJavaType = new EnumJavaType<>( enumValue.getDeclaringClass() );
 		final var jdbcType = enumJavaType.getRecommendedJdbcType( configuration.getCurrentBaseSqlTypeIndicators() );
 		return configuration.getBasicTypeRegistry().resolve( enumJavaType, jdbcType );
 	}
@@ -2589,9 +2591,8 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 		throw new UnsupportedOperationException();
 	}
 
-	/**
-	 * Creates an expression for the value with the given "type inference" information
-	 */
+	@Nonnull
+	@Override
 	public <T> SqmExpression<T> value(@Nullable T value, @Nullable SqmExpression<? extends T> typeInferenceSource) {
 		if ( value instanceof SqmExpression<?> ) {
 			//noinspection unchecked
@@ -2615,7 +2616,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 	@Override
 	public <T> SqmExpression<T> value(@Nullable T value) {
 		if ( value instanceof Duration duration ) {
-			final SqmExpression<Duration> expression = duration.getNano() == 0
+			final var expression = duration.getNano() == 0
 					? duration( duration.getSeconds(), TemporalUnit.SECOND )
 					: duration( duration.getNano() + duration.getSeconds() * 1_000_000_000, TemporalUnit.NANOSECOND );
 			//noinspection unchecked
@@ -2670,7 +2671,9 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 		}
 	}
 
-	private <T> ValueBindJpaCriteriaParameter<T> valueParameter(@Nullable T value, @Nullable SqmExpression<? extends T> typeInferenceSource) {
+	@Nonnull
+	@Override
+	public <T> ValueBindJpaCriteriaParameter<T> valueParameter(@Nullable T value, @Nullable SqmExpression<? extends T> typeInferenceSource) {
 		final var bindableType = resolveInferredParameterType( value, typeInferenceSource, getTypeConfiguration() );
 		if ( bindableType == null || isInstance( bindableType, value) ) {
 			@SuppressWarnings("unchecked") // safe, we just checked
@@ -3019,8 +3022,13 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 		);
 	}
 
+	@Nonnull
 	@Override
-	public SqmPredicate between(Expression<?> value, Expression<?> lower, Expression<?> upper, boolean negated) {
+	public SqmPredicate between(
+			@Nonnull Expression<?> value,
+			@Nonnull Expression<?> lower,
+			@Nonnull Expression<?> upper,
+			boolean negated) {
 		return new SqmBetweenPredicate(
 				(SqmExpression<?>) value,
 				(SqmExpression<?>) lower,
@@ -3030,8 +3038,12 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 		);
 	}
 
+	@Nonnull
 	@Override
-	public SqmPredicate comparison(Expression<?> x, ComparisonOperator operator, Expression<?> y) {
+	public SqmPredicate comparison(
+			@Nonnull Expression<?> x,
+			@Nonnull ComparisonOperator operator,
+			@Nonnull Expression<?> y) {
 		return new SqmComparisonPredicate(
 				(SqmExpression<?>) x,
 				operator,
@@ -3386,7 +3398,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			return new SqmMemberOfPredicate( elem, pluralValuedSimplePath, negated, this );
 		}
 		else {
-			throw new SemanticException( "Operand of 'member of' operator must be a plural path" );
+			throw new SemanticException( "Operand of 'member of' operator must be a plural path", (String) null );
 		}
 	}
 
@@ -6981,7 +6993,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 				if ( !( expression instanceof SqmPath<?> path ) || !( path.getModel() instanceof PersistentAttribute<?, ?> attribute ) ) {
 					throw new SemanticException(
 							"Can't use expression '" + expression + " without explicit name in xmlforest function"+
-									", because XML element names can only be derived from path expressions."
+									", because XML element names can only be derived from path expressions.", (String) null
 					);
 				}
 				arguments.add( new SqmNamedExpression<>( (SqmExpression<?>) expression, attribute.getName() ) );

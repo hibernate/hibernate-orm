@@ -22,6 +22,7 @@ import org.hibernate.engine.jdbc.mutation.internal.MutationQueryOptions;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.mapping.Collection;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
+import org.hibernate.persister.collection.mutation.CollectionHistoryWriter;
 import org.hibernate.persister.collection.mutation.DeleteRowsCoordinator;
 import org.hibernate.persister.collection.mutation.InsertRowsCoordinator;
 import org.hibernate.persister.collection.mutation.OperationProducer;
@@ -37,6 +38,7 @@ import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameterList;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.RestrictedTableMutation;
+import org.hibernate.sql.ast.spi.model.TableInsertSelect;
 import org.hibernate.sql.ast.spi.model.TableMutation;
 import org.hibernate.sql.ast.internal.model.builder.CollectionRowDeleteBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilderStandard;
@@ -68,6 +70,7 @@ import static org.hibernate.persister.collection.mutation.RowMutationOperations.
 public class BasicCollectionPersister extends AbstractCollectionPersister {
 	private final RowMutationOperations rowMutationOperations;
 	private final StateManagement stateManagement;
+	private CollectionHistoryWriter historyWriter;
 
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
 	private CollectionDecomposer decomposer;
@@ -114,6 +117,18 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 	@Nonnull
 	public RowMutationOperations getRowMutationOperations() {
 		return rowMutationOperations;
+	}
+
+	@Nullable
+	@Override
+	public CollectionHistoryWriter getHistoryWriter() {
+		if ( historyWriter == null ) {
+			final var temporalMapping = getAttributeMapping().getTemporalMapping();
+			if ( temporalMapping != null && !temporalMapping.getCopiedColumns( getTableName() ).isEmpty() ) {
+				historyWriter = new CollectionHistoryWriter( this, getSqlWhereString( TableInsertSelect.SOURCE_ALIAS ) );
+			}
+		}
+		return historyWriter;
 	}
 
 	@Nonnull
@@ -239,7 +254,11 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 				"temporal removal",
 				List.of( endingBinding ),
 				restrictionBindings,
-				List.of( nullEndingBinding )
+				List.of( nullEndingBinding ),
+				null,
+				// Closing a collection is a remove-all, even though its SQL is an UPDATE.
+				tableReference.getTableMapping().getDeleteDetails().getExpectation(),
+				List.of()
 		);
 	}
 
@@ -283,11 +302,14 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 		}
 
 		final OperationProducer deleteAllRowsOperationProducer;
+		final RowMutationOperations.DeleteAllRowsBindings deleteAllRowsBindings;
 		if ( !isInverse() && isRowDeleteEnabled() ) {
 			deleteAllRowsOperationProducer = this::buildDeleteAllOperation;
+			deleteAllRowsBindings = this::applyDeleteAllRowsBindings;
 		}
 		else {
 			deleteAllRowsOperationProducer = null;
+			deleteAllRowsBindings = null;
 		}
 
 		return new RowMutationOperations(
@@ -299,7 +321,8 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 				updateRowRestrictions,
 				deleteRowOperationProducer,
 				deleteRowRestrictions,
-				deleteAllRowsOperationProducer
+				deleteAllRowsOperationProducer,
+				deleteAllRowsBindings
 		);
 	}
 
@@ -700,6 +723,28 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 		return updateBuilder.buildMutation();
 	}
 
+	@Override
+	protected void applyDeleteAllRowsBindings(
+			@Nonnull Object key,
+			@Nonnull SharedSessionContractImplementor session,
+			@Nonnull JdbcValueBindings jdbcValueBindings) {
+		super.applyDeleteAllRowsBindings( key, session, jdbcValueBindings );
+		bindTemporalEnd( session, jdbcValueBindings );
+	}
+
+	private void bindTemporalEnd(
+			@Nonnull SharedSessionContractImplementor session,
+			@Nonnull JdbcValueBindings jdbcValueBindings) {
+		final var temporalMapping = getAttributeMapping().getTemporalMapping();
+		if ( temporalMapping != null && isUsingTransactionIdParameters( session ) ) {
+			jdbcValueBindings.bindValue(
+					session.getCurrentChangesetIdentifier(),
+					temporalMapping.getEndingColumnMapping(),
+					ParameterUsage.SET
+			);
+		}
+	}
+
 	private void applyDeleteRowRestrictions(
 			@Nonnull PersistentCollection<?> collection,
 			@Nonnull Object keyValue,
@@ -708,14 +753,7 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull JdbcValueBindings jdbcValueBindings) {
 		final var attributeMapping = getAttributeMapping();
-		final var temporalMapping = attributeMapping.getTemporalMapping();
-		if ( temporalMapping != null && isUsingTransactionIdParameters( session ) ) {
-			jdbcValueBindings.bindValue(
-					session.getCurrentChangesetIdentifier(),
-					temporalMapping.getEndingColumnMapping(),
-					ParameterUsage.SET
-			);
-		}
+		bindTemporalEnd( session, jdbcValueBindings );
 		final var identifierDescriptor = attributeMapping.getIdentifierDescriptor();
 		if ( identifierDescriptor != null ) {
 			identifierDescriptor.decompose(

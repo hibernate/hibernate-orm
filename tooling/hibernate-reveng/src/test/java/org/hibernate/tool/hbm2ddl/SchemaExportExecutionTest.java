@@ -1,23 +1,32 @@
 package org.hibernate.tool.hbm2ddl;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.sql.DriverManager;
+import java.util.EnumSet;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+
+import org.hibernate.annotations.Encrypted;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.boot.spi.MetadataImplementor;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.tool.schema.TargetType;
+import org.hibernate.tool.schema.spi.SchemaManagementException;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import org.hibernate.boot.spi.MetadataImplementor;
-
-import java.io.File;
-import java.nio.file.Files;
-import java.util.EnumSet;
-
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class SchemaExportExecutionTest {
@@ -155,6 +164,71 @@ public class SchemaExportExecutionTest {
 		export.createOnly(EnumSet.of(TargetType.DATABASE), metadata);
 		// Import file not found is not a hard error
 		assertNotNull(export.getExceptions());
+	}
+
+	@Entity(name = "Customer")
+	public static class Customer {
+		@Id
+		int id;
+		@Column(unique = true)
+		@Encrypted(indexColumn = "email_idx")
+		String email;
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void exportPersistenceUnit(@TempDir File directory) throws Exception {
+		final var script = directory.toPath().resolve( "schema.sql" );
+		SchemaExport.main( new String[] {
+				"--unit=customers", "--action=create", "--target=script", "--output=" + script, "--delimiter=;"
+		} );
+		final var ddl = Files.readString( script );
+		assertTrue( ddl.contains( "Customer" ), ddl );
+		assertTrue( ddl.contains( "email_idx" ), ddl );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void beginKeyRotationForPersistenceUnit(@TempDir File directory) throws Exception {
+		final var url = "jdbc:h2:mem:rotation";
+		final var overrides = directory.toPath().resolve( "hibernate.properties" );
+		Files.writeString(
+				overrides,
+				"hibernate.connection.url=" + url + "\n"
+						+ "hibernate.encryption.key_manager=unavailable.KeyManager\n"
+		);
+		try ( var connection = DriverManager.getConnection( url, "sa", "" );
+				var statement = connection.createStatement() ) {
+			statement.execute( "create table Customer (id integer primary key, email varbinary, email_idx varbinary(32) unique)" );
+			SchemaExport.main( new String[] {
+					"--unit=customers", "--properties=" + overrides, "--action=begin-key-rotation"
+			} );
+			try ( var columns = connection.getMetaData().getColumns( null, null, "CUSTOMER", "EMAIL_IDX_OLD" ) ) {
+				assertTrue( columns.next() );
+			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void rejectInvalidPersistenceUnit() {
+		assertThrows(
+				SchemaManagementException.class,
+				() -> SchemaExport.main( new String[] { "--unit=missing", "--action=begin-key-rotation" } )
+		);
+		final var conflicts = new String[] {
+				"--unit=other", "--class=Customer", "--config=test.xml", "mappings.xml", "app.jar"
+		};
+		for ( var argument : conflicts ) {
+			assertThrows(
+					IllegalArgumentException.class,
+					() -> SchemaExport.main( new String[] { "--unit=customers", argument, "--action=create" } )
+			);
+		}
+		assertThrows(
+				IllegalArgumentException.class,
+				() -> SchemaExport.main( new String[] { "--unit=", "--action=create" } )
+		);
 	}
 
 	@Test

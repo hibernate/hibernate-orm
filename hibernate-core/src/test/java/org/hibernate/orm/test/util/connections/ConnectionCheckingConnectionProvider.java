@@ -7,8 +7,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.cfg.Environment;
-import org.hibernate.engine.jdbc.connections.internal.UserSuppliedConnectionProviderImpl;
+import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
+import org.hibernate.service.UnknownUnwrapTypeException;
 
 /**
  * A {@link org.hibernate.engine.jdbc.connections.spi.ConnectionProvider} implementation
@@ -17,7 +19,7 @@ import org.hibernate.engine.jdbc.connections.internal.UserSuppliedConnectionProv
  * This implementation is thread-safe, however state could be racy: make sure the scenarios
  * being tested have completed before assertions are verified.
  */
-public final class ConnectionCheckingConnectionProvider extends UserSuppliedConnectionProviderImpl {
+public final class ConnectionCheckingConnectionProvider implements ConnectionProvider {
 
 	private final DataSource dataSource = new BaseDataSource( Environment.getProperties() );
 
@@ -31,6 +33,22 @@ public final class ConnectionCheckingConnectionProvider extends UserSuppliedConn
 	private final Vector<CheckedConnection> openedConnections = new Vector<>();
 
 	@Override
+	public boolean supportsAggressiveRelease() {
+		return false;
+	}
+
+	@Override
+	public boolean isUnwrappableAs(@Nonnull Class<?> unwrapType) {
+		return false;
+	}
+
+	@Override
+	public <T> T unwrap(@Nonnull Class<T> unwrapType) {
+		throw new UnknownUnwrapTypeException( unwrapType );
+	}
+
+	@Override
+	@Nonnull
 	public Connection getConnection() throws SQLException {
 		this.connectionOpenEventCount.incrementAndGet();
 		final CheckedConnection opened = new CheckedConnection( dataSource.getConnection() );
@@ -39,7 +57,7 @@ public final class ConnectionCheckingConnectionProvider extends UserSuppliedConn
 	}
 
 	@Override
-	public void closeConnection(Connection connection) throws SQLException {
+	public void closeConnection(@Nonnull Connection connection) throws SQLException {
 		connection.close();
 		//cast is also meant to verify we're not being returned a different implementation
 		CheckedConnection wrapper = (CheckedConnection) connection;

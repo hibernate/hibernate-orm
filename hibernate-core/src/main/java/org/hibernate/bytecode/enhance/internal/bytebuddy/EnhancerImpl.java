@@ -26,14 +26,19 @@ import net.bytebuddy.implementation.FieldAccessor;
 import net.bytebuddy.implementation.FixedValue;
 import net.bytebuddy.implementation.Implementation;
 import net.bytebuddy.implementation.StubMethod;
+import net.bytebuddy.implementation.bytecode.ByteCodeAppender;
+import net.bytebuddy.implementation.bytecode.constant.TextConstant;
+import net.bytebuddy.implementation.bytecode.member.MethodInvocation;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.AssertionFailure;
 import org.hibernate.Version;
 import org.hibernate.bytecode.enhance.VersionMismatchException;
+import org.hibernate.bytecode.enhance.internal.EnhancementVersionCheck;
 import org.hibernate.bytecode.enhance.spi.EnhancementOptions;
 import org.hibernate.bytecode.enhance.spi.EnhancementException;
 import org.hibernate.bytecode.enhance.spi.EnhancementInfo;
+import org.hibernate.bytecode.enhance.spi.EnhancementVersionVerifier;
 import org.hibernate.bytecode.enhance.spi.Enhancer;
 import org.hibernate.bytecode.enhance.spi.EnhancerConstants;
 import org.hibernate.bytecode.enhance.spi.UnloadedField;
@@ -80,6 +85,7 @@ import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COLLE
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COLLECTION_CLEAR_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COLLECTION_GET_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COLLECTION_NAME;
+import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COMPOSITE_CALL_OWNERS;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COMPOSITE_CLEAR_OWNER;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COMPOSITE_FIELD_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COMPOSITE_SET_OWNER;
@@ -90,6 +96,13 @@ import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_SUSPE
 import static org.hibernate.engine.spi.ExtendedSelfDirtinessTracker.REMOVE_DIRTY_FIELDS_NAME;
 
 public class EnhancerImpl implements Enhancer {
+
+	/// The method which a rewritten client calls from its static initializer.
+	private static final MethodDescription VERIFY_ENHANCEMENT_VERSION =
+			TypeDescription.ForLoadedType.of( EnhancementVersionVerifier.class )
+					.getDeclaredMethods()
+					.filter( named( EnhancementVersionVerifier.VERIFY_METHOD_NAME ) )
+					.getOnly();
 
 	final ByteBuddyEnhancementContext enhancementContext;
 	private final ByteBuddyState byteBuddyState;
@@ -169,12 +182,18 @@ public class EnhancerImpl implements Enhancer {
 		session.metadata.beginOperation(true);
 		try {
 			final var type = typePool.describe( safeClassName ).resolve();
+			final boolean stamp = needsClientStamp( type );
 			final var visitor = new FieldAccessEnhancer( type, enhancementContext, typePool, this::isClientField );
-			final byte[] result = byteBuddyState.rewrite( typePool, safeClassName, byteBuddy ->
-					byteBuddy.redefine( type, typePool.asClassFileLocator() )
-							.visit( new AsmVisitorWrapper.ForDeclaredMethods()
-									.invokable( not( nameStartsWith( "$$_hibernate_" ) ), visitor ) ) );
+			final byte[] result = byteBuddyState.rewrite( typePool, safeClassName, byteBuddy -> {
+				final var builder = byteBuddy.redefine( type, typePool.asClassFileLocator() )
+						.visit( new AsmVisitorWrapper.ForDeclaredMethods()
+								.invokable( not( nameStartsWith( "$$_hibernate_" ) ), visitor ) );
+				return stamp ? stampClient( builder, type ) : builder;
+			} );
 			return visitor.isTransformed() ? result : null;
+		}
+		catch (VersionMismatchException e) {
+			throw e;
 		}
 		catch (RuntimeException e) {
 			throw new EnhancementException( "Failed to enhance client class " + className, e );
@@ -183,6 +202,35 @@ public class EnhancerImpl implements Enhancer {
 			typePool.deregisterClassNameAndBytes( safeClassName );
 			session.metadata.endOperation();
 		}
+	}
+
+	/// Whether a class being rewritten as a client is to be marked as enhanced.
+	///
+	/// A class which is, or will be, enhanced as a managed class is marked by that
+	/// enhancement and verified as part of the mapping model. A client which is
+	/// already marked was rewritten before, and only its version is verified.
+	private boolean needsClientStamp(TypeDescription type) {
+		final var info = type.getDeclaredAnnotations().ofType( EnhancementInfo.class );
+		if ( info != null ) {
+			verifyEnhancementVersion( type, info.load() );
+			return false;
+		}
+		return !alreadyEnhanced( type ) && !managedCandidates.contains( type.getName() );
+	}
+
+	/// Marks a client with `@EnhancementInfo` and makes its static initializer
+	/// verify, when the class is first used, that it was enhanced by the version
+	/// of Hibernate in use. Nothing else can verify a client at runtime, since it
+	/// is not part of the mapping model.
+	private DynamicType.Builder<?> stampClient(DynamicType.Builder<?> builder, TypeDescription type) {
+		return builder.annotateType( infoAnnotationList )
+				.initializer(
+						new ByteCodeAppender.Simple(
+								new TextConstant( type.getName() ),
+								new TextConstant( Version.getVersionString() ),
+								MethodInvocation.invoke( VERIFY_ENHANCEMENT_VERSION )
+						)
+				);
 	}
 
 	private boolean isClientField(TypeDescription owner, AnnotatedFieldDescription field, int opcode) {
@@ -359,7 +407,16 @@ public class EnhancerImpl implements Enhancer {
 							constants.modifierPUBLIC
 					)
 							.withParameter( constants.TypeString )
-							.intercept( constants.implementationClearOwner );
+							.intercept( constants.implementationClearOwner )
+					// overridden by an embeddable subclass, which has its own owner tracker field,
+					// and called virtually by every write which notifies the owners
+					.defineMethod(
+							TRACKER_COMPOSITE_CALL_OWNERS,
+							constants.TypeVoid,
+							constants.modifierPUBLIC
+					)
+							.withParameter( constants.TypeString )
+							.intercept( constants.implementationCallOwners );
 		}
 		else {
 			return builder;
@@ -583,16 +640,7 @@ public class EnhancerImpl implements Enhancer {
 
 	private static void verifyEnhancementVersion(TypeDescription managedCtClass, EnhancementInfo existingInfo) {
 		// first, make sure versions match
-		final String enhancementVersion = existingInfo.version();
-		if ( "ignore".equals( enhancementVersion ) ) {
-			// for testing
-			ENHANCEMENT_LOGGER.skippingReEnhancementVersionCheck( managedCtClass.getName() );
-		}
-		else if ( !Version.getVersionString().equals( enhancementVersion ) ) {
-			throw new VersionMismatchException( managedCtClass, enhancementVersion,
-					Version.getVersionString() );
-		}
-
+		EnhancementVersionCheck.verify( managedCtClass.getName(), existingInfo.version() );
 	}
 
 

@@ -13,14 +13,19 @@ import org.hibernate.action.queue.spi.bind.OperationExecutionMonitor;
 import org.hibernate.action.queue.spi.bind.PostExecutionCallback;
 import org.hibernate.action.queue.spi.bind.PreExecutionCallback;
 import org.hibernate.action.queue.spi.meta.TableDescriptor;
+import org.hibernate.engine.jdbc.batch.spi.BatchedResultChecker;
+import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.ValuesAnalysis;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /// Represents a single SQL operation to be executed.
 ///
@@ -29,13 +34,13 @@ import java.util.Map;
 /// @author Steve Ebersole
 /// @since 8.0
 @Incubating(since = "8.0", group = "action-queue")
-public class FlushOperation implements OperationResultChecker {
+public class FlushOperation implements OperationResultChecker, BatchedResultChecker {
 	private final TableDescriptor tableDescriptor;
 	private final MutationKind kind;
-	private final StatementShapeKey shapeKey;
+	private StatementShapeKey shapeKey;
 
 	// SINGLE operation (one table)
-	private final MutationOperation jdbcOperation;
+	private MutationOperation jdbcOperation;
 
 	// The binder/executor plan for this mutation row
 	private final BindPlan bindPlan;
@@ -58,9 +63,10 @@ public class FlushOperation implements OperationResultChecker {
 	// remove the entity from persistence context (e.g., DELETE operations)
 	private PostExecutionCallback postExecutionCallback;
 	private PreExecutionCallback preExecutionCallback;
-	private FlushOperation executionPrerequisite;
+	private List<FlushOperation> executionPrerequisites = List.of();
 	private OperationExecutionMonitor executionMonitor;
 	private boolean executionSkipped;
+	private boolean batchingDisabled;
 	private CollectionMutationCompletion collectionMutationCompletion;
 	private boolean collectionMutationFixupReserved;
 
@@ -149,8 +155,23 @@ public class FlushOperation implements OperationResultChecker {
 		return shapeKey;
 	}
 
+	public void disableBatching() {
+		batchingDisabled = true;
+	}
+
+	public boolean isBatchingDisabled() {
+		return batchingDisabled;
+	}
+
 	public MutationOperation getJdbcOperation() {
 		return jdbcOperation;
+	}
+
+	/// Replace the statement before binding, when values captured during planning
+	/// no longer permit its use. Subsequent batching uses the replacement's shape.
+	public void setJdbcOperation(MutationOperation jdbcOperation, StatementShapeKey shapeKey) {
+		this.jdbcOperation = jdbcOperation;
+		this.shapeKey = shapeKey == null ? determineShapeKey( tableDescriptor, kind, jdbcOperation ) : shapeKey;
 	}
 
 	public BindPlan getBindPlan() {
@@ -168,7 +189,24 @@ public class FlushOperation implements OperationResultChecker {
 			int batchPosition,
 			String sqlString,
 			SessionFactoryImplementor sessionFactory) throws SQLException {
+		return checkResult( affectedRowCount, statement, batchPosition, sqlString, sessionFactory, null );
+	}
+
+	@Override
+	public boolean checkResult(
+			int affectedRowCount,
+			PreparedStatement statement,
+			int batchPosition,
+			String sqlString,
+			SessionFactoryImplementor sessionFactory,
+			Set<EntityKey> verifiedRows) throws SQLException {
+		bindPlan.checkReferencedRows( affectedRowCount, verifiedRows );
 		return bindPlan.checkResult( this, affectedRowCount, statement, batchPosition, sqlString, sessionFactory );
+	}
+
+	@Override
+	public boolean requiresMatchedRow() {
+		return bindPlan.requiresMatchedRow();
 	}
 
 	public BindingPatch getBindingPatch() {
@@ -263,13 +301,18 @@ public class FlushOperation implements OperationResultChecker {
 		return preExecutionCallback;
 	}
 
-	/// An operation whose execution and result checking must precede this operation.
-	public FlushOperation getExecutionPrerequisite() {
-		return executionPrerequisite;
+	/// Operations whose execution and result checking must precede this operation.
+	public List<FlushOperation> getExecutionPrerequisites() {
+		return executionPrerequisites;
 	}
 
-	public void setExecutionPrerequisite(FlushOperation executionPrerequisite) {
-		this.executionPrerequisite = executionPrerequisite;
+	public void addExecutionPrerequisite(FlushOperation prerequisite) {
+		if ( prerequisite != null && !executionPrerequisites.contains( prerequisite ) ) {
+			if ( executionPrerequisites.isEmpty() ) {
+				executionPrerequisites = new ArrayList<>( 2 );
+			}
+			executionPrerequisites.add( prerequisite );
+		}
 	}
 
 	public OperationExecutionMonitor getExecutionMonitor() {

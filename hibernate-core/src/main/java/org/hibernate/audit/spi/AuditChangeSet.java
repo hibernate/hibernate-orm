@@ -4,12 +4,15 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.hibernate.audit.ModificationType;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.CollectionKey;
+import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.persister.collection.CollectionPersister;
+import org.hibernate.persister.entity.EntityPersister;
 
 /// Transaction-scoped audit change set with shared audit merge semantics.
 ///
@@ -21,9 +24,11 @@ import org.hibernate.persister.collection.CollectionPersister;
 /// flush operations.
 ///
 /// Entity changes are merged because there can only be one audit row for a given
-/// entity key in a transaction. Collection changes are keyed by collection role
-/// and owner id and are recorded once, preserving the first snapshot captured for
-/// the collection during the transaction.
+/// entity key in a transaction. An entity change carries no entity state, since
+/// an audit row is copied from a row which the database holds: the current row
+/// of the entity, or its previous audit row. Collection changes are keyed by
+/// collection role and owner id and are recorded once, preserving the first
+/// snapshot captured for the collection during the transaction.
 ///
 /// @param <E> the execution-specific entity audit handler carried with entity changes
 /// @param <C> the execution-specific collection audit handler carried with collection changes
@@ -44,21 +49,24 @@ public class AuditChangeSet<E, C> {
 	/// by DEL becomes DEL, and ADD followed by DEL removes the audit change.
 	public void addEntityChange(
 			EntityKey entityKey,
-			Object entity,
-			Object[] values,
 			ModificationType modificationType,
 			E entityAuditHandler) {
 		entityChanges.compute( entityKey, (key, existing) -> existing == null
-				? new MutableEntityChange<>( entity, values, modificationType, entityAuditHandler )
-				: merge( existing, entity, values, modificationType ) );
+				? new MutableEntityChange<>( modificationType, entityAuditHandler )
+				: merge( existing, modificationType ) );
 	}
 
-	/// Add a collection audit change if one has not already been captured.
+	/// An index write needs an entity revision only if the entity has no revision of its own.
+	public void addIndexedElementChange(EntityEntry entry, Function<EntityPersister, E> handler) {
+		entityChanges.computeIfAbsent( entry.getEntityKey(),
+				key -> new MutableEntityChange<>( ModificationType.MOD, handler.apply( entry.getPersister() ) ) );
+	}
+
+	/// Add or merge a collection audit change.
 	///
-	/// The first collection change wins because it carries the original snapshot
-	/// needed to compute the audit row diff at transaction completion. Later
-	/// collection changes for the same role and owner id are represented by the
-	/// collection wrapper's final state, not by replacing the stored snapshot.
+	/// Preserve the first snapshot, but retain the last wrapper and writer. Sessions
+	/// sharing a transaction may flush distinct wrappers for the same collection,
+	/// and a later removal must supersede an earlier update.
 	public void addCollectionChange(
 			CollectionPersister collectionPersister,
 			PersistentCollection<?> collection,
@@ -66,10 +74,8 @@ public class AuditChangeSet<E, C> {
 			Object originalSnapshot,
 			C collectionAuditHandler) {
 		final var key = new CollectionKey( collectionPersister, ownerId );
-		collectionChanges.putIfAbsent(
-				key,
-				new CollectionChange<>( collection, ownerId, originalSnapshot, collectionAuditHandler )
-		);
+		collectionChanges.compute( key, (ignored, existing) -> new CollectionChange<>(
+				collection, ownerId, existing == null ? originalSnapshot : existing.originalSnapshot(), collectionAuditHandler ) );
 	}
 
 	/// Return the merged entity audit changes in encounter order.
@@ -79,8 +85,6 @@ public class AuditChangeSet<E, C> {
 			final MutableEntityChange<E> change = entry.getValue();
 			changes.add( new EntityChange<>(
 					entry.getKey(),
-					change.entity,
-					change.values,
 					change.modificationType,
 					change.entityAuditHandler
 			) );
@@ -102,21 +106,13 @@ public class AuditChangeSet<E, C> {
 		collectionChanges.clear();
 	}
 
-	private static <E> MutableEntityChange<E> merge(
-			MutableEntityChange<E> existing,
-			Object entity,
-			Object[] newValues,
-			ModificationType incoming) {
+	private static <E> MutableEntityChange<E> merge(MutableEntityChange<E> existing, ModificationType incoming) {
 		final ModificationType merged = mergeModificationType( existing.modificationType, incoming );
 		if ( merged == null ) {
 			return null;
 		}
 		else {
 			existing.modificationType = merged;
-			existing.values = newValues;
-			if ( entity != null ) {
-				existing.entity = entity;
-			}
 			return existing;
 		}
 	}
@@ -144,15 +140,11 @@ public class AuditChangeSet<E, C> {
 	/// A merged entity audit change.
 	///
 	/// @param entityKey the persistence-context key of the audited entity
-	/// @param entity the entity instance, when still available
-	/// @param values the entity state to write into the audit row
 	/// @param modificationType the merged audit modification type
 	/// @param entityAuditHandler the execution-specific handler used to consume this change
 	/// @param <E> the entity audit handler type
 	public record EntityChange<E>(
 			EntityKey entityKey,
-			Object entity,
-			Object[] values,
 			ModificationType modificationType,
 			E entityAuditHandler) {
 	}
@@ -161,7 +153,7 @@ public class AuditChangeSet<E, C> {
 	///
 	/// The change stores the original snapshot captured before flush replaces it.
 	/// Consumers compare that snapshot with the collection wrapper's final state
-	/// to produce row-level ADD and DEL audit mutations.
+	/// to produce row-level audit mutations.
 	///
 	/// @param collection the collection wrapper whose final state will be audited
 	/// @param ownerId the collection owner identifier
@@ -176,18 +168,10 @@ public class AuditChangeSet<E, C> {
 	}
 
 	private static class MutableEntityChange<E> {
-		Object entity;
-		Object[] values;
 		ModificationType modificationType;
 		final E entityAuditHandler;
 
-		private MutableEntityChange(
-				Object entity,
-				Object[] values,
-				ModificationType modificationType,
-				E entityAuditHandler) {
-			this.entity = entity;
-			this.values = values;
+		private MutableEntityChange(ModificationType modificationType, E entityAuditHandler) {
 			this.modificationType = modificationType;
 			this.entityAuditHandler = entityAuditHandler;
 		}

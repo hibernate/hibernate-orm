@@ -16,6 +16,7 @@ import org.hibernate.cfg.QuerySettings;
 import org.hibernate.testing.jdbc.CollectingStatementObserver;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -77,6 +78,7 @@ public class CollectionFetchPaginationStreamInterleavingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20942")
 	void streamWithInterleavedCollectionRows(SessionFactoryScope scope) {
 		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
 		scope.inTransaction( s -> {
@@ -96,6 +98,7 @@ public class CollectionFetchPaginationStreamInterleavingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20942")
 	void scrollWithInterleavedCollectionRows(SessionFactoryScope scope) {
 		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
 		scope.inTransaction( s -> {
@@ -135,8 +138,13 @@ public class CollectionFetchPaginationStreamInterleavingTest {
 				.toLowerCase( Locale.ROOT )
 				.replaceAll( "\\s+", " " );
 		assertTrue( normalizedSql.contains( "from (select" ) );
-		final int orderBy = normalizedSql.indexOf( " order by " );
-		final int ownerIdOrder = normalizedSql.indexOf( "c1_0.id", orderBy );
+		// The first selected value is the owner identifier, possibly renamed by the derived table.
+		var ownerId = normalizedSql.substring(
+				normalizedSql.indexOf( "select " ) + 7,
+				normalizedSql.indexOf( ',' )
+		).trim();
+		final int orderBy = normalizedSql.lastIndexOf( " order by " );
+		final int ownerIdOrder = normalizedSql.indexOf( ownerId, orderBy );
 		assertTrue( orderBy > 0 );
 		assertTrue( ownerIdOrder > orderBy );
 	}

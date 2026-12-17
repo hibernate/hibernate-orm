@@ -1,5 +1,7 @@
 package org.hibernate.internal.util;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import jakarta.persistence.CacheRetrieveMode;
 import jakarta.persistence.CacheStoreMode;
 import jakarta.persistence.EntityAgent;
@@ -43,7 +45,7 @@ public final class OptionsHelper {
 	// Session
 
 	/// Applies a `Session` creation `option` to the `options` collector.
-	public static void applyOption(StatefulOptions options, EntityManager.CreationOption option) {
+	public static void applyOption(@Nonnull StatefulOptions options, @Nonnull EntityManager.CreationOption option) {
 		if ( option instanceof CacheMode cacheMode ) {
 			options.initialCacheMode( cacheMode );
 		}
@@ -89,11 +91,14 @@ public final class OptionsHelper {
 		else if ( option instanceof SessionCreationOption.EnabledFilter enabledFilter ) {
 			options.enableFilter( enabledFilter );
 		}
+		else {
+			options.customOption( option );
+		}
 	}
 
 
 	/// Applies a runtime-adjustable `option` to the `Session`.
-	public static void applyOption(SessionImplementor session, EntityManager.Option option) {
+	public static void applyOption(@Nonnull SessionImplementor session, @Nonnull EntityManager.Option option) {
 		Objects.requireNonNull( option, "option" );
 
 		if ( option instanceof CacheMode cacheMode ) {
@@ -105,6 +110,9 @@ public final class OptionsHelper {
 		else if ( option instanceof CacheStoreMode cacheStoreMode ) {
 			session.setCacheStoreMode( cacheStoreMode );
 		}
+		else if ( option instanceof FlushMode flushMode ) {
+			session.setHibernateFlushMode( flushMode );
+		}
 		else if ( option instanceof FlushModeType flushModeType ) {
 			session.setFlushMode( flushModeType );
 		}
@@ -114,10 +122,14 @@ public final class OptionsHelper {
 		else if ( option instanceof EnabledFetchProfile enabledFetchProfile ) {
 			session.enableFetchProfile( enabledFetchProfile.profileName() );
 		}
+		else {
+			session.getLoadQueryInfluencers().addCustomOption( option );
+		}
 	}
 
 	/// Collects all options from the `Session`.
-	public static Set<EntityManager.Option> getOptions(SessionImplementor entityManager) {
+	@Nonnull
+	public static Set<EntityManager.Option> getOptions(@Nonnull SessionImplementor entityManager) {
 		final Set<EntityManager.Option> options = new HashSet<>();
 		options.add( entityManager.getCacheMode() );
 		addIfNotNull( options, entityManager.getCacheRetrieveMode() );
@@ -128,6 +140,11 @@ public final class OptionsHelper {
 		if ( entityManager.isDefaultReadOnly() ) {
 			options.add( ReadOnlyMode.READ_ONLY );
 		}
+		for ( var customOption : entityManager.getLoadQueryInfluencers().getCustomOptions() ) {
+			if ( customOption instanceof EntityManager.Option option ) {
+				options.add( option );
+			}
+		}
 		return options;
 	}
 
@@ -136,7 +153,7 @@ public final class OptionsHelper {
 	// StatelessSession
 
 	/// Applies a `StatelessSession` creation `option` to the `options` collector.
-	public static void applyOption(StatelessOptions options, EntityAgent.CreationOption option) {
+	public static void applyOption(@Nonnull StatelessOptions options, @Nonnull EntityAgent.CreationOption option) {
 		if ( option instanceof CacheMode cacheMode ) {
 			options.initialCacheMode( cacheMode );
 		}
@@ -164,10 +181,13 @@ public final class OptionsHelper {
 		else if ( option instanceof SessionCreationOption.EnabledFilter enabledFilter ) {
 			options.enableFilter( enabledFilter );
 		}
+		else {
+			options.customOption( option );
+		}
 	}
 
 	/// Applies a runtime-adjustable `option` to the `StatelessSession`.
-	public static void applyOption(StatelessSessionImplementor entityAgent, EntityAgent.Option option) {
+	public static void applyOption(@Nonnull StatelessSessionImplementor entityAgent, @Nonnull EntityAgent.Option option) {
 		Objects.requireNonNull( option, "option" );
 		if ( option instanceof CacheRetrieveMode cacheRetrieveMode ) {
 			entityAgent.setCacheRetrieveMode( cacheRetrieveMode );
@@ -178,14 +198,23 @@ public final class OptionsHelper {
 		else if ( option instanceof CacheMode cacheMode ) {
 			entityAgent.setCacheMode( cacheMode );
 		}
+		else {
+			entityAgent.getLoadQueryInfluencers().addCustomOption( option );
+		}
 	}
 
 	/// Collects all options from the `StatelessSession`.
-	public static Set<EntityAgent.Option> getOptions(StatelessSessionImplementor entityAgent) {
+	@Nonnull
+	public static Set<EntityAgent.Option> getOptions(@Nonnull StatelessSessionImplementor entityAgent) {
 		final Set<EntityAgent.Option> options = new HashSet<>();
 		options.add( entityAgent.getCacheMode() );
 		addIfNotNull( options, entityAgent.getCacheRetrieveMode() );
 		addIfNotNull( options, entityAgent.getCacheStoreMode() );
+		for ( var customOption : entityAgent.getLoadQueryInfluencers().getCustomOptions() ) {
+			if ( customOption instanceof EntityAgent.Option option ) {
+				options.add( option );
+			}
+		}
 		return options;
 	}
 
@@ -193,7 +222,7 @@ public final class OptionsHelper {
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	// Query
 
-	public static void applyOption(TypedQuery<?> query, TypedQuery.Option option) {
+	public static void applyOption(@Nonnull TypedQuery<?> query, @Nonnull TypedQuery.Option option) {
 		Objects.requireNonNull( option, "option" );
 		final var selectionQuery = (SelectionQuery<?>) query;
 		if ( option instanceof Timeout timeout ) {
@@ -235,7 +264,8 @@ public final class OptionsHelper {
 		}
 	}
 
-	public static Set<TypedQuery.Option> getTypedQueryOptions(QueryOptions queryOptions) {
+	@Nonnull
+	public static Set<TypedQuery.Option> getTypedQueryOptions(@Nonnull QueryOptions queryOptions) {
 		final Set<TypedQuery.Option> options = new HashSet<>();
 		addIfNotNull( options, queryOptions.getTimeout() );
 		final var queryFlushMode = queryOptions.getQueryFlushMode();
@@ -249,7 +279,7 @@ public final class OptionsHelper {
 		return options;
 	}
 
-	private static void addCustomOptions(QueryOptions queryOptions, Set<TypedQuery.Option> options) {
+	private static void addCustomOptions(@Nonnull QueryOptions queryOptions, @Nonnull Set<TypedQuery.Option> options) {
 		final Boolean readOnly = queryOptions.isReadOnly();
 		if ( readOnly != null ) {
 			options.add( readOnly ? ReadOnlyMode.READ_ONLY : ReadOnlyMode.READ_WRITE );
@@ -278,7 +308,7 @@ public final class OptionsHelper {
 		}
 	}
 
-	public static void applyOption(Statement statement, Statement.Option option) {
+	public static void applyOption(@Nonnull Statement statement, @Nonnull Statement.Option option) {
 		Objects.requireNonNull( option, "option" );
 		if ( option instanceof Timeout timeout ) {
 			statement.setTimeout( timeout );
@@ -291,7 +321,8 @@ public final class OptionsHelper {
 		}
 	}
 
-	public static Set<Statement.Option> getStatementOptions(QueryOptions queryOptions) {
+	@Nonnull
+	public static Set<Statement.Option> getStatementOptions(@Nonnull QueryOptions queryOptions) {
 		final Set<Statement.Option> options = new HashSet<>();
 		addIfNotNull( options, queryOptions.getTimeout() );
 		final var queryFlushMode = queryOptions.getQueryFlushMode();
@@ -305,7 +336,7 @@ public final class OptionsHelper {
 		return options;
 	}
 
-	public static void applyOption(StoredProcedureQuery query, StoredProcedureQuery.Option option) {
+	public static void applyOption(@Nonnull StoredProcedureQuery query, @Nonnull StoredProcedureQuery.Option option) {
 		Objects.requireNonNull( option, "option" );
 		if ( option instanceof Timeout timeout ) {
 			query.setTimeout( timeout );
@@ -315,7 +346,8 @@ public final class OptionsHelper {
 		}
 	}
 
-	public static Set<StoredProcedureQuery.Option> getStoredProcedureOptions(QueryOptions queryOptions) {
+	@Nonnull
+	public static Set<StoredProcedureQuery.Option> getStoredProcedureOptions(@Nonnull QueryOptions queryOptions) {
 		final Set<StoredProcedureQuery.Option> options = new HashSet<>();
 		addIfNotNull( options, queryOptions.getTimeout() );
 		final var queryFlushMode = queryOptions.getQueryFlushMode();
@@ -325,7 +357,7 @@ public final class OptionsHelper {
 		return options;
 	}
 
-	private static void addLockOptions(Set<TypedQuery.Option> options, LockOptions lockOptions) {
+	private static void addLockOptions(@Nonnull Set<TypedQuery.Option> options, @Nullable LockOptions lockOptions) {
 		if ( lockOptions != null ) {
 			final var lockMode = lockOptions.getLockMode();
 			final var lockModeType = lockMode == null ? null : lockMode.toJpaLockMode();
@@ -339,7 +371,7 @@ public final class OptionsHelper {
 		}
 	}
 
-	private static <O> void addIfNotNull(Set<O> options, O option) {
+	private static <O> void addIfNotNull(@Nonnull Set<O> options, @Nullable O option) {
 		if ( option != null ) {
 			options.add( option );
 		}

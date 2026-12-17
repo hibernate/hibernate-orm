@@ -16,7 +16,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static jakarta.persistence.Persistence.createEntityManagerFactory;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hibernate.internal.util.ConfigHelper.findAsResource;
 
 /**
  * @author Vlad Mihalcea
@@ -48,8 +47,8 @@ public class CfgFilePropertyTest {
 				return name.equals( "META-INF/persistence.xml" ) ?
 						Collections.enumeration(
 								Collections.singletonList(
-										findAsResource(
-												"org/hibernate/jpa/test/persistenceunit/META-INF/persistence.xml" )
+										CfgFilePropertyTest.class.getResource(
+												"/org/hibernate/jpa/test/persistenceunit/META-INF/persistence.xml" )
 								)
 						) :
 						Collections.emptyEnumeration();

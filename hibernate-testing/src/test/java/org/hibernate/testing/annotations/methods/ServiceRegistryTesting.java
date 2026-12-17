@@ -1,5 +1,7 @@
 package org.hibernate.testing.annotations.methods;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.service.spi.ServiceContributor;
@@ -8,7 +10,6 @@ import org.hibernate.testing.orm.junit.BootstrapServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.hibernate.testing.orm.junit.Setting;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,14 +69,14 @@ public class ServiceRegistryTesting {
 
 	public static class ServiceContributor1 implements ServiceContributor {
 		@Override
-		public void contribute(@NonNull StandardServiceRegistryBuilder serviceRegistryBuilder) {
+		public void contribute(@Nonnull StandardServiceRegistryBuilder serviceRegistryBuilder) {
 			serviceRegistryBuilder.getSettings().put( "contributed", "contributed-1" );
 		}
 	}
 
 	public static class ServiceContributor2 implements ServiceContributor {
 		@Override
-		public void contribute(@NonNull StandardServiceRegistryBuilder serviceRegistryBuilder) {
+		public void contribute(@Nonnull StandardServiceRegistryBuilder serviceRegistryBuilder) {
 			serviceRegistryBuilder.getSettings().put( "contributed", "contributed-2" );
 		}
 	}

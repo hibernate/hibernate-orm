@@ -30,33 +30,33 @@ public class ManyToManySizeTest2 {
 		scope.inTransaction(
 				(session) -> {
 					List<Teacher> teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher join teacher.skills skills where size(skills) > 2",
+							"select distinct teacher from Teacher teacher join teacher.skills skills where size(teacher.skills) > 2",
 							Teacher.class
 					).getResultList();
 					assertEquals( 0, teachers.size() );
 
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher join teacher.skills skills where size(skills) > 1",
+							"select distinct teacher from Teacher teacher join teacher.skills skills where size(teacher.skills) > 1",
 							Teacher.class
 					).getResultList();
 					assertEquals( 1, teachers.size() );
 
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher join teacher.skills skills where size(skills) > 0",
+							"select distinct teacher from Teacher teacher join teacher.skills skills where size(teacher.skills) > 0",
 							Teacher.class
 					).getResultList();
 					assertEquals( 2, teachers.size() );
 
 					// Using "join" (instead of "left join") removes the teacher with no skills from the results.
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher join teacher.skills skills where size(skills) > -1",
+							"select distinct teacher from Teacher teacher join teacher.skills skills where size(teacher.skills) > -1",
 							Teacher.class
 					).getResultList();
 					assertEquals( 2, teachers.size() );
 
 					// Using "left join" includes the teacher with no skills in the results.
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher left join teacher.skills skills where size(skills) > -1",
+							"select distinct teacher from Teacher teacher left join teacher.skills skills where size(teacher.skills) > -1",
 							Teacher.class
 					).getResultList();
 					assertEquals( 3, teachers.size() );
@@ -69,20 +69,20 @@ public class ManyToManySizeTest2 {
 		scope.inTransaction(
 				(session) -> {
 					List<Teacher> teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher left join fetch teacher.skills join teacher.skills skills where size(skills) > 2",
+							"select distinct teacher from Teacher teacher left join fetch teacher.skills join teacher.skills skills where size(teacher.skills) > 2",
 							Teacher.class
 					).getResultList();
 					assertEquals( 0, teachers.size() );
 
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher left join fetch teacher.skills join teacher.skills skills where size(skills) > 1",
+							"select distinct teacher from Teacher teacher left join fetch teacher.skills join teacher.skills skills where size(teacher.skills) > 1",
 							Teacher.class
 					).getResultList();
 					assertEquals( 1, teachers.size() );
 					assertTrue( Hibernate.isInitialized( teachers.get( 0 ).getSkills() ) );
 
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher left join fetch teacher.skills join teacher.skills skills where size(skills) > 0",
+							"select distinct teacher from Teacher teacher left join fetch teacher.skills join teacher.skills skills where size(teacher.skills) > 0",
 							Teacher.class
 					).getResultList();
 					assertEquals( 2, teachers.size() );
@@ -92,7 +92,7 @@ public class ManyToManySizeTest2 {
 
 					// Using "join" (instead of "left join") removes the teacher with no skills from the results.
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher left join fetch teacher.skills join teacher.skills skills where size(skills) > -1",
+							"select distinct teacher from Teacher teacher left join fetch teacher.skills join teacher.skills skills where size(teacher.skills) > -1",
 							Teacher.class
 					).getResultList();
 					assertEquals( 2, teachers.size() );
@@ -101,7 +101,7 @@ public class ManyToManySizeTest2 {
 
 					// Using "left join" includes the teacher with no skills in the results.
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher left join fetch teacher.skills left join teacher.skills skills where size(skills) > -1",
+							"select distinct teacher from Teacher teacher left join fetch teacher.skills left join teacher.skills skills where size(teacher.skills) > -1",
 							Teacher.class
 					).getResultList();
 					assertEquals( 3, teachers.size() );

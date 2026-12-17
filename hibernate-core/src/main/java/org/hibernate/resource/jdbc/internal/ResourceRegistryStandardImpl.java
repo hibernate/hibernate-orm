@@ -3,10 +3,12 @@ package org.hibernate.resource.jdbc.internal;
 import java.sql.Blob;
 import java.sql.Clob;
 import java.sql.NClob;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HashMap;
 
 import org.hibernate.JDBCException;
 import org.hibernate.resource.jdbc.ResourceRegistry;
@@ -83,6 +85,11 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 
 		close( statement );
 
+		if ( ext != null ) {
+			// only free these after the statement which uses them was closed
+			ext.releaseStatementLobs( statement );
+		}
+
 		if ( lastQuery == statement ) {
 			lastQuery = null;
 		}
@@ -113,6 +120,9 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 					try {
 						if ( statement.isClosed() ) {
 							xref.remove( statement );
+							if ( ext != null ) {
+								ext.releaseStatementLobs( statement );
+							}
 						}
 					}
 					catch (SQLException e) {
@@ -135,7 +145,7 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 		}
 	}
 
-	private static void releaseXref(Statement statement, ResultSetsSet resultSetsSet) {
+	private void releaseXref(Statement statement, ResultSetsSet resultSetsSet) {
 		closeAll( resultSetsSet );
 		close( statement );
 	}
@@ -159,7 +169,7 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 		}
 	}
 
-	private static void close(Statement statement) {
+	private void close(Statement statement) {
 		if ( IS_TRACE_ENABLED ) {
 			RESOURCE_REGISTRY_LOGGER.closingPreparedStatement(statement);
 		}
@@ -184,6 +194,9 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 				return;
 			}
 			statement.close();
+			if ( jdbcEventHandler != null && statement instanceof PreparedStatement ) {
+				jdbcEventHandler.jdbcReleaseStatementEnd();
+			}
 		}
 		catch (SQLException e) {
 			RESOURCE_REGISTRY_LOGGER.unableToReleaseStatement( e.getMessage() );
@@ -275,6 +288,36 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 	}
 
 	@Override
+	public void registerLocator(Blob blob, Statement statement) {
+		if ( xref.isRegistered( statement ) ) {
+			getExtendedStateForWrite().registerStatementLob( statement, blob );
+		}
+		else {
+			register( blob );
+		}
+	}
+
+	@Override
+	public void registerLocator(Clob clob, Statement statement) {
+		if ( xref.isRegistered( statement ) ) {
+			getExtendedStateForWrite().registerStatementLob( statement, clob );
+		}
+		else {
+			register( clob );
+		}
+	}
+
+	@Override
+	public void registerLocator(NClob nclob, Statement statement) {
+		if ( xref.isRegistered( statement ) ) {
+			getExtendedStateForWrite().registerStatementLob( statement, nclob );
+		}
+		else {
+			register( nclob );
+		}
+	}
+
+	@Override
 	public void cancelLastQuery() {
 		try {
 			if ( lastQuery != null ) {
@@ -297,7 +340,7 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 			jdbcEventHandler.jdbcReleaseRegistryResourcesStart();
 		}
 
-		xref.forEach( ResourceRegistryStandardImpl::releaseXref );
+		xref.forEach( this::releaseXref );
 		xref.clear();
 
 		if ( ext != null ) {
@@ -329,6 +372,9 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 		private ArrayList<Blob> blobs;
 		private ArrayList<Clob> clobs;
 		private ArrayList<NClob> nclobs;
+		// LOBs which are only needed by a registered statement and are freed along with it.
+		// These don't count as registered resources on their own, because the statement does
+		private HashMap<Statement, ArrayList<Object>> statementLobs;
 
 		public boolean hasRegisteredResources() {
 			return hasRegistered( unassociatedResultSets )
@@ -376,9 +422,50 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 			nclobs.add( nclob );
 		}
 
+		public void registerStatementLob(final Statement statement, final Object lob) {
+			if ( statementLobs == null ) {
+				statementLobs = new HashMap<>();
+			}
+			statementLobs.computeIfAbsent( statement, s -> new ArrayList<>() ).add( lob );
+		}
+
+		public void releaseStatementLobs(final Statement statement) {
+			if ( statementLobs != null ) {
+				final var lobs = statementLobs.remove( statement );
+				if ( lobs != null ) {
+					lobs.forEach( ExtendedState::free );
+				}
+			}
+		}
+
+		private static void free(final Object lob) {
+			try {
+				if ( lob instanceof Blob blob ) {
+					blob.free();
+				}
+				else {
+					( (Clob) lob ).free();
+				}
+			}
+			catch (SQLException e) {
+				RESOURCE_REGISTRY_LOGGER.unableToFreeLob(
+						( lob instanceof Blob ? Blob.class : lob instanceof NClob ? NClob.class : Clob.class )
+								.getSimpleName(),
+						e.getMessage()
+				);
+			}
+		}
+
 		public void releaseResources() {
-			closeAll( unassociatedResultSets );
-			unassociatedResultSets.clear();
+			if ( unassociatedResultSets != null ) {
+				closeAll( unassociatedResultSets );
+				unassociatedResultSets.clear();
+			}
+
+			if ( statementLobs != null ) {
+				statementLobs.forEach( (statement, lobs) -> lobs.forEach( ExtendedState::free ) );
+				statementLobs = null;
+			}
 
 			if ( blobs != null ) {
 				blobs.forEach( blob -> {

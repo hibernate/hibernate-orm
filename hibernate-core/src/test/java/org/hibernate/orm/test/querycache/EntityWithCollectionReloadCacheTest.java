@@ -47,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Jira( "https://hibernate.atlassian.net/browse/HHH-18478" )
 public class EntityWithCollectionReloadCacheTest {
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void test(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( String subject : new String[] { "MATH", "BIOL", "CS" } ) {
@@ -59,7 +60,14 @@ public class EntityWithCollectionReloadCacheTest {
 						.setParameter( "subject", subject )
 						.setCacheable( true )
 						.getResultList();
-				assertThat( resultList ).hasSize( subject.equals( "MATH" ) ? 5 : 4 ).allSatisfy( tuple -> {
+				// the rows which the fetch join adds are merged, leaving one result for each demand
+				final long demands = session.createQuery(
+								"select count(*) from Demand d where d.course.subject.name = :subject",
+								Long.class
+						)
+						.setParameter( "subject", subject )
+						.getSingleResult();
+				assertThat( resultList ).hasSize( (int) demands ).allSatisfy( tuple -> {
 					assertThat( tuple.get( 1, Course.class ).getSubject().getName() ).isEqualTo( subject );
 					assertThat( tuple.get( 2, Student.class ).getMajors() ).matches( Hibernate::isInitialized );
 				} );

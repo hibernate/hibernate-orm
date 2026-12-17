@@ -26,6 +26,7 @@ import static org.hibernate.internal.util.ReflectHelper.getterMethodOrNull;
 import static org.hibernate.property.access.internal.AccessStrategyHelper.determineEnhancementState;
 import static org.hibernate.property.access.internal.AccessStrategyHelper.fieldOrNull;
 import static org.hibernate.property.access.internal.AccessStrategyHelper.getAccessType;
+import static org.hibernate.property.access.internal.AccessStrategyHelper.valueWriterOrNull;
 
 /**
  * A {@link PropertyAccess} for byte code enhanced entities. Enhanced setter methods ( if available ) are used for
@@ -40,6 +41,7 @@ public class PropertyAccessEnhancedImpl implements PropertyAccess {
 	private final Getter getter;
 	private final Setter setter;
 	private final PropertyValueAccessor propertyValueAccessor;
+	private final boolean fieldWriter;
 
 	public PropertyAccessEnhancedImpl(
 			PropertyAccessorService propertyAccessorService,
@@ -64,10 +66,12 @@ public class PropertyAccessEnhancedImpl implements PropertyAccess {
 				}
 				getter = new GetterFieldImpl( containerJavaType, propertyName, field );
 				setter = new EnhancedSetterImpl( containerJavaType, propertyName, field );
+				fieldWriter = true;
 				propertyValueAccessor = PropertyValueAccessor.enhanced(
 						propertyAccessorService.hibernateAccessorFactory().valueReader( field ),
-						propertyAccessorService.hibernateAccessorFactory().valueWriter( field ),
+						valueWriterOrNull( propertyAccessorService.hibernateAccessorFactory(), field ),
 						determineEnhancementState( containerJavaType, field.getType() ),
+						containerJavaType,
 						propertyName
 				);
 				break;
@@ -81,7 +85,7 @@ public class PropertyAccessEnhancedImpl implements PropertyAccess {
 				}
 
 				final ValueReader<?> reader;
-				final ValueWriter writer;
+				final @Nullable ValueWriter writer;
 				final int enhancementState;
 
 				if ( classAccessType != null && getAccessType( containerJavaType, propertyName ) == AccessType.FIELD ) {
@@ -93,7 +97,8 @@ public class PropertyAccessEnhancedImpl implements PropertyAccess {
 					reader = propertyAccessorService.hibernateAccessorFactory().valueReader( field );
 
 					setter = new EnhancedSetterImpl( containerJavaType, propertyName, field );
-					writer = propertyAccessorService.hibernateAccessorFactory().valueWriter( field );
+					fieldWriter = true;
+					writer = valueWriterOrNull( propertyAccessorService.hibernateAccessorFactory(), field );
 				}
 				else {
 					// when classAccessType is null, know PROPERTY is the explicit access type
@@ -103,6 +108,7 @@ public class PropertyAccessEnhancedImpl implements PropertyAccess {
 
 					Method setterMethod = findSetterMethod( containerJavaType, propertyName, getterMethod.getReturnType() );
 					setter = new EnhancedSetterMethodImpl( containerJavaType, propertyName, setterMethod );
+					fieldWriter = false;
 					writer = propertyAccessorService.hibernateAccessorFactory().valueWriter( setterMethod );
 				}
 
@@ -110,6 +116,7 @@ public class PropertyAccessEnhancedImpl implements PropertyAccess {
 						reader,
 						writer,
 						enhancementState,
+						containerJavaType,
 						propertyName
 				);
 				break;
@@ -135,6 +142,11 @@ public class PropertyAccessEnhancedImpl implements PropertyAccess {
 	@Override
 	public Setter getSetter() {
 		return setter;
+	}
+
+	@Override
+	public boolean canSetUninitializedCollection() {
+		return fieldWriter;
 	}
 
 	@Override

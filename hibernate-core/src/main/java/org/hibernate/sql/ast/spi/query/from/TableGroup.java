@@ -39,6 +39,14 @@ public interface TableGroup extends SqlAstNode, ColumnReferenceQualifier, PathIn
 
 	boolean canUseInnerJoins();
 
+	/**
+	 * Whether a {@linkplain #addTableGroupJoin join} added to this table group
+	 * may be a {@linkplain SqlAstJoinType#LEFT left join}.
+	 */
+	default boolean canUseLeftJoins() {
+		return true;
+	}
+
 	default boolean isLateral() {
 		return false;
 	}
@@ -176,7 +184,7 @@ public interface TableGroup extends SqlAstNode, ColumnReferenceQualifier, PathIn
 				// If there is an existing inner join, we can always use that as a new join can never produce results
 				// regardless of the join type or predicate since the LHS is the same table group
 				// If this is a left join though, we have to check if the predicate is simply the association predicate
-				if ( joinType == SqlAstJoinType.INNER || joinProducer.isSimpleJoinPredicate( join.getPredicate() ) ) {
+				if ( joinType == SqlAstJoinType.INNER || joinProducer.isDefaultJoinPredicate( join.getPredicate() ) ) {
 					return join;
 				}
 			}

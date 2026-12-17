@@ -14,6 +14,7 @@ import org.hibernate.loader.ast.internal.ToOneVisibilityLoader;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.LoadedValuesCollector;
+import org.hibernate.sql.exec.internal.lock.DirectLockingCompletion;
 import org.hibernate.sql.results.graph.collection.LoadingCollectionEntry;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingOptions;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingState;
@@ -30,6 +31,7 @@ public class JdbcValuesSourceProcessingStateStandardImpl implements JdbcValuesSo
 	private List<EntityHolder> reloadedEntityHolders;
 	private Map<CollectionKey, LoadingCollectionEntry> loadingCollectionMap;
 	private ToOneVisibilityLoader.Cache toOneVisibilityPlanCache;
+	private List<Runnable> collectionAssignments;
 
 	private final PreLoadEvent preLoadEvent;
 	private final PostLoadEvent postLoadEvent;
@@ -95,14 +97,6 @@ public class JdbcValuesSourceProcessingStateStandardImpl implements JdbcValuesSo
 			loadingEntityHolders = new ArrayList<>();
 		}
 		loadingEntityHolders.add( holder );
-
-		if ( loadedValuesCollector != null ) {
-			loadedValuesCollector.registerEntity(
-					holder.getEntityInitializer().getNavigablePath(),
-					holder.getDescriptor(),
-					holder.getEntityKey()
-			);
-		}
 	}
 
 	@Override
@@ -158,11 +152,54 @@ public class JdbcValuesSourceProcessingStateStandardImpl implements JdbcValuesSo
 	}
 
 	@Override
+	public void registerCollectionAssignment(Runnable assignment) {
+		final var loadContexts = getSession().getPersistenceContextInternal().getLoadContexts();
+		final var root = loadContexts.getRootProcessingState();
+		if ( root != null && root != this ) {
+			root.registerCollectionAssignment( assignment );
+			return;
+		}
+		loadContexts.collectionAssignmentRegistered();
+		if ( collectionAssignments == null ) {
+			collectionAssignments = new ArrayList<>();
+		}
+		collectionAssignments.add( assignment );
+	}
+
+	@Override
 	public void finishUp() {
 		// now we can finalize loading collections
 		finishLoadingCollections();
+		final var loadContexts = getSession().getPersistenceContextInternal().getLoadContexts();
+		if ( loadContexts.deferPostLoad( this ) ) {
+			return;
+		}
+		if ( loadContexts.getRootProcessingState() == this || loadContexts.isLoadingFinished() ) {
+			// Nested loads add assignments here too. Drain in the same reverse order
+			// as PersistenceContext.initializeNonLazyCollections(), including new work.
+			do {
+				while ( collectionAssignments != null && !collectionAssignments.isEmpty() ) {
+					collectionAssignments.remove( collectionAssignments.size() - 1 ).run();
+				}
+				collectionAssignments = null;
+				loadContexts.finishCollectionSnapshots();
+			}
+			while ( collectionAssignments != null || loadContexts.hasCollectionSnapshots() );
+			loadContexts.finishCollectionAssignments();
+		}
+		finishPostLoad();
+	}
+
+	private void finishPostLoad() {
 		getSession().getPersistenceContextInternal()
 				.postLoad( this, null );
+		final var completion = DirectLockingCompletion.from( loadedValuesCollector );
+		if ( completion != null ) {
+			completion.finishLogicalResult();
+		}
+		if ( toOneVisibilityPlanCache != null ) {
+			toOneVisibilityPlanCache.finishUp();
+		}
 	}
 
 	@Override

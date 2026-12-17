@@ -160,8 +160,9 @@ where pub.id = :pid
 
 [NOTE]
 ====
-As of Hibernate 6, duplicate results arising from the use of `join fetch` are automatically removed by Hibernate in memory, _after_ reading the database results and materializing entity instances as Java objects.
-It's no longer necessary to remove duplicate results explicitly, and, in particular, `distinct` should not be used for this purpose.
+A `join fetch` never multiplies the results of a query, and so it never produces duplicate results.
+It's not necessary to remove such duplicates explicitly, and, in particular, `distinct` should not be used for this purpose.
+On the other hand, an ordinary `join` has the same semantics as in SQL, and so the second query above would return the same author once for each of their books, without `distinct`.
 ====
 
 [[aggregate-functions]]

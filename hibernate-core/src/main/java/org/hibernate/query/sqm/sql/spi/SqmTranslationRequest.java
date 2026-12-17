@@ -49,6 +49,11 @@ public sealed interface SqmTranslationRequest<S extends SqmStatement<?>>
 		return false;
 	}
 
+	/// The requested Java result type of a select query, when known.
+	default Class<?> resultType() {
+		return null;
+	}
+
 	/// Request to translate an SQM select statement.
 	record Select(
 			SqmSelectStatement<?> statement,
@@ -57,8 +62,21 @@ public sealed interface SqmTranslationRequest<S extends SqmStatement<?>>
 			QueryParameterBindings parameterBindings,
 			LoadQueryInfluencers loadQueryInfluencers,
 			SqlAstCreationContext creationContext,
-			boolean deduplicateSelectionItems)
+			boolean deduplicateSelectionItems,
+			Class<?> resultType)
 			implements SqmTranslationRequest<SqmSelectStatement<?>> {
+		public Select(
+				SqmSelectStatement<?> statement,
+				QueryOptions queryOptions,
+				SqmParameterMapping parameterMapping,
+				QueryParameterBindings parameterBindings,
+				LoadQueryInfluencers loadQueryInfluencers,
+				SqlAstCreationContext creationContext,
+				boolean deduplicateSelectionItems) {
+			this( statement, queryOptions, parameterMapping, parameterBindings,
+					loadQueryInfluencers, creationContext, deduplicateSelectionItems, statement.getResultType() );
+		}
+
 		public Select {
 			Objects.requireNonNull( statement, "statement" );
 			Objects.requireNonNull( queryOptions, "queryOptions" );

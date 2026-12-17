@@ -2,6 +2,7 @@ package org.hibernate.community.dialect;
 
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
 
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -131,6 +132,7 @@ import org.hibernate.type.NullType;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
 import org.hibernate.type.descriptor.jdbc.EnumJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.descriptor.jdbc.NullJdbcType;
@@ -233,7 +235,6 @@ public class SingleStoreDialect extends Dialect implements CurrentTemporalSuppor
 	@Override public TypeSizingProfile getTypeSizingProfile() { return typeSizingProfile; }
 
 	private static final int PARAM_LIST_SIZE_LIMIT = 1_048_576;
-	private static final String[] NO_COMMANDS = new String[0];
 	private static final EmptyExporter NOOP_EXPORTER = new EmptyExporter();
 	private static final UniqueDelegate NOOP_UNIQUE_DELEGATE = UniqueDelegates.none();
 	private static final DatabaseVersion MINIMUM_VERSION = DatabaseVersion.make( 8, 0 );
@@ -302,7 +303,10 @@ public class SingleStoreDialect extends Dialect implements CurrentTemporalSuppor
 		@Override
 		public Size resolveSize(
 				JdbcType jdbcType, JavaType<?> javaType, Integer precision, Integer scale, Long length) {
-			switch ( jdbcType.getDdlTypeCode() ) {
+			final JdbcType elementJdbcType = jdbcType instanceof ArrayJdbcType arrayJdbcType
+				? arrayJdbcType.getElementJdbcType()
+				: jdbcType;
+			switch ( elementJdbcType.getDdlTypeCode() ) {
 				case BIT:
 					if ( length != null ) {
 						return Size.length( Math.min( Math.max( length, 1 ), 64 ) );
@@ -900,6 +904,13 @@ public class SingleStoreDialect extends Dialect implements CurrentTemporalSuppor
 	@SPI({ USE, IMPLEMENT })
 	public void appendLiteral(SqlAppender appender, String literal) {
 		appender.appendSql( '\'' );
+		appendLiteralContent( appender, literal );
+		appender.appendSql( '\'' );
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public void appendLiteralContent(SqlAppender appender, String literal) {
 		for ( int i = 0; i < literal.length(); i++ ) {
 			final char c = literal.charAt( i );
 			if ( c == '\'' ) {
@@ -910,7 +921,6 @@ public class SingleStoreDialect extends Dialect implements CurrentTemporalSuppor
 			}
 			appender.appendSql( c );
 		}
-		appender.appendSql( '\'' );
 	}
 
 	@Override
@@ -1068,9 +1078,17 @@ public class SingleStoreDialect extends Dialect implements CurrentTemporalSuppor
 	}
 
 	@Override
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.builder( super.getArithmeticSupport() )
+				.integerDivisionForm( ArithmeticSupport.IntegerDivisionForm.DIV_OPERATOR )
+				.build();
+	}
+
+	@Override
 	public PredicateSupport getPredicateSupport() {
 		return PredicateSupport.builder( super.getPredicateSupport() )
 				.capability( PredicateSupport.Capability.TRUTHNESS, true )
+				.capability( PredicateSupport.Capability.BOOLEAN_EXPRESSION, true )
 				.build();
 	}
 

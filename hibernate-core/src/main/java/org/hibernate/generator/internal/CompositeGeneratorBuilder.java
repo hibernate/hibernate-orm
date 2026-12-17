@@ -110,15 +110,11 @@ public class CompositeGeneratorBuilder {
 					new ColumnValueDetails( columnSpan ) );
 		}
 
-		boolean mutable = false;
 		int columnIndex = 0;
 		for ( int i = 0; i < properties.size(); i++ ) {
 			final var property = properties.get( i );
 			final int span = property.getColumnSpan();
 			final var generator = generators.get( i );
-			if ( generator != null ) {
-				mutable = mutable || generator.allowMutation();
-			}
 			if ( generator instanceof OnExecutionGenerator onExecutionGenerator
 					&& generator.generatedOnExecution() ) {
 				final var generatorEventTypes = generator.getEventTypes();
@@ -159,11 +155,17 @@ public class CompositeGeneratorBuilder {
 			columnIndex += span;
 		}
 
-		for ( var details : columnValueDetailsByEvent.values() ) {
+		final boolean[] insertability = composite.getColumnInsertability();
+		final boolean[] updateability = composite.getColumnUpdateability();
+		columnValueDetailsByEvent.forEach( (eventType, details) -> {
+			// a column whose value would be bound as a parameter, but which is
+			// not written by the statement, for example the column of an
+			// immutable generated property, is left out
+			details.excludeUnwritableParameters( eventType == EventType.INSERT ? insertability : updateability );
 			details.finalizeDetails();
-		}
+		} );
 
-		return new CompositeOnExecutionGenerator( eventTypes, columnValueDetailsByEvent, mutable );
+		return new CompositeOnExecutionGenerator( eventTypes, columnValueDetailsByEvent, allowMutation() );
 	}
 
 	private CompositeBeforeExecutionGenerator createCompositeBeforeExecutionGenerator() {
@@ -176,7 +178,21 @@ public class CompositeGeneratorBuilder {
 				eventTypes.addAll( generator.getEventTypes() );
 			}
 		}
-		return new CompositeBeforeExecutionGenerator( entityName, generators, mappingProperty, properties, eventTypes );
+		return new CompositeBeforeExecutionGenerator( entityName, generators, mappingProperty, properties, eventTypes,
+				allowMutation() );
+	}
+
+	/**
+	 * An embeddable may be mutated if any of its attributes may be mutated:
+	 * an attribute with no generator, or whose generator allows mutation.
+	 */
+	private boolean allowMutation() {
+		for ( var generator : generators ) {
+			if ( generator == null || !generator.generatesSometimes() || generator.allowMutation() ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private record CompositeOnExecutionGenerator(
@@ -269,6 +285,14 @@ public class CompositeGeneratorBuilder {
 			arraycopy( values, 0, columnValues, start, values.length );
 		}
 
+		private void excludeUnwritableParameters(boolean[] writability) {
+			for ( int i = 0; i < columnValues.length; i++ ) {
+				if ( !writability[i] && "?".equals( columnValues[i] ) ) {
+					columnInclusions[i] = false;
+				}
+			}
+		}
+
 		private void finalizeDetails() {
 			boolean included = false;
 			boolean needsBinding = false;
@@ -306,11 +330,17 @@ public class CompositeGeneratorBuilder {
 			List<Generator> generators,
 			Property mappingProperty,
 			List<Property> properties,
-			EnumSet<EventType> eventTypes)
+			EnumSet<EventType> eventTypes,
+			boolean allowMutation)
 				implements BeforeExecutionGenerator, CompositeGenerator {
 		@Override
 		public EnumSet<EventType> getEventTypes() {
 			return eventTypes;
+		}
+
+		@Override
+		public boolean allowMutation() {
+			return allowMutation;
 		}
 
 		@Override

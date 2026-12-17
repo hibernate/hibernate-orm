@@ -19,18 +19,26 @@ import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorWithMerge;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
+import org.hibernate.sql.ast.spi.query.PathInterpretation;
 import org.hibernate.sql.ast.spi.query.expression.CaseSearchedExpression;
 import org.hibernate.sql.ast.spi.query.expression.CaseSimpleExpression;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
-import org.hibernate.sql.ast.spi.query.predicate.BooleanExpressionPredicate;
+import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
+import org.hibernate.sql.ast.spi.query.from.TableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+import org.hibernate.sql.ast.spi.query.predicate.BetweenPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.InArrayPredicate;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
+
+import static org.hibernate.sql.Template.TEMPLATE;
 
 /**
  * A SQL AST translator for HSQL.
@@ -41,6 +49,45 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 
 	public HSQLSqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request) {
 		super( request );
+	}
+
+	@Override
+	protected String renderFromClauseRoot(TableGroup root, String separator) {
+		if ( !separator.isEmpty() && root.isInitialized() && !root.isVirtual()
+				&& containsRightOrFullJoin( root.getTableGroupJoins() ) && followsCorrelatedPath( root ) ) {
+			// HSQLDB otherwise treats the preceding comma as part of this join's left operand.
+			appendSql( separator );
+			appendSql( OPEN_PARENTHESIS );
+			super.renderFromClauseRoot( root, NO_SEPARATOR );
+			appendSql( CLOSE_PARENTHESIS );
+			return COMMA_SEPARATOR;
+		}
+		return super.renderFromClauseRoot( root, separator );
+	}
+
+	private boolean followsCorrelatedPath(TableGroup root) {
+		if ( getCurrentQueryPart() instanceof QuerySpec query && !query.isRoot() ) {
+			for ( var preceding : query.getFromClause().getRoots() ) {
+				if ( preceding == root ) {
+					break;
+				}
+				// Joins of a correlated path enter the SQL FROM clause as roots with a parent path.
+				if ( preceding.getNavigablePath().getParent() != null ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean containsRightOrFullJoin(List<TableGroupJoin> joins) {
+		for ( var join : joins ) {
+			if ( join.getJoinType() == SqlAstJoinType.RIGHT || join.getJoinType() == SqlAstJoinType.FULL
+					|| containsRightOrFullJoin( join.getJoinedGroup().getTableGroupJoins() ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override
@@ -56,7 +103,7 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 	@Override
 	protected void renderDmlTargetTableExpression(NamedTableReference tableReference) {
 		super.renderDmlTargetTableExpression( tableReference );
-		if ( getClauseStack().getCurrent() != Clause.INSERT ) {
+		if ( getCurrentClause() != Clause.INSERT ) {
 			renderTableReferenceIdentificationVariable( tableReference );
 		}
 	}
@@ -72,19 +119,7 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 	}
 
 	@Override
-	public void visitBooleanExpressionPredicate(BooleanExpressionPredicate booleanExpressionPredicate) {
-		final boolean isNegated = booleanExpressionPredicate.isNegated();
-		if ( isNegated ) {
-			appendSql( "not(" );
-		}
-		booleanExpressionPredicate.getExpression().accept( this );
-		if ( isNegated ) {
-			appendSql( CLOSE_PARENTHESIS );
-		}
-	}
-
-	@Override
-	public void visitInArrayPredicate(InArrayPredicate inArrayPredicate) {
+	protected void renderInArrayPredicate(InArrayPredicate inArrayPredicate) {
 		// column in ( unnest(?) )
 		inArrayPredicate.getTestExpression().accept( this );
 		appendSql( " in (unnest(" );
@@ -93,11 +128,11 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 	}
 
 	@Override
-	protected void visitRecursivePath(Expression recursivePath, int sizeEstimate) {
+	protected void renderRecursivePath(Expression recursivePath, int sizeEstimate) {
 		// HSQL determines the type and size of a column in a recursive CTE based on the expression of the non-recursive part
 		// Due to that, we have to cast the path in the non-recursive path to a varchar of appropriate size to avoid data truncation errors
 		if ( sizeEstimate == -1 ) {
-			super.visitRecursivePath( recursivePath, sizeEstimate );
+			super.renderRecursivePath( recursivePath, sizeEstimate );
 		}
 		else {
 			appendSql( "cast(" );
@@ -113,13 +148,13 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 	// so we cast the first result arm if we encounter this condition
 
 	@Override
-	protected void visitAnsiCaseSearchedExpression(
+	protected void renderAnsiCaseSearchedExpression(
 			CaseSearchedExpression expression,
 			Consumer<Expression> resultRenderer) {
 		if ( areAllResultsPlainParametersOrStringLiterals( expression ) ) {
 			final List<CaseSearchedExpression.WhenFragment> whenFragments = expression.getWhenFragments();
 			final Expression firstResult = whenFragments.get( 0 ).getResult();
-			super.visitAnsiCaseSearchedExpression(
+			super.renderAnsiCaseSearchedExpression(
 					expression,
 					e -> {
 						if ( e == firstResult ) {
@@ -132,18 +167,18 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 			);
 		}
 		else {
-			super.visitAnsiCaseSearchedExpression( expression, resultRenderer );
+			super.renderAnsiCaseSearchedExpression( expression, resultRenderer );
 		}
 	}
 
 	@Override
-	protected void visitAnsiCaseSimpleExpression(
+	protected void renderAnsiCaseSimpleExpression(
 			CaseSimpleExpression expression,
 			Consumer<Expression> resultRenderer) {
 		if ( areAllResultsPlainParametersOrStringLiterals( expression ) ) {
 			final List<CaseSimpleExpression.WhenFragment> whenFragments = expression.getWhenFragments();
 			final Expression firstResult = whenFragments.get( 0 ).getResult();
-			super.visitAnsiCaseSimpleExpression(
+			super.renderAnsiCaseSimpleExpression(
 					expression,
 					e -> {
 						if ( e == firstResult ) {
@@ -156,48 +191,52 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 			);
 		}
 		else {
-			super.visitAnsiCaseSimpleExpression( expression, resultRenderer );
+			super.renderAnsiCaseSimpleExpression( expression, resultRenderer );
 		}
 	}
 
 	protected boolean areAllResultsPlainParametersOrStringLiterals(CaseSearchedExpression caseSearchedExpression) {
 		final List<CaseSearchedExpression.WhenFragment> whenFragments = caseSearchedExpression.getWhenFragments();
-		final Expression firstResult = whenFragments.get( 0 ).getResult();
-		if ( isParameter( firstResult ) && getParameterRenderingMode() == SqlAstNodeRenderingMode.DEFAULT
+		if ( !whenFragments.isEmpty() ) {
+			final Expression firstResult = whenFragments.get( 0 ).getResult();
+			if ( isParameter( firstResult ) && getParameterRenderingMode() == SqlAstNodeRenderingMode.DEFAULT
 				|| isStringLiteral( firstResult ) ) {
-			for ( int i = 1; i < whenFragments.size(); i++ ) {
-				final Expression result = whenFragments.get( i ).getResult();
-				if ( isParameter( result ) ) {
-					if ( getParameterRenderingMode() != SqlAstNodeRenderingMode.DEFAULT ) {
+				for ( int i = 1; i < whenFragments.size(); i++ ) {
+					final Expression result = whenFragments.get( i ).getResult();
+					if ( isParameter( result ) ) {
+						if ( getParameterRenderingMode() != SqlAstNodeRenderingMode.DEFAULT ) {
+							return false;
+						}
+					}
+					else if ( !isStringLiteral( result ) ) {
 						return false;
 					}
 				}
-				else if ( !isStringLiteral( result ) ) {
-					return false;
-				}
+				return true;
 			}
-			return true;
 		}
 		return false;
 	}
 
 	protected boolean areAllResultsPlainParametersOrStringLiterals(CaseSimpleExpression caseSimpleExpression) {
 		final List<CaseSimpleExpression.WhenFragment> whenFragments = caseSimpleExpression.getWhenFragments();
-		final Expression firstResult = whenFragments.get( 0 ).getResult();
-		if ( isParameter( firstResult ) && getParameterRenderingMode() == SqlAstNodeRenderingMode.DEFAULT
+		if ( !whenFragments.isEmpty() ) {
+			final Expression firstResult = whenFragments.get( 0 ).getResult();
+			if ( isParameter( firstResult ) && getParameterRenderingMode() == SqlAstNodeRenderingMode.DEFAULT
 				|| isStringLiteral( firstResult ) ) {
-			for ( int i = 1; i < whenFragments.size(); i++ ) {
-				final Expression result = whenFragments.get( i ).getResult();
-				if ( isParameter( result ) ) {
-					if ( getParameterRenderingMode() != SqlAstNodeRenderingMode.DEFAULT ) {
+				for ( int i = 1; i < whenFragments.size(); i++ ) {
+					final Expression result = whenFragments.get( i ).getResult();
+					if ( isParameter( result ) ) {
+						if ( getParameterRenderingMode() != SqlAstNodeRenderingMode.DEFAULT ) {
+							return false;
+						}
+					}
+					else if ( !isStringLiteral( result ) ) {
 						return false;
 					}
 				}
-				else if ( !isStringLiteral( result ) ) {
-					return false;
-				}
+				return true;
 			}
-			return true;
 		}
 		return false;
 	}
@@ -231,17 +270,41 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 	}
 
 	@Override
-	public void visitRelationalPredicate(ComparisonPredicate comparisonPredicate) {
+	protected void renderBetweenPredicate(BetweenPredicate predicate) {
+		final var expression = predicate.getExpression();
+		final var column = sqlExpression( expression );
+		if ( column instanceof ColumnReference reference
+				&& reference.equals( sqlExpression( predicate.getLowerBound() ) )
+				&& !reference.isColumnExpressionFormula()
+				&& ( reference.getReadExpression() == null
+						|| ( TEMPLATE + '.' + reference.getColumnExpression() ).equals( reference.getReadExpression() ) ) ) {
+			// HSQLDB 2.7.4 returns no rows for an indexed column in "col between col and ?".
+			// The upper-bound comparison alone also gives UNKNOWN for a null column.
+			visitRelationalPredicate( new ComparisonPredicate( expression,
+					predicate.isNegated() ? ComparisonOperator.GREATER_THAN : ComparisonOperator.LESS_THAN_OR_EQUAL,
+					predicate.getUpperBound() ) );
+		}
+		else {
+			super.renderBetweenPredicate( predicate );
+		}
+	}
+
+	private static Expression sqlExpression(Expression expression) {
+		return expression instanceof PathInterpretation<?> path ? path.getSqlExpression() : expression;
+	}
+
+	@Override
+	protected void renderRelationalPredicate(ComparisonPredicate comparisonPredicate) {
 		if ( isParameter( comparisonPredicate.getLeftHandExpression() )
 				&& isParameter( comparisonPredicate.getRightHandExpression() ) ) {
 			// HSQLDB doesn't like comparing two parameters with each other
 			withParameterRenderingMode(
 					SqlAstNodeRenderingMode.NO_PLAIN_PARAMETER,
-					() -> super.visitRelationalPredicate( comparisonPredicate )
+					() -> super.renderRelationalPredicate( comparisonPredicate )
 			);
 		}
 		else {
-			super.visitRelationalPredicate( comparisonPredicate );
+			super.renderRelationalPredicate( comparisonPredicate );
 		}
 	}
 
@@ -287,12 +350,6 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 		else {
 			expression.accept( this );
 		}
-	}
-
-	@Override
-	protected void visitArithmeticOperand(Expression expression) {
-		// HSQL requires a type for both parameters and null literals in arithmetic expressions.
-		render( expression, SqlAstNodeRenderingMode.NO_UNTYPED );
 	}
 
 }

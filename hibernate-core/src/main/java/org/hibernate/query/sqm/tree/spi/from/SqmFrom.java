@@ -15,8 +15,10 @@ import jakarta.persistence.metamodel.SingularAttribute;
 import org.hibernate.Incubating;
 import org.hibernate.metamodel.model.domain.EntityDomainType;
 import org.hibernate.query.criteria.JpaFrom;
+import org.hibernate.query.sqm.spi.SqmCreationHelper;
 import org.hibernate.query.sqm.spi.SqmPathSource;
 import org.hibernate.query.sqm.tree.spi.SqmCopyContext;
+import org.hibernate.query.sqm.tree.spi.SqmJoinType;
 import org.hibernate.query.sqm.tree.spi.SqmRenderContext;
 import org.hibernate.query.sqm.tree.spi.SqmVisitableNode;
 import org.hibernate.query.sqm.tree.spi.domain.SqmBagJoin;
@@ -56,6 +58,15 @@ public interface SqmFrom<L, R> extends SqmVisitableNode, SqmPath<R>, JpaFrom<L, 
 		return context.resolveAlias( this );
 	}
 
+	default boolean containsOnlyInnerJoins() {
+		for ( var sqmJoin : getDeclaredJoins() ) {
+			if ( sqmJoin.getSqmJoinType() != SqmJoinType.INNER ) {
+				return false;
+			}
+		}
+		return !hasTreats();
+	}
+
 	boolean hasJoins();
 
 	int getNumberOfJoins();
@@ -66,10 +77,21 @@ public interface SqmFrom<L, R> extends SqmVisitableNode, SqmPath<R>, JpaFrom<L, 
 	@Nonnull
 	List<SqmJoin<R,?>> getSqmJoins();
 
+	/** The joins on this path that are declared in its own FROM item. */
+	@Nonnull
+	default List<SqmJoin<R, ?>> getDeclaredJoins() {
+		return getSqmJoins();
+	}
+
 	/**
 	 * Add an associated join
 	 */
 	void addSqmJoin(@Nonnull SqmJoin<R, ?> join);
+
+	/**
+	 * Remove an associated join and its descendants from the ordered join list.
+	 */
+	void removeSqmJoin(@Nonnull SqmJoin<R, ?> join);
 
 	/**
 	 * Visit all associated joins
@@ -81,6 +103,11 @@ public interface SqmFrom<L, R> extends SqmVisitableNode, SqmPath<R>, JpaFrom<L, 
 	 */
 	@Nonnull
 	List<SqmTreatedFrom<L,R,?>> getSqmTreats();
+
+	/**
+	 * Remove an associated treat and the joins declared on it.
+	 */
+	void removeSqmTreat(@Nonnull SqmTreatedFrom<L, R, ?> treat);
 
 	default boolean hasTreats() {
 		return !isEmpty( getSqmTreats() );
@@ -204,6 +231,17 @@ public interface SqmFrom<L, R> extends SqmVisitableNode, SqmPath<R>, JpaFrom<L, 
 	@Nonnull
 	@Override
 	<Y> SqmAttributeJoin<R, Y> join(@Nonnull String attributeName, @Nonnull JoinType jt);
+
+	/**
+	 * Join an attribute using the given alias, which may be
+	 * {@link SqmCreationHelper#IMPLICIT_ALIAS}.
+	 */
+	@Nonnull
+	SqmAttributeJoin<R, ?> join(
+			@Nonnull String attributeName,
+			@Nonnull SqmJoinType joinType,
+			@Nullable String alias
+	);
 
 	@Nonnull
 	@Override

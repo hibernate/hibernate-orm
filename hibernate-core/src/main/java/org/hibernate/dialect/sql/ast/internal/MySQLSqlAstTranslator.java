@@ -1,6 +1,7 @@
 package org.hibernate.dialect.sql.ast.internal;
 
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorWithOnDuplicateKeyUpdate;
+import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.List;
 
@@ -15,20 +16,20 @@ import org.hibernate.dialect.sql.ast.spi.PaginationRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.SelectItemReferenceStrategy;
 import org.hibernate.dialect.sql.ast.spi.StandardDerivedTableRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardInsertConflictRenderingSupport;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
-import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
+import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
-import org.hibernate.sql.ast.spi.query.predicate.BooleanExpressionPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.LikePredicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectClause;
@@ -68,7 +69,7 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 	}
 
 	@Override
-	public void visitQuerySpec(QuerySpec querySpec) {
+	protected void renderQuerySpec(QuerySpec querySpec) {
 		final var helper = currentFullJoinEmulationHelper();
 		final boolean needsNestedHelper =
 				helper.hasActiveFullJoinEmulation()
@@ -78,9 +79,9 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 		}
 		try {
 			final var currentHelper = currentFullJoinEmulationHelper();
-			if ( !currentHelper.renderFullJoinEmulationBranchIfNeeded( querySpec, super::visitQuerySpec )
+			if ( !currentHelper.renderFullJoinEmulationBranchIfNeeded( querySpec, super::renderQuerySpec )
 					&& !currentHelper.emulateFullJoinWithUnionIfNeeded( querySpec ) ) {
-				super.visitQuerySpec( querySpec );
+				super.renderQuerySpec( querySpec );
 			}
 		}
 		finally {
@@ -98,24 +99,14 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 	}
 
 	@Override
-	public void visitBinaryArithmeticExpression(BinaryArithmeticExpression arithmeticExpression) {
-		if ( isIntegerDivisionEmulationRequired( arithmeticExpression ) ) {
-			appendSql( OPEN_PARENTHESIS );
-			visitArithmeticOperand( arithmeticExpression.getLeftHandOperand() );
-			appendSql( " div " );
-			visitArithmeticOperand( arithmeticExpression.getRightHandOperand() );
-			appendSql( CLOSE_PARENTHESIS );
-		}
-		else {
-			super.visitBinaryArithmeticExpression(arithmeticExpression);
-		}
+	protected InsertConflictRenderingSupport getInsertConflictRenderingSupport() {
+		return supportsInsertRowAlias()
+				? StandardInsertConflictRenderingSupport.ON_DUPLICATE_KEY_ROW_ALIAS
+				: StandardInsertConflictRenderingSupport.ON_DUPLICATE_KEY_VALUES_FUNCTION;
 	}
 
-	@Override
-	protected InsertConflictRenderingSupport getInsertConflictRenderingSupport() {
-		return getDialect().getMySQLVersion().isBefore( 8, 0, 19 )
-				? StandardInsertConflictRenderingSupport.ON_DUPLICATE_KEY_VALUES_FUNCTION
-				: StandardInsertConflictRenderingSupport.ON_DUPLICATE_KEY_ROW_ALIAS;
+	private boolean supportsInsertRowAlias() {
+		return getDialect().getMySQLVersion().isSameOrAfter( 8, 0, 19 );
 	}
 
 	@Override
@@ -145,7 +136,7 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 	@Override
 	protected void renderDmlTargetTableExpression(NamedTableReference tableReference) {
 		super.renderDmlTargetTableExpression( tableReference );
-		if ( getClauseStack().getCurrent() != Clause.INSERT ) {
+		if ( getCurrentClause() != Clause.INSERT ) {
 			renderTableReferenceIdentificationVariable( tableReference );
 		}
 	}
@@ -157,14 +148,14 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 		// Since MySQL does not support aliasing the insert target table,
 		// we must detect column reference that are used in the conflict clause
 		// and use the table expression as qualifier instead
-		if ( getClauseStack().getCurrent() != Clause.SET
+		if ( getCurrentClause() != Clause.SET
 				|| !( getCurrentDmlStatement() instanceof InsertSelectStatement insertSelectStatement )
 				|| ( dmlAlias = insertSelectStatement.getTargetTable().getIdentificationVariable() ) == null
 				|| !dmlAlias.equals( columnReference.getQualifier() ) ) {
 			return columnReference.getQualifier();
 		}
 		// Qualify the column reference with the table expression also when in subqueries
-		else if ( qualifierSupport != DmlTargetColumnQualifierSupport.NONE || !getQueryPartStack().isEmpty() ) {
+		else if ( qualifierSupport != DmlTargetColumnQualifierSupport.NONE || getCurrentQueryPart() != null ) {
 			return getCurrentDmlStatement().getTargetTable().getTableExpression();
 		}
 		else {
@@ -178,11 +169,11 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 	}
 
 	@Override
-	protected void visitRecursivePath(Expression recursivePath, int sizeEstimate) {
+	protected void renderRecursivePath(Expression recursivePath, int sizeEstimate) {
 		// MySQL determines the type and size of a column in a recursive CTE based on the expression of the non-recursive part
 		// Due to that, we have to cast the path in the non-recursive path to a varchar of appropriate size to avoid data truncation errors
 		if ( sizeEstimate == -1 ) {
-			super.visitRecursivePath( recursivePath, sizeEstimate );
+			super.renderRecursivePath( recursivePath, sizeEstimate );
 		}
 		else {
 			appendSql( "cast(" );
@@ -190,18 +181,6 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 			appendSql( " as char(" );
 			appendSql( sizeEstimate );
 			appendSql( "))" );
-		}
-	}
-
-	@Override
-	public void visitBooleanExpressionPredicate(BooleanExpressionPredicate booleanExpressionPredicate) {
-		final boolean isNegated = booleanExpressionPredicate.isNegated();
-		if ( isNegated ) {
-			appendSql( "not(" );
-		}
-		booleanExpressionPredicate.getExpression().accept( this );
-		if ( isNegated ) {
-			appendSql( CLOSE_PARENTHESIS );
 		}
 	}
 
@@ -223,8 +202,26 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 	}
 
 	@Override
-	protected void visitOrderBy(List<SortSpecification> sortSpecifications) {
-		currentFullJoinEmulationHelper().renderOrderByIfNeeded( getCurrentQueryPart(), sortSpecifications, super::visitOrderBy );
+	protected void prepareTransformedColumnsSource(QuerySpec source, QuerySpec querySpec) {
+		preventDerivedTableMerge( source, querySpec, getSessionFactory() );
+	}
+
+	/// MySQL loses references to columns of a derived table which are used only
+	/// in the `having` clause when it merges the derived table into the outer
+	/// query. An unlimited `limit` prevents the merge.
+	public static void preventDerivedTableMerge(
+			QuerySpec source, QuerySpec querySpec, SessionFactoryImplementor factory) {
+		if ( querySpec.getHavingClauseRestrictions() != null ) {
+			source.setFetchClauseExpression(
+					new QueryLiteral<>( new BigInteger( "18446744073709551615" ),
+							factory.getTypeConfiguration().getBasicTypeForJavaType( BigInteger.class ) ),
+					FetchClauseType.ROWS_ONLY );
+		}
+	}
+
+	@Override
+	protected void renderOrderBy(List<SortSpecification> sortSpecifications) {
+		currentFullJoinEmulationHelper().renderOrderByIfNeeded( getCurrentQueryPart(), sortSpecifications, super::renderOrderBy );
 	}
 
 	@Override
@@ -248,12 +245,12 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 	}
 
 	@Override
-	public void visitLikePredicate(LikePredicate likePredicate) {
+	protected void renderLikePredicateExpression(LikePredicate likePredicate) {
 		// Custom implementation because MySQL uses backslash as the default escape character
-		if ( getDialect().getVersion().isSameOrAfter( 8, 0, 24 ) ) {
+		if ( getDialect().getMySQLVersion().isSameOrAfter( 8, 0, 24 ) ) {
 			// From version 8.0.24 we can override this by specifying an empty escape character
 			// See https://dev.mysql.com/doc/refman/8.0/en/string-comparison-functions.html#operator_like
-			super.visitLikePredicate( likePredicate );
+			super.renderLikePredicateExpression( likePredicate );
 			if ( !getDialect().isNoBackslashEscapesEnabled() && likePredicate.getEscapeCharacter() == null ) {
 				appendSql( " escape ''" );
 			}
@@ -320,28 +317,28 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 	*/
 	@Override
 	protected void renderNewRowAlias() {
-		appendSql( " as " );
-		renderAlias();
+		if ( supportsInsertRowAlias() ) {
+			appendSql( " as tr" );
+		}
 	}
 
 	@Override
 	protected void renderUpdateValue(ColumnValueBinding columnValueBinding) {
-		renderAlias();
-		appendSql( "." );
-		appendSql( columnValueBinding.getColumnReference().getColumnExpression() );
-	}
-
-	private void renderAlias() {
-		appendSql( "tr" );
+		final var column = columnValueBinding.getColumnReference().getColumnExpression();
+		if ( supportsInsertRowAlias() ) {
+			appendSql( "tr." );
+			appendSql( column );
+		}
+		else {
+			appendSql( "values(" );
+			appendSql( column );
+			appendSql( ")" );
+		}
 	}
 
 	@Override
 	protected void renderAssignmentColumn(ColumnReference column) {
-		column.appendColumnForWrite(
-				this,
-				getAffectedTableNames().size() > 1 && !(getStatement() instanceof InsertSelectStatement)
-						? determineColumnReferenceQualifier( column )
-						: null );
+		column.appendColumnForWrite( this, isQualifiedAssignment() ? determineColumnReferenceQualifier( column ) : null );
 	}
 
 	private boolean needsDmlSubqueryWrapper() {

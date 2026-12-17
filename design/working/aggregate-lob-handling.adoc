@@ -1,0 +1,716 @@
+= Aggregate LOB handling
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-08
+Updated:: 2026-12-09 (restructured decision-first; added affected-statement analysis, wrapper-options inventory, and landing options)
+Status:: Direction accepted; working specification in preparation at `design/working/aggregate-lob-handling/specification.adoc`.
+Direction approval:: Accepted by Steve on 2026-12-09, with the decisions in <<decisions>>.
+Specification approval:: Approved by Steve on 2026-12-09.
+Implementation approval:: Not requested. This document does not authorize implementation or merging.
+Issues:: HHH-21270 and HHH-20913 (PR 13498); HHH-20835, HHH-21162, and HHH-21359 (PR 14255).
+Aggregate PR:: https://github.com/hibernate/hibernate-orm/pull/13498[PR 13498].
+LOB prerequisite:: https://github.com/hibernate/hibernate-orm/pull/14255[PR 14255], merged.
+Reviewed branch revision:: `996d292a6824119c00f335192f68d500c12d1487` (`nested-aggregate-binding`, 2026-12-09).
+Rebase destination:: Upstream `main` at `ed06c7b08eef1b035e60521bfb677c2ec5de95f0`.
+Merged prerequisite:: PR 14255 is present through `d4735f637027d759ab8f5a8cbd214c16c7928182`.
+Historical revisions:: See <<revisions>>. Hashes there predate the rebase.
+
+== Decision requested
+
+Accept or reject this direction: replace the JSON-specific large-payload transport
+that PR 13498 introduces with delegation to the materialized Oracle BLOB binder
+that PR 14255 already merged.
+
+The direction rests on the four items in <<decisions>>, which are now resolved.
+Acceptance leads to a working specification, not to implementation.
+
+The case in brief:
+
+* Ordinary entity inserts and updates of an aggregate column bind a bare marker
+  (see <<affected>>). With delegation they use `setBytes()` at any size: no
+  temporary LOB and no extra round trips. Today a payload above 32767 bytes always
+  takes the stream path, which cost 35 round trips for one 1 MiB value in the
+  measurements.
+* For the remaining statement shapes, a registry-owned locator cost 120 binding
+  round trips for 60 values of 1 MiB against 2100 for the no-length stream.
+* The cost is retention: locators live until registry release, not until the next
+  execution or statement close. It applies only to the statement shapes listed
+  under "Not direct" in <<affected>>.
+* The production change is confined to `OracleJsonBlobJdbcType` and
+  `OracleOsonJdbcType`.
+
+No combined Hibernate run of the delegation exists. The measurements are bounded
+JDBC probes; the statement analysis is from source.
+
+== Proposal
+
+=== Scope
+
+Delegate non-null serialized JSON bytes to the binder obtained from
+`OracleJdbcTypes.materializedBlob().getBinder(PrimitiveByteArrayJavaType.INSTANCE)`,
+and forward the SQL parameter context through both UTF-8 JSON binder layers.
+Serialization, JSON metadata, extraction, null handling, and native OSON encoding
+stay in their current descriptors.
+
+Not proposed: new public API, a common LOB helper, a SQL-position classifier, a
+resource-registry policy, mapping traversal changes, or changes for other
+databases. The JSON-array descriptors (`OracleJsonArrayBlobJdbcType` and its
+subclasses) are a separate hierarchy that does not inherit these binders; this
+change does not fix their transport.
+
+=== Why both JSON layers must change
+
+`BasicBinder` makes the public indexed `bind()` methods final. Its four-argument
+entry point passes `OTHER` to the five-argument one, whose default protected
+`doBind()` discards the context. Replacing only the existing four-argument bodies
+with delegation would therefore lose the direct-column optimization. Both
+`OracleJsonBlobJdbcType` and the OSON wrapper's UTF-8 fallback must override the
+protected context-aware `doBind()`.
+
+=== Call routing
+
+[cols="3,5"]
+|===
+|Entry point |Proposed routing
+|Indexed binding with a supplied context
+|Serialize to UTF-8 once, then delegate the bytes with the same context.
+|Indexed binding without a supplied context
+|The same path with `OTHER`.
+|Named callable binding
+|Serialize once and use the delegate's named overload. `ValueBinder` has no
+ context-aware named overload; do not add one or claim a direct-column
+ optimization for this path.
+|Null domain value
+|Keep the outer JSON `BasicBinder` null path and its JDBC null type. Do not
+ serialize or allocate a locator. A non-null document containing JSON `null`
+ is an ordinary non-null payload.
+|Native OSON
+|Keep native binary generation and `setObject(..., OracleType.JSON)`. No BLOB
+ delegation and no threshold decision on this path.
+|===
+
+Continue invoking `OracleJsonBlobJdbcType.this.toString()` with the current
+occurrence's mapping and Java type. Do not hand the domain object or its Java
+descriptor to the byte binder. The delegate holds no statement, session, locator,
+or payload, so it may be reused.
+
+An aggregate mapping uses the OSON visitor even if its configured format mapper
+cannot write OSON: the wrapper's `useUtf8()` requires a null embeddable mapping as
+well as an incompatible mapper. Disabling OSON at dialect registration exercises
+`OracleJsonJdbcType` instead. These are distinct controls and need distinct tests.
+
+=== Conditions the change must preserve
+
+* JSON serialization must happen with the occurrence-specific aggregate mapping.
+  Two mappings of the same Java class can have different JSON member keys.
+* Preserve JSON JDBC/DDL type metadata, `getBindValue()`, extraction, check
+  conditions, and null handling. Reuse the non-null byte transport, not the whole
+  JSON descriptor or its mapping identity.
+* Preserve both marker rules: 13498 permits reuse only for compatible JDBC mappings
+  and arity; 14255 permits direct context only when every occurrence is direct.
+  Mapping compatibility does not establish SQL-position safety, or vice versa.
+* Leave the context producers unchanged. The translator marks a value direct only
+  when the rendered SQL at that position is exactly the parameter marker.
+* JSON byte length is the actual serialized UTF-8 length, independent of the
+  database character sets. Do not apply the character-count shortcuts from the
+  CLOB/NCLOB binders.
+* Keep Oracle 21c JSON operand conversion and structural equality/null/list
+  semantics in the Oracle translator. Generic LOB binding cannot replace them.
+* Preserve the OSON wrapper's current exception wrapping.
+
+[[affected]]
+== Which statements are affected
+
+This analysis is from source at the reviewed revision. It has not been confirmed
+against rendered Oracle SQL; that confirmation is the first verification item.
+
+=== Direct: `setBytes()` at any size after delegation
+
+Entity insert and update of an aggregate column.
+
+* `EmbeddableMappingType.shouldMutateAggregateMapping()` is true whenever an
+  aggregate mapping exists, so `forEachMutationSelectable()` emits the aggregate
+  column as a single selectable. A nested aggregate is serialized inside its
+  outermost aggregate column and is part of that one value.
+* The column's write expression is `?` unless the user configured a custom one.
+  `ColumnValueBindingBuilder` then produces a single `ColumnValueParameter`.
+* Standard table insert and update rendering passes each value expression to
+  `AbstractSqlAstTranslator.renderDirectColumnValue()`, which records
+  `DIRECT_COLUMN_VALUE` when nothing but the marker was rendered.
+* The dialect's aggregate custom write renderer (`json_mergepatch` and similar)
+  is used only by `AggregateColumnAssignmentHandler` for HQL assignments. Entity
+  mutations do not use it.
+
+A whole-aggregate HQL `SET` parameter is direct only when its rendered expression
+is exactly a bare marker.
+
+=== Not direct: `setBytes()` through 32767 bytes, registered locator above
+
+* Stateless upsert rendered as `MERGE`, and insert with a source `SELECT`.
+* A column with a user-configured custom write expression.
+* HQL assignments rendered through the aggregate write renderer, and any wrapped
+  or cast parameter.
+* Comparisons, including the Oracle `json_equal` rendering and its `json(...)`
+  operand conversion.
+* A natively numbered marker shared with a non-direct occurrence.
+* Named callable parameters and callers of the four-argument `bind()`.
+
+=== Consequence
+
+The locator path, and with it the retention cost, applies only to payloads above
+32767 serialized bytes in the second list. The common persist path gets the
+cheapest transport. If rendered SQL shows that ordinary aggregate writes are not
+bare markers on Oracle, this conclusion is wrong and the direction should be
+re-examined before the specification is written.
+
+== Options and tradeoffs
+
+[cols="2,4,3"]
+|===
+|Option |Benefit |Cost or risk
+|Keep the implementations separate
+|Smallest integration cost; preserves each PR's tested JDBC strategy.
+|Duplicates the 32767-byte decision and allows drift. JSON gets no direct-column
+ optimization, so every large aggregate write pays the stream round trips.
+
+|Delegate serialized bytes through `OracleJdbcTypes.materializedBlob()` (recommended)
+|Reuses the merged byte binder: one threshold, context handling, callable
+ handling, and temporary LOB ownership.
+|Changes large non-direct JSON from driver-owned stream LOBs to registry-owned
+ locators. See <<costs>>.
+
+|Resolve `MATERIALIZED_BLOB` from the type registry
+|Follows a user's replacement descriptor.
+|May inherit unrelated binding semantics and lose the known Oracle size and
+ context policy.
+
+|Share a small Oracle byte-binding helper, keeping distinct strategies
+|Shares limits and context decisions without changing either ownership model.
+|Sharing a constant has little value; a helper with strategy flags may be harder
+ to maintain than the duplication.
+
+|Use no-length stream binding for ordinary large `byte[]` too
+|No explicit locator construction or registration.
+|More round trips in the measurements; driver-managed lifetime, batching, and
+ callable behavior would need evidence across supported versions.
+|===
+
+[[costs]]
+== Costs and side effects of the recommended option
+
+=== Locator retention
+
+In the three-batch probe (20 rows, one BLOB each, one transaction) the stream
+strategy held 20 live temporary LOBs after each execution; the locator strategy
+held 20, 40, then 60 until cleanup. See <<comparison>>.
+
+Registry release is not uniformly transaction-scoped. From source:
+
+* Resource-local transactions: `commit()` and `rollback()` on the logical
+  connection call `afterCompletion()`, which calls `afterTransaction()` and
+  releases registry resources in every release mode, including `ON_CLOSE`.
+* Transactions completed through the coordinator (JTA), and operations outside
+  a transaction: `JdbcCoordinatorImpl.afterTransactionCompletion()` and the
+  session's `afterOperation()` call
+  `JdbcCoordinatorImpl.afterTransaction()`, whose switch covers the
+  after-statement, after-transaction, and before-transaction-completion modes
+  and omits `ON_CLOSE`. There the locators stay registered until the session
+  closes or disconnects.
+* With `AFTER_STATEMENT`, `JdbcCoordinatorImpl.afterStatementExecution()` skips
+  connection release while the registry holds resources, and registered LOBs
+  count. A registered locator therefore keeps the connection until transaction
+  completion.
+
+Do not promise transaction-end release for every configuration, and do not add
+an early free before a batch has consumed its parameters. This proposal makes no
+change for `ON_CLOSE`; the follow-up document named in <<decisions>> carries it.
+
+This behavior already applies to ordinary BLOB, CLOB, and NCLOB values since
+14255 merged. Delegation extends it to JSON in the non-direct statement shapes;
+it does not introduce it.
+
+=== Unregistered locators for non-session `WrapperOptions`
+
+`OracleBlobJdbcType.createTemporaryBlob()` registers the locator only when the
+`WrapperOptions` is a `SharedSessionContractImplementor`. Otherwise the locator
+is populated, bound, and never freed by Hibernate.
+
+Inventory at the reviewed revision:
+
+* `hibernate-core` has two `WrapperOptions` implementations: the session contract
+  and `SessionFactoryBasedWrapperOptions`.
+* The sessionless one is created only by `SessionFactoryImpl.getWrapperOptions()`.
+  Its callers use it for literal rendering, wrapping and unwrapping, and string
+  conversion (the translator's literal formatting, format-mapper Java types,
+  dialect function rendering, and similar). None of the call sites found binds a
+  JDBC statement with it.
+* `AbstractStandardBasicType` and `BaseUserTypeSupport` forward whatever options
+  their caller supplies.
+
+So no in-tree binding path was found that reaches the locator branch without a
+session. A third-party `WrapperOptions` implementation, or a user type that calls
+a binder with one, could. That exposure exists today for ordinary LOBs and would
+newly apply to JSON, where the current stream transport needs no registration.
+The inventory was a source search of `hibernate-core` main sources, not a proof.
+
+=== Observable side effects of delegating through the public binder
+
+* The JSON binder can reach the delegate only through its public `bind()`. With
+  trace logging on, each JSON parameter gets a second binding line, typed `BLOB`
+  with a `byte[n]` value.
+* The OSON wrapper wraps every exception from its UTF-8 fallback in a new
+  `SQLException`. Locator creation failures will be wrapped the same way.
+
+Neither changes stored data. Both should be stated in the specification rather
+than discovered in review.
+
+[[decisions]]
+== Decisions
+
+Steve decided the following on 2026-12-09.
+
+. *Retention.* Accepted: large, non-direct JSON uses registry-owned locators.
+  Earlier per-batch release would be a separate lifecycle design.
+. *Delegate source.* Accepted: use `OracleJdbcTypes.materializedBlob()`, not a
+  registry lookup of `MATERIALIZED_BLOB`. No configuration switch or public SPI.
+. *Non-session `WrapperOptions`.* The common helper is not changed in this work.
+  The exposure is documented separately in
+  `design/working/oracle-lob-locator-ownership/proposal.adoc`, together with the
+  `ON_CLOSE` and `AFTER_STATEMENT` observations in <<costs>>.
+. *Where the change lands.* In PR 13498, so the stream strategy never ships.
+  Only the decision 3 follow-up is separate.
+
+Still needed before the specification:
+
+* Jira fields, comments, attachments, and linked issues were unavailable through
+  Atlassian MCP during the investigation. Retrieve them first.
+* Identify the Oracle 21c verification connection or job. Only a newer local
+  Oracle environment was available.
+* Confirm whether the `ON_CLOSE` behavior is left as documented or addressed in
+  the follow-up.
+
+== Verification proposed for the specification
+
+Use focused additions to existing aggregate and LOB tests rather than a parallel
+fixture family. Do not substitute a fake dialect for Oracle.
+
+Round-trip equality does not prove context forwarding: both transports store the
+same JSON. The tests must observe the effective context and the chosen JDBC call.
+
+. Rendered SQL for aggregate insert and update on Oracle, confirming <<affected>>.
+. Transport chosen at 32766, 32767, and 32768 serialized UTF-8 bytes, and for a
+  much larger and a multibyte payload: `setBytes()` at every size when direct;
+  `setBytes()` through 32767 and a registered locator above it when not.
+. Direct and non-direct occurrences of one natively numbered marker, in either
+  order, and with two aggregate mappings that use different member keys.
+. The OSON plain-value fallback (a `Map` or other non-aggregate value with a
+  mapper that cannot write OSON), separately from OSON disabled at registration
+  and from JSON stored explicitly as BLOB. Native OSON is an unchanged control.
+. Named callable parameters where supported.
+. SQL `NULL` separately from a JSON document `null`.
+. Positive and negative structural comparison with a large payload.
+. Stateless upsert for new and existing rows, and an optional secondary table.
+
+[cols="3,5"]
+|===
+|Existing test family |Proposed use
+|`AggregateParameterBindingTest`, `OracleUtf8AggregateParameterBindingTest`
+|Items 2 and 3, with large nested payloads.
+|`OracleJsonComparisonTest`, `OracleBlobJsonComparisonTest`
+|Items 4 to 7; verify the selected descriptor rather than infer it from size.
+|`UpsertLongBlobTest` and aggregate/secondary-table mapping tests
+|Item 8. Ordinary `byte[]` upsert passing does not prove the JSON adapter
+ forwards context.
+|`ParameterContextTest`, `ParameterContextNativeMarkerTest`
+|Items 1 and 3 for JSON.
+|===
+
+Environments: Oracle 21c and the currently supported newer Oracle and driver.
+Confirm legacy-dialect coverage separately.
+
+Deliberately left out: registry release by connection release mode, JTA versus
+resource-local completion, and multi-batch retention through real sessions.
+These verify behavior 14255 already merged and are unchanged by this proposal.
+They belong with the follow-up in
+`design/working/oracle-lob-locator-ownership/proposal.adoc`.
+
+== Next steps
+
+. Done: Steve accepted the direction on 2026-12-09.
+. Retrieve the Jira evidence and identify the Oracle 21c environment.
+. Prepare the working specification: delegation, context/null/codec
+  compatibility, the side effects in <<costs>>, tests, environments, and
+  acceptance criteria.
+. Obtain specification and implementation approval.
+. Implement and verify.
+
+[[verification-14255]]
+== Appendix A: verification of the PR 14255 corrections
+
+The original review of 14255 at `0be767991fd` requested conservative character-set
+handling and cleanup of unregistered temporary LOBs when population fails. Both
+corrections are present on this branch: a source diff against the verified
+revision is empty for the three Oracle LOB helpers, `OracleJdbcTypes`,
+`ValueBinder`, and `ParameterContext`. The JSON path inherits them through the
+delegate and must not reimplement them.
+
+Verified on 2026-12-09 at `eac668da74a09e1d55c09ab97d7037bb629fce90`.
+Both reported defects are corrected at that revision within the verification scope
+below. At that review boundary, this removed the two identified correctness
+prerequisites for landing 14255. The PR has since landed; the historical results
+are not an assertion that every Oracle configuration has been tested.
+
+=== Character-set correction
+
+The CLOB size helper now counts each surrogate as three bytes, conservatively
+covering Oracle UTF8/CESU-8 as well as AL32UTF8. The NCLOB String/Reader threshold
+is now `32767 / 3`, or 10922 Java UTF-16 code units, which is safe for UTF8/CESU-8
+and AL16UTF16. The updated PR also adjusts its supplementary-character regression
+expectations to the conservative count.
+
+An independent probe against the compiled updated PR classes compared CLOB
+classification with Java's CESU-8 encoder for 676 mixed-Unicode strings. All matched.
+The original 6000-supplementary-character CLOB and 12000-U+20AC-character NCLOB
+reproducers now select `setClob()`/`setNClob()`. Indexed prepared-statement and named
+callable-statement probes passed, including the NCLOB boundary at 10922/10923 chars.
+
+The conservative threshold has a cost: NCLOB values above 10922 chars can use the
+LOB path even on AL16UTF16 when their actual encoded bytes would fit below 32767.
+Similarly, supplementary CLOB data may be promoted earlier on AL32UTF8. This is a
+safe fallback when the character set is unknown. Direct-column context retains
+its existing optimization. JSON still uses the actual serialized UTF-8 byte count.
+
+No Oracle server configured with UTF8/CESU-8 was available. The character-set
+verification combines independent encoding/binder-selection probes with the PR's
+unit tests; server integration ran on AL32UTF8/AL16UTF16.
+
+=== Temporary LOB ownership correction
+
+All three creation helpers now catch SQLException and RuntimeException from
+population, call `free()` on the unregistered locator, preserve the original
+exception, and attach a cleanup exception as suppressed. After successful
+population, the locator is registered as before.
+
+A bounded failure-injection probe exercised the actual compiled BLOB, CLOB, and
+NCLOB helpers with the real `ResourceRegistryStandardImpl`. JDBC/session proxies
+were used only to inject failures and observe ownership. Seven cases per type
+covered successful population and registry release, SQL/runtime population failures,
+and successful/SQL/runtime cleanup after those failures. Additional actual binder
+checks confirmed that a statement-binding failure after successful population
+leaves the locator registered and releasable. Original exception identity and
+suppressed cleanup exception identity were checked. All cases passed.
+
+The complete local probe passed 800 assertions, including the encoding checks.
+These are diagnostic assertions, not 800 ORM integration tests. Its fault-injection
+cases are local evidence and were not added as maintained tests to PR 14255.
+
+=== Regression results and evidence
+
+[cols="3,1,1,1"]
+|===
+|Run |Discovered |Skipped |Failures/errors
+|H2 focused charset/proxy/parameter-context tests |17 |0 |0
+|Oracle focused LOB/charset/proxy/parameter-context tests |56 |4 |0
+|===
+
+All 52 executed Oracle tests passed: 16 UpsertLongBlobTest, 23 UpsertLongClobTest,
+3 OracleClobJdbcTypeTest, 1 SerializableNClobProxyTest, and 9 ParameterContextTest.
+The four ParameterContextNativeMarkerTest cases were skipped by their existing
+dialect-feature requirement on Oracle; all four executed successfully on H2.
+The Oracle LOB classes cover the PR's direct mutations, upserts, secondary-table
+updates, and HQL mutation paths.
+
+Environment: Temurin JDK 25; Gradle wrapper 9.9.3; Oracle Free 26ai server
+`23.26.1.0.0`, Thin ojdbc17 `23.26.4.0.0`, AL32UTF8/AL16UTF16. Runs used offline
+cached dependencies in a temporary detached checkout of the verified revision.
+No production or repository test source was modified.
+
+Commands:
+
+[source,shell]
+----
+./gradlew :hibernate-core:test \
+  --tests org.hibernate.orm.test.dialect.OracleClobJdbcTypeTest \
+  --tests org.hibernate.orm.test.engine.jdbc.proxy.SerializableNClobProxyTest \
+  --tests 'org.hibernate.orm.test.type.descriptor.ParameterContext*Test' \
+  --offline
+
+./gradlew :hibernate-core:test \
+  --tests org.hibernate.orm.test.stateless.UpsertLongBlobTest \
+  --tests org.hibernate.orm.test.stateless.UpsertLongClobTest \
+  --tests org.hibernate.orm.test.dialect.OracleClobJdbcTypeTest \
+  --tests org.hibernate.orm.test.engine.jdbc.proxy.SerializableNClobProxyTest \
+  --tests 'org.hibernate.orm.test.type.descriptor.ParameterContext*Test' \
+  -Pdb=oracle -Ptest.threads=1 --offline
+----
+
+Local evidence: `/tmp/pr14255-eac668-focused-h2.log`,
+`/tmp/pr14255-eac668-focused-oracle.log`, XML snapshots under
+`/tmp/pr14255-eac668-results/{h2,oracle}`, and
+`/tmp/pr14255-eac668-probe.log`. Probe source:
+`/tmp/Pr14255FixVerification.java`, SHA-256
+`ff2c49562fd3a4b24e111820558d42f5592e03fde8c74fa1ae077b1dbb154d00`.
+The probe was executed against the updated checkout's compiled core classes.
+
+The original BLOB transport measurements below remain historical evidence at their
+recorded revisions. They were not rerun: the successful BLOB allocation/write/bind
+path is unchanged by the population-failure cleanup fix. No claim is made of a
+fresh transport benchmark, Oracle 21c run, or combined 13498/14255 ORM verification.
+Both remote PR heads were rechecked after testing; 14255 remained at the verified
+revision and 13498 remained at `7cf0c496241997d01e74fafd94dd094d1ef7b93e` before this
+document update.
+
+[[comparison]]
+== Appendix B: Oracle BLOB binding strategy comparison
+
+=== Scope and environment
+
+This bounded comparison was performed on 2026-12-08. It does not implement
+consolidation or change the approved behavior of either PR. The probes
+reproduce the JDBC transport calls at the recorded PR revisions, rather than
+executing a combined Hibernate branch.
+
+Environment:
+
+* Oracle AI Database 26ai Free, server version `23.26.1.0.0`, local Podman container.
+* Image: `docker.io/gvenzl/oracle-free@sha256:62aad247879f5d4ca4a37ecc068ef6a5feb9e9bea789501b6a82d4814d14bbb3`.
+* Oracle Thin `ojdbc17` driver `23.26.4.0.0`; Temurin JDK 25.
+* Database character set AL32UTF8; national character set AL16UTF16.
+* Dedicated connection to local FREEPDB1, test schema `HIBERNATE_ORM_TEST_1`,
+  auto-commit disabled. No connection pool or statement cache was configured by
+  the probe. A separate monitoring connection only read the session statistics.
+
+The test table `BLOB_STRATEGY_REVIEW` had a numeric primary key and three BLOB
+columns. Each value was valid serialized ASCII JSON of exactly the stated UTF-8
+byte length. Each measured batch contained 20 rows and three BLOBs per row, hence
+60 BLOB values. Each INSERT/MERGE-new-row matrix cell ran three times; round-trip
+counts were identical across all repetitions. Every stored payload was read back
+and compared byte for byte, outside the measurement interval.
+
+=== Strategies and measurement method
+
+For values above 32767 bytes:
+
+* STREAM, from 13498: `statement.setBlob(index, new ByteArrayInputStream(bytes))`,
+  deliberately using the overload without a length.
+* LOCATOR, from 14255: `connection.createBlob()`, `blob.setBytes(1, bytes)`,
+  `statement.setBlob(index, blob)`, retain the handle, and call `blob.free()` at
+  transaction cleanup. An in-memory handle list models the resource registry's
+  ownership and release timing; the actual Hibernate registry/executors were not
+  used in this Oracle probe.
+
+Both use `setBytes()` at or below 32767 bytes. A separate DIRECT INSERT control
+uses `setBytes()` for large values as 14255 does with DIRECT_COLUMN_VALUE.
+
+Round trips are deltas of the workload session's
+`V$SESSTAT` statistic `SQL*Net roundtrips to/from client`, joined to `V$STATNAME`.
+The observer reads these counters without adding calls to the workload session.
+Counters distinguish binding/addBatch, executeBatch, commit, close, and free.
+A forced subsequent workload query checks deferred cleanup separately. These are
+Oracle session round-trip counts, not packet counts or inferred JDBC method counts.
+
+Temporary LOB snapshots use `V$TEMPORARY_LOBS`, tracking CACHE_LOBS, NOCACHE_LOBS,
+and ABSTRACT_LOBS for the workload SID. All observed temporary LOBs were CACHE_LOBS;
+the other two counts remained zero. Counts describe live server LOBs, not allocated
+bytes or physical temporary tablespace consumption.
+
+Elapsed times in the raw logs include observer queries and payload/LOB work, and
+are not a reliable latency benchmark. No wall-clock speedup is claimed.
+
+=== Round trips and batching
+
+The following counts apply to both INSERT and MERGE inserting new rows. Totals
+include binding, executeBatch, and commit; a later query flushing pending frees is
+excluded and discussed below.
+
+[cols="2,2,1,1,1,1"]
+|===
+|Bytes per BLOB |Strategy |Bind/addBatch |executeBatch |Commit |Total through commit
+|32767 |Both (setBytes) |0 |1 |1 |2
+|32768 |STREAM |240 |1 |1 |242
+|32768 |LOCATOR |120 |1 |1 |122
+|1048576 (1 MiB) |STREAM |2100 |1 |1 |2102
+|1048576 (1 MiB) |LOCATOR |120 |1 |1 |122
+|===
+
+A separate single-value phase check at 1 MiB explains where the difference occurs:
+STREAM's no-length `setBlob()` call took 35 round trips. LOCATOR took one to create
+the BLOB, one to write the byte array, and zero for `setBlob(index, blob)`. At
+32768 bytes, STREAM took four round trips per BLOB versus two for LOCATOR.
+Do not extrapolate a constant two-call write cost to arbitrary sizes or driver
+versions beyond the measured range.
+
+Both strategies preserved JDBC batching in this setup. Each 20-row executeBatch
+used one round trip, and the cleanup control returned twenty update counts of one
+for each strategy. Sequential executeUpdate controls used 20 execution round trips,
+versus one for the batch; total counts through commit were 261 for STREAM and 141
+for LOCATOR at 32768 bytes. Thus LOB population adds round trips independently of
+whether the subsequent row mutations are batched. A blanket statement that LOB
+binding disables JDBC batching is not supported by these results.
+
+MERGE matched-row updates at 32768 bytes also passed, with the same 242 versus 122
+total through-commit counts in three repetitions per strategy.
+
+The DIRECT INSERT control at 1 MiB per BLOB used zero binding round trips, one
+executeBatch round trip, and one commit round trip, with no temporary LOBs.
+Keeping 14255's context optimization matters more than choosing between the two
+LOB strategies when a direct-column bind is legal. This control does not establish
+that direct binding is legal in a MERGE source SELECT or a JSON comparison.
+
+=== Temporary LOB lifetime and deferred cleanup
+
+Neither strategy's final input LOBs disappeared simply because the statement
+executed or the transaction committed/rolled back.
+
+In a two-execution, one-BLOB-per-execution test with one prepared statement:
+
+[cols="3,1,1"]
+|===
+|Observation |STREAM live LOBs |LOCATOR live LOBs
+|After first bind and execution |1 |1
+|After rebinding, before second execution |2 |2
+|After second execution |1 |2
+|After commit or rollback, before ownership cleanup |1 |2
+|After locator free plus another workload query, statement still open |1 |0
+|After statement close plus another workload query |0 |0
+|===
+
+An unrelated workload query while the STREAM statement remained open did not free
+its current input LOB. Re-execution released the preceding input LOB, and closing
+the statement released the final one. `clearParameters()` alone did not change the
+observed count. Explicit LOCATOR handles remained live until their owner called
+`free()`; statement closure is not their ownership boundary.
+
+The driver defers sending frees to the server: immediately after `Blob.free()` or
+statement close, the observer still saw the old counts and no additional workload
+round trip had occurred. The next workload query sent the queued releases. In a
+20-row/three-column cleanup control, both strategies dropped from 60 live LOBs to
+zero with that one additional query round trip. Therefore the 32768-byte totals,
+including this deliberately forced cleanup query, were 243 and 123. An application
+can piggyback this release on its next normal call; an idle pooled physical
+connection can continue to show pending server LOBs until that call occurs. A
+server snapshot immediately after Java cleanup must not be mistaken for proof of
+a leak, and Java cleanup must not be described as immediate server-side release.
+
+Three successive 20-row/one-BLOB batches in a single transaction exposed the
+retention tradeoff:
+
+[cols="2,1,1,1,1,1"]
+|===
+|Strategy |After batch 1 execute |After batch 2 execute |After batch 3 execute
+|Peak during binding |After commit, before ownership cleanup
+|STREAM |20 |20 |20 |40 |20
+|LOCATOR |20 |40 |60 |60 |60
+|===
+
+STREAM retention was bounded by current/preceding statement inputs in this probe;
+LOCATOR retention grew with the transaction's total values; this probe modeled
+registry release at transaction cleanup. Actual ORM release boundaries depend on
+the transaction and connection-handling paths described above. LOCATOR has fewer transfer round trips, but
+can retain more temporary LOBs across many batches in a long transaction. Earlier
+release after confirmed execution might reduce that retention, but would require
+a separate design accounting for batch consumption, retries, and all failure paths.
+It is not an incidental change to make while consolidating the binders.
+
+=== Correctness and failure controls
+
+* INSERT and both MERGE branches passed; the matrix read back every BLOB byte for
+  byte. The matched branch was measured at 32768 bytes; the new-row branch covered
+  all three payload sizes.
+* Both transports passed positive and negative `JSON_EQUAL` comparisons for a
+  1 MiB JSON payload stored as BLOB on this Oracle version.
+* A deliberately duplicated primary key raised ORA-00001 for each strategy.
+  Rollback alone left one driver-owned STREAM LOB or two explicitly owned LOCATOR
+  LOBs. Closing the STREAM statement, or freeing the LOCATOR handles, followed by
+  the next workload call returned the counts to zero.
+* Commit and rollback lifecycle tests agreed on the ownership boundaries above.
+* All probe tables were dropped by finally-block cleanup. No schema grants,
+  database settings, container settings, or repository production/test sources
+  were changed.
+
+These transport checks did not exercise a combined Hibernate action queue, native
+OSON, callable statements, Oracle 21c, older drivers, connection pools, application
+continuity, or nondefault character sets. The subsequent verification section above
+records the population-failure correction in updated 14255 and focused ORM LOB tests;
+it does not extend this original transport comparison to those other environments.
+
+=== Evidence provenance and reproducibility limits
+
+The numerical results, method, environment, and limitations are recorded above.
+The following raw sources and logs remain local artifacts of the investigation;
+they are not included in this PR and are not prerequisites for reading this proposal:
+
+* `/tmp/oracle-blob-strategy-evidence/initial/OracleBlobStrategyProbe.java` and
+  `results.tsv`: full three-repetition INSERT/MERGE-new-row matrix and DIRECT
+  INSERT controls. Source SHA-256:
+  `d93bd9742ec96e589d508ce6f6a4fd7ef957862a920b04efed0a354e59b4c290`.
+* `/tmp/oracle-blob-strategy-evidence/followup/OracleBlobStrategyProbe.java` and
+  `results.tsv`: matched MERGE, sequential controls, execution failure, JSON
+  comparison, and individual binding phases. Source SHA-256:
+  `36ef571b4f1d845d8bf5029f06b11e47a403db29592d64d0c4b416ed9e2cc18a`.
+* `/tmp/oracle-blob-strategy-evidence/lifetime/OracleBlobStrategyProbe.java` and
+  `results.tsv`: separate worker pings and repeated-batch retention. Source SHA-256:
+  `1be3e49b2d4cf01c2b189e6b9f850f7253f7ca26ae04e951c39ca7c2bb42fb8a`.
+* `/tmp/oracle-blob-strategy-evidence/cleanup/OracleBlobStrategyProbe.java` and
+  `results.tsv`: final deferred-free round trip and exact batch update counts.
+
+Reproduction uses the pinned ojdbc17 jar and Java source-file execution. The runner
+`/tmp/run-blob-review.py` obtains the existing local container's administrator
+credential without printing it; workload SQL uses the repository's test account.
+The source makes all table creation/drop and measurement boundaries explicit.
+The result tables in this document retain the important measurements even if
+temporary raw artifacts are later removed.
+
+Oracle's https://docs.oracle.com/en/database/oracle/oracle-database/26/jjdbc/LOBs-and-BFiles.html[JDBC LOB guide]
+describes locator allocation, LOB binding, and batching. The
+https://www.oracle.com/database/technologies/faq-jdbc.html[JDBC FAQ] describes
+cleanup of driver-created temporary LOBs at a subsequent execution or statement
+close. The observed deferred server release adds timing detail to that description.
+https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/V-TEMPORARY_LOBS.html[V$TEMPORARY_LOBS]
+defines the monitored count categories. The numerical results and lifecycle tables
+above are measurements, not values taken from those documents.
+
+[[revisions]]
+== Appendix C: revisions and ledger
+
+=== Revisions
+
+[cols="2,2,4"]
+|===
+|Subject |Revision |Role
+|PR 14255 |`0be767991fd1e69725f901490d429151bfb80c9e` |Original review; LOCATOR strategy in the transport comparison.
+|PR 14255 |`eac668da74a09e1d55c09ab97d7037bb629fce90` |Corrections verified (Appendix A).
+|PR 14255 |`d4735f637027d759ab8f5a8cbd214c16c7928182` |Last merged commit on upstream `main`.
+|PR 13498 |`875f8b27ab94a54fe5b59677db19867019825ef1` |STREAM strategy in the transport comparison (2026-12-08).
+|PR 13498 |`7cf0c496241997d01e74fafd94dd094d1ef7b93e` |Remote head before the rebase. A descendant of `875f8b27ab9` with no difference under `hibernate-core/src/main`.
+|Branch |`996d292a6824119c00f335192f68d500c12d1487` |Rebased head reviewed for this proposal.
+|===
+
+=== Ledger
+
+* The transport comparison completed 47 measured batch runs with payload
+  readback, JSON comparison controls, execution-failure cleanup, and deferred-free
+  observations. All succeeded; all diagnostic tables were removed.
+* The branch was rebased onto upstream `main` at `ed06c7b08ee`. All 12 local
+  commits replayed without conflicts or patch changes. It has not been
+  force-pushed.
+* Rebase verification passed: `formatChecks`, core and test compilation, and 56
+  focused H2 tests with no skips, failures, or errors (the four aggregate
+  mapping/parameter fixtures, `ParameterContextTest`,
+  `ParameterContextNativeMarkerTest`, `OracleClobJdbcTypeTest`, and
+  `SerializableNClobProxyTest`). Log: `/tmp/pr13498-rebase-main-verification.log`;
+  summary: `/tmp/pr13498-main-rebase-result.json`. These ran the rebased code
+  before any delegation, on H2 only.
+* The proposal's source claims were rechecked at `996d292a682` on 2026-12-09:
+  the binder entry points, both JSON binder layers, the materialized BLOB binder
+  and its locator registration, the coordinator release switch, and the
+  JSON-array hierarchy. The affected-statement analysis and the wrapper-options
+  inventory were added from source in the same pass.
+* No delegation has been implemented. No tests, benchmarks, or database
+  operations were run for this revision.
+* Raw evidence lives under `/tmp` and is not durable; the tables in the
+  appendices are the lasting record.
+* Separate work, not part of this proposal: earlier locator release, JSON-array
+  transport, and registry-lifecycle verification for 14255.

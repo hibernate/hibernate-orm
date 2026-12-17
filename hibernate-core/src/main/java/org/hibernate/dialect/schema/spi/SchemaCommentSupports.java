@@ -21,6 +21,11 @@ public final class SchemaCommentSupports {
 		return StandardSchemaCommentSupport.NONE;
 	}
 
+	/// Emit ordinary SQL comments in DDL without storing database comment metadata.
+	public static SchemaCommentSupport sqlComment() {
+		return StandardSchemaCommentSupport.SQL_COMMENT;
+	}
+
 	public static SchemaCommentSupport commentOn() {
 		return StandardSchemaCommentSupport.COMMENT_ON;
 	}

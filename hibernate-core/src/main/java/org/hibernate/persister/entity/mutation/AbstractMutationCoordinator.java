@@ -12,7 +12,6 @@ import org.hibernate.StaleObjectStateException;
 import org.hibernate.StaleStateException;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.OptimisticLockStyle;
-import org.hibernate.engine.internal.TenantIdHelper;
 import org.hibernate.engine.jdbc.batch.spi.BatchKey;
 import org.hibernate.engine.jdbc.mutation.JdbcValueBindings;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
@@ -35,7 +34,9 @@ import org.hibernate.sql.ast.spi.model.builder.AssigningTableMutationBuilder;
 import org.hibernate.sql.ast.spi.model.builder.MutationGroupBuilder;
 import org.hibernate.sql.ast.spi.model.builder.RestrictedTableMutationBuilder;
 
+
 import static java.lang.System.arraycopy;
+import static org.hibernate.action.internal.EntityIdentityInsertAction.compositeGeneratedId;
 import static org.hibernate.engine.jdbc.mutation.internal.ModelMutationHelper.identifiedResultsCheck;
 import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.sql.model.internal.MutationOperationGroupFactory.manyOperations;
@@ -80,6 +81,13 @@ public abstract class AbstractMutationCoordinator {
 		if ( generatedId != null ) {
 			return generatedId;
 		}
+		if ( generatedValues != null ) {
+			// the insert generated only some attributes of a composite identifier
+			final Object compositeId = compositeGeneratedId( entityPersister, entity, generatedValues, session );
+			if ( compositeId != null ) {
+				return compositeId;
+			}
+		}
 		final Object entityId = entityPersister.getIdentifier( entity, session );
 		if ( entityId == null ) {
 			throw new AssertionFailure( "No identifier after insert of '"
@@ -122,26 +130,6 @@ public abstract class AbstractMutationCoordinator {
 		}
 		else {
 			return false;
-		}
-	}
-
-	protected void applyTenantRestriction(@Nonnull RestrictedTableMutationBuilder<?, ?> builder) {
-		TenantIdHelper.applyTenantRestriction( entityPersister(), builder );
-	}
-
-	protected void bindTenantRestriction(
-			@Nonnull SharedSessionContractImplementor session, @Nonnull JdbcValueBindings bindings, @Nonnull MutationOperationGroup operationGroup) {
-		final var tenantMapping = TenantIdHelper.tenantIdAttribute( entityPersister() );
-		if ( tenantMapping != null ) {
-			final var selectable = tenantMapping.getSelectable( 0 );
-			final String tableName = entityPersister().physicalTableNameForMutation( selectable );
-			final var operation = operationGroup.getOperation( tableName );
-			if ( operation != null
-					&& TenantIdHelper.tenantIdColumn( entityPersister(), operation ) != null ) {
-				bindings.bindValue(
-						session.isRootTenant() ? null : session.getTenantIdentifierValue(),
-						tableName, selectable.getSelectionExpression(), ParameterUsage.TENANT );
-			}
 		}
 	}
 
@@ -256,42 +244,6 @@ public abstract class AbstractMutationCoordinator {
 		} );
 	}
 
-	protected void bindPartitionColumnValueBindings(
-			@Nullable Object[] loadedState,
-			@Nonnull SharedSessionContractImplementor session,
-			@Nonnull JdbcValueBindings jdbcValueBindings) {
-		final var persister = entityPersister();
-		if ( persister.hasPartitionedSelectionMapping() ) {
-			if ( loadedState == null ) {
-				throw new AssertionFailure( "No loaded state for partitioned entity '"
-						+ persister.getEntityName() + "'" );
-			}
-			final var attributeMappings = persister.getAttributeMappings();
-			final int size = attributeMappings.size();
-			for ( int i = 0; i < size; i++ ) {
-				final var attributeMapping = attributeMappings.get( i );
-				if ( attributeMapping.hasPartitionedSelectionMapping() ) {
-					attributeMapping.decompose(
-							loadedState[i],
-							0,
-							jdbcValueBindings,
-							null,
-							(valueIndex, bindings, noop, value, jdbcValueMapping) -> {
-								if ( jdbcValueMapping.isPartitioned() ) {
-									bindings.bindValue(
-											value,
-											jdbcValueMapping,
-											ParameterUsage.RESTRICT
-									);
-								}
-							},
-							session
-					);
-				}
-			}
-		}
-	}
-
 	protected static boolean needsRowId(@Nonnull EntityPersister entityPersister, @Nonnull EntityTableMapping tableMapping) {
 		return entityPersister.getRowIdMapping() != null
 			&& tableMapping.isIdentifierTable();
@@ -371,23 +323,6 @@ public abstract class AbstractMutationCoordinator {
 	@Nonnull
 	StaleObjectStateException staleObjectStateException(@Nonnull Object id, @Nonnull StaleStateException cause) {
 		return new StaleObjectStateException( entityPersister().getEntityName(), id, cause );
-	}
-
-	void applyPartitionKeyRestriction(@Nonnull RestrictedTableMutationBuilder<?, ?> tableMutationBuilder) {
-		final var persister = entityPersister();
-		if ( persister.hasPartitionedSelectionMapping() ) {
-			final var attributeMappings = persister.getAttributeMappings();
-			for ( int m = 0; m < attributeMappings.size(); m++ ) {
-				final var attributeMapping = attributeMappings.get( m );
-				final int jdbcTypeCount = attributeMapping.getJdbcTypeCount();
-				for ( int i = 0; i < jdbcTypeCount; i++ ) {
-					final var selectableMapping = attributeMapping.getSelectable( i );
-					if ( selectableMapping.isPartitioned() ) {
-						tableMutationBuilder.addKeyRestrictionLeniently( selectableMapping );
-					}
-				}
-			}
-		}
 	}
 
 	/**

@@ -14,6 +14,7 @@ import org.hibernate.boot.spi.ClassLoaderAccess;
 import org.hibernate.boot.spi.MetadataBuildingOptions;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.extension.internal.AbstractExtensible;
 import org.hibernate.jpa.internal.MutableJpaComplianceImpl;
 import org.hibernate.jpa.spi.MutableJpaCompliance;
 import org.hibernate.metamodel.internal.ManagedTypeRepresentationResolverStandard;
@@ -45,7 +46,7 @@ import static org.hibernate.boot.internal.BootstrapContextImpl.createModelBuildi
  *
  * @author Steve Ebersole
  */
-public class BootstrapContextTesting implements BootstrapContext {
+public class BootstrapContextTesting extends AbstractExtensible implements BootstrapContext {
 
 	private final StandardServiceRegistry serviceRegistry;
 	private final MetadataBuildingOptions metadataBuildingOptions;

@@ -38,6 +38,19 @@ public interface PropertyAccess {
 	@Nullable Setter getSetter();
 
 	/**
+	 * Whether this access can assign a collection whose contents are still being loaded.
+	 * Implementations returning {@code true} must not inspect or copy those contents
+	 * while assigning the value. Direct field access can accept such a collection.
+	 *
+	 * <p>The default is conservative for custom accessors. Hibernate uses this
+	 * capability to defer assignment of fetched collections, without changing the
+	 * assignment of collections which remain unfetched and lazy.
+	 */
+	default boolean canSetUninitializedCollection() {
+		return false;
+	}
+
+	/**
 	 * The monomorphic value accessor for this property.
 	 * Replaces the value-access role of {@link Getter#get} / {@link Setter#set}.
 	 *

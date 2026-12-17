@@ -381,6 +381,23 @@ public interface Type extends Serializable {
 			throws HibernateException;
 
 	/**
+	 * Whether this value contains collection assignments which are still waiting
+	 * for loading to finish and require special handling when taking its snapshot.
+	 */
+	default boolean hasDeferredCollectionAssignments(Object value, SharedSessionContractImplementor session) {
+		return false;
+	}
+
+	/**
+	 * Copy a value for a loading snapshot. The default preserves the type's normal
+	 * copying contract. Types with deferred collection assignments may arrange for
+	 * their snapshot to be completed after those collections finish loading.
+	 */
+	default @Nullable Object deepCopyForLoad(@Nullable Object value, SharedSessionContractImplementor session) {
+		return deepCopy( value, session.getFactory() );
+	}
+
+	/**
 	 * Are objects of this type mutable with respect to the referencing object?
 	 * Entities and collections are considered immutable because they manage their
 	 * own internal state.

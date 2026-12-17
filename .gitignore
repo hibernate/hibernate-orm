@@ -15,6 +15,7 @@ testdb
 lib
 
 # IntelliJ specific files/directories
+/.asciidoctorconfig.generated.adoc
 out
 # See .idea/.gitignore for more precise rules in that directory
 *.ipr
@@ -22,6 +23,9 @@ out
 *.iml
 atlassian-ide-plugin.xml
 /.profileconfig.json
+
+# VSCode
+.vscode
 
 # Eclipse specific files/directories
 .classpath
@@ -52,6 +56,3 @@ ObjectStore
 
 # SDKman, used by some module maintainers
 .sdkmanrc
-
-# Sonar CLI local scan files:
-.scannerwork

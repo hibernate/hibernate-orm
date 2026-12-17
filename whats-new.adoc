@@ -1,6 +1,6 @@
 :version: 8.1
 = What's New in {version}
-:toc2:
+:toc: left
 :sectanchors:
 :toclevels: 4
 :docsBase: https://docs.jboss.org/hibernate/orm
@@ -11,6 +11,31 @@
 Describes the new features and capabilities added to Hibernate ORM in {version}.
 
 IMPORTANT: If migrating from earlier versions, be sure to also check out the link:{migrationGuide}[Migration Guide] for discussion of impactful changes.
+
+[[filtered-query-plan-caching]]
+== Query plan caching with filters
+
+Query plans may now be cached when filters are enabled.
+Sessions with the same enabled filters and parameter list sizes share plans, even when the filter parameter values differ.
+
+[[nested-collection-fetching]]
+== Fetching collections nested in the query of their owner
+
+The new fetch method `FetchMethod.NESTED` may be used in an entity graph to fetch a collection in the same SQL query as its owner, aggregated into a single value of the row of the owner using `json_arrayagg(json_array(...))`.
+Since the collection does not add rows to the result set, several collections, including bags, may be fetched at once without a cartesian product, and pagination is still applied by the database.
+
+[source,java]
+----
+var graph = session.createEntityGraph(Author.class);
+graph.addAttributeNode(Author_.books).addOption(FetchMethod.NESTED);
+graph.addAttributeNode(Author_.royaltyStatements).addOption(FetchMethod.NESTED);
+Author author = session.find(graph, id);
+----
+
+A fetch profile may request it too, using `@FetchOverride(mode = FetchMode.NESTED)` or `@FetchProfileOverride(mode = FetchMode.NESTED)`.
+
+This is currently supported on H2, PostgreSQL, MySQL, and MariaDB, for element collections and one-to-many and many-to-many associations.
+See the link:{userGuideBase}#fetching-graph-method-nested[user guide] for details and limitations.
 
 [[to-one-association-restrictions]]
 == Restrictions on to-one associations
@@ -29,3 +54,153 @@ the link:{migrationGuide}#filtered-to-one-associations[migration guide] for the 
 Schema management DDL now uses `CREATE SCHEMA IF NOT EXISTS` and `DROP SCHEMA IF EXISTS` for dialects which support these clauses, avoiding warnings when a schema already exists or has already been dropped.
 
 Supported dialects: PostgreSQL, CockroachDB, H2, HSQLDB, SAP HANA, and SQL Server (DROP only, version 13+).
+
+[[formula-one-to-one-associations]]
+== Formula-based one-to-one associations
+
+A `@OneToOne` association whose join mixes physical `@JoinColumn`s with `@JoinFormula`s (via
+`@JoinColumnOrFormula`/`@JoinColumnsOrFormulas`, or the equivalent `<one-to-one>` mapping XML) is
+now recognized and bound as a true one-to-one association instead of falling back to a logical
+many-to-one. For each physical join column that is also part of the owner's primary key, Hibernate
+infers `insertable=false, updatable=false`, since the identifier mapping already owns that column's
+value. See the link:{userGuideBase}#associations-one-to-one-formulas[user guide] for details and examples.
+
+[[map-key-formula]]
+== Formula-based map keys
+
+The new `@MapKeyFormula` annotation specifies a native SQL expression used to read the key of a
+`java.util.Map`, instead of storing the key in a `@MapKeyColumn`. Since the key is derived from the
+expression, it is never written to the database:
+
+[source,java]
+----
+@OneToMany(mappedBy = "parent")
+@MapKeyFormula("upper(code)")
+Map<String, Child> children;
+----
+
+The `<map-key-formula>` element of mapping XML, which was previously ignored, now has the same effect.
+Mappings which declare it no longer fall back to the default `<attribute>_KEY` column.
+See the link:{userGuideBase}#collections-map-key-formula[user guide] for details and examples.
+
+[[embeddable-patterns]]
+== Embeddable patterns in HQL
+
+An embedded attribute may now be explicitly destructured to a tuple by listing the names of fields of the embeddable class:
+
+[source,hql]
+----
+from Person p
+where p.address(street, city, zip) = (:street, :city, :zip)
+----
+
+Unlike a direct comparison of an embedded attribute with a tuple, the result of this comparison does not depend on the order in which the fields of the embeddable class are enumerated.
+
+[[encrypted-attributes]]
+== Column encryption
+
+The `@Encrypted` annotation specifies that a basic attribute of type `String` or `byte[]` is stored as ciphertext using AES-256.
+
+[source,java]
+----
+@Encrypted
+String nationalId;
+----
+
+Hibernate encrypts and decrypts values in Java and derives separate keys for encryption, authentication, and blind indexes for each _encryption context_.
+Only ciphertext and optional blind indexes are sent to the database.
+Queries may select an encrypted attribute directly or test it for null.
+For equality predicates, natural ids, and unique constraints, specify a blind index with `@Encrypted(indexColumn = "...")`.
+Operations requiring plaintext in SQL and bulk assignments to encrypted attributes are unsupported.
+
+The application must supply a random 32-byte master key from a Java `KeyStore`, via a `KeyManager`, or as a Base64-encoded value of `hibernate.encryption.key`.
+To use a key store file, set `hibernate.encryption.key_store`, `hibernate.encryption.key_store_password`, and one or both key aliases.
+
+Encrypted attributes require binary columns that preserve trailing zero bytes.
+Hibernate supports key rotation on PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, CockroachDB, and H2.
+
+See the link:{userGuideBase}#mapping-column-encrypted[user guide] for configuration, limitations, and security considerations.
+
+[[statement-batch]]
+== JDBC batching of HQL and criteria mutation statements
+
+The new incubating `Batch` API executes an HQL or criteria `insert`, `update`, or `delete` statement many times, each time with different parameter values, using JDBC batching instead of one round trip to the database for each execution.
+
+[source,java]
+----
+BatchResult result =
+        session.createBatch(
+                        "insert into Item (id, name, quantity) values (:id, :name, :quantity)"
+                                + " on conflict (id) do update set quantity = excluded.quantity",
+                        new Batch.Size( 50 )
+                )
+                .addAll( items, (row, item) -> row.setParameter( "id", item.getId() )
+                        .setParameter( "name", item.getName() )
+                        .setParameter( "quantity", item.getQuantity() ) )
+                .execute();
+----
+
+Rows are sent to the database whenever the batch size is reached, and the batch must be executed or closed before the transaction commits.
+A `Batch` may be created by a `Session` or by a `StatelessSession`.
+See the link:{userGuideBase}#batch-statement[user guide] for the details.
+
+[[java-agent]]
+== Java agent for bytecode enhancement
+
+The new `hibernate-agent` artifact is a Java agent which enhances entities, embeddables, and mapped superclasses as the JVM loads them.
+It brings runtime enhancement to applications which run outside a container and cannot enhance at build time, and to libraries which have to ship their entities without enhancement.
+
+[source]
+----
+java -javaagent:hibernate-agent.jar -cp ... com.acme.Main
+----
+
+The agent has no dependencies: enhancement is performed by the Hibernate the application itself runs with, so the two always agree.
+Classes are chosen by their annotations, and may be limited to given packages.
+With `client=true`, classes which access the persistent fields of other classes directly are rewritten too.
+A class which the agent fails to enhance is reported when the `SessionFactory` is built, instead of being used silently without enhancement.
+
+Build-time enhancement remains the recommended approach where a build exists.
+
+See the link:{userGuideBase}#tooling-enhancement-agent[user guide] for details.
+
+[[temporal-preservation]]
+== Preservation of Java Time values
+
+The new `hibernate.type.temporal_preservation` setting enables a strict mode in which Hibernate either preserves a `java.time` value or rejects it.
+A value is preserved when what the database stores is correct according to the database itself, and not merely read back correctly by Hibernate.
+Fractional seconds beyond the precision of the column may still be rounded or truncated,
+and Hibernate does not change the values held by the application to match what is stored.
+The setting is disabled by default:
+
+[source,properties]
+----
+hibernate.type.temporal_preservation=true
+----
+
+While it is disabled, Java Time values are stored and read as before, apart from a few corrections which apply whether or not it is enabled:
+
+* A value stored in two columns keeps the settings declared by its `@Column`, even when that `@Column` gives no name.
+* A timestamp generated in the JVM by `@CurrentTimestamp`, `@CreationTimestamp` or `@UpdateTimestamp` may be stored in two columns.
+A timestamp generated by the database is still rejected for such a value.
+* An `OffsetDateTime`, `ZonedDateTime` or `OffsetTime` stored in two columns may be compared in a query with a value occupying a single column, such as a literal.
+The comparison is by instant, or for an `OffsetTime` by its time at UTC, and ignores the offset or zone.
+* On MySQL, MariaDB and TiDB, `local datetime` in HQL has a precision of microseconds, instead of whole seconds.
+* On Db2 for Linux, UNIX and Windows, a `LocalTime` is passed directly to the JDBC driver when `hibernate.type.java_time_use_direct_jdbc` is enabled.
+
+See the link:{migrationGuide}#temporal-preservation-corrections[migration guide] for those which can affect existing applications.
+
+When it is enabled, each `LocalDate`, `LocalTime`, `LocalDateTime`, `Instant`, `OffsetDateTime`,
+`ZonedDateTime` and `OffsetTime` is exchanged with the JDBC driver in a way which does not depend
+on the default time zone of the JVM, nor on the time zone of the database session.
+A mapping, a value, or a query for which that cannot be guaranteed is rejected, rather than stored
+with a silently different value.
+
+An `OffsetDateTime` or `ZonedDateTime` is stored in a single column where that column keeps the whole value,
+and otherwise in two, the second holding its offset or zone.
+Three new annotations control this: `@TemporalPreservationPolicy` declares what must be preserved of such a value,
+`@TimeZoneRepresentation` selects where its offset or zone is stored,
+and `@TimeZoneAdjustment` declares the zone of an attribute, so that it need not be stored.
+A value read from the database or from the second-level cache is returned in the declared zone, also with an explicit `@Mutability` plan,
+and the Java value which the application assigned is not changed.
+See the link:{userGuideBase}#basic-temporal-preservation[user guide] for details, including which databases and types are supported.

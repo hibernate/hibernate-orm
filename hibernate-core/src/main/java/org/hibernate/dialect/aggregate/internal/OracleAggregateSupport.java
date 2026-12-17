@@ -5,7 +5,6 @@ import org.hibernate.dialect.aggregate.spi.AggregateAuxiliaryObjectRequest;
 import org.hibernate.dialect.aggregate.spi.AggregateSupport;
 import org.hibernate.dialect.aggregate.spi.AggregateUserDefinedArrayType;
 
-import org.hibernate.HibernateException;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.type.internal.OracleArrayJdbcType;
@@ -23,11 +22,9 @@ import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
-import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.type.BasicPluralType;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.SqlTypes;
-import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.jdbc.AggregateJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -43,6 +40,7 @@ import java.util.Map;
 
 import static org.hibernate.dialect.function.array.DdlTypeHelper.getNarrowCastTypeName;
 import static org.hibernate.dialect.function.array.DdlTypeHelper.getTypeName;
+import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.isNullLiteral;
 import static org.hibernate.type.SqlTypes.*;
 
 public class OracleAggregateSupport extends AggregateSupportImpl {
@@ -65,6 +63,9 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 	private static final String XML_QUERY_START = "xmlquery(";
 	private static final String XML_QUERY_SEPARATOR = "' passing ";
 	private static final String XML_QUERY_END = " returning content)";
+	private static final String XML_NULL_GUARD_START = "case when ";
+	private static final String XML_NULL_GUARD_MIDDLE = " is null then null else xmlelement(\"" + XmlHelper.ROOT_TAG + "\",";
+	private static final String XML_NULL_GUARD_END = ") end";
 
 	private final boolean checkConstraintSupport;
 	private final JsonSupport jsonSupport;
@@ -125,8 +126,8 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 								//noinspection unchecked
 								final JdbcLiteralFormatter<Boolean> jdbcLiteralFormatter = (JdbcLiteralFormatter<Boolean>) column.getJdbcMapping().getJdbcType()
 										.getJdbcLiteralFormatter( column.getJdbcMapping().getMappedJavaType() );
-								final Dialect dialect = typeConfiguration.getCurrentBaseSqlTypeIndicators().getDialect();
-								final WrapperOptions wrapperOptions = getWrapperOptions( typeConfiguration );
+								final var wrapperOptions = typeConfiguration.getWrapperOptions();
+								final var dialect = wrapperOptions.getDialect();
 								final String trueLiteral = jdbcLiteralFormatter.toJdbcLiteral( true, dialect, wrapperOptions );
 								final String falseLiteral = jdbcLiteralFormatter.toJdbcLiteral( false, dialect, wrapperOptions );
 								return template.replace(
@@ -275,8 +276,8 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 						//noinspection unchecked
 						final JdbcLiteralFormatter<Boolean> jdbcLiteralFormatter = (JdbcLiteralFormatter<Boolean>) column.getJdbcMapping().getJdbcType()
 								.getJdbcLiteralFormatter( column.getJdbcMapping().getMappedJavaType() );
-						final Dialect dialect = typeConfiguration.getCurrentBaseSqlTypeIndicators().getDialect();
-						final WrapperOptions wrapperOptions = getWrapperOptions( typeConfiguration );
+						final var wrapperOptions = typeConfiguration.getWrapperOptions();
+						final var dialect = wrapperOptions.getDialect();
 						final String trueLiteral = jdbcLiteralFormatter.toJdbcLiteral( true, dialect, wrapperOptions );
 						final String falseLiteral = jdbcLiteralFormatter.toJdbcLiteral( false, dialect, wrapperOptions );
 						return template.replace(
@@ -318,7 +319,8 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 					case SQLXML:
 						return template.replace(
 								placeholder,
-								XML_EXTRACT_START + xmlExtractArguments( aggregateParentReadExpression, columnExpression + "/*" ) + "))"
+								nullPreservingXmlExtract( "xmlquery("
+										+ xmlExtractArguments( aggregateParentReadExpression, columnExpression + "/*" ) + ")" )
 						);
 					case XML_ARRAY:
 						if ( typeConfiguration.getCurrentBaseSqlTypeIndicators().isXmlFormatMapperLegacyFormatEnabled() ) {
@@ -352,17 +354,33 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 		throw new IllegalArgumentException( "Unsupported aggregate SQL type: " + aggregateColumnTypeCode );
 	}
 
-	private static WrapperOptions getWrapperOptions(TypeConfiguration typeConfiguration) {
-		try {
-			return typeConfiguration.getWrapperOptions();
+	private static String nullPreservingXmlExtract(String query) {
+		// XMLELEMENT turns a missing child into <e/>. Guard the child query so
+		// aggregate projections and SQL null predicates retain its nullness.
+		return XML_NULL_GUARD_START + query + XML_NULL_GUARD_MIDDLE + query + XML_NULL_GUARD_END;
+	}
+
+	private static String unwrapXmlNullGuard(String expression) {
+		if ( expression.startsWith( XML_NULL_GUARD_START ) && expression.endsWith( XML_NULL_GUARD_END ) ) {
+			// Recognize only our exact generated shape, whose query occurs twice.
+			// This avoids parsing SQL or finding delimiters inside the parent query.
+			final int queryLength = (expression.length() - XML_NULL_GUARD_START.length()
+					- XML_NULL_GUARD_MIDDLE.length() - XML_NULL_GUARD_END.length()) / 2;
+			if ( queryLength > 0 ) {
+				final String query = expression.substring( XML_NULL_GUARD_START.length(),
+						XML_NULL_GUARD_START.length() + queryLength );
+				if ( expression.equals( nullPreservingXmlExtract( query ) ) ) {
+					return "xmlelement(\"" + XmlHelper.ROOT_TAG + "\"," + query + ")";
+				}
+			}
 		}
-		catch (HibernateException e) {
-			// before we have a SessionFactory, no useful WrapperOptions to pass
-			return null;
-		}
+		return expression;
 	}
 
 	private static String xmlExtractArguments(String aggregateParentReadExpression, String xpathFragment) {
+		// Compose paths against the original document, not nested CASE wrappers.
+		// Otherwise each additional aggregate level duplicates the parent SQL.
+		aggregateParentReadExpression = unwrapXmlNullGuard( aggregateParentReadExpression );
 		final String extractArguments;
 		int separatorIndex;
 		if ( aggregateParentReadExpression.startsWith( XML_EXTRACT_START )
@@ -499,8 +517,8 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 					//noinspection unchecked
 					final JdbcLiteralFormatter<Boolean> jdbcLiteralFormatter = (JdbcLiteralFormatter<Boolean>) jdbcMapping.getJdbcType()
 							.getJdbcLiteralFormatter( jdbcMapping.getMappedJavaType() );
-					final Dialect dialect = typeConfiguration.getCurrentBaseSqlTypeIndicators().getDialect();
-					final WrapperOptions wrapperOptions = getWrapperOptions( typeConfiguration );
+					final var wrapperOptions = typeConfiguration.getWrapperOptions();
+					final var dialect = wrapperOptions.getDialect();
 					final String trueLiteral = jdbcLiteralFormatter.toJdbcLiteral( true, dialect, wrapperOptions );
 					final String falseLiteral = jdbcLiteralFormatter.toJdbcLiteral( false, dialect, wrapperOptions );
 					sqlAppender.append( "decode(" );
@@ -555,8 +573,8 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 				//noinspection unchecked
 				final JdbcLiteralFormatter<Boolean> jdbcLiteralFormatter = (JdbcLiteralFormatter<Boolean>) jdbcMapping.getJdbcType()
 						.getJdbcLiteralFormatter( jdbcMapping.getMappedJavaType() );
-				final Dialect dialect = typeConfiguration.getCurrentBaseSqlTypeIndicators().getDialect();
-				final WrapperOptions wrapperOptions = getWrapperOptions( typeConfiguration );
+				final var wrapperOptions = typeConfiguration.getWrapperOptions();
+				final var dialect = wrapperOptions.getDialect();
 				final String trueLiteral = jdbcLiteralFormatter.toJdbcLiteral( true, dialect, wrapperOptions );
 				final String falseLiteral = jdbcLiteralFormatter.toJdbcLiteral( false, dialect, wrapperOptions );
 				return "decode(" + customWriteExpression + "," + trueLiteral + ",'true'," + falseLiteral + ",'false')";
@@ -836,7 +854,7 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 			// since we don't know how the custom write expression looks like where this is embedded,
 			// so we have to be pessimistic and avoid ambiguities
 			final Expression valueExpression = expression.getValueExpression( selectableMapping );
-			if ( valueExpression instanceof Literal literal && literal.getLiteralValue() == null ) {
+			if ( isNullLiteral( valueExpression ) ) {
 				// Except for the null literal. That is just rendered as-is
 				sb.append( "null" );
 			}

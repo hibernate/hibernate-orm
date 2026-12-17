@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.hibernate.sql.results.graph.Initializer;
+import org.hibernate.sql.results.graph.collection.internal.BagInitializer;
 import org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl;
 
 /**
@@ -21,15 +22,12 @@ public final class InitializersList {
 
 	private final Initializer<?>[] initializers;
 	private final Initializer<?>[] sortedForResolveInstance;
-	private final boolean hasCollectionInitializers;
 
 	private InitializersList(
 			Initializer<?>[] initializers,
-			Initializer<?>[] sortedForResolveInstance,
-			boolean hasCollectionInitializers) {
+			Initializer<?>[] sortedForResolveInstance) {
 		this.initializers = initializers;
 		this.sortedForResolveInstance = sortedForResolveInstance;
-		this.hasCollectionInitializers = hasCollectionInitializers;
 	}
 
 	public Initializer<?>[] getInitializers() {
@@ -51,7 +49,7 @@ public final class InitializersList {
 
 	public static class Builder {
 		private final ArrayList<Initializer<?>> initializers;
-		int nonCollectionInitializersNum = 0;
+		int collectionInitializersNum = 0;
 		int resolveFirstNum = 0;
 
 		public Builder() {
@@ -69,8 +67,8 @@ public final class InitializersList {
 			//This implies performing both checks twice but since they're cheap it's preferrable
 			//to multiple allocations; not least this allows using arrays, which makes iteration
 			//cheaper during the row processing - which is very hot.
-			if ( !initializer.isCollectionInitializer() ) {
-				nonCollectionInitializersNum++;
+			if ( initializer.isCollectionInitializer() ) {
+				collectionInitializersNum++;
 			}
 			if ( initializeFirst( initializer ) ) {
 				resolveFirstNum++;
@@ -87,7 +85,11 @@ public final class InitializersList {
 			int resolveFirstIdx = 0;
 			int resolveLaterIdx = resolveFirstNum;
 			final Initializer<?>[] originalSortInitializers = toArray( initializers );
+			final boolean hasMultipleCollections = collectionInitializersNum > 1;
 			for ( Initializer<?> initializer : originalSortInitializers ) {
+				if ( hasMultipleCollections && initializer instanceof BagInitializer bag ) {
+					bag.resolveOtherCollectionKeys( originalSortInitializers );
+				}
 				if ( initializeFirst( initializer ) ) {
 					sortedForResolveInstance[resolveFirstIdx++] = initializer;
 				}
@@ -95,11 +97,9 @@ public final class InitializersList {
 					sortedForResolveInstance[resolveLaterIdx++] = initializer;
 				}
 			}
-			final boolean hasCollectionInitializers = ( nonCollectionInitializersNum != initializers.size() );
 			return new InitializersList(
 					originalSortInitializers,
-					sortedForResolveInstance,
-					hasCollectionInitializers
+					sortedForResolveInstance
 			);
 		}
 

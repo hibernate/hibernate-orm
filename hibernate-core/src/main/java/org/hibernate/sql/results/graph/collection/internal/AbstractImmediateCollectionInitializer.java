@@ -35,6 +35,7 @@ public abstract class AbstractImmediateCollectionInitializer<Data extends Abstra
 	 * refers to the rows entry in the collection.  null indicates that the collection is empty
 	 */
 	protected final @Nullable DomainResultAssembler<?> collectionValueKeyResultAssembler;
+	@Nullable int[] shallowRowKeyIndexes;
 
 	public static class ImmediateCollectionInitializerData extends CollectionInitializerData {
 
@@ -138,7 +139,8 @@ public abstract class AbstractImmediateCollectionInitializer<Data extends Abstra
 		if ( data.getState() == State.RESOLVED ) {
 			// The state is resolved, so we know a collection instance exists
 			final PersistentCollection<?> collection = castNonNull( data.getCollectionInstance() );
-			if ( collection.wasInitialized() ) {
+			// A property setter can initialize the wrapper while we are still reading its rows.
+			if ( data.responsibility == null && collection.wasInitialized() ) {
 				// The collection was an already initialized instance, so we can set this to initialized
 				// and just resolve sub-initializers
 				resolveFromPreviouslyInitializedInstance( data );
@@ -219,6 +221,10 @@ public abstract class AbstractImmediateCollectionInitializer<Data extends Abstra
 
 	@Override
 	public void resolveInstance(Data data) {
+		resolveAtOwnerChangeset( data, () -> resolveCollectionInstance( data ) );
+	}
+
+	private void resolveCollectionInstance(Data data) {
 		if ( data.getState() == State.KEY_RESOLVED ) {// Being a result initializer means that this collection initializer is for lazy loading,
 			// which has a very high chance that a collection resolved of the previous row is the same for the current row,
 			// so pass that flag as indicator whether to check previous row state.
@@ -346,6 +352,10 @@ public abstract class AbstractImmediateCollectionInitializer<Data extends Abstra
 
 	@Override
 	public void resolveInstance(Object instance, Data data) {
+		resolveAtOwnerChangeset( data, () -> resolveExistingCollectionInstance( instance, data ) );
+	}
+
+	private void resolveExistingCollectionInstance(Object instance, Data data) {
 		assert data.getState() == State.UNINITIALIZED || instance == data.getCollectionInstance();
 		if ( instance == null ) {
 			setMissing( data );
@@ -446,9 +456,13 @@ public abstract class AbstractImmediateCollectionInitializer<Data extends Abstra
 			// the RHS key value of the association - determines if the row contains an element of the initializing collection
 			if ( collectionValueKeyResultAssembler == null || data.collectionValueKey != null ) {
 				// the row contains an element in the collection...
-				data.responsibility.load( data, this );
+				data.responsibility.load( getResultRowIdentifier( data.getRowProcessingState() ), data, this );
 			}
 		}
+	}
+
+	protected @Nullable Object getResultRowIdentifier(RowProcessingState rowProcessingState) {
+		return rowProcessingState.getResultRowIdentifier();
 	}
 
 	@Override
@@ -473,6 +487,13 @@ public abstract class AbstractImmediateCollectionInitializer<Data extends Abstra
 	protected abstract void readCollectionRow(Data data, List<Object> loadingState);
 
 	protected abstract void initializeSubInstancesFromParent(Data data);
+
+	/// Within a collection, a row is identified by its index or map key,
+	/// or by its element in the case of a set. A bag might have no such key.
+	protected @Nullable DomainResultAssembler<?> getRowKeyAssembler() {
+		final var index = getIndexAssembler();
+		return index == null ? getElementAssembler() : index;
+	}
 
 	public abstract @Nullable DomainResultAssembler<?> getIndexAssembler();
 

@@ -65,8 +65,6 @@ dependencies {
 
     //Databases
     testRuntimeOnly libs.jdbc.h2
-    testRuntimeOnly libs.jdbc.derby
-    testRuntimeOnly libs.jdbc.derbyTools
     testRuntimeOnly libs.jdbc.hsqldb
     testRuntimeOnly libs.jdbc.postgresql
     testRuntimeOnly libs.jdbc.edb
@@ -94,6 +92,10 @@ dependencies {
     else if ( db.startsWith( 'mariadb' ) ) {
         testRuntimeOnly libs.jdbc.mariadb
     }
+    else if ( db.startsWith( 'derby' ) ) {
+        testRuntimeOnly libs.jdbc.derby
+        testRuntimeOnly libs.jdbc.derbyTools
+    }
     else if ( db.startsWith( 'firebird' ) ) {
         testRuntimeOnly libs.jdbc.firebird
     }
@@ -120,13 +122,11 @@ dependencies {
     annotationProcessor libs.logging
     annotationProcessor libs.loggingAnnotations
 
-
     constraints {
-        implementation('org.apache.logging.log4j:log4j-core') {
-            version {
-                strictly('[2.17.1, 3[')
-                prefer('2.17.1')
-            }
+        // Raises older versions brought in by other dependencies.
+        // Do not use a version range here: resolving one requires a request to every repository,
+        // and the build fails if any of these requests fails.
+        implementation(libs.test.log4j2) {
             because('CVE-2021-44228, CVE-2021-45046, CVE-2021-45105, CVE-2021-44832: Log4j vulnerable to remote code execution and other critical security vulnerabilities')
         }
     }
@@ -197,9 +197,6 @@ processTestResources {
 tasks.withType( Test.class ).configureEach { test ->
     test.useJUnitPlatform()
 
-    // Byteman needs this property to be set, https://developer.jboss.org/thread/274997
-    test.jvmArgs += ["-Djdk.attach.allowAttachSelf=true"]
-
     test.jvmArgumentProviders.add(
             new HeapDumpPathProvider( path: project.layout.buildDirectory.dir("OOM-dump") )
     )
@@ -225,24 +222,6 @@ tasks.withType( Test.class ).configureEach { test ->
             excludeTestsMatching project.property('excludeTests').toString()
         }
     }
-    if (!skipJacoco) {
-        def coverageReportSuffix = providers.gradleProperty('db').orElse('default')
-                .flatMap { db ->
-                    // Oracle DBs tested on OTP are all using the same db name no matter the version...
-                    // this would be a problem for creating/merging Jacoco reports, hence:
-                    if ("oracle_test_pilot_database" == db) {
-                        return providers.environmentVariable("RDBMS").orElse(db)
-                    } else {
-                        return providers.provider { db }
-                    }
-                }
-        def javaVersion = JavaVersion.current().majorVersion
-        test.jacoco {
-            destinationFile = layout.buildDirectory.file(
-                    coverageReportSuffix.map { db -> "jacoco/report-${db}-jdk${javaVersion}.exec" }
-            ).get().asFile
-        }
-    }
 }
 
 test {
@@ -264,14 +243,6 @@ test {
             events = ["passed", "skipped", "failed"]
             exceptionFormat = 'full'
         }
-    }
-}
-
-// Attach tools JAR to the classpath for byteman tests
-final File toolsJar = file("${System.getProperty('java.home')}/../lib/tools.jar")
-if ( toolsJar.exists() ) {
-    dependencies {
-        testImplementation files( toolsJar )
     }
 }
 
@@ -357,3 +328,51 @@ configurations.configureEach {
     }
 }
 
+
+tasks.register( "ciCheck" ) {
+    // Task used by CI builds
+    group = "verification"
+    description = "Checks for CI environments"
+    dependsOn tasks.check
+}
+
+def ciCompileTask = tasks.register( "ciCompile" ) {
+    // Task used by the CI build which compiles everything once and shares the build cache with the test jobs
+    group = "build"
+    description = "Compiles all source sets"
+}
+sourceSets.configureEach { sourceSet ->
+    ciCompileTask.configure { dependsOn sourceSet.classesTaskName }
+}
+
+tasks.register( "ciDatabaseCheck" ) {
+    // Task used by CI builds testing a database other than the default:
+    // runs only the tests which use the database selected with -Pdb.
+    // Modules whose tests don't use that database override the dependencies.
+    group = "verification"
+    description = "Runs the tests which use the database selected with -Pdb"
+    dependsOn tasks.test
+}
+
+if ( project.hasProperty( "skipDatabaseTests" ) ) {
+    // Used by the CI job which runs every check except the database tests,
+    // which run in the database jobs (ciDatabaseCheck)
+    gradle.taskGraph.whenReady {
+        tasks.ciDatabaseCheck.taskDependencies.getDependencies( null ).each { it.enabled = false }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    if ( it.hasTask( tasks.ciCheck ) || it.hasTask( tasks.ciDatabaseCheck ) || it.hasTask( tasks.ciCompile ) ) {
+        // These are already enforced by the formatChecks task
+        if (tasks.findByName('spotlessApply') != null) {
+            tasks.spotlessApply.enabled = false
+        }
+        if (tasks.findByName('spotlessJavaApply') != null) {
+            tasks.spotlessJavaApply.enabled = false
+        }
+        if (tasks.findByName('enforceRules') != null) {
+            tasks.enforceRules.enabled = false
+        }
+    }
+}

@@ -40,11 +40,9 @@ public class InsertCoordinatorAudit extends AbstractAuditCoordinator implements 
 			@Nonnull Object[] values,
 			@Nonnull SharedSessionContractImplementor session) {
 		final var generatedValues = currentInsertCoordinator.insert( entity, values, session );
-		final var entityEntry = session.getPersistenceContextInternal().getEntry( entity );
-		final var entityKey = entityEntry != null
-				? entityEntry.getEntityKey()
-				: new EntityKey( resolveInsertedIdentifier( entity, null, generatedValues, session ), entityPersister() );
-		enqueueAuditEntry( entityKey, entity, values, ModificationType.ADD, session );
+		// the entry of the entity does not yet have the generated identifier
+		final var id = resolveInsertedIdentifier( entity, null, generatedValues, session );
+		recordModification( new EntityKey( id, entityPersister() ), ModificationType.ADD, session );
 		return generatedValues;
 	}
 
@@ -56,7 +54,8 @@ public class InsertCoordinatorAudit extends AbstractAuditCoordinator implements 
 			@Nonnull Object[] values,
 			@Nonnull SharedSessionContractImplementor session) {
 		final var generatedValues = currentInsertCoordinator.insert( entity, id, values, session );
-		enqueueAuditEntry( resolveEntityKey( entity, resolveInsertedIdentifier( entity, id, generatedValues, session ), session ), entity, values, ModificationType.ADD, session );
+		recordModification( entity, resolveInsertedIdentifier( entity, id, generatedValues, session ),
+				ModificationType.ADD, session );
 		return generatedValues;
 	}
 }

@@ -9,10 +9,13 @@ import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
 
 import jakarta.persistence.EntityGraph;
 import org.hibernate.testing.orm.junit.Jpa;
+import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static java.util.Collections.emptyMap;
+import static java.util.Collections.singletonMap;
 
 
 @Jpa(
@@ -41,6 +44,29 @@ public class EntityGraphsTest extends AbstractEntityGraphTest {
 				"linkToOne(name), linkToOne:GraphParsingTestSubentity(description)", scope );
 		EntityGraph<GraphParsingTestEntity> b = parseGraph( "linkToOne(name, description)", scope );
 		assertThat( EntityGraphs.areEqual( a, b ) ).isFalse();
+	}
+
+	@Test
+	@JiraKey("HHH-16428")
+	public void testNullSubgraphsRequireMatchingKeys() {
+		assertThat( EntityGraphs.areEqual(
+				singletonMap( GraphParsingTestEntity.class, null ),
+				singletonMap( GraphParsingTestEntity.class, null ) ) ).isTrue();
+		assertThat( EntityGraphs.areEqual(
+				singletonMap( GraphParsingTestEntity.class, null ),
+				singletonMap( GraphParsingTestSubentity.class, null ) ) ).isFalse();
+		assertThat( EntityGraphs.areEqual(
+				singletonMap( GraphParsingTestSubentity.class, null ),
+				singletonMap( GraphParsingTestEntity.class, null ) ) ).isFalse();
+	}
+
+	@Test
+	@JiraKey("HHH-16428")
+	public void testMissingAndNullSubgraphsDiffer() {
+		assertThat( EntityGraphs.areEqual(
+				emptyMap(), singletonMap( GraphParsingTestEntity.class, null ) ) ).isFalse();
+		assertThat( EntityGraphs.areEqual(
+				singletonMap( GraphParsingTestEntity.class, null ), emptyMap() ) ).isFalse();
 	}
 
 

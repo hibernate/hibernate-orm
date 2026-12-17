@@ -18,9 +18,11 @@ import static javax.lang.model.type.TypeKind.VOID;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.processor.util.Constants.COMPLETION_STAGE;
 import static org.hibernate.processor.util.Constants.HIB_STATELESS_SESSION;
+import static org.hibernate.processor.util.Constants.JAVA_OBJECT;
 import static org.hibernate.processor.util.Constants.LIST;
 import static org.hibernate.processor.util.Constants.NONNULL;
 import static org.hibernate.processor.util.Constants.UNI;
+import static org.hibernate.processor.util.Constants.UNI_VOID;
 import static org.hibernate.processor.util.TypeUtils.resolveTypeName;
 
 public class LifecycleMethod extends AbstractAnnotatedMethod {
@@ -326,7 +328,9 @@ public class LifecycleMethod extends AbstractAnnotatedMethod {
 				if ( isReactive() ) {
 					declaration
 							.append("All")
-							.append("((Object[]) ")
+							.append("((")
+							.append(annotationMetaEntity.importType(JAVA_OBJECT + "[]"))
+							.append(") ")
 							.append(parameterName)
 							.append(")");
 				}
@@ -454,7 +458,8 @@ public class LifecycleMethod extends AbstractAnnotatedMethod {
 
 	private void preamble(StringBuilder declaration) {
 		declaration
-				.append("\n@Override\n");
+				.append('\n');
+		overrideAnnotation( declaration );
 		returnNonnull( declaration );
 		declaration
 				.append("public ")
@@ -572,7 +577,7 @@ public class LifecycleMethod extends AbstractAnnotatedMethod {
 			return resolveAsString(method.getReturnType());
 		}
 		else {
-			return isReactive() ? annotationMetaEntity.importType(UNI) + "<Void>" : "void";
+			return isReactive() ? annotationMetaEntity.importType(UNI_VOID) : "void";
 		}
 	}
 

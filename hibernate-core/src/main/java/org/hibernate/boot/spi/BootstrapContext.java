@@ -15,6 +15,7 @@ import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.scan.spi.Scanner;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.extension.spi.Extensible;
 import org.hibernate.jpa.spi.MutableJpaCompliance;
 import org.hibernate.metamodel.spi.ManagedTypeRepresentationResolver;
 import org.hibernate.models.spi.ModelsContext;
@@ -35,7 +36,7 @@ import org.hibernate.type.spi.TypeConfiguration;
  * @author Steve Ebersole
  */
 @Incubating(since = "6.0")
-public interface BootstrapContext {
+public interface BootstrapContext extends Extensible {
 	/**
 	 * The service registry available to bootstrapping
 	 */

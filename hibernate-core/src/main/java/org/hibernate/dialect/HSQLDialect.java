@@ -91,6 +91,13 @@ import org.hibernate.dialect.sql.ast.spi.OptionalTableUpdateOperationRequest;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractors;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
+import org.hibernate.dialect.type.internal.StandardTemporalPreservations;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.JdbcType;
+import org.hibernate.type.descriptor.jdbc.OffsetDateTimeJdbcType;
+import org.hibernate.type.descriptor.jdbc.OffsetTimeJdbcType;
+import org.hibernate.type.descriptor.jdbc.TimestampUtcAsJdbcTimestampJdbcType;
 import org.hibernate.type.spi.TypeConfiguration;
 
 import java.sql.SQLException;
@@ -103,7 +110,7 @@ import static org.hibernate.type.SqlTypes.DOUBLE;
 import static org.hibernate.type.SqlTypes.NCLOB;
 
 /**
- * A {@linkplain Dialect SQL dialect} for HSQLDB (HyperSQL) 2.6.1 and above.
+ * A {@linkplain Dialect SQL dialect} for HSQLDB (HyperSQL) 2.7.4 and above.
  * <p>
  * This dialect does not support HSQLDB's {@code MVCC} transaction control mode.
  * <p>
@@ -137,18 +144,78 @@ public class HSQLDialect extends Dialect implements CurrentTemporalSupport, Temp
 	public CurrentTemporalSupport getCurrentTemporalSupport() {
 		return this;
 	}
+
+	/// What has been established for HSQLDB with its own JDBC driver.
+	///
+	/// HSQLDB uses the Julian calendar before 15 October 1582. A date, or a
+	/// date and time, which the driver is handed directly is moved to that
+	/// calendar as it is written, and is not moved back as it is read, so
+	/// only values from 15 October 1582 are qualified. There is no restriction
+	/// on a time of day.
+	///
+	/// An `Instant` is stored in a TIMESTAMP column, which knows of no time
+	/// zone, as its date and time at UTC, by convention. An `OffsetDateTime`
+	/// is stored in a TIMESTAMP WITH TIME ZONE column, and an `OffsetTime` in
+	/// a TIME WITH TIME ZONE column, both of which keep the offset to the
+	/// second. An `OffsetDateTime` is written with its own offset, in which
+	/// its date may fall before 15 October 1582 while its date at UTC does
+	/// not, so it is qualified from 1583.
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public TemporalPreservation getTemporalPreservation(JavaType<?> javaType, JdbcType jdbcType) {
+		var preservation = StandardTemporalPreservations.directLocal(
+				javaType,
+				jdbcType,
+				StandardTemporalPreservations.GREGORIAN_START
+		);
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.directLocalTime( javaType, jdbcType );
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.instant(
+					javaType,
+					jdbcType,
+					TimestampUtcAsJdbcTimestampJdbcType.class,
+					TemporalPreservation.InstantBasis.UTC_CONVENTION,
+					StandardTemporalPreservations.GREGORIAN_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// the column keeps the offset, to the second, but not a region
+			preservation = StandardTemporalPreservations.offsetOrZoned(
+					javaType,
+					jdbcType,
+					OffsetDateTimeJdbcType.class,
+					TemporalPreservation.Level.SUPPORTED,
+					StandardTemporalPreservations.TIMESTAMP_READ_SAFE_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// the column keeps the time and the offset, to the second
+			preservation = StandardTemporalPreservations.offsetTime(
+					javaType,
+					jdbcType,
+					OffsetTimeJdbcType.class,
+					TemporalPreservation.Level.SUPPORTED
+			);
+		}
+		return preservation;
+	}
 	private static final SequenceInformationExtractor SEQUENCE_INFORMATION_EXTRACTOR =
 			SequenceInformationExtractors.builder( "select * from information_schema.sequences" )
 					.startValueColumn( "start_with" )
 					.build();
 
-	private static final DatabaseVersion MINIMUM_VERSION = DatabaseVersion.make( 2, 6, 1 );
+	private static final DatabaseVersion MINIMUM_VERSION = DatabaseVersion.make( 2, 7, 4 );
 	private final UniqueDelegate uniqueDelegate = UniqueDelegates.createTable( this );
-	private final HSQLIdentityColumnSupport identityColumnSupport;
+	private final CteSupport cteSupport = CteSupport.builder()
+			.placement( CteSupport.Placement.TOP_LEVEL )
+			.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
+			.supportsRecursiveClauseArrayAndRowEmulation( false )
+			.build();
 
 	public HSQLDialect(DialectResolutionInfo info) {
 		super( info );
-		this.identityColumnSupport = new HSQLIdentityColumnSupport( getVersion() );
 	}
 
 	public HSQLDialect() {
@@ -157,7 +224,6 @@ public class HSQLDialect extends Dialect implements CurrentTemporalSupport, Temp
 
 	public HSQLDialect(DatabaseVersion version) {
 		super( version );
-		this.identityColumnSupport = new HSQLIdentityColumnSupport( getVersion() );
 	}
 
 	@Override
@@ -269,12 +335,10 @@ public class HSQLDialect extends Dialect implements CurrentTemporalSupport, Temp
 
 		registerArrayFunctions( functionFactory );
 
-		if ( getVersion().isSameOrAfter( 2, 7 ) ) {
-			functionFactory.jsonObject_hsqldb();
-			functionFactory.jsonArray_hsqldb();
-			functionFactory.jsonArrayAgg_hsqldb();
-			functionFactory.jsonObjectAgg_h2();
-		}
+		functionFactory.jsonObject_hsqldb();
+		functionFactory.jsonArray_hsqldb();
+		functionFactory.jsonArrayAgg_hsqldb();
+		functionFactory.jsonObjectAgg_h2();
 
 		functionFactory.unnest( "c1", "c2" );
 		functionFactory.generateSeries_recursive( getMaximumSeriesSize(), true, false );
@@ -345,6 +409,14 @@ public class HSQLDialect extends Dialect implements CurrentTemporalSupport, Temp
 	@SPI({ USE, IMPLEMENT })
 	public String currentTimestampWithTimeZone() {
 		return "current_timestamp";
+	}
+
+	@Override
+	public String currentUtcTimestamp() {
+		// cast to a timestamp without a time zone, which is what it is compared with:
+		// left with its time zone, the column it is compared with would be read in
+		// the time zone of the session
+		return "cast(current_timestamp at time zone interval '0:00' hour to minute as timestamp)";
 	}
 
 	@Override
@@ -492,6 +564,7 @@ public class HSQLDialect extends Dialect implements CurrentTemporalSupport, Temp
 	public PredicateSupport getPredicateSupport() {
 		return PredicateSupport.builder( super.getPredicateSupport() )
 				.capability( PredicateSupport.Capability.DISTINCT_FROM, true )
+				.capability( PredicateSupport.Capability.BOOLEAN_EXPRESSION, true )
 				.build();
 	}
 
@@ -672,20 +745,16 @@ public class HSQLDialect extends Dialect implements CurrentTemporalSupport, Temp
 
 	@Override
 	public CteSupport getCteSupport() {
-		return CteSupport.builder()
-				.placement( CteSupport.Placement.TOP_LEVEL )
-				.recursiveFeature(
-						CteSupport.RecursiveFeature.RECURSIVE,
-						getVersion().isSameOrAfter( 2 )
-				)
-				.supportsRecursiveClauseArrayAndRowEmulation( false )
-				.build();
+		return cteSupport;
 	}
 
 	@Override
 	public ExpressionCoercionSupport getExpressionCoercionSupport() {
 		return ExpressionCoercionSupport.builder()
 				.requirements( ExpressionCoercionSupport.Requirement.CAST_INTEGER_DIVISION_TO_FLOAT )
+				.requirements(
+						ExpressionCoercionSupport.Requirement.TYPED_ARITHMETIC_OPERANDS
+				)
 				.build();
 	}
 
@@ -696,7 +765,7 @@ public class HSQLDialect extends Dialect implements CurrentTemporalSupport, Temp
 
 	@Override
 	public IdentityColumnSupport getIdentityColumnSupport() {
-		return identityColumnSupport;
+		return HSQLIdentityColumnSupport.INSTANCE;
 	}
 
 	@Override

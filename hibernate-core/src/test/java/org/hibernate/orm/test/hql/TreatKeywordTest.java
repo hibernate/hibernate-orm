@@ -2,10 +2,13 @@ package org.hibernate.orm.test.hql;
 
 
 
+import org.hibernate.community.dialect.CUBRIDDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
+import org.hibernate.testing.orm.junit.VersionMatchMode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * @see org.hibernate.orm.test.jpa.ql.TreatKeywordTest
  */
 @SuppressWarnings("JUnitMalformedDeclaration")
-@DomainModel(xmlMappings = "org/hibernate/orm/test/hql/Animal.hbm.xml")
+@DomainModel(xmlMappings = "org/hibernate/orm/test/hql/Animal.orm.xml")
 @SessionFactory
 public class TreatKeywordTest {
 	@AfterEach
@@ -30,6 +33,7 @@ public class TreatKeywordTest {
 
 	@Test
 	@JiraKey( value = "HHH-9342" )
+	@SkipForDialect(dialectClass = CUBRIDDialect.class, majorVersion = 10, minorVersion = 2, versionMatchMode = VersionMatchMode.SAME_OR_OLDER, reason = "CUBRID 10.2 cannot plan the joined-inheritance outer-join tree rendered for 'member of treat(...)' (Outer join query optimization failed)")
 	public void memberOfTreatTest(SessionFactoryScope factoryScope) {
 		// prepare test data
 		factoryScope.inTransaction( (s) -> {

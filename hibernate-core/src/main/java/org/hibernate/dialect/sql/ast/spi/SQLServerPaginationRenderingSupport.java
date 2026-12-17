@@ -12,6 +12,11 @@ public final class SQLServerPaginationRenderingSupport implements PaginationRend
 	public static final SQLServerPaginationRenderingSupport MODERN =
 			new SQLServerPaginationRenderingSupport( true, true );
 
+	/// SQL Server requires an `order by` before `offset`, and an `offset` before
+	/// `fetch`.
+	private static final PaginationRenderingPlan OFFSET_FETCH =
+			new PaginationRenderingPlan.OffsetFetch( true, true, true );
+
 	private final boolean supportsOffsetInTop;
 	private final boolean supportsOffsetFetchClause;
 
@@ -30,9 +35,14 @@ public final class SQLServerPaginationRenderingSupport implements PaginationRend
 
 		final boolean rowsOnly = request.fetchClauseType() == null
 				|| request.fetchClauseType() == FetchClauseType.ROWS_ONLY;
-		if ( request.queryPart() instanceof QueryGroup ) {
+		if ( request.queryPart() instanceof QueryGroup queryGroup ) {
+			if ( supportsOffsetFetchClause && !queryGroup.isRoot() ) {
+				// In subqueries, SQL Server applies OFFSET/FETCH to the last set operand,
+				// instead of the whole group. Apply both bounds using row numbering.
+				return new PaginationRenderingPlan.Window( true );
+			}
 			return supportsOffsetFetchClause && rowsOnly
-					? new PaginationRenderingPlan.OffsetFetch( true )
+					? OFFSET_FETCH
 					: new PaginationRenderingPlan.Window( !rowsOnly );
 		}
 
@@ -45,6 +55,6 @@ public final class SQLServerPaginationRenderingSupport implements PaginationRend
 				|| !querySpec.hasSortSpecifications() && querySpec.getSelectClause().isDistinct() ) {
 			return new PaginationRenderingPlan.Window( !rowsOnly );
 		}
-		return new PaginationRenderingPlan.OffsetFetch( true );
+		return OFFSET_FETCH;
 	}
 }

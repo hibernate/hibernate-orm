@@ -51,7 +51,7 @@ public class PreparedStatementGroupSingleTable extends AbstractPreparedStatement
 
 	@Override
 	public boolean canRetry() {
-		return jdbcMutation.canRetry();
+		return jdbcMutation.getExpectation().canRetry();
 	}
 
 	@Override

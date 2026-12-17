@@ -4,7 +4,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+
+import jakarta.annotation.Nullable;
 
 import org.hibernate.HibernateException;
 import org.hibernate.Internal;
@@ -41,6 +44,7 @@ import org.hibernate.sql.results.jdbc.internal.JdbcValuesSourceProcessingStateSt
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMappingProducer;
 import org.hibernate.sql.results.spi.ListResultsConsumer;
 import org.hibernate.sql.results.spi.RowReader;
+import org.hibernate.type.Type;
 
 import static java.util.Collections.unmodifiableList;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
@@ -49,6 +53,7 @@ import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.sql.spi.mutation.MutationType.INSERT;
 import static org.hibernate.sql.spi.mutation.MutationType.UPDATE;
 import static org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingOptions.NO_OPTIONS;
+import static org.hibernate.type.ForeignKeyDirection.FROM_PARENT;
 
 /**
  * Factory and helper methods for {@link GeneratedValuesMutationDelegate} framework.
@@ -90,6 +95,18 @@ public class GeneratedValuesHelper {
 			EntityPersister persister,
 			EventType timing,
 			SharedSessionContractImplementor session) throws SQLException {
+		return getGeneratedValues( resultSet, statement, persister, timing, session, null );
+	}
+
+	/// Reads generated values, allowing a mutation's result checker to report a more
+	/// specific failure before the generic missing-generated-values diagnostic.
+	public static GeneratedValues getGeneratedValues(
+			ResultSet resultSet,
+			PreparedStatement statement,
+			EntityPersister persister,
+			EventType timing,
+			SharedSessionContractImplementor session,
+			Runnable emptyResultHandler) throws SQLException {
 		if ( resultSet == null ) {
 			return null;
 		}
@@ -105,7 +122,7 @@ public class GeneratedValuesHelper {
 		}
 
 		final var generatedValues = new GeneratedValuesImpl( generatedProperties );
-		final var results = readGeneratedValues( resultSet, statement, persister, mappingProducer, session );
+		final var results = readGeneratedValues( resultSet, statement, persister, mappingProducer, session, emptyResultHandler );
 
 		if ( CORE_LOGGER.isDebugEnabled() ) {
 			CORE_LOGGER.extractedGeneratedValues(
@@ -138,7 +155,8 @@ public class GeneratedValuesHelper {
 			PreparedStatement statement,
 			EntityPersister persister,
 			JdbcValuesMappingProducer mappingProducer,
-			SharedSessionContractImplementor session) {
+			SharedSessionContractImplementor session,
+			Runnable emptyResultHandler) {
 		final var factory = session.getFactory();
 		final var executionContext = new BaseExecutionContext( session );
 		final var directResultSetAccess =
@@ -168,6 +186,9 @@ public class GeneratedValuesHelper {
 				ListResultsConsumer.<Object[]>instance( ListResultsConsumer.UniqueSemantic.NONE )
 						.consume( jdbcValues, session, NO_OPTIONS, valuesProcessingState, rowProcessingState, rowReader );
 		if ( results.isEmpty() ) {
+			if ( emptyResultHandler != null ) {
+				emptyResultHandler.run();
+			}
 			throw new HibernateException( "The database returned no natively generated values : "
 											+ persister.getNavigableRole().getFullPath() );
 		}
@@ -462,5 +483,25 @@ public class GeneratedValuesHelper {
 						? identifierTable.getInsertDetails()
 						: identifierTable.getUpdateDetails();
 		return mutationDetails.getCustomSql() == null;
+	}
+
+	/**
+	 * Copy a generated value of a mutable attribute, for example an embeddable,
+	 * into the instance the entity already holds, so that references to that
+	 * instance remain valid. Only values mapped to columns of the entity are
+	 * copied, leaving collections and inverse associations of an embeddable
+	 * as they are.
+	 *
+	 * @return the value to assign to the attribute of the entity
+	 */
+	public static @Nullable Object copyGeneratedValue(
+			Type type,
+			@Nullable Object generatedValue,
+			@Nullable Object currentValue,
+			Object entity,
+			SharedSessionContractImplementor session) {
+		return currentValue == null
+				? generatedValue
+				: type.replace( generatedValue, currentValue, session, entity, new IdentityHashMap<>(), FROM_PARENT );
 	}
 }

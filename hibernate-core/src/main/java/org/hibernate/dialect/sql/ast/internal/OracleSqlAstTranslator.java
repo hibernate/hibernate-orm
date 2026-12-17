@@ -10,6 +10,7 @@ import org.hibernate.SPI;
 import org.hibernate.dialect.sql.ast.spi.DerivedTableRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.InsertConflictRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.PaginationRenderingPlan;
+import org.hibernate.dialect.sql.ast.spi.PaginationRenderingRequest;
 import org.hibernate.dialect.sql.ast.spi.PaginationRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.QueryMutationRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorWithMerge;
@@ -24,7 +25,9 @@ import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
+import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.query.IllegalQueryOperationException;
+import org.hibernate.query.sqm.CastType;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.common.FrameExclusion;
@@ -36,7 +39,6 @@ import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.sql.ast.spi.query.cte.CteMaterialization;
 import org.hibernate.sql.ast.spi.query.cte.CteStatement;
-import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.FunctionExpression;
@@ -47,10 +49,12 @@ import org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.FromClause;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.QueryPartTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.UnionTableGroup;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.predicate.InArrayPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QueryGroup;
@@ -107,13 +111,37 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 	@Override
 	protected void renderDmlTargetTableExpression(NamedTableReference tableReference) {
 		super.renderDmlTargetTableExpression( tableReference );
-		if ( getClauseStack().getCurrent() != Clause.INSERT ) {
+		if ( getCurrentClause() != Clause.INSERT ) {
 			renderTableReferenceIdentificationVariable( tableReference );
 		}
 	}
 
+	// Oracle caches scalar subqueries for equal inputs. Give transformations
+	// which require a fresh result for each row a reference to the outer row.
 	@Override
-	public void visitInArrayPredicate(InArrayPredicate inArrayPredicate) {
+	protected ColumnReference getUpdateTargetRowIdentifier() {
+		final var target = getCurrentDmlStatement().getTargetTable();
+		final var alias = target.getIdentificationVariable();
+		final var type = getSessionFactory().getTypeConfiguration().getBasicTypeRegistry()
+				.resolve( Object.class, getDialect().getRowIdSupport().sqlTypeCode() );
+		return new ColumnReference( alias == null ? target.getTableExpression() : alias, "rowid", false, null, type );
+	}
+
+	@Override
+	protected ColumnReference getInsertSourceRowIdentifier() {
+		return new ColumnReference( "src_", "rn_", false, null, getIntegerType() );
+	}
+
+	@Override
+	protected void renderTransformedInsertTable(QueryPartTableReference source) {
+		// Number the result rows after DISTINCT, grouping, and set operations.
+		appendSql( "(select src_.*,rownum rn_ from " );
+		super.renderTransformedInsertTable( source );
+		appendSql( ") src_" );
+	}
+
+	@Override
+	protected void renderInArrayPredicate(InArrayPredicate inArrayPredicate) {
 		// column in (select column_value from(?) )
 		inArrayPredicate.getTestExpression().accept( this );
 		appendSql( " in (select column_value from table(" );
@@ -138,20 +166,9 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 
 		LockStrategy strategy = super.determineLockingStrategy( querySpec, followOnStrategy );
 
-		// Oracle also doesn't support locks with set operators
+		// Oracle doesn't support locks with set operators either; the base handles a
+		// query spec within a query group, this handles a union table group in the FROM clause.
 		// See https://docs.oracle.com/cd/B19306_01/server.102/b14200/statements_10002.htm#i2066346
-		if ( strategy != LockStrategy.FOLLOW_ON && isPartOfQueryGroup() ) {
-			if ( followOnStrategy == Locking.FollowOn.DISALLOW ) {
-				throw new IllegalQueryOperationException( "Locking with set operators is not supported" );
-			}
-			else if ( followOnStrategy == Locking.FollowOn.IGNORE ) {
-				strategy = LockStrategy.NONE;
-			}
-			else {
-				strategy = LockStrategy.FOLLOW_ON;
-			}
-		}
-
 		if ( strategy != LockStrategy.FOLLOW_ON && hasSetOperations( querySpec ) ) {
 			if ( followOnStrategy == Locking.FollowOn.DISALLOW ) {
 				throw new IllegalQueryOperationException( "Locking with set operators is not supported" );
@@ -185,14 +202,6 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 		return querySpec.getFromClause().queryTableGroups( group -> group instanceof UnionTableGroup ? group : null ) != null;
 	}
 
-	private boolean isPartOfQueryGroup() {
-		return getQueryPartStack().findCurrentFirst( OracleSqlAstTranslator::partIsQueryGroup ) != null;
-	}
-
-	private static QueryPart partIsQueryGroup(final QueryPart part) {
-		return part instanceof QueryGroup ? part : null;
-	}
-
 	@Override
 	protected boolean shouldEmulateLateralWithIntersect(QueryPart queryPart) {
 		// On Oracle 11 where there is no lateral support,
@@ -202,14 +211,39 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 
 	@Override
 	protected PaginationRenderingSupport getPaginationRenderingSupport() {
+		return PaginationRenderingSupport.withValidation( paginationPlanSelection(), this::validatePaginationRequest );
+	}
+
+	private void validatePaginationRequest(PaginationRenderingRequest request) {
+		if ( !isRowNumberingCurrentQueryPart() && !supportsOffsetFetchClause() ) {
+			assertRowsOnlyFetchClauseType( request.queryPart() );
+		}
+	}
+
+	private PaginationRenderingSupport paginationPlanSelection() {
 		return request -> {
+			final QueryPart queryPart = request.queryPart();
+			if ( supportsOffsetFetchClause()
+					&& request.isNestedInQueryGroup()
+					&& queryPart.hasSortSpecifications()
+					&& ( queryPart.isRoot() && !request.usesQueryOptionsLimit()
+							|| !queryPart.hasOffsetOrFetchClause() ) ) {
+				// If the query part has a query group parent, no offset/fetch clause, but an order by clause,
+				// then we must render "offset 0 rows" as that is needed for the SQL to be valid
+				return new PaginationRenderingPlan.ZeroOffset();
+			}
 			if ( !request.hasOffset() && !request.hasFetch() ) {
 				return new PaginationRenderingPlan.OffsetFetch( true );
+			}
+			if ( getDialect().getVersion().getDatabaseMajorVersion() == 21
+					&& request.queryPart() instanceof QueryGroup queryGroup && !queryGroup.isRoot() ) {
+				// OFFSET/FETCH on a nested query group can crash Oracle 21c (ORA-03113).
+				return new PaginationRenderingPlan.Window( true );
 			}
 			if ( !supportsOffsetFetchClause()
 					// Work around an Oracle segmentation fault for insert queries with a plain query group and fetch clause.
 					|| request.queryPart() instanceof QueryGroup
-							&& getClauseStack().isEmpty()
+							&& getCurrentClause() == null
 							&& getStatement() instanceof InsertSelectStatement ) {
 				return new PaginationRenderingPlan.Window( true );
 			}
@@ -228,7 +262,7 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 	}
 
 	@Override
-	public void visitQuerySpec(QuerySpec querySpec) {
+	protected void renderQuerySpec(QuerySpec querySpec) {
 		final LockOptions lockOptions = getLockOptions();
 		final Locking.FollowOn followOnStrategy = lockOptions == null
 				? Locking.FollowOn.ALLOW
@@ -248,10 +282,10 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 			fetchClauseType = querySpec.getFetchClauseType();
 		}
 		if ( identifierMappingForLockingWrapper == null ) {
-			super.visitQuerySpec( querySpec );
+			super.renderQuerySpec( querySpec );
 		}
 		else {
-			super.visitQuerySpec(
+			super.renderQuerySpec(
 					createLockingWrapper(
 							querySpec,
 							offsetExpression,
@@ -260,8 +294,7 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 							identifierMappingForLockingWrapper
 					)
 			);
-			// Render the for update clause for the original query spec, because the locking wrapper is marked as non-root
-			visitForUpdateClause( querySpec );
+			// the locking wrapper is the locking target, so its rendering includes the locking clause
 		}
 	}
 
@@ -321,7 +354,7 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 		// We only need a locking wrapper for very simple queries
 		if ( canApplyLockingWrapper( querySpec )
 				// There must be the need for locking in this query
-				&& needsLocking( querySpec )
+				&& needsLocking()
 				// The query uses some sort of pagination which makes the wrapper necessary
 				&& needsLockingWrapper( querySpec, followOnStrategy )
 				// The query may not have a group by, having and distinct clause, or use aggregate functions,
@@ -356,27 +389,6 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 	}
 
 	@Override
-	public void visitOffsetFetchClause(QueryPart queryPart) {
-		if ( !isRowNumberingCurrentQueryPart() ) {
-			if ( supportsOffsetFetchClause() ) {
-				if ( getQueryPartStack().depth() > 1 && queryPart.hasSortSpecifications()
-						&& getQueryPartStack().peek( 1 ) instanceof QueryGroup
-						&& ( queryPart.isRoot() && !hasLimit() || !queryPart.hasOffsetOrFetchClause() ) ) {
-					// If the current query part has a query group parent, no offset/fetch clause, but an order by clause,
-					// then we must render "offset 0 rows" as that is needed for the SQL to be valid
-					appendSql( " offset 0 rows" );
-				}
-				else {
-					renderOffsetFetchClause( queryPart, true );
-				}
-			}
-			else {
-				assertRowsOnlyFetchClauseType( queryPart );
-			}
-		}
-	}
-
-	@Override
 	protected void renderRowNumber(SelectClause selectClause, QueryPart queryPart) {
 		if ( !queryPart.hasSortSpecifications() ) {
 			// Oracle doesn't allow an empty over clause for the row_number() function
@@ -390,7 +402,7 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 	}
 
 	@Override
-	public void visitOver(Over<?> over) {
+	protected void renderOver(Over<?> over) {
 		final Expression expression = over.getExpression();
 		if ( expression instanceof FunctionExpression functionExpression
 				&& "row_number".equals( functionExpression.getFunctionName() ) ) {
@@ -404,11 +416,18 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 				return;
 			}
 		}
-		super.visitOver( over );
+		super.renderOver( over );
 	}
 
 	@Override
 	protected void renderComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
+		if ( ( isJsonExpression( lhs ) || isJsonExpression( rhs ) )
+				&& ( operator == ComparisonOperator.EQUAL || operator == ComparisonOperator.NOT_EQUAL
+						|| operator == ComparisonOperator.DISTINCT_FROM
+						|| operator == ComparisonOperator.NOT_DISTINCT_FROM ) ) {
+			renderJsonComparison( lhs, operator, rhs );
+			return;
+		}
 		final JdbcMappingContainer lhsExpressionType = lhs.getExpressionType();
 		if ( lhsExpressionType == null || lhsExpressionType.getJdbcTypeCount() != 1 ) {
 			renderComparisonEmulateDecode( lhs, operator, rhs );
@@ -437,6 +456,18 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 				rhs.accept( this );
 				appendSql( "),'/*[local-name()=''xdiff'']/*')" );
 				break;
+			case SqlTypes.VARCHAR:
+			case SqlTypes.NVARCHAR:
+			case SqlTypes.LONG32VARCHAR:
+			case SqlTypes.LONG32NVARCHAR:
+			case SqlTypes.VARBINARY:
+			case SqlTypes.LONG32VARBINARY:
+				// Some mappings can also turn into LOBs if the size is big enough
+				if ( !(lhsExpressionType instanceof SqlTypedMapping sqlTypedMapping) || !sqlTypedMapping.isLob() ) {
+					renderComparisonEmulateDecode( lhs, operator, rhs );
+					break;
+				}
+				// Fall-through intended
 			case SqlTypes.CLOB:
 			case SqlTypes.NCLOB:
 			case SqlTypes.BLOB:
@@ -447,7 +478,13 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 						appendSql( "0=" );
 						break;
 					case NOT_EQUAL:
-						appendSql( "-1=" );
+						appendSql( "0<>" );
+						break;
+					case NOT_DISTINCT_FROM:
+						appendSql( "0=coalesce(" );
+						break;
+					case DISTINCT_FROM:
+						appendSql( "0<>coalesce(" );
 						break;
 					default:
 						renderComparisonEmulateDecode( lhs, operator, rhs );
@@ -458,6 +495,16 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 				appendSql( ',' );
 				rhs.accept( this );
 				appendSql( ')' );
+				switch ( operator ) {
+					case NOT_DISTINCT_FROM:
+					case DISTINCT_FROM:
+						appendSql( ",case when " );
+						lhs.accept( this );
+						appendSql( " is null and " );
+						rhs.accept( this );
+						appendSql( " is null then 0 end)" );
+						break;
+				}
 				break;
 			case SqlTypes.ARRAY:
 				final String arrayTypeName = ( (OracleArrayJdbcType) jdbcType ).getSqlTypeName();
@@ -466,17 +513,17 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 					case NOT_DISTINCT_FROM:
 						appendSql( arrayTypeName );
 						appendSql( "_distinct(" );
-						visitSqlSelectExpression( lhs );
+						renderSqlSelectExpression( lhs );
 						appendSql( ',' );
-						visitSqlSelectExpression( rhs );
+						renderSqlSelectExpression( rhs );
 						appendSql( ")" );
 						break;
 					default:
 						appendSql( arrayTypeName );
 						appendSql( "_cmp(" );
-						visitSqlSelectExpression( lhs );
+						renderSqlSelectExpression( lhs );
 						appendSql( ',' );
-						visitSqlSelectExpression( rhs );
+						renderSqlSelectExpression( rhs );
 						appendSql( ")" );
 						break;
 				}
@@ -513,6 +560,72 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 		}
 	}
 
+	private static boolean isJsonExpression(Expression expression) {
+		final var type = expression.getExpressionType();
+		return type != null && type.getJdbcTypeCount() == 1
+				&& type.getSingleJdbcMapping().getJdbcType().isJson();
+	}
+
+	private static Expression unwrapSingleElementTuple(Expression expression) {
+		final var tuple = SqlTupleContainer.getSqlTuple( expression );
+		return tuple != null && tuple.getExpressions().size() == 1
+				? tuple.getExpressions().get( 0 )
+				: expression;
+	}
+
+	private void renderJsonComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
+		final boolean nullSafe = operator == ComparisonOperator.DISTINCT_FROM
+				|| operator == ComparisonOperator.NOT_DISTINCT_FROM;
+		appendSql( "case when " );
+		if ( nullSafe ) {
+			lhs.accept( this );
+			appendSql( " is null and " );
+			rhs.accept( this );
+			appendSql( " is null then 1 when " );
+		}
+		lhs.accept( this );
+		appendSql( " is null or " );
+		rhs.accept( this );
+		appendSql( nullSafe ? " is null then 0 when json_equal(" : " is null then null when json_equal(" );
+		renderJsonComparisonOperand( lhs );
+		appendSql( ',' );
+		renderJsonComparisonOperand( rhs );
+		appendSql( " error on error) then 1 else 0 end=" );
+		appendSql( operator == ComparisonOperator.EQUAL || operator == ComparisonOperator.NOT_DISTINCT_FROM
+				? '1' : '0' );
+	}
+
+	private void renderJsonComparisonOperand(Expression expression) {
+		if ( getDialect().getVersion().isSame( 21 ) ) {
+			// Oracle 21c's JSON_EQUAL accepts top-level scalars only as native JSON.
+			appendSql( "json(" );
+			expression.accept( this );
+			appendSql( CLOSE_PARENTHESIS );
+		}
+		else {
+			expression.accept( this );
+		}
+	}
+
+	@Override
+	protected void renderInListPredicate(InListPredicate predicate) {
+		final var lhs = unwrapSingleElementTuple( predicate.getTestExpression() );
+		if ( !isJsonExpression( lhs ) || predicate.getListExpressions().isEmpty() ) {
+			super.renderInListPredicate( predicate );
+			return;
+		}
+		final var operator = predicate.isNegated() ? ComparisonOperator.NOT_EQUAL : ComparisonOperator.EQUAL;
+		final String junction = predicate.isNegated() ? " and " : " or ";
+		appendSql( OPEN_PARENTHESIS );
+		String separator = "";
+		for ( var expression : predicate.getListExpressions() ) {
+			appendSql( separator );
+			renderJsonComparison( lhs, operator, unwrapSingleElementTuple( expression ) );
+			separator = junction;
+		}
+		appendSql( CLOSE_PARENTHESIS );
+	}
+
 	@Override
 	protected void renderSelectTupleComparison(
 			List<SqlSelection> lhsExpressions,
@@ -540,14 +653,6 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 		else {
 			expression.accept( this );
 		}
-	}
-
-	@Override
-	public void visitBinaryArithmeticExpression(BinaryArithmeticExpression arithmeticExpression) {
-		if ( isIntegerDivisionEmulationRequired( arithmeticExpression ) ) {
-			appendSql( "floor" );
-		}
-		super.visitBinaryArithmeticExpression(arithmeticExpression);
 	}
 
 	private boolean supportsOffsetFetchClause() {
@@ -578,6 +683,23 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 	}
 
 	@Override
+	protected void renderCasted(Expression expression) {
+		final var expressionType = expression.getExpressionType();
+		if ( expressionType != null && expressionType.getJdbcTypeCount() == 1 ) {
+			final var jdbcType = expressionType.getSingleJdbcMapping().getJdbcType();
+			// Oracle doesn't like casting to blob. The cast function takes care of that for the BLOB cast type,
+			// but not for other types which are stored as BLOB, like JSON
+			if ( jdbcType.getDdlTypeCode() == SqlTypes.BLOB && jdbcType.getCastType() != CastType.BLOB ) {
+				appendSql( "to_blob(" );
+				expression.accept( this );
+				appendSql( CLOSE_PARENTHESIS );
+				return;
+			}
+		}
+		super.renderCasted( expression );
+	}
+
+	@Override
 	protected void renderSetAssignment(Assignment assignment) {
 		final List<ColumnReference> columnReferences = assignment.getAssignable().getColumnReferences();
 		final Expression assignedValue = assignment.getAssignedValue();
@@ -587,10 +709,10 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 			final SqlTuple sqlTuple = SqlTupleContainer.getSqlTuple( assignedValue );
 			if ( sqlTuple != null ) {
 				assert sqlTuple.getExpressions().size() == 1;
-				sqlTuple.getExpressions().get( 0 ).accept( this );
+				renderAssignmentValue( assignment.getAssignable(), columnReferences.get( 0 ), sqlTuple.getExpressions().get( 0 ) );
 			}
 			else {
-				assignedValue.accept( this );
+				renderAssignmentValue( assignment.getAssignable(), columnReferences.get( 0 ), assignedValue );
 			}
 		}
 		else if ( assignedValue instanceof SelectStatement ) {
@@ -601,19 +723,19 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 				separator = COMMA_SEPARATOR_CHAR;
 			}
 			appendSql( ")=" );
-			assignedValue.accept( this );
+			renderAssignmentValue( assignment.getAssignable(), null, assignedValue );
 		}
 		else if ( assignedValue instanceof SqlTupleContainer sqlTupleContainer ) {
 			final List<? extends Expression> expressions =
 					sqlTupleContainer.getSqlTuple().getExpressions();
 			columnReferences.get( 0 ).appendColumnForWrite( this, null );
 			appendSql( '=' );
-			expressions.get( 0 ).accept( this );
+			renderAssignmentValue( assignment.getAssignable(), columnReferences.get( 0 ), expressions.get( 0 ) );
 			for ( int i = 1; i < columnReferences.size(); i++ ) {
 				appendSql( ',' );
 				columnReferences.get( i ).appendColumnForWrite( this, null );
 				appendSql( '=' );
-				expressions.get( i ).accept( this );
+				renderAssignmentValue( assignment.getAssignable(), columnReferences.get( i ), expressions.get( i ) );
 			}
 		}
 		else {
@@ -622,49 +744,9 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 	}
 
 	@Override
-	protected void renderMergeStatement(OptionalTableUpdate optionalTableUpdate) {
-		//
-		// merge into <target-table> as t
-		// using (select col_1, col_2, ... from dual) as s
-		// on (t.key = s.key)
-		// when not matched
-		//	 then insert ...
-		// when matched
-		//      and s.col_1 is null
-		//	    and s.col_2 is null
-		//		and ...
-		//   then delete
-		// when matched
-		//   then update ...
-
-		// `merge into <target-table> [as] t`
-		renderMergeInto( optionalTableUpdate );
-		appendSql( ' ' );
-
-		// using (select col_1, col_2, ... from dual) as s
-		renderMergeUsing( optionalTableUpdate );
-		appendSql( ' ' );
-
-		// on (t.key = s.key)
-		renderMergeOn( optionalTableUpdate );
-		appendSql( ' ' );
-
-		// when not matched
-		//	 then insert ...
-		renderMergeInsert( optionalTableUpdate );
-		appendSql( ' ' );
-
-		// when matched
-		//   then update ... where ...
+	protected void renderMergeMatched(OptionalTableUpdate optionalTableUpdate) {
+		// Oracle's DELETE WHERE belongs to the update arm.
 		renderMergeUpdate( optionalTableUpdate );
-
-		if ( optionalTableUpdate.getMutatingTable().isOptional() ) {
-			// delete
-			//      where s.col_1 is null
-			//	      and s.col_2 is null
-			//		  and ...
-			renderMergeDelete( optionalTableUpdate );
-		}
 	}
 
 	@Override
@@ -680,16 +762,28 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 	private static final String MERGE_ACTION = "hib_merge_action";
 
 	@Override
-	protected void renderMergeUsingQuery(OptionalTableUpdate optionalTableUpdate) {
+	protected void renderMergeInsert(OptionalTableUpdate optionalTableUpdate) {
+		appendSql( "when not matched then " );
+		renderMergeInsertValues( optionalTableUpdate );
 		if ( optionalTableUpdate.getMutatingTable().isOptional() ) {
+			appendSql( " where " );
+			renderMergeInsertCondition( optionalTableUpdate );
+		}
+	}
+
+	@Override
+	protected void renderMergeUsingQuery(OptionalTableUpdate optionalTableUpdate) {
+		if ( optionalTableUpdate.getMutatingTable().isOptional()
+				&& optionalTableUpdate.getValueBindings().stream().anyMatch( ColumnValueBinding::isAttributeUpdatable ) ) {
 			appendSql( "select s.*,case when" );
 			String separator = " ";
 			for ( ColumnValueBinding valueBinding : optionalTableUpdate.getValueBindings() ) {
-				appendSql( separator );
-				appendSql( "s." );
-				appendSql( valueBinding.getColumnReference().getColumnExpression() );
-				appendSql( " is not null" );
-				separator = " or ";
+				if ( valueBinding.isAttributeUpdatable() ) {
+					appendSql( separator );
+					valueBinding.getColumnReference().appendColumnForWrite( this, "s" );
+					appendSql( " is not null" );
+					separator = " or ";
+				}
 			}
 			appendSql( " then 1 else 0 end " );
 			appendSql( MERGE_ACTION );
@@ -718,14 +812,16 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 					if ( optionalTableUpdate.getMutatingTable().isOptional() ) {
 						appendSql( "case when s." );
 						appendSql( MERGE_ACTION );
-						appendSql( "=1 then " );
-						binding.getColumnReference().appendColumnForWrite( this, "s" );
+						appendSql( "=1" );
+						renderUnassignedColumnChecks( optionalTableUpdate, false );
+						appendSql( " then " );
+						renderMergeUpdateValue( binding, "t", "s" );
 						appendSql( " else " );
-						binding.getColumnReference().appendColumnForWrite( this, null );
+						binding.getColumnReference().appendColumnForWrite( this, "t" );
 						appendSql( " end" );
 					}
 					else {
-						binding.getColumnReference().appendColumnForWrite( this, "s" );
+						renderMergeUpdateValue( binding, "t", "s" );
 					}
 					separatorChar = COMMA_SEPARATOR_CHAR;
 				}
@@ -733,13 +829,12 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 			String separator = " where ";
 			for ( ColumnValueBinding optimisticLockBinding : optimisticLockBindings ) {
 				appendSql( separator );
-				if ( renderTenantRestriction( optimisticLockBinding, "t" ) ) {
-					continue;
-				}
-				optimisticLockBinding.getColumnReference().appendReadExpression( this, "t" );
-				appendSql('=');
-				optimisticLockBinding.getValueExpression().accept( this );
+				renderMergeRestriction( optimisticLockBinding );
 				separator = " and ";
+			}
+			if ( optionalTableUpdate.getMutatingTable().isOptional() ) {
+				// Oracle evaluates DELETE WHERE on the row after this update.
+				renderMergeDelete( optionalTableUpdate );
 			}
 		}
 	}
@@ -749,13 +844,6 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 		appendSql( " delete where s." );
 		appendSql( MERGE_ACTION );
 		appendSql( "=0" );
-		// On Oracle, a delete is considered only after matching the update condition, so no need to check version again
-//		for ( ColumnValueBinding optimisticLockBinding : optionalTableUpdate.getOptimisticLockBindings() ) {
-//			appendSql( separator );
-//			optimisticLockBinding.getColumnReference().appendReadExpression( this, "t" );
-//			appendSql('=');
-//			optimisticLockBinding.getValueExpression().accept( this );
-//			separator = " and ";
-//		}
+		renderUnassignedColumnChecks( optionalTableUpdate, true );
 	}
 }

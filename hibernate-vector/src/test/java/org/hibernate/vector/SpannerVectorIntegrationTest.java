@@ -272,24 +272,37 @@ public class SpannerVectorIntegrationTest {
 	@Test
 	public void testApproximateDistanceFunctions(SessionFactoryScope scope) {
 		final Dialect dialect = scope.getSessionFactory().getJdbcServices().getDialect();
-		if ( dialect instanceof SpannerPostgreSQLDialect ) {
-			// Cloud Spanner Emulator (1.5.57) does not support spanner.approx_*_distance ANN functions in PostgreSQL dialect yet
-			return;
-		}
+		final boolean isPostgres = dialect instanceof SpannerPostgreSQLDialect;
 
 		scope.inTransaction( em -> {
-			em.createNativeQuery(
-					"CREATE VECTOR INDEX idx_dve_cosine ON DimensionedVectorEntity(v_float) " +
-							"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'COSINE')"
-			).executeUpdate();
-			em.createNativeQuery(
-					"CREATE VECTOR INDEX idx_dve_euclidean ON DimensionedVectorEntity(v_float) " +
-							"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'EUCLIDEAN')"
-			).executeUpdate();
-			em.createNativeQuery(
-					"CREATE VECTOR INDEX idx_dve_dot_product ON DimensionedVectorEntity(v_float) " +
-							"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'DOT_PRODUCT')"
-			).executeUpdate();
+			if ( isPostgres ) {
+				em.createNativeQuery(
+						"CREATE INDEX idx_dve_cosine ON DimensionedVectorEntity USING scann (v_float) " +
+								"WITH (distance_type = 'COSINE') WHERE v_float IS NOT NULL"
+				).executeUpdate();
+				em.createNativeQuery(
+						"CREATE INDEX idx_dve_euclidean ON DimensionedVectorEntity USING scann (v_float) " +
+								"WITH (distance_type = 'EUCLIDEAN') WHERE v_float IS NOT NULL"
+				).executeUpdate();
+				em.createNativeQuery(
+						"CREATE INDEX idx_dve_dot_product ON DimensionedVectorEntity USING scann (v_float) " +
+								"WITH (distance_type = 'DOT_PRODUCT') WHERE v_float IS NOT NULL"
+				).executeUpdate();
+			}
+			else {
+				em.createNativeQuery(
+						"CREATE VECTOR INDEX idx_dve_cosine ON DimensionedVectorEntity(v_float) " +
+								"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'COSINE')"
+				).executeUpdate();
+				em.createNativeQuery(
+						"CREATE VECTOR INDEX idx_dve_euclidean ON DimensionedVectorEntity(v_float) " +
+								"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'EUCLIDEAN')"
+				).executeUpdate();
+				em.createNativeQuery(
+						"CREATE VECTOR INDEX idx_dve_dot_product ON DimensionedVectorEntity(v_float) " +
+								"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'DOT_PRODUCT')"
+				).executeUpdate();
+			}
 		} );
 
 		try {
@@ -373,19 +386,20 @@ public class SpannerVectorIntegrationTest {
 			} );
 		}
 		finally {
+			final String dropPrefix = isPostgres ? "DROP INDEX " : "DROP VECTOR INDEX ";
 			scope.inTransaction( em -> {
 				try {
-					em.createNativeQuery( "DROP VECTOR INDEX idx_dve_cosine" ).executeUpdate();
+					em.createNativeQuery( dropPrefix + "idx_dve_cosine" ).executeUpdate();
 				}
 				catch (Exception ignored) {
 				}
 				try {
-					em.createNativeQuery( "DROP VECTOR INDEX idx_dve_euclidean" ).executeUpdate();
+					em.createNativeQuery( dropPrefix + "idx_dve_euclidean" ).executeUpdate();
 				}
 				catch (Exception ignored) {
 				}
 				try {
-					em.createNativeQuery( "DROP VECTOR INDEX idx_dve_dot_product" ).executeUpdate();
+					em.createNativeQuery( dropPrefix + "idx_dve_dot_product" ).executeUpdate();
 				}
 				catch (Exception ignored) {
 				}
@@ -533,14 +547,14 @@ public class SpannerVectorIntegrationTest {
 	public void testVectorSpiDiscovery() {
 		final ClassLoader classLoader = getClass().getClassLoader();
 		final ServiceLoader<TypeContributor> typeLoader = ServiceLoader.load( TypeContributor.class, classLoader );
-		final List<Class<? extends TypeContributor>> typeClasses = typeLoader.stream()
+		var typeClasses = typeLoader.stream()
 				.map( ServiceLoader.Provider::type )
 				.toList();
 		assertTrue( typeClasses.contains( SpannerVectorTypeContributor.class ) );
 		assertTrue( typeClasses.contains( SpannerPostgreSQLVectorTypeContributor.class ) );
 
 		final ServiceLoader<FunctionContributor> fnLoader = ServiceLoader.load( FunctionContributor.class, classLoader );
-		final List<Class<? extends FunctionContributor>> fnClasses = fnLoader.stream()
+		var fnClasses = fnLoader.stream()
 				.map( ServiceLoader.Provider::type )
 				.toList();
 		assertTrue( fnClasses.contains( SpannerVectorFunctionContributor.class ) );
@@ -567,7 +581,8 @@ public class SpannerVectorIntegrationTest {
 	}
 
 	@Test
-	public void testVectorExtractors() throws Exception {
+	public void testVectorExtractors(SessionFactoryScope scope) throws Exception {
+		final var options = scope.getSessionFactory().getWrapperOptions();
 		final TypeConfiguration typeConfiguration = new TypeConfiguration();
 		final JavaType<float[]> floatArrayType = typeConfiguration.getJavaTypeRegistry().resolveDescriptor( float[].class );
 		final JavaType<Float[]> boxedFloatArrayType = typeConfiguration.getJavaTypeRegistry().resolveDescriptor( Float[].class );
@@ -594,34 +609,34 @@ public class SpannerVectorIntegrationTest {
 		final ValueExtractor<Double[]> pgDoubleToBoxedExtractor = pgDoubleVector.getExtractor( boxedDoubleArrayType );
 
 		// 1. Primitive and boxed float[] extractions
-		assertArrayEquals( new float[] { 1.0f, 2.0f }, pgFloatToPrimitiveExtractor.extract( mockResultSet( new float[] { 1.0f, 2.0f } ), 1, null ) );
-		assertArrayEquals( new Float[] { 1.0f, 2.0f }, pgFloatToBoxedExtractor.extract( mockResultSet( new float[] { 1.0f, 2.0f } ), 1, null ) );
-		assertArrayEquals( new float[] { 1.0f, 2.0f }, pgFloatToPrimitiveExtractor.extract( mockResultSet( new Float[] { 1.0f, 2.0f } ), 1, null ) );
-		assertArrayEquals( new Float[] { 1.0f, 2.0f }, pgFloatToBoxedExtractor.extract( mockResultSet( new Float[] { 1.0f, 2.0f } ), 1, null ) );
+		assertArrayEquals( new float[] { 1.0f, 2.0f }, pgFloatToPrimitiveExtractor.extract( mockResultSet( new float[] { 1.0f, 2.0f } ), 1, options ) );
+		assertArrayEquals( new Float[] { 1.0f, 2.0f }, pgFloatToBoxedExtractor.extract( mockResultSet( new float[] { 1.0f, 2.0f } ), 1, options ) );
+		assertArrayEquals( new float[] { 1.0f, 2.0f }, pgFloatToPrimitiveExtractor.extract( mockResultSet( new Float[] { 1.0f, 2.0f } ), 1, options ) );
+		assertArrayEquals( new Float[] { 1.0f, 2.0f }, pgFloatToBoxedExtractor.extract( mockResultSet( new Float[] { 1.0f, 2.0f } ), 1, options ) );
 
 		// 2. String representation extractions (PostgreSQL and GoogleSQL formats)
-		assertArrayEquals( new float[] { 1.0f, 2.0f }, pgFloatToPrimitiveExtractor.extract( mockResultSet( "{1.0, 2.0}" ), 1, null ) );
-		assertArrayEquals( new Float[] { 1.0f, 2.0f }, pgFloatToBoxedExtractor.extract( mockResultSet( "{1.0, 2.0}" ), 1, null ) );
-		assertArrayEquals( new float[] { 1.0f, 2.0f }, pgFloatToPrimitiveExtractor.extract( mockResultSet( "[1.0, 2.0]" ), 1, null ) );
-		assertArrayEquals( new Float[] { 1.0f, 2.0f }, pgFloatToBoxedExtractor.extract( mockResultSet( "[1.0, 2.0]" ), 1, null ) );
+		assertArrayEquals( new float[] { 1.0f, 2.0f }, pgFloatToPrimitiveExtractor.extract( mockResultSet( "{1.0, 2.0}" ), 1, options ) );
+		assertArrayEquals( new Float[] { 1.0f, 2.0f }, pgFloatToBoxedExtractor.extract( mockResultSet( "{1.0, 2.0}" ), 1, options ) );
+		assertArrayEquals( new float[] { 1.0f, 2.0f }, pgFloatToPrimitiveExtractor.extract( mockResultSet( "[1.0, 2.0]" ), 1, options ) );
+		assertArrayEquals( new Float[] { 1.0f, 2.0f }, pgFloatToBoxedExtractor.extract( mockResultSet( "[1.0, 2.0]" ), 1, options ) );
 
 		// 3. Double vector extractions
-		assertArrayEquals( new double[] { 1.0d, 2.0d }, pgDoubleToPrimitiveExtractor.extract( mockResultSet( new double[] { 1.0d, 2.0d } ), 1, null ) );
-		assertArrayEquals( new Double[] { 1.0d, 2.0d }, pgDoubleToBoxedExtractor.extract( mockResultSet( new double[] { 1.0d, 2.0d } ), 1, null ) );
-		assertArrayEquals( new double[] { 1.0d, 2.0d }, pgDoubleToPrimitiveExtractor.extract( mockResultSet( "{1.0, 2.0}" ), 1, null ) );
-		assertArrayEquals( new Double[] { 1.0d, 2.0d }, pgDoubleToBoxedExtractor.extract( mockResultSet( "{1.0, 2.0}" ), 1, null ) );
+		assertArrayEquals( new double[] { 1.0d, 2.0d }, pgDoubleToPrimitiveExtractor.extract( mockResultSet( new double[] { 1.0d, 2.0d } ), 1, options ) );
+		assertArrayEquals( new Double[] { 1.0d, 2.0d }, pgDoubleToBoxedExtractor.extract( mockResultSet( new double[] { 1.0d, 2.0d } ), 1, options ) );
+		assertArrayEquals( new double[] { 1.0d, 2.0d }, pgDoubleToPrimitiveExtractor.extract( mockResultSet( "{1.0, 2.0}" ), 1, options ) );
+		assertArrayEquals( new Double[] { 1.0d, 2.0d }, pgDoubleToBoxedExtractor.extract( mockResultSet( "{1.0, 2.0}" ), 1, options ) );
 
 		// 4. Cross-type primitive bridging (double[] to Float[], float[] to Double[])
-		assertArrayEquals( new Float[] { 1.0f, 2.0f }, pgFloatToBoxedExtractor.extract( mockResultSet( new double[] { 1.0d, 2.0d } ), 1, null ) );
-		assertArrayEquals( new Double[] { 1.0d, 2.0d }, pgDoubleToBoxedExtractor.extract( mockResultSet( new float[] { 1.0f, 2.0f } ), 1, null ) );
+		assertArrayEquals( new Float[] { 1.0f, 2.0f }, pgFloatToBoxedExtractor.extract( mockResultSet( new double[] { 1.0d, 2.0d } ), 1, options ) );
+		assertArrayEquals( new Double[] { 1.0d, 2.0d }, pgDoubleToBoxedExtractor.extract( mockResultSet( new float[] { 1.0f, 2.0f } ), 1, options ) );
 
 		// 5. GoogleSQL vector extractions
 		final ValueExtractor<float[]> gsqlFloatToPrimitiveExtractor = gsqlFloatVector.getExtractor( floatArrayType );
 		final ValueExtractor<Float[]> gsqlFloatToBoxedExtractor = gsqlFloatVector.getExtractor( boxedFloatArrayType );
-		assertArrayEquals( new float[] { 1.0f, 2.0f }, gsqlFloatToPrimitiveExtractor.extract( mockResultSet( new float[] { 1.0f, 2.0f } ), 1, null ) );
-		assertArrayEquals( new Float[] { 1.0f, 2.0f }, gsqlFloatToBoxedExtractor.extract( mockResultSet( new float[] { 1.0f, 2.0f } ), 1, null ) );
-		assertArrayEquals( new float[] { 1.0f, 2.0f }, gsqlFloatToPrimitiveExtractor.extract( mockResultSet( "[1.0, 2.0]" ), 1, null ) );
-		assertArrayEquals( new Float[] { 1.0f, 2.0f }, gsqlFloatToBoxedExtractor.extract( mockResultSet( "[1.0, 2.0]" ), 1, null ) );
+		assertArrayEquals( new float[] { 1.0f, 2.0f }, gsqlFloatToPrimitiveExtractor.extract( mockResultSet( new float[] { 1.0f, 2.0f } ), 1, options ) );
+		assertArrayEquals( new Float[] { 1.0f, 2.0f }, gsqlFloatToBoxedExtractor.extract( mockResultSet( new float[] { 1.0f, 2.0f } ), 1, options ) );
+		assertArrayEquals( new float[] { 1.0f, 2.0f }, gsqlFloatToPrimitiveExtractor.extract( mockResultSet( "[1.0, 2.0]" ), 1, options ) );
+		assertArrayEquals( new Float[] { 1.0f, 2.0f }, gsqlFloatToBoxedExtractor.extract( mockResultSet( "[1.0, 2.0]" ), 1, options ) );
 
 		// 6. java.sql.Array extraction via getArray
 		final boolean[] freed = new boolean[1];
@@ -639,23 +654,23 @@ public class SpannerVectorIntegrationTest {
 					return null;
 				}
 		);
-		assertArrayEquals( new float[] { 1.0f, 2.0f }, pgFloatToPrimitiveExtractor.extract( mockResultSet( mockArray ), 1, null ) );
+		assertArrayEquals( new float[] { 1.0f, 2.0f }, pgFloatToPrimitiveExtractor.extract( mockResultSet( mockArray ), 1, options ) );
 		assertTrue( freed[0] );
 		freed[0] = false;
-		assertArrayEquals( new Float[] { 1.0f, 2.0f }, pgFloatToBoxedExtractor.extract( mockResultSet( mockArray ), 1, null ) );
+		assertArrayEquals( new Float[] { 1.0f, 2.0f }, pgFloatToBoxedExtractor.extract( mockResultSet( mockArray ), 1, options ) );
 		assertTrue( freed[0] );
 		freed[0] = false;
-		assertArrayEquals( new float[] { 1.0f, 2.0f }, gsqlFloatToPrimitiveExtractor.extract( mockResultSet( mockArray ), 1, null ) );
+		assertArrayEquals( new float[] { 1.0f, 2.0f }, gsqlFloatToPrimitiveExtractor.extract( mockResultSet( mockArray ), 1, options ) );
 		assertTrue( freed[0] );
 		freed[0] = false;
-		assertArrayEquals( new Float[] { 1.0f, 2.0f }, gsqlFloatToBoxedExtractor.extract( mockResultSet( mockArray ), 1, null ) );
+		assertArrayEquals( new Float[] { 1.0f, 2.0f }, gsqlFloatToBoxedExtractor.extract( mockResultSet( mockArray ), 1, options ) );
 		assertTrue( freed[0] );
 
 		// 7. Null extractions
-		assertNull( pgFloatToPrimitiveExtractor.extract( mockResultSet( null ), 1, null ) );
-		assertNull( pgFloatToBoxedExtractor.extract( mockResultSet( null ), 1, null ) );
-		assertNull( gsqlFloatToPrimitiveExtractor.extract( mockResultSet( null ), 1, null ) );
-		assertNull( gsqlFloatToBoxedExtractor.extract( mockResultSet( null ), 1, null ) );
+		assertNull( pgFloatToPrimitiveExtractor.extract( mockResultSet( null ), 1, options ) );
+		assertNull( pgFloatToBoxedExtractor.extract( mockResultSet( null ), 1, options ) );
+		assertNull( gsqlFloatToPrimitiveExtractor.extract( mockResultSet( null ), 1, options ) );
+		assertNull( gsqlFloatToBoxedExtractor.extract( mockResultSet( null ), 1, options ) );
 	}
 
 	@Entity(name = "DimensionedVectorEntity")

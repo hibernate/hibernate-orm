@@ -1,5 +1,6 @@
 package org.hibernate.dialect.temptable.spi;
 
+import org.hibernate.Incubating;
 import org.hibernate.SPI;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.metamodel.mapping.JdbcMapping;
@@ -30,4 +31,14 @@ public interface TemporaryTableColumnDescriptor {
 
 	/// Whether this column participates in the temporary table's primary key.
 	boolean isPrimaryKey();
+
+	/// The [SQL type code][org.hibernate.type.SqlTypes] of the column definition,
+	/// which differs from the DDL type code of the [JDBC type][#getJdbcMapping()]
+	/// when values are transformed before they are stored.
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	default int getSqlTypeCode() {
+		return getJdbcMapping().getJdbcType().getDdlTypeCode();
+	}
 }

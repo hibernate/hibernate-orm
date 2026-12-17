@@ -13,6 +13,7 @@ import org.hibernate.FetchNotFoundException;
 import org.hibernate.Hibernate;
 import org.hibernate.CacheMode;
 import org.hibernate.LockMode;
+import org.hibernate.sql.exec.internal.lock.DirectLockingCompletion;
 import org.hibernate.StaleObjectStateException;
 import org.hibernate.WrongClassException;
 import org.hibernate.annotations.NotFoundAction;
@@ -29,6 +30,7 @@ import org.hibernate.cascade.spi.CascadingActions;
 import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.EntityHolder;
 import org.hibernate.engine.spi.EntityKey;
+import org.hibernate.engine.spi.ManagedEntity;
 import org.hibernate.engine.spi.TemporalEntityKey;
 import org.hibernate.engine.spi.EntityUniqueKey;
 import org.hibernate.engine.spi.FetchOptions;
@@ -40,6 +42,7 @@ import org.hibernate.event.monitor.spi.EventMonitor;
 import org.hibernate.event.spi.PreLoadEventListener;
 import org.hibernate.internal.util.ImmutableBitSet;
 import org.hibernate.loader.ast.spi.CascadingFetchProfile;
+import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.AttributeMetadata;
 import org.hibernate.metamodel.mapping.CompositeIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
@@ -64,16 +67,17 @@ import org.hibernate.sql.results.graph.collection.internal.UnfetchedCollectionAs
 import org.hibernate.sql.results.graph.entity.EntityInitializer;
 import org.hibernate.sql.results.graph.entity.EntityResultGraphNode;
 import org.hibernate.sql.results.graph.internal.AbstractInitializer;
+import org.hibernate.sql.results.internal.DefaultValueAssembler;
 import org.hibernate.sql.results.internal.NullValueAssembler;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingOptions;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
+import org.hibernate.sql.results.spi.CollectionSetter;
 import org.hibernate.type.ManyToOneType;
 import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.java.MutabilityPlan;
 
 import jakarta.annotation.Nullable;
 
-import static org.hibernate.audit.AuditLog.ALL_CHANGESETS;
 import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
 import static org.hibernate.engine.internal.CacheHelper.writingToCache;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asPersistentAttributeInterceptable;
@@ -109,6 +113,7 @@ public class EntityInitializerImpl
 	private final boolean affectedByRefreshCascade;
 	private final boolean isPartOfKey;
 	private final boolean isResultInitializer;
+	private final boolean currentState;
 	private final boolean hasKeyManyToOne;
 	private final FetchOptions fetchOptions;
 	/**
@@ -129,6 +134,7 @@ public class EntityInitializerImpl
 	private final @Nullable DomainResultAssembler<?> auditChangesetIdAssembler;
 
 	private final DomainResultAssembler<?>[][] assemblers;
+	private final CollectionSetter.RowSetter[] collectionSetters;
 	private final int[][] filteredAssociationIndexes;
 	private final @Nullable Initializer<?>[] allInitializers;
 	private final @Nullable Initializer<?>[][] subInitializers;
@@ -150,6 +156,7 @@ public class EntityInitializerImpl
 		protected final boolean hasCallbackActions;
 		protected final @Nullable EntityPersister defaultConcreteDescriptor;
 		protected final boolean allRevisions;
+		private final boolean allRevisionsQuery;
 
 		// per-row state
 		protected @Nullable EntityPersister concreteDescriptor;
@@ -160,7 +167,8 @@ public class EntityInitializerImpl
 		public EntityInitializerData(EntityInitializerImpl initializer, RowProcessingState rowProcessingState) {
 			super( rowProcessingState );
 			final var entityDescriptor = initializer.entityDescriptor;
-			shallowCached = rowProcessingState.isQueryCacheHit() && entityDescriptor.useShallowQueryCacheLayout();
+			shallowCached = initializer.auditChangesetIdAssembler == null
+					&& rowProcessingState.isQueryCacheHit() && entityDescriptor.useShallowQueryCacheLayout();
 			lockMode = rowProcessingState.determineEffectiveLockMode( initializer.sourceAlias );
 			if ( initializer.isResultInitializer() ) {
 				uniqueKeyAttributePath = rowProcessingState.getEntityUniqueKeyAttributePath();
@@ -178,10 +186,10 @@ public class EntityInitializerImpl
 				canUseEmbeddedIdentifierInstanceAsEntity = false;
 			}
 			hasCallbackActions = rowProcessingState.hasCallbackActions();
-			allRevisions = initializer.auditChangesetIdAssembler != null
-					&& rowProcessingState.getSession().getLoadQueryInfluencers().isAllRevisions();
+			allRevisionsQuery = rowProcessingState.getSession().getLoadQueryInfluencers().isAllRevisions();
+			allRevisions = allRevisionsQuery && initializer.auditChangesetIdAssembler != null;
 			defaultConcreteDescriptor =
-					hasConcreteDescriptor( rowProcessingState, initializer.discriminatorAssembler, entityDescriptor )
+					hasConcreteDescriptor( shallowCached, initializer.discriminatorAssembler, entityDescriptor )
 							? entityDescriptor
 							: null;
 		}
@@ -198,6 +206,7 @@ public class EntityInitializerImpl
 			this.canUseEmbeddedIdentifierInstanceAsEntity = original.canUseEmbeddedIdentifierInstanceAsEntity;
 			this.hasCallbackActions = original.hasCallbackActions;
 			this.allRevisions = original.allRevisions;
+			this.allRevisionsQuery = original.allRevisionsQuery;
 			this.defaultConcreteDescriptor = original.defaultConcreteDescriptor;
 			this.concreteDescriptor = original.concreteDescriptor;
 			this.entityKey = original.entityKey;
@@ -207,12 +216,11 @@ public class EntityInitializerImpl
 	}
 
 	private static boolean hasConcreteDescriptor(
-			RowProcessingState rowProcessingState,
+			boolean shallowCached,
 			BasicResultAssembler<?> discriminatorAssembler,
 			EntityPersister entityDescriptor) {
 		return discriminatorAssembler == null
-			|| rowProcessingState.isQueryCacheHit()
-				&& entityDescriptor.useShallowQueryCacheLayout()
+			|| shallowCached
 				&& !entityDescriptor.storeDiscriminatorInShallowQueryCacheLayout();
 	}
 
@@ -251,6 +259,7 @@ public class EntityInitializerImpl
 
 		navigablePath = resultDescriptor.getNavigablePath();
 		fetchOptions = resultDescriptor.getFetchOptions();
+		currentState = resultDescriptor.readsCurrentState();
 		isPartOfKey = Initializer.isPartOfKey( navigablePath, parent );
 		// If the parent already has previous row reuse enabled, we can skip that here
 		previousRowReuse = !isPreviousRowReuse( parent ) && (
@@ -291,8 +300,8 @@ public class EntityInitializerImpl
 				// Version fetch is only expected to be null when the version
 				// property is excluded from audit tables
 				assert entityDescriptor.getAuditMapping() != null
-						&& entityDescriptor.isPropertyAuditedExcluded(
-								versionMapping.getVersionAttribute().getStateArrayPosition() );
+					&& entityDescriptor.isPropertyAuditedExcluded(
+						versionMapping.getVersionAttribute().getStateArrayPosition() );
 				versionAssembler = null;
 			}
 		}
@@ -342,7 +351,7 @@ public class EntityInitializerImpl
 			final var fetch = resultDescriptor.findFetch( attributeMapping );
 			final var stateAssembler =
 					fetch == null
-							? new NullValueAssembler<>( attributeMapping.getMappedType().getMappedJavaType() )
+							? unfetchedAttributeAssembler( attributeMapping )
 							: fetch.createAssembler( this, creationState );
 
 			final int stateArrayPosition = attributeMapping.getStateArrayPosition();
@@ -474,6 +483,12 @@ public class EntityInitializerImpl
 		}
 
 		this.assemblers = assemblers;
+		collectionSetters = new CollectionSetter.RowSetter[size];
+		collectionSetters[rootId] = CollectionSetter.forAssemblers( rootEntityDescriptor, assemblers[rootId] );
+		for ( var subMappingType : subMappingTypes ) {
+			final int subclassId = subMappingType.getSubclassId();
+			collectionSetters[subclassId] = CollectionSetter.forAssemblers( subMappingType, assemblers[subclassId] );
+		}
 		this.filteredAssociationIndexes = FilteredAssociationHydration.assemblerIndexes( assemblers );
 		this.allInitializers = allInitializers;
 		this.subInitializers = subInitializers;
@@ -488,6 +503,18 @@ public class EntityInitializerImpl
 
 		this.keyAssembler = keyResult == null ? null : keyResult.createResultAssembler( this, creationState );
 		this.affectedByFilter = affectedByFilter;
+	}
+
+	private static DomainResultAssembler<?> unfetchedAttributeAssembler(AttributeMapping attributeMapping) {
+		final var javaType = attributeMapping.getMappedType().getMappedJavaType();
+		final var propertyAccess = attributeMapping.getPropertyAccess();
+		// Audit tables omit the columns of excluded attributes. When assembling an entity
+		// from an audit row, supply null for reference attributes and defaults for primitives.
+		// Inspect the declared property type: int and Integer share the same JavaType descriptor.
+		assert propertyAccess != null;
+		return propertyAccess.getGetter().getReturnTypeClass().isPrimitive()
+				? new DefaultValueAssembler<>( javaType )
+				: new NullValueAssembler<>( javaType );
 	}
 
 	private static boolean hasCascadeRefresh(EntityValuedModelPart referencedModelPart) {
@@ -570,6 +597,11 @@ public class EntityInitializerImpl
 	}
 
 	@Override
+	public @Nullable EntityKey getEntityKey(RowProcessingState rowProcessingState) {
+		return getData( rowProcessingState ).entityKey;
+	}
+
+	@Override
 	public void resetResolvedEntityRegistrations(RowProcessingState rowProcessingState) {
 		final var data = getData( rowProcessingState );
 		if ( data.getState() == State.RESOLVED ) {
@@ -621,11 +653,7 @@ public class EntityInitializerImpl
 					}
 					else {
 						if ( concreteDescriptor == null ) {
-							data.concreteDescriptor = determineConcreteEntityDescriptor(
-									rowProcessingState,
-									discriminatorAssembler,
-									entityDescriptor
-							);
+							data.concreteDescriptor = determineConcreteEntityDescriptor( data );
 							assert data.concreteDescriptor != null;
 						}
 						if ( hasKeyManyToOne ) {
@@ -861,33 +889,21 @@ public class EntityInitializerImpl
 	protected void resolveEntityKey(EntityInitializerData data, Object id) {
 		var concreteDescriptor = data.concreteDescriptor;
 		if ( concreteDescriptor == null ) {
-			concreteDescriptor = data.concreteDescriptor =
-					determineConcreteEntityDescriptor( data.getRowProcessingState(),
-							discriminatorAssembler, entityDescriptor );
+			concreteDescriptor = data.concreteDescriptor = determineConcreteEntityDescriptor( data );
 			assert concreteDescriptor != null;
 		}
-		final Object changesetId = resolveChangesetId( data );
-		data.entityKey = changesetId != null
-				? new TemporalEntityKey( id, concreteDescriptor, changesetId )
-				: new EntityKey( id, concreteDescriptor );
-	}
-
-	protected Object resolveChangesetId(EntityInitializerData data) {
-		// For audited entities, include the per-row changeset identifier in the key
-		// so the PC distinguishes the same entity at different points in time
-		final var temporalIdentifier =
-				data.getRowProcessingState().getLoadQueryInfluencers()
-						.getTemporalIdentifier();
+		final var rowProcessingState = data.getRowProcessingState();
 		if ( auditChangesetIdAssembler != null ) {
-			return auditChangesetIdAssembler.assemble( data.getRowProcessingState() );
+			final Object changesetId = auditChangesetIdAssembler.assemble( rowProcessingState );
+			if ( changesetId != null ) {
+				data.entityKey = new TemporalEntityKey( id, concreteDescriptor, changesetId );
+				return;
+			}
 		}
-		else if ( entityDescriptor.getAuditMapping() != null
-				&& temporalIdentifier != null && temporalIdentifier != ALL_CHANGESETS ) {
-			return temporalIdentifier;
-		}
-		else {
-			return null;
-		}
+		// Current state, and an entity without an audit mapping in an all-revisions query, has no changeset
+		data.entityKey = currentState || data.allRevisionsQuery
+				? new EntityKey( id, concreteDescriptor )
+				: rowProcessingState.getSession().generateEntityKey( id, concreteDescriptor );
 	}
 
 	@Override
@@ -919,7 +935,8 @@ public class EntityInitializerImpl
 				if ( notFoundAction != NotFoundAction.IGNORE ) {
 					final String entityName = getEntityDescriptor().getEntityName();
 					if ( !affectedByFilter ) {
-						throw new FetchNotFoundException( entityName, foreignKeyValue );
+						throw new FetchNotFoundException( entityName, foreignKeyValue,
+								referencedModelPart.getNavigableRole().getFullPath() );
 					}
 				}
 			}
@@ -970,7 +987,14 @@ public class EntityInitializerImpl
 		return isResultInitializer;
 	}
 
-	private void deepCopy(EntityPersister containerDescriptor, Object[] source, Object[] target) {
+	private boolean deepCopy(
+			EntityPersister containerDescriptor,
+			Object[] source,
+			Object[] target,
+			SharedSessionContractImplementor session
+	) {
+		final boolean loadingEmbeddables = session.getPersistenceContextInternal().getLoadContexts().hasLoadingEmbeddables();
+		boolean deferredSnapshot = false;
 		final var updatableAttributeMutabilityPlan =
 				updatableAttributeMutabilityPlans[containerDescriptor.getSubclassId()];
 		for ( int i = 0; i < updatableAttributeMutabilityPlan.length; i++ ) {
@@ -978,9 +1002,17 @@ public class EntityInitializerImpl
 			if ( updatableAttributeMutabilityPlan[i] != null
 					&& sourceValue != LazyPropertyInitializer.UNFETCHED_PROPERTY
 					&& sourceValue != PropertyValueAccessor.UNKNOWN ) {
-				target[i] = updatableAttributeMutabilityPlan[i].deepCopy( source[i] );
+				if ( loadingEmbeddables
+						&& containerDescriptor.getPropertyTypes()[i].hasDeferredCollectionAssignments( sourceValue, session ) ) {
+					target[i] = containerDescriptor.getPropertyTypes()[i].deepCopyForLoad( sourceValue, session );
+					deferredSnapshot = true;
+				}
+				else {
+					target[i] = updatableAttributeMutabilityPlan[i].deepCopy( sourceValue );
+				}
 			}
 		}
+		return deferredSnapshot;
 	}
 
 	@Override
@@ -1038,42 +1070,50 @@ public class EntityInitializerImpl
 			@Nullable BasicResultAssembler<?> discriminatorAssembler,
 			EntityPersister entityDescriptor)
 			throws WrongClassException {
-		if ( hasConcreteDescriptor( rowProcessingState, discriminatorAssembler, entityDescriptor ) ) {
-			return entityDescriptor;
+		final boolean shallowCached = rowProcessingState.isQueryCacheHit() && entityDescriptor.useShallowQueryCacheLayout();
+		return hasConcreteDescriptor( shallowCached, discriminatorAssembler, entityDescriptor )
+				? entityDescriptor
+				: readConcreteEntityDescriptor( rowProcessingState, castNonNull( discriminatorAssembler ), entityDescriptor );
+	}
+
+	private @Nullable EntityPersister determineConcreteEntityDescriptor(EntityInitializerData data) {
+		return data.defaultConcreteDescriptor != null ? data.defaultConcreteDescriptor
+				: readConcreteEntityDescriptor( data.getRowProcessingState(), castNonNull( discriminatorAssembler ), entityDescriptor );
+	}
+
+	private static @Nullable EntityPersister readConcreteEntityDescriptor(
+			RowProcessingState rowProcessingState,
+			BasicResultAssembler<?> discriminatorAssembler,
+			EntityPersister entityDescriptor) {
+		assert entityDescriptor.hasSubclasses()
+				: "Reading a discriminator from a result set should only happen if the entity has subclasses";
+		final var discriminatorMapping = entityDescriptor.getDiscriminatorMapping();
+		assert discriminatorMapping != null;
+		final Object discriminator = discriminatorAssembler.extractRawValue( rowProcessingState );
+		final var discriminatorDetails = discriminatorMapping.resolveDiscriminatorValue( discriminator );
+		if ( discriminatorDetails == null ) {
+			assert discriminator == null : "Discriminator details should only be null for null values";
+			return null;
 		}
 		else {
-			assert entityDescriptor.hasSubclasses()
-					: "Reading a discriminator from a result set should only happen if the entity has subclasses";
-			final var discriminatorMapping = entityDescriptor.getDiscriminatorMapping();
-			assert discriminatorMapping != null;
-			final Object discriminator = discriminatorAssembler.extractRawValue( rowProcessingState );
-			final var discriminatorDetails = discriminatorMapping.resolveDiscriminatorValue( discriminator );
-			if ( discriminatorDetails == null ) {
-				assert discriminator == null : "Discriminator details should only be null for null values";
-				return null;
+			final var indicatedEntity = discriminatorDetails.getIndicatedEntity();
+			if ( indicatedEntity.isTypeOrSuperType( entityDescriptor ) ) {
+				return indicatedEntity.getEntityPersister();
 			}
 			else {
-				final var indicatedEntity = discriminatorDetails.getIndicatedEntity();
-				if ( indicatedEntity.isTypeOrSuperType( entityDescriptor ) ) {
-					return indicatedEntity.getEntityPersister();
-				}
-				else {
-					throw new WrongClassException(
-							indicatedEntity.getEntityName(),
-							null,
-							entityDescriptor.getEntityName(),
-							discriminator
-					);
-				}
+				throw new WrongClassException(
+						indicatedEntity.getEntityName(),
+						null,
+						entityDescriptor.getEntityName(),
+						discriminator
+				);
 			}
 		}
 	}
 
 	protected boolean useEmbeddedIdentifierInstanceAsEntity(EntityInitializerData data) {
 		if ( data.canUseEmbeddedIdentifierInstanceAsEntity ) {
-			data.concreteDescriptor =
-					determineConcreteEntityDescriptor( data.getRowProcessingState(),
-							discriminatorAssembler, entityDescriptor );
+			data.concreteDescriptor = determineConcreteEntityDescriptor( data );
 			return data.concreteDescriptor != null
 				&& data.concreteDescriptor.isInstance( data.getRowProcessingState().getEntityId() );
 		}
@@ -1144,11 +1184,7 @@ public class EntityInitializerImpl
 			else if ( lazyInitializer.isUninitialized() ) {
 				data.setState( State.RESOLVED );
 				// Read the discriminator from the result set if necessary
-				data.concreteDescriptor =
-						discriminatorAssembler == null
-								? entityDescriptor
-								: determineConcreteEntityDescriptor( rowProcessingState,
-										discriminatorAssembler, entityDescriptor );
+				data.concreteDescriptor = determineConcreteEntityDescriptor( data );
 				assert data.concreteDescriptor != null;
 				resolveEntityKey( data, lazyInitializer.getInternalIdentifier() );
 				data.entityHolder = persistenceContext.claimEntityHolderIfPossible(
@@ -1275,13 +1311,6 @@ public class EntityInitializerImpl
 									this
 							);
 
-			if ( data.allRevisions && data.entityKey.isTemporal() ) {
-				// Set the per-row temporal identifier so that association loads use the correct revision
-				data.getRowProcessingState().getSession()
-						.getLoadQueryInfluencers()
-						.setTemporalIdentifier( data.entityKey.getChangesetId() );
-			}
-
 			if ( useEmbeddedIdentifierInstanceAsEntity( data ) ) {
 				data.setInstance( data.entityInstanceForNotify = rowProcessingState.getEntityId() );
 			}
@@ -1294,6 +1323,7 @@ public class EntityInitializerImpl
 							data.uniqueKeyAttributePath,
 							rowProcessingState.getEntityUniqueKey(),
 							data.uniqueKeyPropertyTypes[concreteDescriptor.getSubclassId()],
+							data.entityKey.getChangesetId(),
 							session.getFactory()
 					);
 					persistenceContext.addEntity( entityUniqueKey, data.getInstance() );
@@ -1442,6 +1472,14 @@ public class EntityInitializerImpl
 						if ( versionAssembler != null ) {
 							checkVersion( data, entityEntry, rowProcessingState );
 						}
+						// Keep validation against the selected version above. Provisional
+						// write protection must not suppress the force-increment intent.
+						final var completion = directLockingCompletion( data );
+						if ( completion != null && data.lockMode == LockMode.PESSIMISTIC_FORCE_INCREMENT ) {
+							completion.register( data.entityKey, data.entityInstanceForNotify, entityEntry );
+							entityEntry.setLockMode( LockMode.PESSIMISTIC_WRITE );
+							return;
+						}
 						if ( data.lockMode.requiresVersion() && data.entityHolder.getEntityInitializer() == null ) {
 							// An already loaded entity will not receive a post-load event,
 							// so perform the version check or increment required by the lock mode.
@@ -1531,16 +1569,14 @@ public class EntityInitializerImpl
 				// If this initializer owns the entity, we have to remove the entity holder,
 				// because the subsequent loading process will claim the entity
 				session.getPersistenceContextInternal().removeEntityHolder( data.entityKey );
-				return session.internalLoad(
-						data.concreteDescriptor.getEntityName(),
-						data.entityKey.getIdentifier(),
-						true,
-						false
-				);
-				}
-				// We have to query the second level cache if reference cache entries are used
-				// or if this fetch has an explicit graph cache retrieve mode
-				else if ( entityDescriptor.canUseReferenceCacheEntries() || fetchOptions.cacheRetrieveMode() != null ) {
+				return session.getLoadQueryInfluencers().withCapturedTemporalIdentifier(
+						data.entityKey.getChangesetId(),
+						() -> session.internalLoad( data.concreteDescriptor.getEntityName(),
+								data.entityKey.getIdentifier(), true, false ) );
+			}
+			// We have to query the second level cache if reference cache entries are used
+			// or if this fetch has an explicit graph cache retrieve mode
+			else if ( entityDescriptor.canUseReferenceCacheEntries() || fetchOptions.cacheRetrieveMode() != null ) {
 				final Object cached = resolveInstanceFromCache( data );
 				if ( cached != null ) {
 					// EARLY EXIT!!!
@@ -1594,7 +1630,7 @@ public class EntityInitializerImpl
 		return withCacheRetrieveMode(
 				session,
 				() -> loadFromSecondLevelCache(
-						session.asEventSource(),
+						session,
 						null,
 						data.lockMode,
 						entityDescriptor,
@@ -1610,14 +1646,28 @@ public class EntityInitializerImpl
 				.claimEntityHolderIfPossible( data.entityKey, instance, valuesSourceProcessingState, this );
 	}
 
+	// Used by Hibernate Reactive
+	protected void registerLoadingEntityHolder(EntityInitializerData data) {
+		final var holder = data.entityHolder;
+		final var processingState = data.getRowProcessingState().getJdbcValuesSourceProcessingState();
+		processingState.registerLoadingEntityHolder( holder );
+		final var loadedValuesCollector = processingState.getLoadedValuesCollector();
+		if ( loadedValuesCollector != null ) {
+			// Use the navigable path of this initializer: the holder has
+			// no initializer when an initialized entity is being refreshed
+			loadedValuesCollector.registerEntity( getNavigablePath(), holder.getDescriptor(), holder.getEntityKey() );
+		}
+	}
+
 	protected void registerReloadedEntity(EntityInitializerData data) {
 		final var processingState = data.getRowProcessingState().getJdbcValuesSourceProcessingState();
 		final var loadedValuesCollector = processingState.getLoadedValuesCollector();
 		if ( loadedValuesCollector != null && data.entityHolder.getEntityInitializer() == null ) {
 			loadedValuesCollector.registerEntity( getNavigablePath(), data.concreteDescriptor, data.entityKey, true );
 		}
-		if ( data.hasCallbackActions ) {
-			// This is only needed for follow-on locking, so skip registering the entity if there is no callback
+		// Cursor post-actions register acquisition callbacks after initializer data is
+		// created. Check the live context so managed-only results also run them.
+		if ( data.getRowProcessingState().hasCallbackActions() ) {
 			data.entityHolder.markAsReloaded( processingState );
 		}
 	}
@@ -1645,15 +1695,6 @@ public class EntityInitializerImpl
 		}
 	}
 
-	@Override
-	public void endLoading(EntityInitializerData data) {
-		if ( data.allRevisions ) {
-			data.getRowProcessingState().getSession()
-					.getLoadQueryInfluencers()
-					.setTemporalIdentifier( ALL_CHANGESETS );
-		}
-	}
-
 	protected void updateInitializedEntityInstance(EntityInitializerData data) {
 		assert rootEntityDescriptor.getBytecodeEnhancementMetadata().isEnhancedForLazyLoading();
 
@@ -1661,6 +1702,7 @@ public class EntityInitializerImpl
 		final var entityEntry = data.entityHolder.getEntityEntry();
 		final var loadedState = entityEntry.getLoadedState();
 		final var concreteAssemblers = assemblers[data.concreteDescriptor.getSubclassId()];
+		final var collectionSetter = collectionSetters[data.concreteDescriptor.getSubclassId()];
 		final Object[] state;
 		if ( loadedState != null ) {
 			state = loadedState;
@@ -1680,7 +1722,14 @@ public class EntityInitializerImpl
 				final var value = assembler.assemble( rowProcessingState );
 				if ( value != UNFETCHED_PROPERTY ) {
 					state[i] = value;
-					data.concreteDescriptor.setValue( data.entityInstanceForNotify, i, value );
+					if ( collectionSetter == null || !collectionSetter.deferAssignment(
+							data.entityInstanceForNotify,
+							i,
+							value,
+							rowProcessingState
+					) ) {
+						data.concreteDescriptor.setValue( data.entityInstanceForNotify, i, value );
+					}
 				}
 			}
 		}
@@ -1729,8 +1778,7 @@ public class EntityInitializerImpl
 		final var resolvedEntityState = extractConcreteTypeStateValues( data );
 		final var entityIdentifier = entityKey.getIdentifier();
 
-		rowProcessingState.getJdbcValuesSourceProcessingState()
-				.registerLoadingEntityHolder( data.entityHolder );
+		registerLoadingEntityHolder( data );
 		preLoad( data, resolvedEntityState );
 
 		final Object entityInstanceForNotify = data.entityInstanceForNotify;
@@ -1746,7 +1794,13 @@ public class EntityInitializerImpl
 						.injectInterceptor( entityInstanceForNotify, entityIdentifier, session );
 			}
 		}
-		data.concreteDescriptor.setValues( entityInstanceForNotify, resolvedEntityState );
+		final var collectionSetter = collectionSetters[data.concreteDescriptor.getSubclassId()];
+		if ( collectionSetter != null ) {
+			collectionSetter.setValues( entityInstanceForNotify, resolvedEntityState, rowProcessingState );
+		}
+		else {
+			data.concreteDescriptor.setValues( entityInstanceForNotify, resolvedEntityState );
+		}
 
 		persistenceContext.addEntity( entityKey, entityInstanceForNotify );
 
@@ -1780,6 +1834,10 @@ public class EntityInitializerImpl
 		registerNaturalIdResolution( data, persistenceContext, resolvedEntityState );
 
 		takeSnapshot( data, session, persistenceContext, entityEntry, previousEntityEntry, resolvedEntityState );
+		final var completion = directLockingCompletion( data );
+		if ( completion != null && data.lockMode == LockMode.PESSIMISTIC_FORCE_INCREMENT ) {
+			completion.register( entityKey, entityInstanceForNotify, entityEntry );
+		}
 
 		data.concreteDescriptor.afterInitialize( entityInstanceForNotify, session );
 		entityEntry.postLoad( entityInstanceForNotify );
@@ -1816,12 +1874,19 @@ public class EntityInitializerImpl
 		if ( data.getRowProcessingState().isTransactionActive() ) {
 			// from the perspective of Hibernate, an entity is read locked as soon as it is read
 			// so regardless of the requested lock mode, we upgrade to at least the read level
-			return data.lockMode == LockMode.NONE ? LockMode.READ : data.lockMode;
+			return data.lockMode == LockMode.PESSIMISTIC_FORCE_INCREMENT && directLockingCompletion( data ) != null
+					? LockMode.PESSIMISTIC_WRITE
+					: data.lockMode == LockMode.NONE ? LockMode.READ : data.lockMode;
 		}
 		else {
 			// data read outside transaction is marked as unlocked
 			return LockMode.NONE;
 		}
+	}
+
+	private static DirectLockingCompletion directLockingCompletion(EntityInitializerData data) {
+		return DirectLockingCompletion.from(
+				data.getRowProcessingState().getJdbcValuesSourceProcessingState().getLoadedValuesCollector() );
 	}
 
 	protected void updateCaches(
@@ -1851,7 +1916,7 @@ public class EntityInitializerImpl
 					entityDescriptor.getNaturalIdMapping()
 							.extractNaturalIdFromEntityState( resolvedEntityState );
 			persistenceContext.getNaturalIdResolutions()
-					.cacheResolutionFromLoad( data.entityKey.getIdentifier(), naturalId, entityDescriptor );
+					.cacheResolutionFromLoad( data.entityKey, naturalId );
 		}
 	}
 
@@ -1871,7 +1936,14 @@ public class EntityInitializerImpl
 		}
 		else {
 			//take a snapshot
-			deepCopy( data.concreteDescriptor, resolvedEntityState, resolvedEntityState );
+			if ( deepCopy( data.concreteDescriptor, resolvedEntityState, resolvedEntityState, session )
+					&& data.entityInstanceForNotify instanceof ManagedEntity managedEntity ) {
+				// Deferred embeddable assignment may mark its owner dirty. Compare against
+				// the completed snapshot on the next flush, retaining real setter changes.
+				persistenceContext.getLoadContexts().registerCollectionSnapshot(
+						() -> managedEntity.$$_hibernate_setUseTracker( false )
+				);
+			}
 			persistenceContext.setEntryStatus( entityEntry, Status.MANAGED );
 		}
 	}
@@ -2093,6 +2165,7 @@ public class EntityInitializerImpl
 								uniqueKeyName,
 								key,
 								type,
+								data.entityKey.getChangesetId(),
 								session.getFactory()
 						);
 				session.getPersistenceContextInternal()
@@ -2134,11 +2207,7 @@ public class EntityInitializerImpl
 			if ( data.concreteDescriptor == null ) {
 				data.concreteDescriptor = data.defaultConcreteDescriptor;
 				if ( data.concreteDescriptor == null ) {
-					data.concreteDescriptor = determineConcreteEntityDescriptor(
-							data.getRowProcessingState(),
-							castNonNull( discriminatorAssembler ),
-							entityDescriptor
-					);
+					data.concreteDescriptor = determineConcreteEntityDescriptor( data );
 					if ( data.concreteDescriptor == null ) {
 						// this should imply the entity is missing
 						return;

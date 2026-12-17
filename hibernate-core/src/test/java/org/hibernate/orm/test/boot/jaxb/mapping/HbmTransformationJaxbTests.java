@@ -1,14 +1,19 @@
 package org.hibernate.orm.test.boot.jaxb.mapping;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Serializable;
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import javax.xml.stream.XMLEventFactory;
 import javax.xml.stream.XMLEventReader;
+import javax.xml.stream.XMLInputFactory;
 
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.boot.MetadataSources;
@@ -35,18 +40,31 @@ import org.hibernate.boot.jaxb.mapping.spi.JaxbManyToOneImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbOneToManyImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbOneToOneImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbTransientImpl;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbVersionImpl;
 import org.hibernate.boot.jaxb.spi.Binding;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbSingularFetchModeImpl;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.xsd.MappingXsdSupport;
+import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Formula;
+import org.hibernate.mapping.OneToOne;
+import org.hibernate.mapping.PersistentClass;
+import org.hibernate.mapping.Property;
+import org.hibernate.mapping.ToOne;
 import org.hibernate.orm.test.boot.jaxb.JaxbHelper;
+import org.hibernate.orm.test.onetoone.formula.Person;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
+import org.hibernate.type.ForeignKeyDirection;
+import org.hibernate.type.SpecialOneToOneType;
 import org.hibernate.type.descriptor.java.IntegerJavaType;
 import org.junit.jupiter.api.Test;
 
+import jakarta.persistence.FetchType;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.ParameterMode;
@@ -75,13 +93,37 @@ public class HbmTransformationJaxbTests {
 				assertThat( xml ).contains( "https://www.hibernate.org/xsd/orm/mapping", "version=\"8.0\"" )
 						.doesNotContain( "http://www.hibernate.org/xsd/orm/mapping" );
 				final var unmarshaller = context.createUnmarshaller();
-				final var roundTrip = (JaxbEntityMappingsImpl) unmarshaller.unmarshal(
-						new StringReader( xml )
-				);
+				// Unmarshal through StAX: unmarshalling from a Reader makes JAXB look up a
+				// SAXParserFactory, which resolves to Oracle's xmlparserv2 when it is on the classpath
+				final JaxbEntityMappingsImpl roundTrip;
+				final var xmlReader = XMLInputFactory.newInstance().createXMLStreamReader( new StringReader( xml ) );
+				try {
+					roundTrip = (JaxbEntityMappingsImpl) unmarshaller.unmarshal( xmlReader );
+				}
+				finally {
+					xmlReader.close();
+				}
 				assertThat( roundTrip.getEntities() ).hasSize( 1 );
 				assertThat( roundTrip.getEntities().get( 0 ).getClazz() )
 						.isEqualTo( transformed.getEntities().get( 0 ).getClazz() );
 			} ).doesNotThrowAnyException();
+		} );
+	}
+
+	@Test
+	@JiraKey( "HHH-21206" )
+	public void testBasicAttributeIsValidWhenSerialized(ServiceRegistryScope scope) {
+		transformAndVerify( "xml/jaxb/mapping/basic-generated/hbm.xml", scope, transformed -> {
+			final var writer = new StringWriter();
+			assertThatCode( () -> JAXBContext.newInstance( JaxbEntityMappingsImpl.class ).createMarshaller()
+					.marshal( transformed, writer ) ).doesNotThrowAnyException();
+			// reading the serialized mapping back validates it against the schema
+			final var metadata = new MetadataSources( scope.getRegistry() )
+					.addInputStream( new ByteArrayInputStream( writer.toString().getBytes( StandardCharsets.UTF_8 ) ) )
+					.buildMetadata();
+			final var entity = metadata.getEntityBinding( GeneratedBasicEntity.class.getName() );
+			assertThat( entity.getProperty( "name" ) ).isNotNull();
+			assertThat( entity.getProperty( "lastUpdated" ).getValueGeneratorCreator() ).isNotNull();
 		} );
 	}
 
@@ -897,6 +939,37 @@ public class HbmTransformationJaxbTests {
 	}
 
 	@Test
+	@JiraKey( "HHH-20975" )
+	public void testListIndexBaseTransformation(ServiceRegistryScope scope) {
+		// <list-index base="1"/> has no equivalent attribute on <order-column/> in mapping.xml;
+		// it must be transferred as the sibling <list-index-base/> element instead. The <key/>
+		// also uses property-ref, targeting the owning entity's alternate key rather than its PK.
+		transformAndVerify( "xml/jaxb/mapping/list-index-base/hbm.xml", scope, transformed -> {
+			assertThat( transformed.getEntities() ).hasSize( 1 );
+
+			final JaxbEntityImpl noteEntity = transformed.getEntities().get( 0 );
+			assertThat( noteEntity.getAttributes().getElementCollectionAttributes() ).hasSize( 1 );
+
+			final var items = noteEntity.getAttributes().getElementCollectionAttributes().get( 0 );
+			assertThat( items.getName() ).isEqualTo( "items" );
+			assertThat( items.getOrderColumn() ).isNotNull();
+			assertThat( items.getOrderColumn().getName() ).isEqualTo( "position" );
+			assertThat( items.getListIndexBase() )
+					.as( "<list-index base='1'/> should be transferred as <list-index-base>1</list-index-base>" )
+					.isEqualTo( 1 );
+
+			final var collectionTable = items.getCollectionTable();
+			assertThat( collectionTable ).isNotNull();
+			assertThat( collectionTable.getJoinColumns() ).hasSize( 1 );
+			final var keyJoinColumn = collectionTable.getJoinColumns().get( 0 );
+			assertThat( keyJoinColumn.getName() ).isEqualTo( "note_id" );
+			assertThat( keyJoinColumn.getReferencedColumnName() )
+					.as( "Collection <key property-ref='altKey'> should reference the alternate-key column" )
+					.isEqualTo( "alt_key" );
+		} );
+	}
+
+	@Test
 	public void testElementCollectionNotNullTransformation(ServiceRegistryScope scope) {
 		transformAndVerify( "xml/jaxb/mapping/element-not-null/hbm.xml", scope, transformed -> {
 			assertThat( transformed.getEntities() ).hasSize( 1 );
@@ -1046,6 +1119,90 @@ public class HbmTransformationJaxbTests {
 			assertThat( embeddedId.getGenericGenerator().getClazz() )
 					.isEqualTo( "org.hibernate.orm.test.boot.jaxb.mapping.compositeidgenerator.OrderIdGenerator" );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21330")
+	public void testCompositeKeyPropertyColumns(ServiceRegistryScope scope) {
+		transformAndVerify( "xml/jaxb/mapping/composite-key-columns/hbm.xml", scope, transformed -> {
+			var attributes = transformed.getEmbeddables().get( 0 ).getAttributes().getBasicAttributes();
+			assertThat( attributes ).hasSize( 2 );
+			var firstColumn = attributes.get( 0 ).getColumn();
+			assertThat( firstColumn ).isNotNull();
+			assertThat( firstColumn.getName() ).isEqualTo( "first_key" );
+			assertThat( firstColumn.getPrecision() ).isEqualTo( 17 );
+			assertThat( firstColumn.getScale() ).isEqualTo( 5 );
+			var secondColumn = attributes.get( 1 ).getColumn();
+			assertThat( secondColumn ).isNotNull();
+			assertThat( secondColumn.getName() ).isEqualTo( "second_key" );
+			assertThat( secondColumn.getPrecision() ).isEqualTo( 9 );
+			assertThat( secondColumn.getScale() ).isEqualTo( 2 );
+
+			var writer = new StringWriter();
+			assertThatCode( () -> JAXBContext.newInstance( JaxbEntityMappingsImpl.class ).createMarshaller()
+					.marshal( transformed, writer ) ).doesNotThrowAnyException();
+			var metadata = new MetadataSources( scope.getRegistry() )
+					.addInputStream( new ByteArrayInputStream( writer.toString().getBytes( StandardCharsets.UTF_8 ) ) )
+					.buildMetadata();
+			var table = metadata.getEntityBindings().iterator().next().getTable();
+			var first = table.getColumn( new Column( "first_key" ) );
+			assertThat( first ).isNotNull();
+			assertThat( first.getPrecision() ).isEqualTo( 17 );
+			assertThat( first.getScale() ).isEqualTo( 5 );
+			var second = table.getColumn( new Column( "second_key" ) );
+			assertThat( second ).isNotNull();
+			assertThat( second.getPrecision() ).isEqualTo( 9 );
+			assertThat( second.getScale() ).isEqualTo( 2 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21330")
+	public void testCompositeKeyManyToOneColumns(ServiceRegistryScope scope) {
+		transformAndVerify( "xml/jaxb/mapping/composite-key-association-columns/hbm.xml", scope, transformed -> {
+			var writer = new StringWriter();
+			assertThatCode( () -> JAXBContext.newInstance( JaxbEntityMappingsImpl.class ).createMarshaller()
+					.marshal( transformed, writer ) ).doesNotThrowAnyException();
+			var metadata = new MetadataSources( scope.getRegistry() )
+					.addInputStream( new ByteArrayInputStream( writer.toString().getBytes( StandardCharsets.UTF_8 ) ) )
+					.buildMetadata();
+			for ( var entityName : List.of( "NamedAssociationKeyEntity", "FlatAssociationKeyEntity" ) ) {
+				var table = metadata.getEntityBinding( HbmTransformationJaxbTests.class.getName() + "$" + entityName ).getTable();
+				assertThat( table.getColumns() ).extracting( Column::getName )
+						.containsExactlyInAnyOrder( "parent_fk", "sequence_number" );
+				assertThat( table.getPrimaryKey().getColumns() ).extracting( Column::getName )
+						.containsExactlyInAnyOrder( "parent_fk", "sequence_number" );
+				assertThat( table.getForeignKeys() ).singleElement().satisfies( foreignKey ->
+						assertThat( foreignKey.getColumns() ).extracting( Column::getName ).containsExactly( "parent_fk" ) );
+			}
+		} );
+	}
+
+	public static class KeyParent {
+		Long id;
+	}
+
+	public static class NamedAssociationKeyEntity {
+		AssociationKey id;
+	}
+
+	public static class AssociationKey implements Serializable {
+		KeyParent parent;
+		int sequence;
+	}
+
+	public static class FlatAssociationKeyEntity implements Serializable {
+		KeyParent parent;
+		int sequence;
+	}
+
+	public static class SizedKeyEntity {
+		SizedKey id;
+	}
+
+	public static class SizedKey implements Serializable {
+		BigDecimal partOne;
+		BigDecimal partTwo;
 	}
 
 	@Test
@@ -1569,6 +1726,81 @@ public class HbmTransformationJaxbTests {
 	}
 
 	@Test
+	public void testOneToOneFormulaTransformation(ServiceRegistryScope scope) {
+		transformAndVerify( "xml/jaxb/mapping/one-to-one-formula/Person.hbm.xml", scope, transformed -> {
+			final JaxbEntityImpl personEntity = transformed.getEntities().stream()
+					.filter( e -> "Person".equals( e.getClazz() ) )
+					.findFirst()
+					.orElseThrow();
+			assertThat( personEntity.getAttributes().getOneToOneAttributes() ).hasSize( 2 );
+
+			final JaxbOneToOneImpl address = oneToOneNamed( personEntity, "address" );
+			assertThat( address.isOptional() )
+					.as( "constrained=\"false\" in hbm.xml must translate to optional=true" )
+					.isTrue();
+			assertThat( address.getFetch() ).isEqualTo( FetchType.EAGER );
+			assertThat( address.getFetchMode() ).isEqualTo( JaxbSingularFetchModeImpl.JOIN );
+			assertThat( address.getJoinColumnOrJoinFormula() ).containsExactly( "name", "'HOME'" );
+			assertThat( address.getCascade() ).isNotNull();
+			assertThat( address.getCascade().getCascadeAll() ).isNotNull();
+
+			final JaxbOneToOneImpl mailingAddress = oneToOneNamed( personEntity, "mailingAddress" );
+			assertThat( mailingAddress.isOptional() ).isTrue();
+			assertThat( mailingAddress.getFetch() ).isEqualTo( FetchType.EAGER );
+			assertThat( mailingAddress.getFetchMode() ).isEqualTo( JaxbSingularFetchModeImpl.JOIN );
+			assertThat( mailingAddress.getJoinColumnOrJoinFormula() ).containsExactly( "name", "'MAILING'" );
+			assertThat( mailingAddress.getCascade() == null || mailingAddress.getCascade().getCascadeAll() == null )
+					.as( "mailingAddress has no cascade in the original hbm.xml" )
+					.isTrue();
+		} );
+	}
+
+	@Test
+	public void testOneToOneFormulaTransformationBootModelParity(ServiceRegistryScope scope) {
+		transformAndVerify( "xml/jaxb/mapping/one-to-one-formula/Person.hbm.xml", scope, transformed -> {
+			final MetadataImplementor rebuilt = (MetadataImplementor) new MetadataSources( scope.getRegistry() )
+					.addMappingXmlBinding( new Binding<>(
+							transformed,
+							new Origin( SourceType.RESOURCE, "transformed-Person.hbm.xml" )
+					) )
+					.buildMetadata();
+
+			final PersistentClass personBinding = rebuilt.getEntityBinding( Person.class.getName() );
+			assertSpecialOneToOne( personBinding.getProperty( "address" ), "name", "'HOME'" );
+			assertSpecialOneToOne( personBinding.getProperty( "mailingAddress" ), "name", "'MAILING'" );
+
+			// formula-based one-to-ones must not generate a physical foreign key or unique constraint
+			assertThat( personBinding.getTable().getForeignKeys() ).isEmpty();
+			assertThat( personBinding.getTable().getUniqueKeys() ).isEmpty();
+		} );
+	}
+
+	private JaxbOneToOneImpl oneToOneNamed(JaxbEntityImpl entity, String name) {
+		return entity.getAttributes().getOneToOneAttributes().stream()
+				.filter( oneToOne -> name.equals( oneToOne.getName() ) )
+				.findFirst()
+				.orElseThrow();
+	}
+
+	private void assertSpecialOneToOne(Property property, String firstFormula, String secondFormula) {
+		final ToOne valueMapping = (ToOne) property.getValue();
+		assertThat( valueMapping ).isInstanceOf( OneToOne.class );
+		final OneToOne oneToOne = (OneToOne) valueMapping;
+
+		assertThat( oneToOne.getSelectables() ).hasSize( 2 );
+		assertThat( ( (Formula) oneToOne.getSelectables().get( 0 ) ).getFormula() ).isEqualTo( firstFormula );
+		assertThat( ( (Formula) oneToOne.getSelectables().get( 1 ) ).getFormula() ).isEqualTo( secondFormula );
+
+		assertThat( oneToOne.getColumnInsertability() ).containsOnly( false );
+		assertThat( oneToOne.getColumnUpdateability() ).containsOnly( false );
+
+		assertThat( oneToOne.isReferenceToPrimaryKey() ).isTrue();
+		assertThat( oneToOne.isConstrained() ).isFalse();
+		assertThat( oneToOne.getForeignKeyType() ).isEqualTo( ForeignKeyDirection.TO_PARENT );
+		assertThat( oneToOne.getType() ).isInstanceOf( SpecialOneToOneType.class );
+	}
+
+	@Test
 	@JiraKey( "HHH-20690" )
 	public void testPropertyCaseNotMarkedTransient(ServiceRegistryScope scope) {
 		transformAndVerify( "xml/jaxb/mapping/property-case-transient/hbm.xml", scope, transformed -> {
@@ -1690,6 +1922,48 @@ public class HbmTransformationJaxbTests {
 			assertThat( anotherEntity.getAttributes().getBasicAttributes() )
 					.extracting( JaxbBasicImpl::getName )
 					.containsExactly( "code" );
+		} );
+	}
+
+	@Test
+	@JiraKey( "HHH-21016" )
+	public void testTimestampSourceDbTransformation(ServiceRegistryScope scope) {
+		// hbm <timestamp source="db"/> should be transformed into a <version> with
+		// <temporal>TIMESTAMP</temporal> and an <update-timestamp source="DB"/>.
+		transformAndVerify( "xml/jaxb/mapping/timestamp-source/hbm.xml", scope, (transformed) -> {
+			final JaxbEntityImpl dbSourcedEntity = transformed.getEntities().stream()
+					.filter( e -> "DbSourcedEntity".equals( e.getClazz() ) )
+					.findFirst()
+					.orElseThrow();
+
+			final JaxbVersionImpl version = dbSourcedEntity.getAttributes().getVersion();
+			assertThat( version ).isNotNull();
+			assertThat( version.getName() ).isEqualTo( "lastModified" );
+			assertThat( version.getColumn().getName() ).isEqualTo( "last_modified" );
+			//noinspection deprecation
+			assertThat( version.getTemporal() ).isEqualTo( jakarta.persistence.TemporalType.TIMESTAMP );
+			assertThat( version.getUpdateTimestamp() ).isNotNull();
+			assertThat( version.getUpdateTimestamp().getSource() )
+					.isEqualTo( org.hibernate.annotations.SourceType.DB );
+		} );
+	}
+
+	@Test
+	@JiraKey( "HHH-21016" )
+	public void testTimestampSourceVmTransformation(ServiceRegistryScope scope) {
+		// hbm <timestamp source="vm"/> (the default) should not produce an <update-timestamp> element.
+		transformAndVerify( "xml/jaxb/mapping/timestamp-source/hbm.xml", scope, (transformed) -> {
+			final JaxbEntityImpl vmSourcedEntity = transformed.getEntities().stream()
+					.filter( e -> "VmSourcedEntity".equals( e.getClazz() ) )
+					.findFirst()
+					.orElseThrow();
+
+			final JaxbVersionImpl version = vmSourcedEntity.getAttributes().getVersion();
+			assertThat( version ).isNotNull();
+			assertThat( version.getName() ).isEqualTo( "lastModified" );
+			//noinspection deprecation
+			assertThat( version.getTemporal() ).isEqualTo( jakarta.persistence.TemporalType.TIMESTAMP );
+			assertThat( version.getUpdateTimestamp() ).isNull();
 		} );
 	}
 

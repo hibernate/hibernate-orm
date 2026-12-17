@@ -1,7 +1,10 @@
 package org.hibernate.orm.test.jpa;
 
+import java.util.List;
+
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
@@ -14,13 +17,14 @@ import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Root;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.Jpa;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 
 @Jpa(
 		annotatedClasses = {
@@ -38,7 +42,11 @@ public class CriteriaUpdateAndDeleteWithJoinTest {
 				entityManager -> {
 					Child child = new Child( 1L, CHILD_CODE );
 					Parent parent = new Parent( 2L, "456", child );
+					parent.tags = List.of( "remove" );
 					entityManager.persist( parent );
+					var other = new Parent( 3L, "789", null );
+					other.tags = List.of( "keep" );
+					entityManager.persist( other );
 				}
 		);
 	}
@@ -85,6 +93,37 @@ public class CriteriaUpdateAndDeleteWithJoinTest {
 		);
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-18994")
+	void deleteByJoinedId(EntityManagerFactoryScope scope) {
+		scope.inTransaction( em -> {
+			var delete = em.getCriteriaBuilder().createCriteriaDelete( Parent.class );
+			var parent = delete.from( Parent.class );
+			delete.where( parent.join( "child" ).get( "id" ).in( List.of( 1L ) ) );
+			assertThat( em.createQuery( delete ).executeUpdate() ).isEqualTo( 1 );
+		} );
+		checkRemainingParent( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-18994")
+	void deleteWithJoinAndNoWhereClause(EntityManagerFactoryScope scope) {
+		scope.inTransaction( em -> {
+			var delete = em.getCriteriaBuilder().createCriteriaDelete( Parent.class );
+			delete.from( Parent.class ).join( "child" );
+			assertThat( em.createQuery( delete ).executeUpdate() ).isEqualTo( 1 );
+		} );
+		checkRemainingParent( scope );
+	}
+
+	private static void checkRemainingParent(EntityManagerFactoryScope scope) {
+		scope.inTransaction( em -> {
+			assertThat( em.createQuery( "select p.id from Parent p", Long.class ).getResultList() )
+					.containsExactly( 3L );
+			assertThat( em.find( Parent.class, 3L ).tags ).containsExactly( "keep" );
+		} );
+	}
+
 	@Entity(name = "Parent")
 	public static class Parent {
 
@@ -97,6 +136,9 @@ public class CriteriaUpdateAndDeleteWithJoinTest {
 		@ManyToOne(fetch = FetchType.LAZY, cascade = CascadeType.PERSIST)
 		@JoinColumn(name = "color_id")
 		private Child child;
+
+		@ElementCollection
+		private List<String> tags;
 
 		public Parent() {
 		}

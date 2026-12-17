@@ -1,15 +1,21 @@
 package org.hibernate.type.descriptor.jdbc;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import java.io.Serializable;
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 
+import org.hibernate.Incubating;
 import org.hibernate.SPI;
 import org.hibernate.type.descriptor.JdbcBindingLogging;
+import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.USE;
@@ -25,6 +31,7 @@ public abstract class BasicBinder<J> implements ValueBinder<J>, Serializable {
 
 	private final JavaType<J> javaType;
 	private final JdbcType jdbcType;
+	private final boolean temporalPreservationGuarded;
 
 	public JavaType<J> getJavaType() {
 		return javaType;
@@ -39,10 +46,22 @@ public abstract class BasicBinder<J> implements ValueBinder<J>, Serializable {
 	public BasicBinder(JavaType<J> javaType, JdbcType jdbcType) {
 		this.javaType = javaType;
 		this.jdbcType = jdbcType;
+		this.temporalPreservationGuarded = TemporalPreservationGuard.appliesTo( javaType );
 	}
 
 	@Override
-	public final void bind(PreparedStatement st, J value, int index, WrapperOptions options)
+	public final void bind(@Nonnull PreparedStatement st, @Nullable J value, int index, @Nonnull WrapperOptions options)
+			throws SQLException {
+		bind( st, value, index, options, ParameterContext.OTHER );
+	}
+
+	@Override
+	public final void bind(
+			@Nonnull PreparedStatement st,
+			@Nullable J value,
+			int index,
+			@Nonnull WrapperOptions options,
+			@Nonnull ParameterContext context)
 			throws SQLException {
 		if ( value == null ) {
 			if ( JdbcBindingLogging.LOGGER.isTraceEnabled() ) {
@@ -54,6 +73,9 @@ public abstract class BasicBinder<J> implements ValueBinder<J>, Serializable {
 			doBindNull( st, index, options );
 		}
 		else {
+			if ( temporalPreservationGuarded ) {
+				TemporalPreservationGuard.checkBind( value, javaType, jdbcType, options );
+			}
 			if ( JdbcBindingLogging.LOGGER.isTraceEnabled() ) {
 				JdbcBindingLogging.logBinding(
 						index,
@@ -61,12 +83,16 @@ public abstract class BasicBinder<J> implements ValueBinder<J>, Serializable {
 						getJavaType().extractLoggableRepresentation( value )
 				);
 			}
-			doBind( st, value, index, options );
+			doBind( st, value, index, options, context );
 		}
 	}
 
 	@Override
-	public final void bind(CallableStatement st, J value, String name, WrapperOptions options)
+	public final void bind(
+			@Nonnull CallableStatement st,
+			@Nullable J value,
+			@Nonnull String name,
+			@Nonnull WrapperOptions options)
 			throws SQLException {
 		if ( value == null ) {
 			if ( JdbcBindingLogging.LOGGER.isTraceEnabled() ) {
@@ -78,6 +104,9 @@ public abstract class BasicBinder<J> implements ValueBinder<J>, Serializable {
 			doBindNull( st, name, options );
 		}
 		else {
+			if ( temporalPreservationGuarded ) {
+				TemporalPreservationGuard.checkBind( value, javaType, jdbcType, options );
+			}
 			if ( JdbcBindingLogging.LOGGER.isTraceEnabled() ) {
 				JdbcBindingLogging.logBinding(
 						name,
@@ -90,7 +119,14 @@ public abstract class BasicBinder<J> implements ValueBinder<J>, Serializable {
 	}
 
 	@Override
-	public Object getBindValue(J value, WrapperOptions options) throws SQLException {
+	@Nullable
+	public Object getBindValue(@Nullable J value, @Nonnull WrapperOptions options) throws SQLException {
+		if ( value == null ) {
+			return null;
+		}
+		if ( temporalPreservationGuarded ) {
+			TemporalPreservationGuard.checkBind( value, javaType, jdbcType, options );
+		}
 		final var preferredClass = jdbcType.getPreferredJavaTypeClass( options );
 		return preferredClass == null ? value : getJavaType().unwrap( value, preferredClass, options );
 	}
@@ -135,6 +171,29 @@ public abstract class BasicBinder<J> implements ValueBinder<J>, Serializable {
 	 */
 	protected abstract void doBind(PreparedStatement st, J value, int index, WrapperOptions options)
 			throws SQLException;
+
+	/// Perform the binding, taking the context of the parameter into account.
+	/// Safe to assume that value is not null.
+	/// The default implementation ignores the context.
+	///
+	/// @param st The prepared statement
+	/// @param value The value to bind (not null).
+	/// @param index The index at which to bind
+	/// @param options The binding options
+	/// @param context The context of the parameter in the SQL statement
+	///
+	/// @throws SQLException Indicates a problem binding to the prepared statement.
+	/// @since 8.0
+	@Incubating(since = "8.0")
+	protected void doBind(
+			PreparedStatement st,
+			J value,
+			int index,
+			WrapperOptions options,
+			ParameterContext context)
+			throws SQLException {
+		doBind( st, value, index, options );
+	}
 
 	/**
 	 * Perform the binding.  Safe to assume that value is not null.

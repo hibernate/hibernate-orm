@@ -12,6 +12,8 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.processor.annotation.QueryOptionsSupport.setQueryOptions;
 import static org.hibernate.processor.util.Constants.BOOLEAN;
 import static org.hibernate.processor.util.Constants.QUERY;
+import static org.hibernate.processor.util.Constants.SAFE_VARARGS;
+import static org.hibernate.processor.util.Constants.STRING;
 import static org.hibernate.processor.util.Constants.VOID;
 import static org.hibernate.processor.util.StringUtil.getUpperUnderscoreCaseFromLowerCamelCase;
 
@@ -641,10 +643,12 @@ public class QueryMethod extends AbstractQueryMethod {
 				paramTypes.stream().anyMatch(ptype -> ptype.endsWith("..."));
 		if ( hasVarargs ) {
 			declaration
-					.append("@SafeVarargs\n");
+					.append('@')
+					.append(annotationMetaEntity.importType(SAFE_VARARGS))
+					.append('\n');
 		}
 		if ( belongsToDao ) {
-			declaration.append("@Override\n");
+			overrideAnnotation( declaration );
 			returnNullness( declaration );
 			declaration.append("public ");
 			if ( hasVarargs ) {
@@ -677,7 +681,9 @@ public class QueryMethod extends AbstractQueryMethod {
 		signature( declaration );
 		declaration
 				.append( "\n **/\n" )
-				.append( "static final String " )
+				.append( "static final " )
+				.append( annotationMetaEntity.importType( STRING ) )
+				.append( ' ' )
 				.append( getConstantName() )
 				.append( " = \"" );
 		for ( int i = 0; i < queryString.length(); i++ ) {

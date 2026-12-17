@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
@@ -45,11 +46,41 @@ class ConstraintAndSchemaCommentSupportTests {
 	}
 
 	@Test
-	void spannerPostgreSqlDoesNotExportSchemaComments() {
+	void spannerPostgreSqlFallsBackToSqlComments() {
 		final var support = new SpannerPostgreSQLDialect().getSchemaCommentSupport();
 		for ( var target : CommentTarget.values() ) {
-			assertEquals( CommentPlacement.NONE, support.placement( target ) );
-			assertEquals( "", support.render( request( target ) ) );
+			assertEquals( CommentPlacement.INLINE, support.placement( target ) );
+			assertEquals( " /* owner's table */", support.render( request( target ) ) );
+		}
+	}
+
+	@Test
+	void cockroachExportsCommentOnStatements() {
+		final var support = new CockroachDialect().getSchemaCommentSupport();
+		assertEquals( "comment on table orders is 'owner''s table'", support.render( request( CommentTarget.TABLE ) ) );
+		assertEquals( "comment on column orders.customer_id is 'owner''s table'",
+				support.render( request( CommentTarget.TABLE_COLUMN ) ) );
+	}
+
+	@Test
+	void defaultCommentsEscapeSqlCommentDelimiters() {
+		final var support = dialect.getSchemaCommentSupport();
+		for ( var target : CommentTarget.values() ) {
+			assertEquals( CommentPlacement.INLINE, support.placement( target ) );
+			assertEquals( " /* owner's table */", support.render( request( target ) ) );
+			assertEquals( " /* nested /\\* comment *\\/\nnext line */",
+					support.render( new CommentRequest( target, "orders", "nested /* comment */\nnext line" ) ) );
+		}
+	}
+
+	@Test
+	void omitsBlankCommentsForEveryProfileAndTarget() {
+		for ( var support : List.of( SchemaCommentSupports.none(), SchemaCommentSupports.sqlComment(),
+				SchemaCommentSupports.commentOn(), SchemaCommentSupports.hanaInline(), SchemaCommentSupports.mysqlInline() ) ) {
+			for ( var target : CommentTarget.values() ) {
+				assertEquals( "", support.render( new CommentRequest( target, "orders", "" ) ) );
+				assertEquals( "", support.render( new CommentRequest( target, "orders", " \t\n" ) ) );
+			}
 		}
 	}
 

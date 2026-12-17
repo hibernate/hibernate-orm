@@ -1,5 +1,7 @@
 package org.hibernate.dialect.schema.spi;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.SPI;
 
 import static java.util.Objects.requireNonNull;
@@ -20,5 +22,11 @@ public abstract class DelegatingIndexDdlSupport implements IndexDdlSupport {
 
 	@Override public String createCommand(IndexDdlRequest request) { return delegate.createCommand( request ); }
 	@Override public String createTail(IndexDdlRequest request) { return delegate.createTail( request ); }
+	@Override public @Nullable String onlineIndexQuery() { return delegate.onlineIndexQuery(); }
+	@Override public @Nullable String indexValidityQuery() { return delegate.indexValidityQuery(); }
+	@Override
+	public String dropIndexCommand(String table, String name, String qualifiedName, boolean online) {
+		return delegate.dropIndexCommand( table, name, qualifiedName, online );
+	}
 	@Override public IndexNameQualification nameQualification() { return delegate.nameQualification(); }
 }

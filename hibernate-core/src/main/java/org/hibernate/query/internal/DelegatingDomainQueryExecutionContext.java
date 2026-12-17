@@ -1,5 +1,7 @@
 package org.hibernate.query.internal;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.spi.QueryOptions;
@@ -39,5 +41,11 @@ public class DelegatingDomainQueryExecutionContext implements DomainQueryExecuti
 	@Override
 	public SharedSessionContractImplementor getSession() {
 		return delegate.getSession();
+	}
+
+	@Override
+	@Nullable
+	public Class<?> getResultType() {
+		return delegate.getResultType();
 	}
 }

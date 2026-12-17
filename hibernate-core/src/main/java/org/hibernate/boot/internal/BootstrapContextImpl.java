@@ -21,6 +21,7 @@ import org.hibernate.boot.spi.ClassLoaderAccess;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.boot.spi.MetadataBuildingOptions;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.extension.internal.AbstractExtensible;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.jpa.internal.MutableJpaComplianceImpl;
 import org.hibernate.jpa.spi.MutableJpaCompliance;
@@ -37,6 +38,7 @@ import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.internal.BasicTypeImpl;
 import org.hibernate.type.spi.TypeConfiguration;
+import org.hibernate.type.internal.TemporalPreservationSettings;
 
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
@@ -47,7 +49,7 @@ import static org.hibernate.cfg.PersistenceSettings.SCANNER_ARCHIVE_INTERPRETER;
 /**
  * @author Andrea Boriero
  */
-public class BootstrapContextImpl implements BootstrapContext {
+public class BootstrapContextImpl extends AbstractExtensible implements BootstrapContext {
 
 	private final StandardServiceRegistry serviceRegistry;
 	private final MetadataBuildingOptions metadataBuildingOptions;
@@ -125,7 +127,10 @@ public class BootstrapContextImpl implements BootstrapContext {
 					MetadataBuildingContext.isPreferJavaTimeJdbcTypesEnabled( configurationService );
 			typeConfiguration = new TypeConfiguration(
 					directJavaTimeJdbcAccessEnabled,
-					dialect.getDirectJavaTimeJdbcSupport()
+					TemporalPreservationSettings.javaTimeJdbcTypeSupport(
+							dialect,
+							MetadataBuildingContext.isTemporalPreservationEnabled( serviceRegistry )
+					)
 			);
 		}
 		return typeConfiguration;

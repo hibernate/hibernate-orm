@@ -1,6 +1,8 @@
 package org.hibernate.action.queue.internal;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.hibernate.action.queue.internal.constraint.ConstraintModel;
 import org.hibernate.action.queue.spi.MutationKind;
@@ -41,9 +43,21 @@ class FlushCoordinatorCollectionGroupingTest {
 				"second"
 		);
 
+		final var constraintModel = new ConstraintModel(
+				List.of(),
+				Map.of(),
+				List.of(),
+				Map.of(),
+				Map.of(),
+				Map.of(),
+				Set.of(),
+				Set.of(),
+				Set.of()
+		);
+
 		final var coordinator = new FlushCoordinator(
-				mock( ConstraintModel.class ),
-				mock( PlanningOptions.class ),
+				constraintModel,
+				new PlanningOptions( false, false, false, false, PlanningOptions.UniqueCycleStrategy.FAIL ),
 				mock( SessionImplementor.class )
 		);
 		final var groups = coordinator.groupOperations( List.of( firstCarrier, secondCarrier ) );

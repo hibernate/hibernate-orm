@@ -17,9 +17,11 @@ import org.hibernate.action.queue.spi.PlanningOptions;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.spi.SessionFactoryOptions;
+import org.hibernate.callback.spi.InterceptorStrategy;
 import org.hibernate.cache.spi.CacheImplementor;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.hibernate.engine.creation.spi.SessionBuilderImplementor;
+import org.hibernate.engine.extension.spi.Extensible;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.event.service.spi.EventListenerRegistry;
 import org.hibernate.event.spi.EntityCopyObserverFactory;
@@ -56,7 +58,7 @@ import org.hibernate.type.spi.TypeConfiguration;
  * @author Gavin King
  * @author Steve Ebersole
  */
-public interface SessionFactoryImplementor extends SessionFactory {
+public interface SessionFactoryImplementor extends SessionFactory, Extensible {
 	/**
 	 * The UUID assigned to this {@code SessionFactory}.
 	 * <p>
@@ -284,7 +286,9 @@ public interface SessionFactoryImplementor extends SessionFactory {
 	 * @apiNote Avoid using this operation.
 	 */
 	@Nonnull
-	WrapperOptions getWrapperOptions();
+	default WrapperOptions getWrapperOptions() {
+		return getTypeConfiguration().getWrapperOptions();
+	}
 
 	/**
 	 * Get the {@linkplain SessionFactoryOptions options} used to build this factory.
@@ -292,6 +296,15 @@ public interface SessionFactoryImplementor extends SessionFactory {
 	@Override
 	@Nonnull
 	SessionFactoryOptions getSessionFactoryOptions();
+
+	/**
+	 * The strategy for resolving and managing interceptor instances.
+	 *
+	 * @since 8.0
+	 */
+	@Incubating(since = "8.0")
+	@Nonnull
+	InterceptorStrategy getInterceptorStrategy();
 
 	/**
 	 * Access to the StatementObserver associated with this factory.

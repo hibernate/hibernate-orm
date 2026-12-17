@@ -1,10 +1,14 @@
 package org.hibernate.orm.test.jcache;
 
+import javax.cache.configuration.CompleteConfiguration;
+import javax.cache.configuration.OptionalFeature;
+
 import org.hibernate.cache.CacheException;
 import org.hibernate.cache.spi.SecondLevelCacheLogger;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.service.spi.ServiceException;
 import org.hibernate.testing.orm.junit.Logger;
+import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.LoggingInspections;
 import org.hibernate.testing.orm.junit.LoggingInspectionsScope;
 import org.hibernate.testing.orm.junit.MessageKeyWatcher;
@@ -112,6 +116,22 @@ public class MissingCacheStrategyTest {
 				assertThat( TestHelper.getCache( regionName ) )
 						.as( () -> String.format( "Cache %s should have been created", regionName ) )
 						.isNotNull();
+			}
+		}
+	}
+
+	@Test
+	@JiraKey("HHH-13979")
+	public void testMissingCacheCreatedStoreByReference() {
+		try ( SessionFactoryImplementor ignored = TestHelper.buildSessionFactoryWithMissingCacheStrategy( "create" ) ) {
+			for ( String regionName : TestHelper.allDomainRegionNames ) {
+				final var cache = TestHelper.getCache( regionName );
+				assertThat( cache.getCacheManager().getCachingProvider()
+						.isSupported( OptionalFeature.STORE_BY_REFERENCE ) )
+						.isTrue();
+				assertThat( cache.getConfiguration( CompleteConfiguration.class ).isStoreByValue() )
+						.as( () -> String.format( "Cache %s should store by reference", regionName ) )
+						.isFalse();
 			}
 		}
 	}

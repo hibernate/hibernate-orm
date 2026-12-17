@@ -1,5 +1,7 @@
 package org.hibernate.persister.state.internal;
 
+import java.util.List;
+
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -11,7 +13,7 @@ import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContrib
 import org.hibernate.action.queue.internal.decompose.entity.HistoryEntityMutationPlanContributor;
 import org.hibernate.metamodel.mapping.AuxiliaryMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
-import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.metamodel.mapping.internal.TemporalMappingImpl;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.collection.mutation.DeleteRowsCoordinator;
@@ -35,10 +37,14 @@ import org.hibernate.persister.entity.mutation.InsertCoordinatorHistory;
 import org.hibernate.persister.entity.mutation.MergeCoordinatorHistory;
 import org.hibernate.persister.entity.mutation.UpdateCoordinator;
 import org.hibernate.persister.entity.mutation.UpdateCoordinatorHistory;
+import org.hibernate.persister.state.spi.RowRestrictionCollector;
 import org.hibernate.persister.state.spi.StateManagement;
 import org.hibernate.persister.state.spi.StateManagementGraphIntegration;
 import org.hibernate.persister.state.spi.StateManagementLegacyIntegration;
 
+import static org.hibernate.boot.model.internal.TemporalHelper.ROW_END;
+import static org.hibernate.boot.model.internal.TemporalHelper.ROW_START;
+import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getTableIdentifierExpression;
 import static org.hibernate.persister.state.internal.AbstractStateManagement.isInsertAllowed;
 import static org.hibernate.persister.state.internal.AbstractStateManagement.isUpdatePossible;
@@ -80,6 +86,17 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 	@Override
 	public StateManagementLegacyIntegration getLegacyIntegration() {
 		return this;
+	}
+
+	@Override
+	public void contributeRowRestrictions(
+			@Nonnull EntityPersister persister,
+			@Nonnull RowRestrictionCollector restrictions) {
+		// the open revision of an instance is the row of the history table whose period of validity has not ended
+		restrictions.addAuxiliaryNullRestriction(
+				persister.getIdentifierTableMapping().getTableName(),
+				castNonNull( persister.getTemporalMapping() ).getEndingColumnMapping()
+		);
 	}
 
 
@@ -135,15 +152,8 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 			throw new UnsupportedOperationException();
 		}
 		else {
-			return new InsertRowsCoordinatorHistory(
-					mutationTarget,
-					persister.getRowMutationOperations(),
-					standardLegacyIntegration.createInsertRowsCoordinator( persister ),
-					persister.getIndexColumnIsSettable(),
-					persister.getElementColumnIsSettable(),
-					persister.getIndexIncrementer(),
-					persister.getFactory().getServiceRegistry()
-			);
+			return new InsertRowsCoordinatorHistory( mutationTarget,
+					standardLegacyIntegration.createInsertRowsCoordinator( persister ) );
 		}
 	}
 
@@ -158,14 +168,8 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 			throw new UnsupportedOperationException();
 		}
 		else {
-			return new UpdateRowsCoordinatorHistory(
-					mutationTarget,
-					persister.getRowMutationOperations(),
-					persister.getFactory(),
-					persister.getIndexColumnIsSettable(),
-					persister.getElementColumnIsSettable(),
-					persister.getIndexIncrementer()
-			);
+			return new UpdateRowsCoordinatorHistory( mutationTarget,
+					standardLegacyIntegration.createUpdateRowsCoordinator( persister ) );
 		}
 	}
 
@@ -180,15 +184,8 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 			throw new UnsupportedOperationException();
 		}
 		else {
-			return new DeleteRowsCoordinatorHistory(
-					mutationTarget,
-					persister.getRowMutationOperations(),
-					mutationTarget.hasPhysicalIndexColumn(),
-					persister.getIndexColumnIsSettable(),
-					persister.getElementColumnIsSettable(),
-					persister.getIndexIncrementer(),
-					persister.getFactory().getServiceRegistry()
-			);
+			return new DeleteRowsCoordinatorHistory( mutationTarget,
+					standardLegacyIntegration.createDeleteRowsCoordinator( persister ) );
 		}
 	}
 
@@ -203,14 +200,8 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 			throw new UnsupportedOperationException();
 		}
 		else {
-			return new RemoveCoordinatorHistory(
-					mutationTarget,
-					persister.getRowMutationOperations(),
-					persister.getIndexColumnIsSettable(),
-					persister.getElementColumnIsSettable(),
-					persister.getIndexIncrementer(),
-					persister.getFactory().getServiceRegistry()
-			);
+			return new RemoveCoordinatorHistory( mutationTarget,
+					standardLegacyIntegration.createRemoveCoordinator( persister ) );
 		}
 	}
 
@@ -219,13 +210,17 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 	public AuxiliaryMapping createAuxiliaryMapping(
 			@Nonnull EntityPersister persister,
 			@Nonnull RootClass rootClass,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		final var temporalTable = rootClass.getAuxiliaryTable();
-		String tableName = temporalTable == null
+		final var entityPersister = (AbstractEntityPersister) persister;
+		final String tableName = temporalTable == null
 				? persister.getIdentifierTableName()
-				: ( (AbstractEntityPersister) persister )
-						.determineTableName( temporalTable );
-		return new TemporalMappingImpl( rootClass, tableName, creationProcess );
+				: entityPersister.determineTableName( temporalTable );
+		final var dialect = creationProcess.getCreationContext().getDialect();
+		final var temporalColumns = List.of( rootClass.getAuxiliaryColumn( ROW_START ).getQuotedName( dialect ),
+				rootClass.getAuxiliaryColumn( ROW_END ).getQuotedName( dialect ) );
+		return new TemporalMappingImpl( rootClass, tableName,
+				entityPersister.auxiliaryTableExpressions( rootClass, temporalColumns, creationProcess ), creationProcess );
 	}
 
 	@Nullable
@@ -233,7 +228,7 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 	public AuxiliaryMapping createAuxiliaryMapping(
 			@Nonnull PluralAttributeMapping pluralAttributeMapping,
 			@Nonnull Collection bootDescriptor,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		final var temporalTable = bootDescriptor.getAuxiliaryTable();
 		String tableName = temporalTable == null
 				? pluralAttributeMapping.getSeparateCollectionTable()

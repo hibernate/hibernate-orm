@@ -45,7 +45,6 @@ import org.hibernate.service.spi.SessionFactoryServiceRegistry;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.hibernate.testing.orm.junit.JiraKey;
 
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
@@ -54,7 +53,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Id;
-import jakarta.persistence.Persistence;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.PersistenceProperty;
 import jakarta.persistence.PersistenceUnit;
@@ -430,15 +428,6 @@ public class BootstrapTest {
 		}
 	}
 
-	@Test
-	public void test_bootstrap_bootstrap_jpa_compliant_EntityManagerFactory_example() {
-		try {
-			//tag::bootstrap-jpa-compliant-EntityManagerFactory-example[]
-			// Create an EMF for our CRM persistence-unit.
-			EntityManagerFactory emf = Persistence.createEntityManagerFactory("CRM");
-			//end::bootstrap-jpa-compliant-EntityManagerFactory-example[]
-		} catch (Exception ignore) {}
-	}
 
 	@Test
 	public void test_bootstrap_bootstrap_native_EntityManagerFactory_example() {
@@ -685,12 +674,14 @@ public class BootstrapTest {
 		}
 
 		@Override
-		public @NonNull List<String> getManagedPackageDescriptors() {
+		@Nonnull
+		public List<String> getManagedPackageDescriptors() {
 			return emptyList();
 		}
 
 		@Override
-		public @NonNull List<String> getManagedModuleDescriptors() {
+		@Nonnull
+		public List<String> getManagedModuleDescriptors() {
 			return emptyList();
 		}
 
@@ -700,12 +691,14 @@ public class BootstrapTest {
 		}
 
 		@Override
-		public @NonNull List<String> getAllPackageDescriptors() {
+		@Nonnull
+		public List<String> getAllPackageDescriptors() {
 			return emptyList();
 		}
 
 		@Override
-		public @NonNull List<String> getAllModuleDescriptors() {
+		@Nonnull
+		public List<String> getAllModuleDescriptors() {
 			return emptyList();
 		}
 

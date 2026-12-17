@@ -1,5 +1,7 @@
 package org.hibernate.sql.results.graph.embeddable.internal;
 
+import jakarta.annotation.Nonnull;
+
 import java.util.Arrays;
 import java.util.function.BiConsumer;
 
@@ -7,6 +9,7 @@ import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
 import org.hibernate.engine.internal.FilteredAssociationState;
 import org.hibernate.sql.results.graph.entity.internal.FilteredAssociationHydration;
 import org.hibernate.engine.internal.FilteredAssociationMapping;
+import org.hibernate.metamodel.internal.StandardEmbeddableInstantiator;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
@@ -26,6 +29,7 @@ import org.hibernate.sql.results.graph.embeddable.EmbeddableInitializer;
 import org.hibernate.sql.results.graph.embeddable.EmbeddableResultGraphNode;
 import org.hibernate.sql.results.graph.entity.EntityInitializer;
 import org.hibernate.sql.results.graph.internal.AbstractInitializer;
+import org.hibernate.sql.results.spi.CollectionSetter;
 import org.hibernate.sql.results.internal.NullValueAssembler;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 
@@ -50,6 +54,7 @@ public class EmbeddableInitializerImpl
 	private final boolean isPartOfKey;
 
 	protected final DomainResultAssembler<?>[][] assemblers;
+	private final CollectionSetter.RowSetter[] collectionSetters;
 	private final int[][] filteredAssociationIndexes;
 	protected final BasicResultAssembler<?> discriminatorAssembler;
 	protected final @Nullable DomainResultAssembler<Boolean> nullIndicatorAssembler;
@@ -64,23 +69,28 @@ public class EmbeddableInitializerImpl
 		protected final Object[] rowState;
 		protected EmbeddableMappingType.ConcreteEmbeddableType concreteEmbeddableType;
 
-		public EmbeddableInitializerData(EmbeddableInitializerImpl initializer, RowProcessingState rowProcessingState) {
+		public EmbeddableInitializerData(
+				@Nonnull EmbeddableInitializerImpl initializer,
+				@Nonnull RowProcessingState rowProcessingState) {
 			super( rowProcessingState );
 			parentData = initializer.parent == null ? null : initializer.parent.getData( rowProcessingState );
 			rowState = new Object[ initializer.embeddableMappingType.getNumberOfFetchables() ];
 		}
 
 		@Override
+		@Nullable
 		public Object[] getValues() {
 			return getState() == State.MISSING ? null : rowState;
 		}
 
 		@Override
-		public <T> T getValue(int i, Class<T> clazz) {
+		@Nullable
+		public <T> T getValue(int i, @Nonnull Class<T> clazz) {
 			return getState() == State.MISSING ? null : clazz.cast( rowState[i] );
 		}
 
 		@Override
+		@Nullable
 		public Object getOwner() {
 			return parentData == null ? null : parentData.getInstance();
 		}
@@ -175,6 +185,10 @@ public class EmbeddableInitializerImpl
 			}
 		}
 		this.assemblers = assemblers;
+		collectionSetters = new CollectionSetter.RowSetter[assemblers.length];
+		for ( int i = 0; i < assemblers.length; i++ ) {
+			collectionSetters[i] = CollectionSetter.forAssemblers( embeddableMappingType, assemblers[i] );
+		}
 		this.filteredAssociationIndexes = FilteredAssociationHydration.assemblerIndexes( assemblers );
 		this.discriminatorAssembler =
 				discriminatorFetch == null
@@ -391,7 +405,7 @@ public class EmbeddableInitializerImpl
 				// and the compositeInstance == entity, so we have to inject the row state into the entity when it finishes resolution
 				if ( lazyInitializer != null ) {
 					if ( parent != null ) {
-						embeddableMappingType.setValues( lazyInitializer.getImplementation(), data.rowState );
+						setValues( lazyInitializer.getImplementation(), data );
 					}
 					else {
 						// At this point, createEmptyCompositesEnabled is always true, so we generate
@@ -407,7 +421,7 @@ public class EmbeddableInitializerImpl
 					}
 				}
 				else {
-					embeddableMappingType.setValues( data.getInstance(), data.rowState );
+					setValues( data.getInstance(), data );
 				}
 			}
 		}
@@ -538,10 +552,28 @@ public class EmbeddableInitializerImpl
 					data.concreteEmbeddableType == null
 							? embeddableMappingType.getRepresentationStrategy().getInstantiator()
 							: data.concreteEmbeddableType.getInstantiator();
-			final Object instance = instantiator.instantiate( data );
+			final Object instance;
+			if ( instantiator instanceof StandardEmbeddableInstantiator
+					&& collectionSetters[data.getSubclassId()] != null ) {
+				instance = instantiator.instantiate( () -> null );
+				setValues( instance, data );
+			}
+			else {
+				instance = instantiator.instantiate( data );
+			}
 			data.setState( State.RESOLVED );
 //			EMBEDDED_LOAD_LOGGER.tracef( "Created composite instance [%s]: %s", navigablePath, instance );
 			return instance;
+		}
+	}
+
+	private void setValues(Object instance, EmbeddableInitializerData data) {
+		final var collectionSetter = collectionSetters[data.getSubclassId()];
+		if ( collectionSetter == null ) {
+			embeddableMappingType.setValues( instance, data.rowState );
+		}
+		else {
+			collectionSetter.setValues( instance, data.rowState, data.getRowProcessingState() );
 		}
 	}
 

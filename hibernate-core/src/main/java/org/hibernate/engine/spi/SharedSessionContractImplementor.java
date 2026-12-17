@@ -18,11 +18,12 @@ import org.hibernate.LockOptions;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.Transaction;
 import org.hibernate.audit.spi.AuditWorkQueue;
+import org.hibernate.temporal.spi.HistoryWorkQueue;
 import org.hibernate.bytecode.enhance.spi.interceptor.SessionAssociationMarkers;
 import org.hibernate.cache.spi.CacheTransactionSynchronization;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.dialect.Dialect;
-import org.hibernate.engine.extension.spi.Extension;
+import org.hibernate.engine.extension.spi.Extensible;
 import org.hibernate.engine.jdbc.LobCreationContext;
 import org.hibernate.engine.jdbc.spi.JdbcCoordinator;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
@@ -78,7 +79,7 @@ import java.util.function.Supplier;
  * @author Steve Ebersole
  */
 public interface SharedSessionContractImplementor
-		extends SharedSessionContract, JdbcSessionOwner, Options, LobCreationContext, WrapperOptions {
+		extends SharedSessionContract, JdbcSessionOwner, Options, LobCreationContext, WrapperOptions, Extensible {
 
 	/**
 	 * Obtain the {@linkplain SessionFactoryImplementor factory} which created this session.
@@ -272,17 +273,6 @@ public interface SharedSessionContractImplementor
 	Object getCurrentChangesetIdentifier();
 
 	/**
-	 * Obtain the full changeset context associated with
-	 * {@link #getCurrentChangesetIdentifier()}, if the configured changeset
-	 * supplier exposes one.
-	 * <p>
-	 * This is used by graph-queue audit execution to capture changelog state
-	 * before materializing audit bind plans. Suppliers which only produce a
-	 * scalar changeset identifier return {@code null}.
-	 */
-	@Nullable Object getCurrentChangesetContext();
-
-	/**
 	 * Does this session have an active Hibernate transaction, or is it
 	 * associated with a JTA transaction currently in progress?
 	 */
@@ -351,12 +341,21 @@ public interface SharedSessionContractImplementor
 	AuditWorkQueue getAuditWorkQueue();
 
 	/**
+	 * Access the transaction-scoped queue of entities whose revisions
+	 * must be written to a history table. Lazily initialized on first
+	 * access.
+	 *
+	 * @since 8.0
+	 */
+	@Incubating(since = "8.0")
+	HistoryWorkQueue getHistoryWorkQueue();
+
+	/**
 	 * Instantiate an {@link EntityKey} with the given id and for the
 	 * entity represented by the given {@link EntityPersister}.
 	 * <p>
-	 * When operating in a temporal context, this will automatically
-	 * create a {@link TemporalEntityKey} that includes the transaction
-	 * identifier.
+	 * At a specific changeset, the key for a temporal or audited entity
+	 * is a {@link TemporalEntityKey} including the changeset identifier.
 	 *
 	 * @param id The entity id
 	 * @param persister The entity persister
@@ -794,17 +793,5 @@ public interface SharedSessionContractImplementor
 	@Override
 	@Nonnull
 	<T> NativeQueryImplementor<T> createNativeQuery(@Nonnull String sql, @Nonnull ResultSetMapping<T> resultSetMapping);
-
-	/**
-	 * Allows accessing session scoped extension storages of the particular session instance.
-	 * <p>
-	 * Extensions first had to be registered with the {@link org.hibernate.SessionFactory}
-	 *
-	 * @param extension The extension storage attached to the current session.
-	 * if the current session does not yet have the particular storage type attached to this session.
-	 * @param <E> The type of the extension storage.
-	 */
-	@Incubating(since = "7.4")
-	<E extends Extension> E getExtension(Class<E> extension);
 
 }

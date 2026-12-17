@@ -1,7 +1,7 @@
 :link-parallelArrays: https://en.wikipedia.org/wiki/Parallel_array["parallel arrays"]
 = Domain Model Mappings
 
-:toc2:
+:toc: left
 :toclevels: 3
 :sectanchors:
 :numbered:

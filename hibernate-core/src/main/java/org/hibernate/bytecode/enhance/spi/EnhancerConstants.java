@@ -18,6 +18,12 @@ public final class EnhancerConstants {
 	public static final String PERSISTENT_FIELD_WRITER_PREFIX = "$$_hibernate_write_";
 
 	/**
+	 * Prefix for raw persistent-field writer methods used by lazy loading of final fields.
+	 * These methods primarily initialize an unfetched field, but may overwrite it on later intercepted reads.
+	 */
+	public static final String PERSISTENT_FIELD_RAW_WRITER_PREFIX = "$$_hibernate_raw_write_";
+
+	/**
 	 * Name of the method used to get reference of the entity instance (this in the case of enhanced classes).
 	 */
 	public static final String ENTITY_INSTANCE_GETTER_NAME = "$$_hibernate_getEntityInstance";
@@ -175,6 +181,11 @@ public final class EnhancerConstants {
 	 * Method to clear the owner of the embedded entity
 	 */
 	public static final String TRACKER_COMPOSITE_CLEAR_OWNER = "$$_hibernate_clearOwner";
+
+	/**
+	 * Method to notify the owners of the embedded entity of a change
+	 */
+	public static final String TRACKER_COMPOSITE_CALL_OWNERS = "$$_hibernate_callOwners";
 
 	public static final String USE_TRACKER_FIELD_NAME = "$$_hibernate_useTracker";
 	public static final String USE_TRACKER_GETTER_NAME = "$$_hibernate_useTracker";

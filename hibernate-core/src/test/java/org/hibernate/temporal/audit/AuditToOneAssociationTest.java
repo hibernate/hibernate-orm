@@ -16,18 +16,25 @@ import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 
+import static org.hibernate.Hibernate.isInitialized;
+import static org.hibernate.Hibernate.unproxy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests @Audited with @ManyToOne and @OneToOne associations.
@@ -39,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 		AuditToOneAssociationTest.Author.class,
 		AuditToOneAssociationTest.Book.class,
 		AuditToOneAssociationTest.LazyBook.class,
+		AuditToOneAssociationTest.ArticleEvent.class,
 		AuditToOneAssociationTest.Person.class,
 		AuditToOneAssociationTest.Passport.class
 })
@@ -176,6 +184,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(2)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testPointInTimeRead(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -210,6 +219,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(3)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testLazyPointInTimeRead(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -230,6 +240,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(4)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testGetHistory(SessionFactoryScope scope) {
 		try (var auditLog = AuditLogFactory.create( scope.getSessionFactory() )) {
 			var history = auditLog.getHistory( Book.class, 1L );
@@ -260,6 +271,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(5)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testJoinFetchAllRevisions(SessionFactoryScope scope) {
 		try (var session = scope.getSessionFactory().withOptions()
 				.atChangeset( AuditLog.ALL_CHANGESETS ).openSession()) {
@@ -296,6 +308,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(6)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testJoinFetchPointInTime(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -321,7 +334,9 @@ class AuditToOneAssociationTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21066")
 	@Order(7)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testExplicitEntityJoinPointInTime(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -349,12 +364,26 @@ class AuditToOneAssociationTest {
 			assertEquals( "Book V2", ((Book) rows.get( 0 )[0]).getTitle() );
 			assertEquals( "Author V2", ((Author) rows.get( 0 )[1]).getName() );
 		}
+
+		// Author(1) last changed at revUpdate, while Author(2) was created at revReassign
+		try (var session = sf.withOptions().atChangeset( revReassign ).openSession()) {
+			final var rows = session.createSelectionQuery(
+					"select b, a from LazyBook b join Author a on a.id = b.author.id"
+					+ " where b.id = :id",
+					Object[].class
+			).setParameter( "id", 2L ).getResultList();
+
+			assertEquals( 1, rows.size() );
+			assertEquals( "Lazy Book V1", ((LazyBook) rows.get( 0 )[0]).getTitle() );
+			assertEquals( "Author V2", ((Author) rows.get( 0 )[1]).getName() );
+		}
 	}
 
 	// --- Null association lifecycle ---
 
 	@Test
 	@Order(8)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testNullAssociationPointInTimeRead(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -373,6 +402,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(9)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testNullAssociationGetHistory(SessionFactoryScope scope) {
 		try (var auditLog = AuditLogFactory.create( scope.getSessionFactory() )) {
 			var history = auditLog.getHistory( Book.class, 10L );
@@ -391,6 +421,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(10)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testLeftJoinFetchNullAssociationAllRevisions(SessionFactoryScope scope) {
 		try (var session = scope.getSessionFactory().withOptions()
 				.atChangeset( AuditLog.ALL_CHANGESETS ).openSession()) {
@@ -413,6 +444,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(11)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testOneToOnePointInTimeRead(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -441,7 +473,81 @@ class AuditToOneAssociationTest {
 		}
 	}
 
+	@Test
+	@Order(13)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	void joinFetchedArticleUsesEachEventRevisionForItsAuthor(SessionFactoryScope scope) {
+		createArticleEventHistory( scope, 42L );
+
+		try (var session = scope.getSessionFactory().withOptions().atChangeset( AuditLog.ALL_CHANGESETS ).openSession()) {
+			final var events = session.createSelectionQuery( """
+					from ArticleEvent e join fetch e.article where e.id = 42 order by changesetId(e)
+					""", ArticleEvent.class ).getResultList();
+			assertEquals( 2, events.size() );
+			final var first = events.get( 0 );
+			final var second = events.get( 1 );
+			assertEquals( "First event revision", first.label );
+			assertEquals( "Second event revision", second.label );
+			assertEquals( "Original name", first.article.getAuthor().getName() );
+			assertEquals( "Revised name", second.article.getAuthor().getName() );
+			assertSame( second.article, unproxy( second.alternate ) );
+		}
+	}
+
+	@Test
+	@Order(14)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	void nestedJoinFetchUsesSameAuthorRevisionAsLazyAssociation(SessionFactoryScope scope) {
+		createArticleEventHistory( scope, 43L );
+		try (var session = scope.getSessionFactory().withOptions().atChangeset( AuditLog.ALL_CHANGESETS ).openSession()) {
+			final var events = session.createSelectionQuery( """
+					from ArticleEvent e join fetch e.article a join fetch a.author
+					where e.id = 43 order by changesetId(e)
+					""", ArticleEvent.class ).getResultList();
+			assertEquals( 2, events.size() );
+			for ( var event : events ) {
+				final var author = event.article.getAuthor();
+				assertTrue( isInitialized( author ) );
+				assertSame( unproxy( author ), unproxy( event.article.alternateAuthor ) );
+			}
+			assertEquals( "Original name", events.get( 0 ).article.getAuthor().getName() );
+			assertEquals( "Revised name", events.get( 1 ).article.getAuthor().getName() );
+		}
+	}
+
+	private void createArticleEventHistory(SessionFactoryScope scope, long id) {
+		scope.inTransaction( session -> {
+			final var author = new Author( id, "Original name" );
+			session.persist( author );
+			final var article = new LazyBook( id, "Unchanged article", author );
+			article.alternateAuthor = author;
+			session.persist( article );
+		} );
+		scope.inTransaction( session -> {
+			final var event = new ArticleEvent();
+			event.id = id;
+			event.label = "First event revision";
+			event.article = session.find( LazyBook.class, id );
+			event.alternate = event.article;
+			session.persist( event );
+		} );
+		scope.inTransaction( session -> {
+			session.find( Author.class, id ).setName( "Revised name" );
+			session.find( ArticleEvent.class, id ).label = "Second event revision";
+		} );
+		scope.inTransaction( session -> session.find( Author.class, id ).setName( "Current name" ) );
+	}
+
 	// ---- Entity classes ----
+
+	@Audited
+	@Entity(name = "ArticleEvent")
+	static class ArticleEvent {
+		@Id long id;
+		String label;
+		@ManyToOne(fetch = FetchType.LAZY) LazyBook article;
+		@ManyToOne(fetch = FetchType.LAZY) LazyBook alternate;
+	}
 
 	@Audited
 	@Entity(name = "Publisher")
@@ -548,6 +654,8 @@ class AuditToOneAssociationTest {
 		String title;
 		@ManyToOne(fetch = FetchType.LAZY)
 		Author author;
+		@ManyToOne(fetch = FetchType.LAZY)
+		Author alternateAuthor;
 
 		LazyBook() {
 		}

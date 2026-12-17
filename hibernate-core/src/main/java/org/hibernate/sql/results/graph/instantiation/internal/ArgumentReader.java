@@ -1,6 +1,7 @@
 package org.hibernate.sql.results.graph.instantiation.internal;
 
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import org.hibernate.sql.results.graph.DomainResultAssembler;
 import org.hibernate.sql.results.graph.Initializer;
@@ -51,5 +52,10 @@ public class ArgumentReader<A> implements DomainResultAssembler<A> {
 	@Override
 	public <X> void forEachResultAssembler(BiConsumer<Initializer<?>, X> consumer, X arg) {
 		delegateAssembler.forEachResultAssembler( consumer, arg );
+	}
+
+	@Override
+	public void forEachSelectedValueAssembler(Consumer<DomainResultAssembler<?>> consumer) {
+		delegateAssembler.forEachSelectedValueAssembler( consumer );
 	}
 }

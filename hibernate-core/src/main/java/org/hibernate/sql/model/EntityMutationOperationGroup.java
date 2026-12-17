@@ -27,6 +27,13 @@ public interface EntityMutationOperationGroup extends MutationOperationGroup {
 	}
 
 	default GeneratedValuesMutationDelegate getMutationDelegate() {
-		return getMutationTarget().getMutationDelegate( getMutationType() );
+		final var target = getMutationTarget();
+		final var delegate = target.getMutationDelegate( getMutationType() );
+		if ( delegate == null ) {
+			return null;
+		}
+		// Generated values belong to a mutation of the identifier table.
+		final var operation = getOperation( target.getIdentifierTableName() );
+		return operation != null && operation.supportsGeneratedValuesDelegate() ? delegate : null;
 	}
 }

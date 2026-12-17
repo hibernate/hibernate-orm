@@ -47,8 +47,20 @@ public interface LoadingCollectionEntry {
 		load( list -> loadingEntryConsumer.accept( arg1, list ) );
 	}
 
+	/// Load collection rows for one original query row per owner. Other original
+	/// rows may repeat that owner and must not multiply the elements of a bag.
+	default <T> void load(Object resultRowIdentifier, T argument, BiConsumer<T, List<Object>> consumer) {
+		load( argument, consumer );
+	}
+
 	/**
 	 * Complete the load
 	 */
 	void finishLoading(ExecutionContext executionContext);
+
+	/**
+	 * Run an assignment after the collection has been initialized and its
+	 * database snapshot and cache entry have been established.
+	 */
+	void registerCompletionAction(Runnable action);
 }

@@ -117,6 +117,9 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * {@linkplain jakarta.persistence.SecondaryTable Secondary tables} and
  * {@linkplain org.hibernate.boot.model.source.spi.InheritanceType#JOINED
  * joined inheritance mappings} are not supported for temporal entities.
+ * A temporal entity or collection may not specify custom SQL using
+ * {@link SQLInsert}, {@link SQLUpdate}, {@link SQLDelete}, or
+ * {@link SQLDeleteAll}.
  *
  * @see org.hibernate.engine.creation.CommonBuilder#asOf(Instant)
  * @see org.hibernate.engine.creation.CommonBuilder#atChangeset(Object)
@@ -183,6 +186,9 @@ public @interface Temporal {
 	 * Specifies the name of the separate history table for
 	 * a {@linkplain Temporal temporal entity or collection}
 	 * when the history table strategy is used.
+	 * In a {@linkplain jakarta.persistence.InheritanceType#TABLE_PER_CLASS
+	 * table-per-class} hierarchy, each concrete entity has its own history
+	 * table, and this annotation names the history table of the annotated class.
 	 *
 	 * @see TemporalTableStrategy#HISTORY_TABLE
 	 */
@@ -203,6 +209,17 @@ public @interface Temporal {
 	 * versioning. Updates to an excluded attribute
 	 * modify the current row directly without creating
 	 * a new revision of the entity instance.
+	 * <p>On a versioned entity using the
+	 * {@linkplain TemporalTableStrategy#HISTORY_TABLE history table strategy},
+	 * an attribute annotated {@link jakarta.persistence.ExcludedFromVersioning}
+	 * or {@link OptimisticLock @OptimisticLock(excluded = true)} must also be
+	 * annotated {@code @Temporal.Excluded}.
+	 * <p>With the history table strategy, a revision of an entity holds the
+	 * join column and order column which a {@link jakarta.persistence.OneToMany}
+	 * association writes to its row, and the entity is given a new revision
+	 * when they are written, unless the association is annotated
+	 * {@code @Temporal.Excluded}. The association must be so annotated if the
+	 * entity is versioned.
 	 * <p>For {@linkplain TemporalTableStrategy#NATIVE
 	 * native temporal tables}, this is only supported
 	 * if the database itself provides a way to exclude

@@ -2,7 +2,6 @@ package org.hibernate.boot.spi;
 
 import java.util.Map;
 import java.util.TimeZone;
-import java.util.function.Supplier;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -10,11 +9,12 @@ import jakarta.persistence.CacheRetrieveMode;
 import jakarta.persistence.CacheStoreMode;
 import org.hibernate.CacheMode;
 import org.hibernate.CustomEntityDirtinessStrategy;
+import org.hibernate.cfg.CheckHandling;
 import org.hibernate.EntityNameResolver;
 import org.hibernate.FlushMode;
 import org.hibernate.GraphParserMode;
 import org.hibernate.Incubating;
-import org.hibernate.Interceptor;
+import org.hibernate.callback.spi.ConfiguredInterceptor;
 import org.hibernate.Internal;
 import org.hibernate.LockOptions;
 import org.hibernate.SessionEventListener;
@@ -24,6 +24,7 @@ import org.hibernate.StatementObserver;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.temporal.TemporalTableStrategy;
 import org.hibernate.context.spi.TenantCredentialsMapper;
+import org.hibernate.context.spi.TenantDataSourceMapper;
 import org.hibernate.context.spi.TenantSchemaMapper;
 import org.hibernate.type.TimeZoneStorageStrategy;
 import org.hibernate.annotations.CacheLayout;
@@ -41,6 +42,7 @@ import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.ObjectJavaType;
 import org.hibernate.type.format.FormatMapper;
+import org.hibernate.type.internal.TemporalPreservationSettings;
 
 import jakarta.persistence.criteria.Nulls;
 
@@ -53,6 +55,7 @@ import jakarta.persistence.criteria.Nulls;
  * The legacy SPI accessor {@link org.hibernate.SessionFactory#getSessionFactoryOptions()}
  * is deprecated and marked for removal; the accessor on {@code SessionFactoryImplementor}
  * remains supported.
+ * This interface is not intended for implementation by application code.
  *
  * @since 5.0
  *
@@ -147,18 +150,14 @@ public interface SessionFactoryOptions extends QueryEngineOptions {
 	boolean isStatisticsEnabled();
 
 	/**
-	 * An {@linkplain Interceptor interceptor} instance shared between all sessions
-	 * created by this factory. Such an interceptor must be thread-safe and may not
-	 * hold state associated with any given session.
+	 * Describes how an interceptor was configured, without resolving
+	 * any CDI or managed beans.
 	 *
-	 * @return The interceptor instance to use factory-wide by default. May be {@code null}.
-	 *
-	 * @see org.hibernate.cfg.SessionEventSettings#INTERCEPTOR
-	 *
-	 * @see org.hibernate.SessionBuilder#interceptor(Interceptor)
+	 * @since 8.0
 	 */
-	@Nullable
-	Interceptor getInterceptor();
+	@Incubating(since = "8.0")
+	@Nonnull
+	ConfiguredInterceptor getConfiguredInterceptor();
 
 	/**
 	 * The StatementObserver, if one, applied to this SessionFactory.
@@ -167,20 +166,6 @@ public interface SessionFactoryOptions extends QueryEngineOptions {
 	 */
 	@Nullable
 	StatementObserver getStatementObserver();
-
-	/**
-	 * A stateless {@link Supplier} for {@linkplain Interceptor interceptor} instances
-	 * which are not shared between sessions created by this factory. This allows each
-	 * {@code Interceptor} instances itself to hold state associated with its session.
-	 *
-	 * @return The interceptor supplier to use by default. May be {@code null}.
-	 *
-	 * @see org.hibernate.cfg.SessionEventSettings#SESSION_SCOPED_INTERCEPTOR
-	 *
-	 * @see org.hibernate.SessionBuilder#interceptor(Interceptor)
-	 */
-	@Nullable
-	Supplier<? extends Interceptor> getStatelessInterceptorImplementorSupplier();
 
 	/**
 	 * The default {@link StatementInspector} for this factory.
@@ -297,7 +282,7 @@ public interface SessionFactoryOptions extends QueryEngineOptions {
 	boolean isOrderInsertsEnabled();
 
 	/**
-	 * Is there a
+	 * Is there a {@linkplain TenantDataSourceMapper tenant data source mapper} or
 	 * {@linkplain org.hibernate.engine.jdbc.connections.spi.MultiTenantConnectionProvider
 	 * multi-tenant connection provider} configured?
 	 *
@@ -327,6 +312,16 @@ public interface SessionFactoryOptions extends QueryEngineOptions {
 	 */
 	@Nullable
 	TenantSchemaMapper<Object> getTenantSchemaMapper();
+
+	/**
+	 * Obtain the {@link TenantDataSourceMapper} used to select the data source
+	 * belonging to the current tenant.
+	 *
+	 * @see org.hibernate.cfg.MultiTenancySettings#MULTI_TENANT_DATASOURCE_MAPPER
+	 * @since 8.0
+	 */
+	@Nullable
+	TenantDataSourceMapper<Object> getTenantDataSourceMapper();
 
 	/**
 	 * Obtain a reference to the current {@linkplain TenantCredentialsMapper tenant credentials mapper},
@@ -567,6 +562,16 @@ public interface SessionFactoryOptions extends QueryEngineOptions {
 	}
 
 	/**
+	 * @see org.hibernate.cfg.MappingSettings#FINAL_PERSISTENT_FIELDS
+	 *
+	 * @since 8.0
+	 */
+	@Incubating(since = "8.0")
+	default CheckHandling getFinalPersistentFieldsHandling() {
+		return CheckHandling.WARN;
+	}
+
+	/**
 	 * @see org.hibernate.cfg.QuerySettings#FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH
 	 */
 	boolean isFailOnPaginationOverCollectionFetchEnabled();
@@ -704,10 +709,10 @@ public interface SessionFactoryOptions extends QueryEngineOptions {
 	 */
 	default boolean isDirectJavaTimeJdbcAccessEnabled(@Nonnull Class<?> javaTimeType) {
 		return isPreferJavaTimeJdbcTypesEnabled()
-				&& getServiceRegistry().requireService( JdbcServices.class )
-						.getDialect()
-						.getDirectJavaTimeJdbcSupport()
-						.supports( javaTimeType );
+				&& TemporalPreservationSettings.javaTimeJdbcTypeSupport(
+						getServiceRegistry().requireService( JdbcServices.class ).getDialect(),
+						isTemporalPreservationEnabled()
+				).supports( javaTimeType );
 	}
 
 	/**
@@ -724,6 +729,16 @@ public interface SessionFactoryOptions extends QueryEngineOptions {
 	 */
 	@Deprecated(since = "8.0")
 	boolean isPreferJavaTimeJdbcTypesEnabled();
+
+	/**
+	 * Whether temporal preservation is enabled.
+	 *
+	 * @since 8.1
+	 * @see org.hibernate.cfg.MappingSettings#TEMPORAL_PRESERVATION
+	 */
+	default boolean isTemporalPreservationEnabled() {
+		return MetadataBuildingContext.isTemporalPreservationEnabled( getServiceRegistry() );
+	}
 
 	/**
 	 * @see org.hibernate.cfg.MappingSettings#PREFER_NATIVE_ENUM_TYPES

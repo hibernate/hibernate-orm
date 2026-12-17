@@ -50,18 +50,14 @@ import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.sql.spi.mutation.MutationType;
-import org.hibernate.sql.ast.spi.query.expression.CaseSearchedExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
-import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
-import org.hibernate.sql.ast.spi.query.predicate.Junction;
-import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
-import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.builder.AbstractTableUpdateBuilder;
 import org.hibernate.sql.ast.spi.model.builder.MutationGroupBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableMutationBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilder;
+import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
+import org.hibernate.sql.ast.spi.model.ConditionalVersionAssignment;
 import org.hibernate.sql.ast.internal.model.builder.TableUpdateBuilderSkipped;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
 import org.hibernate.sql.model.internal.MutationOperationGroupFactory;
@@ -76,8 +72,6 @@ import static org.hibernate.internal.util.collections.ArrayHelper.contains;
 import static org.hibernate.internal.util.collections.ArrayHelper.join;
 import static org.hibernate.internal.util.collections.ArrayHelper.trim;
 import static org.hibernate.internal.util.collections.CollectionHelper.arrayList;
-import static org.hibernate.query.sqm.ComparisonOperator.DISTINCT_FROM;
-import static org.hibernate.sql.ast.spi.query.predicate.Junction.Nature.DISJUNCTION;
 
 /**
  * Coordinates the updating of an entity.
@@ -106,7 +100,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 		// NOTE: even given dynamic-update and/or dirty optimistic locking
 		// there are cases where we need the full static updates.
 		staticUpdateGroup = buildStaticUpdateGroup();
-		versionUpdateGroup = buildVersionUpdateGroup();
+		versionUpdateGroup = buildVersionUpdateGroup( null );
 		hasCustomVersionUpdateSql = hasCustomVersionUpdateSql( versionUpdateGroup );
 		if ( entityPersister.getUpdateDelegate() != null ) {
 			// generated-values delegates execute the mutation themselves and cannot be batched
@@ -162,14 +156,12 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			@Nullable Object currentVersion,
 			@Nonnull Object nextVersion,
 			@Nonnull SharedSessionContractImplementor session) {
-		if ( versionUpdateGroup == null ) {
-			throw new HibernateException( "Cannot force version increment relative to subtype; use the root type" );
-		}
-		doVersionUpdate( null, id, nextVersion, currentVersion, getLoadedState( id, session ), session );
+		// A forced increment must acquire the database lock before returning to the caller.
+		forceVersionIncrement( id, currentVersion, nextVersion, false, session );
 	}
 
 	private @Nullable Object[] getLoadedState(@Nonnull Object id, @Nonnull SharedSessionContractImplementor session) {
-		return entityPersister.hasPartitionedSelectionMapping()
+		return entityPersister.getRowLocator().hasKeyRestrictions()
 				? session.getPersistenceContextInternal()
 				.getEntityHolder( session.generateEntityKey( id, entityPersister ) ).getEntityEntry().getLoadedState()
 				: null;
@@ -293,6 +285,8 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 		forceDynamicUpdate |= filteredAssociations.isActive();
 		values = filteredAssociations.physicalState( values );
 		incomingOldValues = filteredAssociations.physicalState( incomingOldValues );
+		// a null or unknown key column cannot be bound to the static statement
+		final boolean dynamicRowLocation = locateRow( values, incomingOldValues, session ).needsDynamicRestriction();
 
 		return performUpdate(
 				entity,
@@ -306,12 +300,32 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				versionMapping,
 				dirtyAttributeIndexes,
 				attributeUpdateability,
-				forceDynamicUpdate || databaseDirtinessCheck,
+				forceDynamicUpdate || databaseDirtinessCheck || dynamicRowLocation,
 				databaseDirtinessCheck,
 				temporalExcludedUpdate,
 				filteredAssociations,
-				cacheFilteredUpdate
+				cacheFilteredUpdate && !dynamicRowLocation
 		);
+	}
+
+	/**
+	 * Locates the row which is updated.
+	 */
+	@Nonnull
+	protected RowLocator rowLocator() {
+		return entityPersister().getRowLocator();
+	}
+
+	/**
+	 * The location of the row which is updated. There is no snapshot
+	 * when called from {@code StatelessSession.update()}.
+	 */
+	@Nonnull
+	private RowLocation locateRow(
+			@Nullable Object[] values,
+			@Nullable Object[] oldValues,
+			@Nonnull SharedSessionContractImplementor session) {
+		return rowLocator().locate( oldValues == null ? values : oldValues, session );
 	}
 
 	@Nullable
@@ -415,7 +429,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 		}
 	}
 
-	private boolean supportsDatabaseDirtinessCheck(@Nullable EntityVersionMapping versionMapping) {
+	protected boolean supportsDatabaseDirtinessCheck(@Nullable EntityVersionMapping versionMapping) {
 		final var persister = entityPersister();
 		final var updateDelegate = persister.getUpdateDelegate();
 		if ( versionMapping != null && !persister.isVersionPropertyGenerated()
@@ -603,13 +617,18 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			boolean batching,
 			@Nullable Object[] loadedState,
 			@Nonnull SharedSessionContractImplementor session) {
-		final var versionUpdateGroup = castNonNull( this.versionUpdateGroup );
+		// a read-only entity has no loaded state, so the location of its row is unknown
+		final var rowLocation = entityPersister().getRowLocator().locate( loadedState, session );
+		final boolean dynamicRowLocation = rowLocation.needsDynamicRestriction();
+		final var versionUpdateGroup = castNonNull( dynamicRowLocation
+				? buildVersionUpdateGroup( rowLocation )
+				: this.versionUpdateGroup );
 
 		final var mutatingTableDetails =
 				(EntityTableMapping) versionUpdateGroup.getSingleOperation().getTableDetails();
 
 		final var mutationExecutor =
-				updateVersionExecutor( session, versionUpdateGroup, false, batching );
+				updateVersionExecutor( session, versionUpdateGroup, dynamicRowLocation, batching );
 
 		final var versionMapping = entityPersister().getVersionMapping();
 
@@ -621,8 +640,12 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				ParameterUsage.SET
 		);
 
-		bindPartitionColumnValueBindings( loadedState, session, mutationExecutor.getJdbcValueBindings() );
-		bindTenantRestriction( session, mutationExecutor.getJdbcValueBindings(), versionUpdateGroup );
+		entityPersister().getRowLocator().bindRestrictions(
+				rowLocation,
+				mutationExecutor.getJdbcValueBindings(),
+				versionUpdateGroup::getOperation,
+				session
+		);
 
 		// restrict the key
 		mutatingTableDetails.getKeyMapping().breakDownKeyJdbcValues(
@@ -649,7 +672,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			return mutationExecutor.execute(
 					entity,
 					null,
-					tableMapping -> tableMapping.getTableName().equals( entityPersister.getIdentifierTableName() ),
+					tableMapping -> tableMapping.getTableName().equals( mutatingTableDetails.getTableName() ),
 					(statementDetails, affectedRowCount, batchPosition) ->
 							resultCheck( id, statementDetails, affectedRowCount, batchPosition ),
 					session,
@@ -863,7 +886,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 		if ( needsDynamicUpdate || generatedInSql || inclusionChecker.include( attributeIndex, attributeMapping ) ) {
 			final int jdbcTypeCount = attributeMapping.getJdbcTypeCount();
 			for ( int i = 0; i < jdbcTypeCount; i++ ) {
-				processSet( analysis, attributeMapping.getSelectable( i ), needsDynamicUpdate );
+				processSet( analysis, attributeMapping, attributeMapping.getSelectable( i ), needsDynamicUpdate );
 			}
 		}
 
@@ -889,8 +912,12 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 		}
 	}
 
-	private void processSet(@Nonnull UpdateValuesAnalysisImpl analysis, @Nullable SelectableMapping selectable, boolean needsDynamicUpdate) {
-		if ( selectable != null && !selectable.isFormula() && isColumnIncludedInSet( selectable )
+	private void processSet(
+			@Nonnull UpdateValuesAnalysisImpl analysis,
+			@Nonnull AttributeMapping attribute,
+			@Nullable SelectableMapping selectable,
+			boolean needsDynamicUpdate) {
+		if ( selectable != null && !selectable.isFormula() && isColumnIncludedInSet( attribute, selectable )
 				&& analysis.filteredAssociations.includesColumn( selectable ) ) {
 			final var tableMapping = physicalTableMappingForMutation( entityPersister(), selectable );
 			analysis.registerColumnSet( tableMapping, selectable.getSelectionExpression(), selectable.getWriteExpression() );
@@ -902,6 +929,11 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 
 	protected boolean isColumnIncludedInSet(@Nonnull SelectableMapping selectable) {
 		return selectable.isUpdateable();
+	}
+
+	/// Whether the statement assigns the given column of the given attribute.
+	protected boolean isColumnIncludedInSet(@Nonnull AttributeMapping attribute, @Nonnull SelectableMapping selectable) {
+		return isColumnIncludedInSet( selectable );
 	}
 
 	@Nonnull
@@ -957,10 +989,12 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				(position, attribute) -> AttributeAnalysis.DirtynessStatus.CONSIDER_LIKE_DIRTY,
 				session
 		);
-		// no snapshot when called from StatelessSession.update()
-		bindPartitionColumnValueBindings( oldValues == null ? values : oldValues,
-				session, mutationExecutor.getJdbcValueBindings() );
-		bindTenantRestriction( session, mutationExecutor.getJdbcValueBindings(), staticUpdateGroup );
+		rowLocator().bindRestrictions(
+				locateRow( values, oldValues, session ),
+				mutationExecutor.getJdbcValueBindings(),
+				staticUpdateGroup::getOperation,
+				session
+		);
 
 		try {
 			return mutationExecutor.execute(
@@ -1003,6 +1037,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 							dirtinessChecker,
 							session,
 							jdbcValueBindings,
+							operation,
 							tableMapping,
 							attributeIndex
 					);
@@ -1064,6 +1099,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			@Nonnull DirtinessChecker dirtinessChecker,
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull JdbcValueBindings jdbcValueBindings,
+			@Nonnull MutationOperation operation,
 			@Nonnull EntityTableMapping tableMapping,
 			int attributeIndex) {
 		final var attributeMapping = entityPersister().getAttributeMappings().get( attributeIndex );
@@ -1078,6 +1114,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 						decomposeAttributeMapping(
 								session,
 								jdbcValueBindings,
+								operation,
 								tableMapping,
 								attributeMapping,
 								values[attributeIndex],
@@ -1115,6 +1152,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 	private void decomposeAttributeMapping(
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull JdbcValueBindings jdbcValueBindings,
+			@Nonnull MutationOperation operation,
 			@Nonnull EntityTableMapping tableMapping,
 			@Nonnull AttributeMapping attributeMapping,
 			@Nonnull Object values,
@@ -1147,9 +1185,12 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				tableMapping,
 				(valueIndex, bindings, table, jdbcValue, jdbcMapping) -> {
 					if ( !jdbcMapping.isFormula()
-							&& isColumnIncludedInSet( jdbcMapping )
+							&& isColumnIncludedInSet( attributeMapping, jdbcMapping )
 							&& filteredAssociations.includesColumn( jdbcMapping )
-							&& shouldBindValue( onExecutionGenerator, columnValues, columnInclusions, bindAllValues, valueIndex ) ) {
+							&& shouldBindValue( onExecutionGenerator, columnValues, columnInclusions, bindAllValues, valueIndex )
+							// a merge which matches the row by its partition key does not assign it
+							&& ( !jdbcMapping.isPartitioned() || operation.findValueDescriptor(
+									jdbcMapping.getSelectionExpression(), ParameterUsage.SET ) != null ) ) {
 						bindings.bindValue(
 								jdbcValue,
 								table.getTableName(),
@@ -1241,10 +1282,12 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 								: AttributeAnalysis.DirtynessStatus.NOT_DIRTY,
 				session
 		);
-		// no snapshot when called from StatelessSession.update()
-		bindPartitionColumnValueBindings( oldValues == null ? values : oldValues,
-				session, mutationExecutor.getJdbcValueBindings() );
-		bindTenantRestriction( session, mutationExecutor.getJdbcValueBindings(), dynamicUpdateGroup );
+		rowLocator().bindRestrictions(
+				locateRow( values, oldValues, session ),
+				mutationExecutor.getJdbcValueBindings(),
+				dynamicUpdateGroup::getOperation,
+				session
+		);
 
 		try {
 			return mutationExecutor.execute(
@@ -1374,6 +1417,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				rowId,
 				updateGroupBuilder,
 				oldValues,
+				locateRow( valuesAnalysis.getValues(), oldValues, session ),
 				valuesAnalysis,
 				(position, attribute) -> valuesAnalysis.getAttributeAnalyses().get( position ).getDirtynessStatus(),
 				session
@@ -1383,7 +1427,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 	}
 
 	@Nonnull
-	private TableMutationBuilder<?> createTableUpdateBuilder(@Nonnull EntityTableMapping tableMapping) {
+	protected TableMutationBuilder<?> createTableUpdateBuilder(@Nonnull EntityTableMapping tableMapping) {
 		final var delegate =
 				tableMapping.isIdentifierTable()
 						? entityPersister().getUpdateDelegate()
@@ -1403,6 +1447,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			@Nullable Object rowId,
 			@Nonnull MutationGroupBuilder updateGroupBuilder,
 			@Nullable Object[] oldValues,
+			@Nullable RowLocation rowLocation,
 			@Nonnull UpdateValuesAnalysisImpl updateValuesAnalysis,
 			@Nonnull DirtinessChecker dirtinessChecker,
 			@Nullable SharedSessionContractImplementor session) {
@@ -1473,12 +1518,17 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			}
 		} );
 
+		final var rowLocator = rowLocator();
 		updateGroupBuilder.forEachTableMutationBuilder( (builder) -> {
 			final var tableMapping = (EntityTableMapping) builder.getMutatingTable().getTableMapping();
 			final var tableUpdateBuilder = (TableUpdateBuilder<?>) builder;
 			applyKeyRestriction( rowId, persister, tableUpdateBuilder, tableMapping );
-			applyPartitionKeyRestriction( tableUpdateBuilder );
-			applyTenantRestriction( tableUpdateBuilder );
+			rowLocator.applyRestrictions(
+					tableMapping.getTableName(),
+					tableUpdateBuilder,
+					rowLocation,
+					TableMapping::getUpdateDetails
+			);
 		} );
 	}
 
@@ -1571,45 +1621,25 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 	private void addDatabaseDirtinessCheckedVersionAssignment(
 			@Nonnull EntityVersionMapping versionMapping,
 			@Nonnull TableUpdateBuilder<?> tableUpdateBuilder) {
-		final var mutatingTable = tableUpdateBuilder.getMutatingTable();
 		final var versionAttribute = versionMapping.getVersionAttribute();
-		final var versionColumn = new ColumnReference( mutatingTable, versionAttribute );
-		final var changedPredicate = new Junction( DISJUNCTION );
-		final List<ColumnValueParameter> parameters = new ArrayList<>();
-
+		final List<SelectableMapping> comparedColumns = new ArrayList<>();
 		final var persister = entityPersister();
 		final boolean[] updateability = persister.getPropertyUpdateability();
 		final boolean[] versionability = persister.getPropertyVersionability();
 		for ( int i = 0; i < updateability.length; i++ ) {
-			if ( updateability[i] && versionability[i] ) {
-				final var attribute = persister.getAttributeMapping( i );
-				if ( attribute != versionAttribute ) {
-					final var singularAttribute = (SingularAttributeMapping) attribute;
-					for ( int selectableIndex = 0; selectableIndex < singularAttribute.getJdbcTypeCount(); selectableIndex++ ) {
-						final var selectable = singularAttribute.getSelectable( selectableIndex );
-						if ( !selectable.isFormula() && selectable.isUpdateable() ) {
-							final var column = new ColumnReference( mutatingTable, selectable );
-							final var parameter = new ColumnValueParameter( column, ParameterUsage.RESTRICT );
-							parameters.add( parameter );
-							changedPredicate.add( new ComparisonPredicate( column, DISTINCT_FROM, parameter ) );
-						}
-					}
-				}
+			if ( updateability[i] && versionability[i] && i != persister.getVersionPropertyIndex() ) {
+				persister.getAttributeMapping( i ).forEachUpdatable( (position, column) -> comparedColumns.add( column ) );
 			}
 		}
-		if ( changedPredicate.isEmpty() ) {
-			// Keep a parameterized CASE shape even when the entity has no updateable
-			// versionable columns; a column is never distinct from itself.
-			changedPredicate.add( new ComparisonPredicate( versionColumn, DISTINCT_FROM, versionColumn ) );
-		}
+		final var assignment = new ConditionalVersionAssignment(
+				new ColumnReference( tableUpdateBuilder.getMutatingTable(), versionAttribute ), versionMapping, comparedColumns );
+		tableUpdateBuilder.addColumnAssignment( versionAssignment( assignment ) );
+	}
 
-		final var nextVersion = new ColumnValueParameter( versionColumn, ParameterUsage.SET );
-		parameters.add( nextVersion );
-		final var versionExpression = new CaseSearchedExpression( versionMapping );
-		versionExpression.when( changedPredicate, nextVersion );
-		versionExpression.otherwise( versionColumn );
-		tableUpdateBuilder.addColumnAssignment( new ColumnValueBinding( versionColumn,
-				new ColumnWriteFragment( parameters, versionAttribute, versionExpression ) ) );
+	/// The assignment of the version by a statement which leaves the dirtiness check to the database.
+	protected ColumnValueBinding versionAssignment(@Nonnull ConditionalVersionAssignment assignment) {
+		// An update always finds an existing row.
+		return assignment.forUpdate( null );
 	}
 
 	protected void forEachUpdatable(@Nonnull AttributeMapping attributeMapping, @Nonnull TableUpdateBuilder<?> tableUpdateBuilder) {
@@ -2038,6 +2068,8 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				updateGroupBuilder,
 				// oldValues
 				null,
+				// a parameter for each key column of the row
+				null,
 				valuesAnalysis,
 				(position, attribute) -> valuesAnalysis.getAttributeAnalyses().get( position ).getDirtynessStatus(),
 				// session
@@ -2056,33 +2088,41 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			|| propertyUpdateability[index];
 	}
 
+	/**
+	 * @param rowLocation the location of the row, or {@code null} for
+	 *                    a parameter for each of its key columns
+	 */
 	@Nullable
-	private MutationOperationGroup buildVersionUpdateGroup() {
+	private MutationOperationGroup buildVersionUpdateGroup(@Nullable RowLocation rowLocation) {
 		final var versionMapping = entityPersister().getVersionMapping();
 		if ( versionMapping == null ) {
 			return null;
 		}
 		else {
-			final var identifierTableMapping = entityPersister().getIdentifierTableMapping();
-			final AbstractTableUpdateBuilder<JdbcMutationOperation> updateBuilder =
-					identifierTableMapping.getUpdateDetails().getCustomSql() == null
-							? newTableUpdateBuilder( identifierTableMapping )
-							// A custom update expects all mapped values, not just the version.
-							: new TableUpdateBuilderStandard<>( entityPersister(),
-									new MutatingTableReference( identifierTableMapping ),
-									new TableMapping.MutationDetails(
-											MutationType.UPDATE, new Expectation.RowCount(), null, false ),
-									null, factory() );
+			final var versionTableMapping = physicalTableMappingForMutation( entityPersister(), versionMapping );
+			// A custom update expects all mapped values, not just the version.
+			final boolean customUpdate = versionTableMapping.getUpdateDetails().getCustomSql() != null;
+			final var updateDetails = customUpdate
+					? new TableMapping.MutationDetails( MutationType.UPDATE, new Expectation.RowCount(), null, false )
+					: versionTableMapping.getUpdateDetails();
+			final AbstractTableUpdateBuilder<JdbcMutationOperation> updateBuilder = customUpdate
+					? new TableUpdateBuilderStandard<>( entityPersister(),
+							new MutatingTableReference( versionTableMapping ), updateDetails, null, factory() )
+					: newTableUpdateBuilder( versionTableMapping );
 
 			updateBuilder.setSqlComment( "forced version increment for " + entityPersister().getRolePath() );
 
 			updateBuilder.addValueColumn( versionMapping );
 
-			updateBuilder.addKeyRestrictionsLeniently( identifierTableMapping.getKeyMapping() );
+			updateBuilder.addKeyRestrictionsLeniently( versionTableMapping.getKeyMapping() );
 
 			applyVersionOptimisticLocking( updateBuilder );
-			applyPartitionKeyRestriction( updateBuilder );
-			applyTenantRestriction( updateBuilder );
+			entityPersister().getRowLocator().applyRestrictions(
+					versionTableMapping.getTableName(),
+					updateBuilder,
+					rowLocation,
+					tableMapping -> updateDetails
+			);
 
 			//noinspection resource
 			final var jdbcMutation = factory()
@@ -2092,7 +2132,9 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 					.buildTranslator( new SqlAstTranslationRequest.ModelMutation<>( factory(), updateBuilder.buildMutation() ) )
 					.translate( null, MutationQueryOptions.INSTANCE );
 
-			return MutationOperationGroupFactory.singleOperation( MutationType.UPDATE, entityPersister(), jdbcMutation );
+			// The update delegate did not build this statement, and its generated values are not needed.
+			return MutationOperationGroupFactory.singleOperationWithoutDelegate(
+					MutationType.UPDATE, entityPersister(), jdbcMutation );
 		}
 	}
 

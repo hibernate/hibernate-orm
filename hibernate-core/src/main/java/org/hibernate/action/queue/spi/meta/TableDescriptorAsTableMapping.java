@@ -5,6 +5,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
@@ -20,6 +21,9 @@ import java.util.stream.Collectors;
 /// Adapts a [TableDescriptor] to the [TableMapping] interface,
 /// allowing graph-based infrastructure to use standard SQL model mutation builders.
 ///
+/// @param shouldCheckRowCount whether batched mutation results must be verified;
+/// collection mutations may affect multiple rows even when using an entity table descriptor
+///
 /// @author Steve Ebersole
 /// @since 8.0
 @Incubating(since = "8.0", group = "action-queue")
@@ -27,7 +31,16 @@ public record TableDescriptorAsTableMapping(
 		TableDescriptor descriptor,
 		int relativePosition,
 		boolean isIdentifierTable,
-		boolean isInverse) implements TableMapping {
+		boolean isInverse,
+		boolean shouldCheckRowCount) implements TableMapping {
+
+	public TableDescriptorAsTableMapping(
+			TableDescriptor descriptor,
+			int relativePosition,
+			boolean isIdentifierTable,
+			boolean isInverse) {
+		this( descriptor, relativePosition, isIdentifierTable, isInverse, isIdentifierTable );
+	}
 
 	@Nonnull
 	@Override
@@ -185,6 +198,11 @@ public record TableDescriptorAsTableMapping(
 		@Override
 		public String getCustomReadExpression() {
 			return columnDescriptor.getCustomReadExpression();
+		}
+
+		@Override
+		public @Nullable ColumnValueTransformer getValueTransformer() {
+			return columnDescriptor.getValueTransformer();
 		}
 
 		@Nullable

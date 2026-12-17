@@ -1,12 +1,13 @@
 package org.hibernate.action.queue.internal.decompose.entity;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.action.internal.EntityUpdateAction;
+import org.hibernate.action.queue.internal.decompose.KeyLookupStatements;
 import org.hibernate.action.queue.internal.decompose.collection.DecompositionSupport;
 import org.hibernate.action.queue.spi.MutationKind;
 import org.hibernate.action.queue.spi.StatementShapeKey;
 import org.hibernate.action.queue.spi.bind.GeneratedValuesCollector;
-import org.hibernate.action.queue.spi.bind.PostExecutionCallback;
 import org.hibernate.action.queue.spi.bind.PreExecutionCallback;
 import org.hibernate.action.queue.spi.decompose.DecompositionContext;
 import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContributor;
@@ -30,18 +31,21 @@ import org.hibernate.generator.BeforeExecutionGenerator;
 import org.hibernate.generator.EventType;
 import org.hibernate.generator.Generator;
 import org.hibernate.generator.OnExecutionGenerator;
+import org.hibernate.jdbc.Expectation;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.entity.mutation.RowLocation;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
-import org.hibernate.sql.ast.internal.model.builder.VersionUpdateBuilder;
 import org.hibernate.sql.ast.spi.model.LogicalTableUpdate;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.builder.AssigningTableMutationBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
 import org.hibernate.sql.spi.mutation.MutationOperation;
+import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping;
+import org.hibernate.sql.spi.mutation.TableMapping.MutationDetails;
 
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -53,10 +57,12 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import static java.util.Collections.unmodifiableMap;
+import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.hasSqlGeneratedUpdate;
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.hasValueGenerationOnExecution;
 import static org.hibernate.engine.internal.TenantIdHelper.MissingRowPolicy.THROW;
 import static org.hibernate.generator.EventType.UPDATE;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_INT_ARRAY;
 import static org.hibernate.internal.util.collections.ArrayHelper.join;
 import static org.hibernate.internal.util.collections.ArrayHelper.trim;
@@ -84,8 +90,10 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 	private final Map<String, LogicalTableUpdate<?>> staticUpdateOperations;
 	private final Map<String, MutationOperation> staticJdbcUpdateOperations;
 	private final MutationOperation versionJdbcUpdate;
+	private final EntityTableDescriptor versionTableDescriptor;
 	private final Map<String, StatementShapeKey> staticStatementShapeKeys;
 	private final FilteredUpdateCache<CachedUpdates> filteredUpdateCache = new FilteredUpdateCache<>();
+	private final EntityKeyLookups keyLookups;
 	private final String origin;
 
 	private record CachedUpdates(
@@ -105,11 +113,14 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		super( entityPersister, sessionFactory );
 
 		this.mutationPlanContributor = mutationPlanContributor;
+		versionTableDescriptor = entityPersister.getVersionMapping() == null ? null
+				: findTableDescriptor( entityPersister.physicalTableNameForMutation( entityPersister.getVersionMapping() ) );
+		this.keyLookups = new EntityKeyLookups( MutationKind.UPDATE, sessionFactory );
 
 		this.staticUpdateOperations = entityPersister.isDynamicUpdate()
 				// entity specified dynamic-update - skip static operations
 				? null
-				: generateStaticOperations();
+				: generateStaticOperations( null );
 		this.staticJdbcUpdateOperations = staticUpdateOperations == null
 				? null
 				: generateStaticJdbcOperations( staticUpdateOperations );
@@ -117,12 +128,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				? null
 				: generateStaticStatementShapeKeys( staticJdbcUpdateOperations );
 
-		var versionUpdate = entityPersister.getVersionMapping() != null
-				? new VersionUpdateBuilder( entityPersister ).buildMutation()
-				: null;
-		this.versionJdbcUpdate = versionUpdate == null
-				? null
-				: versionUpdate.createMutationOperation( null, sessionFactory );
+		this.versionJdbcUpdate = versionTableDescriptor == null ? null : buildVersionUpdate( null );
 
 		this.origin = "EntityUpdateAction(" + entityPersister.getEntityName() + ")";
 	}
@@ -161,7 +167,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 						&& TenantIdHelper.checksTenantId( entityPersister, flushOperation.getJdbcOperation() ) ) {
 					for ( var operation : operations ) {
 						if ( operation.getKind() != MutationKind.NO_OP && operation != flushOperation ) {
-							operation.setExecutionPrerequisite( flushOperation );
+							operation.addExecutionPrerequisite( flushOperation );
 						}
 					}
 					return;
@@ -282,7 +288,9 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				previousVersion,
 				generatedValuesCollector,
 				entityEntry
-		);
+		).forInPlaceUpdate();
+		// the tables of the entity are not necessarily written in the order their operations are emitted
+		final var completion = new EntityMutationCompletion( postUpdateHandling );
 
 		final var versionMapping = entityPersister.getVersionMapping();
 		if ( versionMapping != null ) {
@@ -291,6 +299,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 					entity,
 					identifier,
 					state,
+					previousState,
 					previousVersion,
 					action.getDirtyFields(),
 					versionMapping,
@@ -299,7 +308,8 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 			if ( forceIncrementOperation != null ) {
 				final List<FlushOperation> additionalOperations = new ArrayList<>();
 				mutationPlanContributor.contributeAdditionalUpdate( context, additionalOperations::add );
-				emitTailOperations( forceIncrementOperation, additionalOperations, postUpdateHandling, ordinalBase, operationConsumer );
+				completion.registerOperation( forceIncrementOperation );
+				emitTailOperations( forceIncrementOperation, additionalOperations, completion, ordinalBase, operationConsumer );
 				return;
 			}
 		}
@@ -336,9 +346,12 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				|| effectiveOptLockStyle.isAllOrDirty()
 				|| preUpdateGeneratedAttributeIndexes.length > 0
 				|| entityPersister.hasUninitializedLazyProperties( entity );
+		final var rowLocation = entityPersister.getRowLocator().locate( previousState, session );
+		final boolean dynamicRowLocation = rowLocation.needsDynamicRestriction();
 
 		CachedUpdates cachedUpdates = null;
 		if ( filteredAssociations.isActive() && FilteredUpdateCache.supports( entityPersister )
+				&& !dynamicRowLocation
 				&& rowId == null && !entityPersister.hasUninitializedLazyProperties( entity )
 				&& entityEntry != null && entityEntry.isModifiableEntity()
 				&& ( !entityPersister.isVersioned() || previousVersion != null )
@@ -349,7 +362,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 			final Object[] oldState = previousState;
 			cachedUpdates = filteredUpdateCache.resolve( key, sessionFactory, () -> {
 				final var updates = generateDynamicUpdateOperations( entity, identifier, null,
-						currentState, oldState, previousVersion, updateability, valuesAnalysis, session );
+						currentState, oldState, previousVersion, updateability, valuesAnalysis, null, session );
 				final var jdbcOperations = generateStaticJdbcOperations( updates );
 				return new CachedUpdates( updates, jdbcOperations, generateStaticStatementShapeKeys( jdbcOperations ) );
 			} );
@@ -358,8 +371,9 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		final var effectiveGroup = cachedUpdates != null ? cachedUpdates.updates()
 				: needsDynamicUpdate
 						? generateDynamicUpdateOperations( entity, identifier, rowId, state, previousState,
-								previousVersion, updateability, valuesAnalysis, session )
-						: staticUpdateOperations;
+								previousVersion, updateability, valuesAnalysis,
+								dynamicRowLocation ? rowLocation : null, session )
+						: dynamicRowLocation ? generateStaticOperations( rowLocation ) : staticUpdateOperations;
 
 		int localOrd = 0;
 		FlushOperation previousOperation = null;
@@ -367,25 +381,23 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		// determine whether the entity we are about to update is being deleted in the same flush
 		final boolean isBeingDeleted = decompositionContext != null
 				&& decompositionContext.isBeingDeletedInCurrentFlush( entity );
+		final boolean versionChanged = isVersionChanged( state, previousVersion, session );
 
 		for ( var tableDescriptor : entityPersister.getTableDescriptors() ) {
 			if ( !tableDescriptor.isInverse() ) {
 				final String name = tableDescriptor.name();
 				final var tableUpdate = effectiveGroup.get( name );
 				if ( tableUpdate != null ) {
-					final var operation = cachedUpdates == null ? resolveJdbcUpdateOperation( name, tableUpdate )
-							: cachedUpdates.jdbcOperations().get( name );
-					final var shapeKey = cachedUpdates == null ? resolveStatementShapeKey( name, tableUpdate )
-							: cachedUpdates.shapeKeys().get( name );
 					// For static updates, only execute secondary tables when one of their
 					// attributes actually drove the update.  Static mutation groups may
 					// contain generated SQL assignments for joined-subclass tables, but
 					// legacy execution only runs tables registered as needing update and
 					// reads other generated values through the post-update select.
+					// The version table also needs updating when the version was incremented.
 					final boolean needsUpdate =
 							needsDynamicUpdate
 								|| tableDescriptor.isIdentifierTable()
-								|| valuesAnalysis.needsUpdate( tableDescriptor );
+								|| needsTableUpdate( tableDescriptor, valuesAnalysis, versionChanged );
 					// If this entity is being deleted in the same flush, skip UPDATEs to optional tables.
 					// These UPDATEs can re-insert rows that were just deleted, causing constraint violations.
 					// DELETE -> DELETE edges ensure proper FK ordering, so UPDATEs are unnecessary.
@@ -393,28 +405,38 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 					// This should be a rare enough occurrence that it is probably not worth even checking for.)
 					final boolean canBeSkipped = isBeingDeleted && tableDescriptor.isOptional();
 					if ( needsUpdate && !canBeSkipped ) {
+						final var bindPlan = createUpdateBindPlan(
+								tableDescriptor,
+								entity,
+								identifier,
+								rowId,
+								state,
+								previousState,
+								rowLocation,
+								previousVersion,
+								updateability,
+								effectiveOptLockStyle,
+								valuesAnalysis,
+								needsDynamicUpdate,
+								generatedValuesCollector
+						);
+						// Resolve the statement as given only if no other was chosen, since
+						// a dynamic one is built for each row
+						final var keyLookupUpdate = resolveKeyLookupUpdate( tableDescriptor, tableUpdate, bindPlan, session );
 						final var op = new FlushOperation(
 								tableDescriptor,
 								MutationKind.UPDATE,
-								operation,
-								createUpdateBindPlan(
-										tableDescriptor,
-										entity,
-										identifier,
-										rowId,
-										state,
-										previousState,
-										previousVersion,
-										updateability,
-										effectiveOptLockStyle,
-										valuesAnalysis,
-										needsDynamicUpdate,
-										generatedValuesCollector
-								),
+								keyLookupUpdate != null ? keyLookupUpdate.operation()
+										: cachedUpdates != null ? cachedUpdates.jdbcOperations().get( name )
+										: resolveJdbcUpdateOperation( name, tableUpdate ),
+								bindPlan,
 								ordinalBase * 1_000 + (localOrd++),
 								origin,
-								shapeKey
+								keyLookupUpdate != null ? keyLookupUpdate.shapeKey()
+										: cachedUpdates != null ? cachedUpdates.shapeKeys().get( name )
+										: resolveStatementShapeKey( name, tableUpdate )
 						);
+						completion.registerOperation( op );
 						if ( previousOperation != null ) {
 							operationConsumer.accept( previousOperation );
 						}
@@ -426,7 +448,31 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 
 		final List<FlushOperation> additionalOperations = new ArrayList<>();
 		mutationPlanContributor.contributeAdditionalUpdate( context, additionalOperations::add );
-		emitTailOperations( previousOperation, additionalOperations, postUpdateHandling, ordinalBase, operationConsumer );
+		emitTailOperations( previousOperation, additionalOperations, completion, ordinalBase, operationConsumer );
+	}
+
+	/// Choose the statement which reads foreign keys from the rows they reference,
+	/// when the entity references rows whose keys are not in memory. The given bind
+	/// plan then binds for that statement.
+	///
+	/// @return `null` if the update should be performed as given
+	private KeyLookupStatements.Statement resolveKeyLookupUpdate(
+			EntityTableDescriptor tableDescriptor,
+			LogicalTableUpdate<?> tableUpdate,
+			EntityUpdateBindPlan bindPlan,
+			SharedSessionContractImplementor session) {
+		final var lookups = keyLookups.of( bindPlan.getTableDescriptor() );
+		return lookups.length == 0
+				? null
+				: keyLookups.resolve(
+						lookups,
+						bindPlan,
+						tableDescriptor,
+						tableUpdate,
+						staticUpdateOperations != null && tableUpdate == staticUpdateOperations.get( tableDescriptor.name() ),
+						null,
+						session
+				);
 	}
 
 	private FilteredUpdateCache.Key filteredUpdateKey(
@@ -442,7 +488,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		final var tables = new BitSet();
 		final boolean versionChanged = isVersionChanged( state, previousVersion, session );
 		for ( var table : entityPersister.getTableDescriptors() ) {
-			if ( needsDynamicTableUpdate( table, valuesAnalysis, versionChanged ) ) {
+			if ( needsTableUpdate( table, valuesAnalysis, versionChanged ) ) {
 				tables.set( table.getRelativePosition() );
 			}
 		}
@@ -464,14 +510,14 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		}
 	}
 
-	private boolean needsDynamicTableUpdate(
+	private boolean needsTableUpdate(
 			EntityTableDescriptor table, UpdateValuesAnalysis valuesAnalysis, boolean versionChanged) {
 		return !table.isInverse()
 			&& ( valuesAnalysis.needsUpdate( table ) || versionChanged && isVersionMappingTable( table ) );
 	}
 
 	private boolean isVersionMappingTable(EntityTableDescriptor table) {
-		return table.name().equals( entityPersister.getVersionMapping().getContainingTableExpression() );
+		return versionTableDescriptor != null && table.name().equals( versionTableDescriptor.name() );
 	}
 
 	private void logImmutablePropertyModifications(int[] dirtyAttributeIndexes, boolean[] updateability) {
@@ -491,33 +537,27 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 	private void emitTailOperations(
 			FlushOperation previousOperation,
 			List<FlushOperation> additionalOperations,
-			PostExecutionCallback postExecutionCallback,
+			EntityMutationCompletion completion,
 			int ordinalBase,
 			Consumer<FlushOperation> operationConsumer) {
-		if ( additionalOperations.isEmpty() ) {
-			if ( previousOperation != null ) {
-				previousOperation.setPostExecutionCallback( postExecutionCallback );
-				operationConsumer.accept( previousOperation );
-			}
-			else {
-				operationConsumer.accept( DecompositionSupport.createNoOpCallbackCarrier(
-						entityPersister.getIdentifierTableDescriptor(),
-						ordinalBase * 1_000,
-						postExecutionCallback
-				) );
-			}
-			return;
-		}
-
 		if ( previousOperation != null ) {
 			operationConsumer.accept( previousOperation );
 		}
-		for ( int i = 0; i < additionalOperations.size() - 1; i++ ) {
-			operationConsumer.accept( additionalOperations.get( i ) );
+		for ( var additionalOperation : additionalOperations ) {
+			completion.registerOperation( additionalOperation );
+			operationConsumer.accept( additionalOperation );
 		}
-		final var lastOperation = additionalOperations.get( additionalOperations.size() - 1 );
-		lastOperation.setPostExecutionCallback( postExecutionCallback );
-		operationConsumer.accept( lastOperation );
+		if ( completion.getOperationCount() == 0 ) {
+			// nothing is written, but the update must still be completed
+			final var carrier = DecompositionSupport.createNoOpCallbackCarrier(
+					entityPersister.getIdentifierTableDescriptor(),
+					ordinalBase * 1_000,
+					null
+			);
+			completion.registerOperation( carrier );
+			operationConsumer.accept( carrier );
+		}
+		completion.seal();
 	}
 
 	private boolean hasOnlyInversePluralDirtiness(EntityUpdateAction action) {
@@ -560,6 +600,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 			Object entity,
 			Object identifier,
 			Object[] state,
+			@Nullable Object[] previousState,
 			Object previousVersion,
 			int[] dirtyFields,
 			EntityVersionMapping versionMapping,
@@ -578,17 +619,18 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				return null;
 			}
 			else {
-				final var identifierTableDescriptor =
-						entityPersister.getIdentifierTableDescriptor();
+				// a read-only entity has no loaded state, so the location of its row is unknown
+				final var rowLocation = entityPersister.getRowLocator().locate( previousState, session );
 				return new FlushOperation(
-						identifierTableDescriptor,
+						versionTableDescriptor,
 						MutationKind.UPDATE,
-						versionJdbcUpdate,
+						rowLocation.needsDynamicRestriction() ? buildVersionUpdate( rowLocation ) : versionJdbcUpdate,
 						new ForceVersionBindPlan(
-								identifierTableDescriptor,
+								versionTableDescriptor,
 								entityPersister,
 								entity,
 								identifier,
+								rowLocation,
 								previousVersion,
 								newVersion
 						),
@@ -597,6 +639,35 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				);
 			}
 		}
+	}
+
+	/// Builds the update of the version alone, restricted to the row of the
+	/// instance.
+	///
+	/// @param rowLocation the location of the row, or `null` for a parameter
+	///                    for each of its key columns
+	@Nonnull
+	private MutationOperation buildVersionUpdate(@Nullable RowLocation rowLocation) {
+		final var versionMapping = castNonNull( entityPersister.getVersionMapping() );
+		final var tableMapping = getTableMappingAdapter( versionTableDescriptor );
+		// A custom update expects all mapped values, not just the version.
+		final var updateDetails = tableMapping.getUpdateDetails().getCustomSql() != null
+				? new MutationDetails( MutationType.UPDATE, new Expectation.RowCount(), null, false )
+				: tableMapping.getUpdateDetails();
+		final var builder = new TableUpdateBuilderStandard<>(
+				entityPersister,
+				new MutatingTableReference( tableMapping ),
+				updateDetails,
+				null,
+				sessionFactory
+		);
+		builder.setSqlComment( "update version for " + entityPersister.getEntityName() );
+		builder.addColumnAssignment( versionMapping.getVersionAttribute() );
+		builder.addKeyRestrictions( versionTableDescriptor.keyDescriptor() );
+		builder.addOptimisticLockRestriction( versionMapping );
+		entityPersister.getRowLocator()
+				.applyRestrictions( versionTableDescriptor.name(), builder, rowLocation, table -> updateDetails );
+		return builder.buildMutation().createMutationOperation( null, sessionFactory );
 	}
 
 	@Nullable
@@ -718,7 +789,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		return optimisticLockStyle;
 	}
 
-	private Map<String, LogicalTableUpdate<?>> generateStaticOperations() {
+	private Map<String, LogicalTableUpdate<?>> generateStaticOperations(@Nullable RowLocation rowLocation) {
 		// todo : we should be skipping static update generation for DIRTY opt locking?
 
 		final Map<String, TableUpdateBuilder<?>> staticOperationBuilders = new HashMap<>();
@@ -733,7 +804,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 			}
 		} );
 
-		applyStaticUpdateDetails( staticOperationBuilders );
+		applyStaticUpdateDetails( staticOperationBuilders, rowLocation );
 
 		final Map<String, LogicalTableUpdate<?>> staticOperations = new HashMap<>();
 		staticOperationBuilders.forEach( (name, operationBuilder) -> {
@@ -824,7 +895,8 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				tableDescriptor,
 				tableDescriptor.getRelativePosition(),
 				isIdentifierTable,
-				isInverse
+				isInverse,
+				!tableDescriptor.isOptional()
 		);
 	}
 
@@ -837,6 +909,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 			Object version,
 			boolean[] updateable,
 			UpdateValuesAnalysis valuesAnalysis,
+			@Nullable RowLocation rowLocation,
 			SharedSessionContractImplementor session) {
 		final Map<String, TableUpdateBuilder<?>> operationBuilders = new HashMap<>();
 		final var versionMapping = entityPersister.getVersionMapping();
@@ -850,7 +923,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				return;
 			}
 			// A change confined to a secondary table may still increment the owner's version.
-			if ( needsDynamicTableUpdate( tableDescriptor, valuesAnalysis, versionChanged ) ) {
+			if ( needsTableUpdate( tableDescriptor, valuesAnalysis, versionChanged ) ) {
 				final var builder = createTableUpdateBuilder( tableDescriptor );
 				valuesAnalysis.prepareUpdateBuilder( builder, tableDescriptor );
 				operationBuilders.put( tableDescriptor.name(), builder );
@@ -866,6 +939,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				rowId,
 				valuesAnalysis,
 				updateable,
+				rowLocation,
 				session
 		);
 
@@ -879,7 +953,9 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		return operations;
 	}
 
-	private void applyStaticUpdateDetails(Map<String, TableUpdateBuilder<?>> builders) {
+	private void applyStaticUpdateDetails(
+			Map<String, TableUpdateBuilder<?>> builders,
+			@Nullable RowLocation rowLocation) {
 		final boolean[] propertyUpdateability = entityPersister.getPropertyUpdateability();
 		entityPersister.forEachMutableTableDescriptor( (tableDescriptor) -> {
 			final var builder = builders.get( tableDescriptor.name() );
@@ -907,13 +983,8 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 			applyOptimisticLocking( tableDescriptor, builder, null, null, null );
 		} );
 
-		// Apply partitioned selection restrictions if needed
-		if ( entityPersister.hasPartitionedSelectionMapping() ) {
-			applyPartitionedSelectionRestrictions( builders );
-		}
-		for ( var builder : builders.values() ) {
-			TenantIdHelper.applyTenantRestriction( entityPersister, builder );
-		}
+		// Restrict each update to the row of the instance
+		entityPersister.getRowLocator().applyRestrictions( builders::get, rowLocation, TableMapping::getUpdateDetails );
 	}
 
 	private void applyValueAssignment(
@@ -973,6 +1044,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 			Object rowId,
 			UpdateValuesAnalysis valuesAnalysis,
 			boolean[] updateable,
+			@Nullable RowLocation rowLocation,
 			SharedSessionContractImplementor session) {
 		entityPersister.forEachMutableTableDescriptor( (tableDescriptor) -> {
 			final var builder = builders.get( tableDescriptor.name() );
@@ -985,7 +1057,8 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 					final int stateArrayPosition = attribute.getStateArrayPosition();
 					if ( tableDescriptor.updateDetails().getCustomSql() != null
 							? updateable[stateArrayPosition]
-							: shouldIncludeInDynamicUpdate( attribute, updateable, valuesAnalysis ) ) {
+							: shouldIncludeInDynamicUpdate( attribute, updateable, valuesAnalysis )
+								|| hasSqlGeneratedUpdate( attribute.getGenerator(), entity, session ) ) {
 						if ( state[stateArrayPosition] != LazyPropertyInitializer.UNFETCHED_PROPERTY ) {
 							applyValueAssignment( entity,
 									entityPersister.getVersionMapping(),
@@ -1003,13 +1076,8 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 			}
 		} );
 
-		// Apply partitioned selection restrictions if needed
-		if ( entityPersister.hasPartitionedSelectionMapping() ) {
-			applyPartitionedSelectionRestrictions( builders );
-		}
-		for ( var builder : builders.values() ) {
-			TenantIdHelper.applyTenantRestriction( entityPersister, builder );
-		}
+		// Restrict each update to the row of the instance
+		entityPersister.getRowLocator().applyRestrictions( builders::get, rowLocation, TableMapping::getUpdateDetails );
 	}
 
 	private boolean shouldIncludeInDynamicUpdate(
@@ -1067,8 +1135,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 
 	private void applyVersionBasedOptLocking(EntityTableDescriptor tableDescriptor, TableUpdateBuilder<?> tableUpdateBuilder) {
 		final var versionMapping = entityPersister.getVersionMapping();
-		if ( versionMapping != null
-				&& tableDescriptor.name().equals( versionMapping.getContainingTableExpression() ) ) {
+		if ( versionMapping != null && isVersionMappingTable( tableDescriptor ) ) {
 			tableUpdateBuilder.addOptimisticLockRestriction( versionMapping );
 		}
 	}
@@ -1090,6 +1157,8 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 
 		final boolean[] versionability = entityPersister.getPropertyVersionability();
 
+		final var optionalRowRestrictions =
+				tableDescriptor.isOptional() ? tableUpdateBuilder.getOptimisticLockBindings() : null;
 		final var attributes = tableDescriptor.attributes();
 		for ( int i = 0; i < attributes.size(); i++ ) {
 			final var attribute = attributes.get( i );
@@ -1106,7 +1175,10 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 							previousValue,
 							(valueIndex, value, jdbcValueMapping) -> {
 								if ( !jdbcValueMapping.isFormula() ) { // skip formulas
-									if ( value == null ) {
+									if ( optionalRowRestrictions != null ) {
+										optionalRowRestrictions.consume( valueIndex, value, jdbcValueMapping );
+									}
+									else if ( value == null ) {
 										tableUpdateBuilder.addNullOptimisticLockRestriction( jdbcValueMapping );
 									}
 									else {
@@ -1122,25 +1194,6 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		}
 	}
 
-	private void applyPartitionedSelectionRestrictions(Map<String, TableUpdateBuilder<?>> builders) {
-		final var attributeMappings = entityPersister.getAttributeMappings();
-		for ( int m = 0; m < attributeMappings.size(); m++ ) {
-			final var attributeMapping = attributeMappings.get( m );
-			final int jdbcTypeCount = attributeMapping.getJdbcTypeCount();
-			for ( int i = 0; i < jdbcTypeCount; i++ ) {
-				final var selectableMapping = attributeMapping.getSelectable( i );
-				if ( selectableMapping.isPartitioned() ) {
-					final String tableNameForMutation =
-							entityPersister.physicalTableNameForMutation( selectableMapping );
-					final var builder = builders.get( tableNameForMutation );
-					if ( builder != null ) {
-						builder.addKeyRestrictionLeniently( selectableMapping );
-					}
-				}
-			}
-		}
-	}
-
 	private EntityUpdateBindPlan createUpdateBindPlan(
 			EntityTableDescriptor tableDescriptor,
 			Object entity,
@@ -1148,6 +1201,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 			Object rowId,
 			Object[] state,
 			Object[] previousState,
+			@Nonnull RowLocation rowLocation,
 			Object version,
 			boolean[] updateable,
 			OptimisticLockStyle effectiveOptLockStyle,
@@ -1164,6 +1218,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				rowId,
 				state,
 				previousState,
+				rowLocation,
 				version,
 				updateable,
 				effectiveOptLockStyle,

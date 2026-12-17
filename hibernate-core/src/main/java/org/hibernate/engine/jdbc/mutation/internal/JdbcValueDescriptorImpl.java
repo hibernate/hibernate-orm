@@ -5,6 +5,7 @@ import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.sql.exec.spi.JdbcParameterBinder;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
 import org.hibernate.sql.spi.mutation.jdbc.JdbcValueDescriptor;
+import org.hibernate.type.descriptor.ParameterContext;
 
 import static java.util.Locale.ROOT;
 
@@ -18,6 +19,7 @@ public class JdbcValueDescriptorImpl implements JdbcValueDescriptor {
 	private final ParameterUsage usage;
 	private final JdbcMapping jdbcMapping;
 	private final int jdbcPosition;
+	private final ParameterContext parameterContext;
 
 	public JdbcValueDescriptorImpl(JdbcParameterBinder jdbcParameterBinder, int jdbcPosition) {
 		this( (ColumnValueParameter) jdbcParameterBinder, jdbcPosition );
@@ -28,6 +30,7 @@ public class JdbcValueDescriptorImpl implements JdbcValueDescriptor {
 		this.usage = columnValueParameter.getUsage();
 		this.jdbcMapping = columnValueParameter.getJdbcMapping();
 		this.jdbcPosition = jdbcPosition;
+		this.parameterContext = columnValueParameter.getParameterContext();
 	}
 
 	@Override
@@ -48,6 +51,11 @@ public class JdbcValueDescriptorImpl implements JdbcValueDescriptor {
 	@Override
 	public JdbcMapping getJdbcMapping() {
 		return jdbcMapping;
+	}
+
+	@Override
+	public ParameterContext getParameterContext() {
+		return parameterContext;
 	}
 
 	@Override

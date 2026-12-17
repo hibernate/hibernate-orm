@@ -39,6 +39,7 @@ import org.hibernate.query.spi.NonSelectQueryPlan;
 import org.hibernate.query.spi.ParameterMetadataImplementor;
 import org.hibernate.query.spi.QueryImplementor;
 import org.hibernate.query.spi.QueryParameterBindings;
+import org.hibernate.query.spi.QueryParameterImplementor;
 import org.hibernate.query.spi.SelectionQueryImplementor;
 import org.hibernate.query.sqm.internal.AggregatedNonSelectQueryPlanImpl;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
@@ -66,6 +67,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static org.hibernate.metamodel.mapping.internal.CurrentState.hasHistory;
 import static org.hibernate.query.sqm.internal.SqmInterpretationsKey.generateNonSelectKey;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.simpleContext;
 
@@ -224,6 +226,9 @@ public class MutationQueryImpl<T>
 
 	private int doExecute() {
 		try {
+			if ( sqm instanceof SqmInsertStatement<?> || sqm instanceof SqmUpdateStatement<?> ) {
+				TenantEncryptionValidation.validate( sqm, domainParameterXref, this );
+			}
 			return resolveNonSelectQueryPlan().executeUpdate( this );
 		}
 		finally {
@@ -256,6 +261,53 @@ public class MutationQueryImpl<T>
 		return queryPlan;
 	}
 
+	/**
+	 * Build a new, uncached plan for this statement, for use by a
+	 * {@link org.hibernate.Batch}. The plan held in the interpretation cache
+	 * cannot be shared with a batch, since it may hold an interpretation built
+	 * from bound parameter values.
+	 */
+	public NonSelectQueryPlan buildNonSelectQueryPlanForBatch() {
+		return buildNonSelectQueryPlan();
+	}
+
+	/**
+	 * Resolve a parameter object passed to a row of a {@link org.hibernate.Batch}
+	 * to the parameter of this query it represents.
+	 *
+	 * @throws IllegalArgumentException if it is not a parameter of this query
+	 */
+	public QueryParameterImplementor<?> resolveParameterForBatch(Parameter<?> parameter) {
+		if ( parameter instanceof QueryParameterImplementor<?> parameterImplementor ) {
+			final QueryParameterImplementor<?> resolved;
+			try {
+				resolved = getQueryParameter( parameterImplementor );
+			}
+			catch (RuntimeException e) {
+				throw new IllegalArgumentException( "Not a parameter of the statement: " + parameter, e );
+			}
+			if ( resolved != null ) {
+				return resolved;
+			}
+		}
+		throw new IllegalArgumentException( "Not a parameter of the statement: " + parameter );
+	}
+
+	/**
+	 * Create the parameter bindings for one row of a {@link org.hibernate.Batch}.
+	 * The bindings have no bound values, apart from the values of any criteria
+	 * literals, but keep the parameter types of the bindings of this query.
+	 */
+	public QueryParameterBindings createRowBindingsForBatch() {
+		final var factory = getSession().getFactory();
+		final var rowBindings =
+				parameterBindings instanceof QueryParameterBindingsImpl bindings
+						? bindings.copyWithoutValues( factory )
+						: parameterMetadata.createBindings( factory );
+		bindValueBindCriteriaParameters( domainParameterXref, rowBindings );
+		return rowBindings;
+	}
+
 	private NonSelectQueryPlan buildNonSelectQueryPlan() {
 		// To get here, the SQM statement has already been
 		// validated to be a non-select variety
@@ -274,6 +326,20 @@ public class MutationQueryImpl<T>
 		}
 	}
 
+	/**
+	 * The persister for the target of a mutation, which may not be an
+	 * entity with history when the session reads at a changeset, since
+	 * the statement would be applied to the history.
+	 */
+	private EntityPersister mutationTarget(String entityName) {
+		final var persister = getMappingMetamodel().getEntityDescriptor( entityName );
+		if ( isHistorical() && hasHistory( persister ) ) {
+			throw new IllegalStateException( "Mutation query targeting entity with history disallowed for historical session: "
+					+ entityName );
+		}
+		return persister;
+	}
+
 	private NonSelectQueryPlan buildDeleteQueryPlan() {
 		final var concreteSqmStatements =
 				QuerySplitter.split( (SqmDeleteStatement<?>) getSqmStatement() );
@@ -285,7 +351,7 @@ public class MutationQueryImpl<T>
 	private NonSelectQueryPlan buildConcreteDeleteQueryPlan(SqmDeleteStatement<?> deleteStatement) {
 		final var entityDomainType = deleteStatement.getTarget().getModel();
 		final String entityName = entityDomainType.getHibernateEntityName();
-		final var persister = getMappingMetamodel().getEntityDescriptor( entityName );
+		final var persister = mutationTarget( entityName );
 		final var multiTableStrategy = persister.getSqmMultiTableMutationStrategy();
 		return multiTableStrategy != null
 				// NOTE: MultiTableDeleteQueryPlan and SqmMultiTableMutationStrategy already handle soft-deletes internally
@@ -304,7 +370,7 @@ public class MutationQueryImpl<T>
 	private NonSelectQueryPlan buildUpdateQueryPlan() {
 		final var sqmUpdate = (SqmUpdateStatement<?>) getSqmStatement();
 		final String entityName = sqmUpdate.getTarget().getModel().getHibernateEntityName();
-		final var persister = getMappingMetamodel().getEntityDescriptor( entityName );
+		final var persister = mutationTarget( entityName );
 		final var multiTableStrategy = persister.getSqmMultiTableMutationStrategy();
 		return multiTableStrategy == null
 				? new SimpleNonSelectQueryPlan( sqmUpdate, domainParameterXref )
@@ -314,7 +380,7 @@ public class MutationQueryImpl<T>
 	private NonSelectQueryPlan buildInsertQueryPlan() {
 		final var sqmInsert = (SqmInsertStatement<?>) getSqmStatement();
 		final String entityName = sqmInsert.getTarget().getModel().getHibernateEntityName();
-		final var persister = getMappingMetamodel().getEntityDescriptor( entityName );
+		final var persister = mutationTarget( entityName );
 		if ( useMultiTableInsert( persister, sqmInsert ) ) {
 			return new MultiTableInsertQueryPlan(
 					sqmInsert,

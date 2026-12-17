@@ -1,9 +1,11 @@
 package org.hibernate.action.queue.internal.decompose.entity;
 
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.engine.internal.TenantIdHelper;
 import org.hibernate.action.queue.internal.cyclebreak.CycleBreakPatcher;
+import org.hibernate.action.queue.internal.decompose.KeyLookup;
 import org.hibernate.action.queue.spi.bind.BindPlan;
 import org.hibernate.action.queue.spi.bind.Checkers;
 import org.hibernate.action.queue.spi.bind.GeneratedValuesCollector;
@@ -15,21 +17,25 @@ import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
 import org.hibernate.engine.OptimisticLockStyle;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
+import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.ModelPart.JdbcValueBiConsumer;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.entity.mutation.RowLocation;
 import org.hibernate.sql.spi.mutation.ValuesAnalysis;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Set;
 
 import static org.hibernate.action.queue.internal.decompose.entity.BindPlanHelper.shouldBindJdbcValue;
+import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.hasSqlGeneratedUpdate;
 import static org.hibernate.generator.EventType.UPDATE;
 
 /// @author Steve Ebersole
-public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker {
+public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker, EntityKeyLookups.Row {
 
 	/// Static, non-capturing [JdbcValueBiConsumer] for binding attribute values for update assignment (SET).
 	private static final JdbcValueBiConsumer<EntityUpdateBindPlan, AttributeMapping> UPDATE_SET_BINDER =
@@ -60,12 +66,16 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker {
 	private final Object rowId;
 	private final Object[] state;
 	private final Object[] previousState;
+	private final RowLocation rowLocation;
 	private final Object version;
 	private final boolean[] propertyUpdateability;
 	private final OptimisticLockStyle effectiveOptLockStyle;
 	private final UpdateValuesAnalysis valuesAnalysis;
 	private final boolean isDynamic;
 	private final GeneratedValuesCollector generatedValuesCollector;
+
+	// The rows this update reads foreign keys from, by position of the attribute in the table
+	private KeyLookup.Reference[] keyReferences;
 
 	// temporary state used during decomposition to allow model-part decomposition to be non-capturing
 	private JdbcValueBindings valueBindings;
@@ -80,6 +90,7 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker {
 			Object rowId,
 			Object[] state,
 			Object[] previousState,
+			@Nonnull RowLocation rowLocation,
 			Object version,
 			boolean[] propertyUpdateability,
 			OptimisticLockStyle effectiveOptLockStyle,
@@ -93,6 +104,7 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker {
 		this.rowId = rowId;
 		this.state = state;
 		this.previousState = previousState;
+		this.rowLocation = rowLocation;
 		this.version = version;
 		this.propertyUpdateability = propertyUpdateability;
 		this.effectiveOptLockStyle = effectiveOptLockStyle;
@@ -121,6 +133,42 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker {
 		return valuesAnalysis;
 	}
 
+	@Override
+	public EntityTableDescriptor getTableDescriptor() {
+		return tableDescriptor;
+	}
+
+	@Override
+	public Object writtenValue(int attributeIndex, SharedSessionContractImplementor session) {
+		final var attribute = tableDescriptor.attributes().get( attributeIndex );
+		final Object value = state[attribute.getStateArrayPosition()];
+		if ( value != LazyPropertyInitializer.UNFETCHED_PROPERTY && shouldIncludeInUpdate( attribute, session ) ) {
+			for ( int i = 0; i < attribute.getJdbcTypeCount(); i++ ) {
+				if ( !valuesAnalysis.includesColumn( attribute.getSelectable( i ) ) ) {
+					return null;
+				}
+			}
+			return value;
+		}
+		return null;
+	}
+
+	@Override
+	public void readKeysFrom(KeyLookup.Reference[] references) {
+		keyReferences = references;
+	}
+
+	@Override
+	public boolean requiresMatchedRow() {
+		return keyReferences != null;
+	}
+
+	@Override
+	public void checkReferencedRows(int affectedRowCount, Set<EntityKey> verifiedRows) {
+		// A missing referenced row is reported before a stale row of this entity
+		KeyLookup.verify( keyReferences, affectedRowCount, verifiedRows );
+	}
+
 	/// Get the current (new) state of the entity.
 	/// Phase 3: Used for unique constraint value extraction.
 	public Object[] getState() {
@@ -139,7 +187,6 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker {
 			FlushOperation flushOperation,
 			SharedSessionContractImplementor session) {
 		TenantIdHelper.validateIdentifierTenant( identifier, entityPersister, session );
-		TenantIdHelper.bindTenantRestriction( entityPersister, flushOperation.getJdbcOperation(), valueBindings, session );
 
 		decomposeForUpdate( valueBindings, flushOperation, session );
 
@@ -160,7 +207,10 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker {
 		try {
 			for ( int i = 0; i < tableDescriptor.attributes().size(); i++ ) {
 				var attribute = tableDescriptor.attributes().get( i );
-				if ( shouldIncludeInUpdate( attribute, session ) ) {
+				if ( keyReferences != null && keyReferences[i] != null ) {
+					keyReferences[i].bind( valueBindings );
+				}
+				else if ( shouldIncludeInUpdate( attribute, session ) ) {
 					decomposeAttributeForSet(
 							state[attribute.getStateArrayPosition()],
 							attribute,
@@ -187,10 +237,13 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker {
 				applyNonVersionOptLocking( valueBindings, session );
 			}
 
-			// Apply partitioned selection restrictions if needed
-			if ( entityPersister.hasPartitionedSelectionMapping() && previousState != null ) {
-				applyPartitionedSelectionRestrictions( valueBindings, session );
-			}
+			entityPersister.getRowLocator().bindRestrictions(
+					rowLocation,
+					tableDescriptor.name(),
+					valueBindings,
+					flushOperation.getJdbcOperation(),
+					session
+			);
 		}
 		finally {
 			this.bindingFlushOperation = null;
@@ -257,7 +310,8 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker {
 
 		if ( generator != null
 				&& generator.generatesOnUpdate()
-				&& generator.generatedBeforeExecution( entity, session ) ) {
+				&& ( generator.generatedBeforeExecution( entity, session )
+					|| hasSqlGeneratedUpdate( generator, entity, session ) ) ) {
 			return true;
 		}
 
@@ -314,7 +368,7 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker {
 			return;
 		}
 
-		if ( tableDescriptor.name().equals( versionMapping.getContainingTableExpression() ) ) {
+		if ( tableDescriptor.name().equals( entityPersister.physicalTableNameForMutation( versionMapping ) ) ) {
 			versionMapping.decompose(
 					version,
 					0,
@@ -395,41 +449,6 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker {
 				},
 				session
 		);
-	}
-
-	protected void applyPartitionedSelectionRestrictions(
-			JdbcValueBindings jdbcValueBindings,
-			SharedSessionContractImplementor session) {
-		for ( int i = 0; i < tableDescriptor.attributes().size(); i++ ) {
-			var attribute = tableDescriptor.attributes().get( i );
-
-			attribute.forEachSelectable( (selectionIndex, selectableMapping) -> {
-				if ( selectableMapping.isPartitioned() ) {
-					final String tableNameForMutation = entityPersister.physicalTableNameForMutation( selectableMapping );
-					final Object value = previousState != null
-							? previousState[attribute.getStateArrayPosition()]
-							: null;
-					if ( value != null ) {
-						attribute.decompose(
-								value,
-								0,
-								jdbcValueBindings,
-								null,
-								(valueIndex, bindings, noop, jdbcValue, selectable) -> {
-									if ( selectable.isPartitioned() && jdbcValue != null ) {
-										bindings.bindValue(
-												jdbcValue,
-												selectable.getSelectionExpression(),
-												ParameterUsage.RESTRICT
-										);
-									}
-								},
-								session
-						);
-					}
-				}
-			} );
-		}
 	}
 
 	@Override

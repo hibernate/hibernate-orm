@@ -1,8 +1,11 @@
 package org.hibernate.integrator.spi;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.Incubating;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.spi.BootstrapContext;
+import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.models.spi.ClassDetailsRegistry;
 import org.hibernate.models.spi.ModuleDetailsRegistry;
@@ -95,6 +98,17 @@ public interface Integrator {
 	 */
 	@Incubating(since = "8.0")
 	interface Context {
+		/**
+		 * Return the extension of the given type from the bootstrap context,
+		 * or {@code null} if none was registered. Only available during integration.
+		 *
+		 * @since 8.1
+		 */
+		@Nullable
+		default <E extends Extension> E getExtension(Class<E> extension) {
+			return getBootstrapContext().getExtension( extension );
+		}
+
 		/**
 		 * Access to managed beans using the bootstrap-time CDI access policy.
 		 */

@@ -1,5 +1,7 @@
 package org.hibernate.usertype;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.SPI;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
@@ -54,13 +56,16 @@ import java.util.Properties;
  * This interface will eventually be deprecated.
  *
  * @author Michael Gloegl
+ *
+ * @deprecated Use {@link org.hibernate.usertype.AnnotationBasedUserType}.
  */
 @SPI({ USE, IMPLEMENT })
+@Deprecated(since = "8.1")
 public interface ParameterizedType {
 	/**
 	 * Called by Hibernate to pass the parameters
 	 * specified in the XML mapping file or by
 	 * {@link org.hibernate.annotations.Type#parameters}.
 	 */
-	void setParameterValues(Properties parameters);
+	void setParameterValues(@Nonnull Properties parameters);
 }

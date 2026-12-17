@@ -14,7 +14,6 @@ import org.hibernate.InvalidMappingException;
 import org.hibernate.MappingException;
 import org.hibernate.boot.jaxb.SourceType;
 import org.hibernate.cfg.Configuration;
-import org.hibernate.internal.util.ConfigHelper;
 
 import org.hibernate.testing.orm.junit.BaseUnitTest;
 import org.junit.jupiter.api.Test;
@@ -126,7 +125,7 @@ public class MappingExceptionTest {
 		String resourceName = "org/hibernate/orm/test/mappingexception/InvalidMapping.hbm.xml";
 		File file = File.createTempFile( "TempInvalidMapping", ".hbm.xml" );
 		file.deleteOnExit();
-		copy( ConfigHelper.getConfigStream( resourceName ), file );
+		copy( MappingExceptionTest.class.getResourceAsStream( "/" + resourceName ), file );
 
 		Configuration cfg = new Configuration();
 		try {
@@ -177,7 +176,7 @@ public class MappingExceptionTest {
 		}
 
 		try {
-			cfg.addInputStream( ConfigHelper.getResourceAsStream( resourceName ) );
+			cfg.addInputStream( MappingExceptionTest.class.getResourceAsStream( "/" + resourceName ) );
 			fail();
 		}
 		catch (InvalidMappingException inv) {
@@ -195,7 +194,7 @@ public class MappingExceptionTest {
 		}
 
 		try {
-			cfg.addURL( ConfigHelper.findAsResource( resourceName ) );
+			cfg.addURL( MappingExceptionTest.class.getResource( "/" + resourceName ) );
 			fail();
 		}
 		catch (InvalidMappingException inv) {

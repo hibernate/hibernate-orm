@@ -11,6 +11,8 @@ import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
+import org.hibernate.sql.spi.mutation.TableMapping;
+
 
 /**
  * DeleteCoordinator for soft-deletes
@@ -28,6 +30,7 @@ public class DeleteCoordinatorSoft extends AbstractDeleteCoordinator {
 	protected MutationOperationGroup generateOperationGroup(
 			@Nullable Object rowId,
 			@Nullable Object[] loadedState,
+			@Nullable RowLocation rowLocation,
 			boolean applyVersion,
 			@Nullable SharedSessionContractImplementor session) {
 		final var rootTableMapping = entityPersister().getIdentifierTableMapping();
@@ -35,14 +38,20 @@ public class DeleteCoordinatorSoft extends AbstractDeleteCoordinator {
 
 		applyKeyRestriction( rowId, entityPersister(), tableUpdateBuilder, rootTableMapping );
 		applySoftDelete( entityPersister().getSoftDeleteMapping(), tableUpdateBuilder );
-		applyPartitionKeyRestriction( tableName -> tableUpdateBuilder );
-		applyOptimisticLocking(
-				entityPersister().optimisticLockStyle(),
+		if ( applyVersion ) {
+			applyOptimisticLocking(
+					entityPersister().optimisticLockStyle(),
+					tableMutationBuilderResolver( tableUpdateBuilder ),
+					loadedState,
+					session
+			);
+		}
+		// only the restrictions on the root table restrict the update
+		entityPersister().getRowLocator().applyRestrictions(
 				tableMutationBuilderResolver( tableUpdateBuilder ),
-				loadedState,
-				session
+				rowLocation,
+				TableMapping::getUpdateDetails
 		);
-		applyTenantRestriction( tableUpdateBuilder );
 
 		return createMutationOperationGroup( tableUpdateBuilder );
 	}

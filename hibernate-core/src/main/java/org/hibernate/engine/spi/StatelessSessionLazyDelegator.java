@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.hibernate.Batch;
 import org.hibernate.CacheMode;
 import org.hibernate.Filter;
 import org.hibernate.LockMode;
@@ -366,6 +367,18 @@ public abstract class StatelessSessionLazyDelegator implements StatelessSession 
 	@Override
 	public <R> SelectionQuery<R> createSelectionQuery(String hqlString, EntityGraph<R> resultGraph) {
 		return delegate().createSelectionQuery( hqlString, resultGraph );
+	}
+
+	@Override
+	@Nonnull
+	public Batch createBatch(@Nonnull String hqlString, Batch.Option... options) {
+		return delegate().createBatch( hqlString, options );
+	}
+
+	@Override
+	@Nonnull
+	public Batch createBatch(@Nonnull CriteriaStatement<?> criteriaStatement, Batch.Option... options) {
+		return delegate().createBatch( criteriaStatement, options );
 	}
 
 	@Override

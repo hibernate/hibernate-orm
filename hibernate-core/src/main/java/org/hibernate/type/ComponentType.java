@@ -22,6 +22,7 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.internal.util.collections.ArrayHelper;
 import org.hibernate.mapping.Component;
+import org.hibernate.metamodel.internal.StandardEmbeddableInstantiator;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
@@ -331,7 +332,7 @@ public class ComponentType extends AbstractType
 		// null value and empty components are considered equivalent
 		final var context = session.getFactory().getRuntimeMetamodels();
 		int loc = 0;
-		for ( int i = 0; i < propertySpan; i++ ) {
+		for ( int i = 0; i < propertyTypes.length; i++ ) {
 			final int len = propertyTypes[i].getColumnSpan( context );
 			final var subcheckable = new boolean[len];
 			System.arraycopy( checkable, loc, subcheckable, 0, len );
@@ -415,6 +416,9 @@ public class ComponentType extends AbstractType
 		else {
 			final var embeddableMappingType = embeddableTypeDescriptor();
 			if ( embeddableMappingType.isPolymorphic() ) {
+				if ( i == propertySpan ) {
+					return component.getClass();
+				}
 				final var concreteEmbeddableType =
 						embeddableMappingType.findSubtypeBySubclass( component.getClass().getName() );
 				return concreteEmbeddableType.declaresAttribute( i )
@@ -515,6 +519,60 @@ public class ComponentType extends AbstractType
 	}
 
 	@Override
+	public boolean hasDeferredCollectionAssignments(Object component, SharedSessionContractImplementor session) {
+		if ( component == null ) {
+			return false;
+		}
+		if ( session.getPersistenceContextInternal().getLoadContexts().getLoadingEmbeddableValues( component ) != null ) {
+			return true;
+		}
+		Object[] values = null;
+		for ( int i = 0; i < propertySpan; i++ ) {
+			if ( propertyTypes[i].isComponentType() ) {
+				if ( values == null ) {
+					values = getPropertyValues( component );
+				}
+				if ( propertyTypes[i].hasDeferredCollectionAssignments( values[i], session ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Copy the hydrated state of an embeddable whose collection setters may still
+	 * be waiting for loading. Scalar values are copied now; invoking the snapshot's
+	 * collection setters waits until the collections have finished loading.
+	 */
+	@Override
+	public Object deepCopyForLoad(Object component, SharedSessionContractImplementor session) {
+		if ( !hasDeferredCollectionAssignments( component, session ) ) {
+			return deepCopy( component, session.getFactory() );
+		}
+		final var loadContexts = session.getPersistenceContextInternal().getLoadContexts();
+		final var loadingValues = loadContexts.getLoadingEmbeddableValues( component );
+		final var values = loadingValues == null ? getPropertyValues( component ) : loadingValues.clone();
+		for ( int i = 0; i < propertySpan; i++ ) {
+			values[i] = propertyTypes[i].deepCopyForLoad( values[i], session );
+		}
+		final Object result;
+		if ( loadingValues == null ) {
+			result = instantiator( component ).instantiate( () -> values );
+		}
+		else {
+			result = instantiator( component ).instantiate( () -> null );
+			loadContexts.registerLoadingEmbeddable( result, values );
+			loadContexts.registerCollectionSnapshot( () -> setPropertyValues( result, values ) );
+		}
+		final var parentAccess = mappingModelPart().getParentInjectionAttributePropertyAccess();
+		if ( parentAccess != null ) {
+			parentAccess.getPropertyValueAccessor().set( result, parentAccess.getPropertyValueAccessor().get( component ) );
+		}
+		return result;
+	}
+
+	@Override
 	public Object replace(
 			Object original,
 			Object target,
@@ -536,14 +594,24 @@ public class ComponentType extends AbstractType
 					copyCache
 			);
 
-			if ( target == null || !isMutable() || embeddableTypeDescriptor().isPolymorphic() ) {
-				return instantiator( original ).instantiate( () -> replacedValues );
-			}
-			else {
+			if ( canReplaceInPlace( original, target ) ) {
 				setPropertyValues( target, replacedValues );
 				return target;
 			}
+			else {
+				return instantiator( original ).instantiate( () -> replacedValues );
+			}
 		}
+	}
+
+	/**
+	 * Can the values of the given original be copied into the given target,
+	 * or must {@link #replace replace()} instantiate a new instance?
+	 */
+	private boolean canReplaceInPlace(Object original, Object target) {
+		return target != null && isMutable()
+			// the values of a different subtype of a polymorphic embeddable don't fit the target
+			&& ( !embeddableTypeDescriptor().isPolymorphic() || target.getClass() == original.getClass() );
 	}
 
 	@Override
@@ -570,12 +638,12 @@ public class ComponentType extends AbstractType
 					foreignKeyDirection
 			);
 
-			if ( target == null || !isMutable() || embeddableTypeDescriptor().isPolymorphic() ) {
-				return instantiator( original ).instantiate( () -> replacedValues );
-			}
-			else {
+			if ( canReplaceInPlace( original, target ) ) {
 				setPropertyValues( target, replacedValues );
 				return target;
+			}
+			else {
+				return instantiator( original ).instantiate( () -> replacedValues );
 			}
 		}
 	}
@@ -605,7 +673,11 @@ public class ComponentType extends AbstractType
 			final var mappingType = embeddableTypeDescriptor();
 			final boolean polymorphic = mappingType.isPolymorphic();
 			final var values = new Object[propertySpan + (polymorphic ? 1 : 0)];
-			final var propertyValues = getPropertyValues( value );
+			final var persistenceContext = session.getPersistenceContextInternal();
+			final var loadingValues = persistenceContext.hasLoadContext()
+					? persistenceContext.getLoadContexts().getLoadingEmbeddableValues( value )
+					: null;
+			final var propertyValues = loadingValues == null ? getPropertyValues( value ) : loadingValues;
 			int i = 0;
 			for ( ; i < propertySpan; i++ ) {
 				values[i] = propertyTypes[i].disassemble( propertyValues[i], session, owner );
@@ -665,7 +737,16 @@ public class ComponentType extends AbstractType
 			final var instantiator = polymorphic
 					? representation.getInstantiatorForDiscriminator( values[i] )
 					: representation.getInstantiator();
-			final Object instance = instantiator.instantiate( () -> assembled );
+			final Object instance;
+			final var collectionSetter = mappingType.getCollectionSetter();
+			if ( instantiator instanceof StandardEmbeddableInstantiator
+					&& collectionSetter != null && collectionSetter.needsDeferredAssignment( assembled, session ) ) {
+				instance = instantiator.instantiate( () -> null );
+				collectionSetter.setCachedValues( instance, assembled, session );
+			}
+			else {
+				instance = instantiator.instantiate( () -> assembled );
+			}
 
 			final var parentInjectionAccess = mappingModelPart.getParentInjectionAttributePropertyAccess();
 			if ( parentInjectionAccess != null ) {

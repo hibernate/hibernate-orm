@@ -2,9 +2,10 @@ package org.hibernate.test.hikaricp.util;
 
 import org.hibernate.HibernateException;
 import org.hibernate.hikaricp.internal.HikariCPConnectionProvider;
-import org.jspecify.annotations.NonNull;
 
 import java.util.Map;
+
+import jakarta.annotation.Nonnull;
 
 import static org.hibernate.testing.jdbc.GradleParallelTestingResolver.resolveFromSettings;
 
@@ -13,7 +14,7 @@ import static org.hibernate.testing.jdbc.GradleParallelTestingResolver.resolveFr
  */
 public class GradleParallelTestingHikariCPConnectionProvider extends HikariCPConnectionProvider {
 	@Override
-	public void configure(@NonNull Map<String, Object> properties) throws HibernateException {
+	public void configure(@Nonnull Map<String, Object> properties) throws HibernateException {
 		resolveFromSettings( properties );
 		super.configure( properties );
 	}

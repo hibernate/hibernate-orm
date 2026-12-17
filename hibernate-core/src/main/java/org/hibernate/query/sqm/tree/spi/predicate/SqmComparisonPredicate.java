@@ -10,6 +10,7 @@ import org.hibernate.query.sqm.spi.SemanticQueryWalker;
 import org.hibernate.query.sqm.tree.spi.SqmCopyContext;
 import org.hibernate.query.sqm.tree.spi.SqmRenderContext;
 import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
+import org.hibernate.type.descriptor.java.JavaType;
 
 import static java.util.Objects.requireNonNull;
 import static org.hibernate.query.sqm.internal.TypecheckUtil.assertComparable;
@@ -53,17 +54,21 @@ public class SqmComparisonPredicate extends AbstractNegatableSqmPredicate {
 				leftHandExpression.getExpressible(),
 				rightHandExpression.getExpressible()
 		);
+		final JavaType<?> javaType = QueryHelper.highestPrecedenceType2(
+				leftHandExpression.getJavaTypeDescriptor(),
+				rightHandExpression.getJavaTypeDescriptor()
+		);
 
-		leftHandExpression.applyInferableType( expressibleType );
-		rightHandExpression.applyInferableType( expressibleType );
+		leftHandExpression.applyInferableType( expressibleType, javaType );
+		rightHandExpression.applyInferableType( expressibleType, javaType );
 	}
 
-	private SqmComparisonPredicate(@Nonnull SqmComparisonPredicate affirmativeForm) {
-		super( true, affirmativeForm.nodeBuilder() );
-		this.leftHandExpression = affirmativeForm.leftHandExpression;
-		this.rightHandExpression = affirmativeForm.rightHandExpression;
-		this.operator = affirmativeForm.operator;
-		assertComparable( leftHandExpression, rightHandExpression, affirmativeForm.nodeBuilder() );
+	private SqmComparisonPredicate(@Nonnull SqmComparisonPredicate original) {
+		super( !original.isNegated(), original.nodeBuilder() );
+		this.leftHandExpression = original.leftHandExpression;
+		this.rightHandExpression = original.rightHandExpression;
+		this.operator = original.operator;
+		assertComparable( leftHandExpression, rightHandExpression, original.nodeBuilder() );
 	}
 
 	@Nonnull
@@ -102,6 +107,11 @@ public class SqmComparisonPredicate extends AbstractNegatableSqmPredicate {
 		return operator;
 	}
 
+	@Nonnull
+	public ComparisonOperator getEffectiveOperator() {
+		return isNegated() ? operator.negated() : operator;
+	}
+
 	@Override
 	public void negate() {
 		this.operator = this.operator.negated();
@@ -123,7 +133,7 @@ public class SqmComparisonPredicate extends AbstractNegatableSqmPredicate {
 	public void appendHqlString(@Nonnull StringBuilder hql, @Nonnull SqmRenderContext context) {
 		leftHandExpression.appendHqlString( hql, context );
 		hql.append( ' ' );
-		hql.append( operator.sqlText() );
+		hql.append( getEffectiveOperator().sqlText() );
 		hql.append( ' ' );
 		rightHandExpression.appendHqlString( hql, context );
 	}

@@ -19,7 +19,9 @@ import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.SimpleSelect;
 import org.hibernate.sql.model.MutationOperationGroup;
+
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import static org.hibernate.persister.entity.mutation.TemporalMutationHelper.isRevisionFromCurrentTransaction;
 
 /**
  * Merge coordinator for
@@ -32,7 +34,6 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 public class MergeCoordinatorTemporal extends AbstractTemporalUpdateCoordinator {
 	private final TemporalMapping temporalMapping;
 	private final MutationOperationGroup endingUpdateGroup;
-	private final BasicBatchKey batchKey;
 	private final UpdateCoordinator versionUpdateDelegate;
 	private final String currentRowSelectSql;
 
@@ -40,7 +41,6 @@ public class MergeCoordinatorTemporal extends AbstractTemporalUpdateCoordinator 
 		super( entityPersister, factory );
 		this.temporalMapping = castNonNull( entityPersister.getTemporalMapping() );
 		this.endingUpdateGroup = buildEndingUpdateGroup( entityPersister.getIdentifierTableMapping(), temporalMapping );
-		this.batchKey = new BasicBatchKey( entityPersister.getEntityName() + "#TEMPORAL_MERGE" );
 		this.versionUpdateDelegate = new MergeCoordinatorStandard( entityPersister, factory );
 		this.currentRowSelectSql = buildCurrentRowSelect();
 	}
@@ -54,8 +54,9 @@ public class MergeCoordinatorTemporal extends AbstractTemporalUpdateCoordinator 
 		for ( var column : tableMapping.getKeyMapping().getKeyColumns() ) {
 			select.addRestriction( column.getColumnName() );
 		}
-		return select.addWhereToken( temporalMapping.getEndingColumnMapping().getSelectionExpression() + " is null" )
-				.toStatementString();
+		entityPersister().getRowLocator()
+				.applyNullRestrictions( tableMapping.getTableName(), select::addColumnIsNullRestriction );
+		return select.toStatementString();
 	}
 
 	@Nullable
@@ -67,7 +68,8 @@ public class MergeCoordinatorTemporal extends AbstractTemporalUpdateCoordinator 
 	@Nullable
 	@Override
 	protected BasicBatchKey getBatchKey() {
-		return batchKey;
+		// An upsert needs the affected row count before it can decide whether to insert.
+		return null;
 	}
 
 	@Nullable
@@ -82,8 +84,16 @@ public class MergeCoordinatorTemporal extends AbstractTemporalUpdateCoordinator 
 			@Nullable int[] dirtyAttributeIndexes,
 			boolean hasDirtyCollection,
 			@Nonnull SharedSessionContractImplementor session) {
-		if ( entityPersister()
-				.excludedFromTemporalVersioning( dirtyAttributeIndexes, hasDirtyCollection ) ) {
+		final var persister = entityPersister();
+		if ( isRevisionFromCurrentTransaction( persister, id, session ) ) {
+			// The transaction may already have deleted the revision it created.
+			if ( currentRowExists( id, session ) ) {
+				return persister.getUpdateCoordinator().update(
+						entity, id, rowId, values, oldVersion, incomingOldValues,
+						dirtyAttributeIndexes, hasDirtyCollection, session );
+			}
+		}
+		else if ( persister.excludedFromTemporalVersioning( dirtyAttributeIndexes, hasDirtyCollection ) ) {
 			return versionUpdateDelegate.update(
 					entity,
 					id,
@@ -97,12 +107,15 @@ public class MergeCoordinatorTemporal extends AbstractTemporalUpdateCoordinator 
 			);
 		}
 		else {
-			final boolean rowEnded = performRowEndUpdate( entity, id, rowId, oldVersion, session );
+			final boolean rowEnded = performRowEndUpdate( entity, id, rowId, oldVersion,
+					incomingOldValues == null ? values : incomingOldValues, session );
 			if ( !rowEnded && currentRowExists( id, session ) ) {
 				throw new StaleObjectStateException( entityPersister().getEntityName(), id );
 			}
-			return entityPersister().getInsertCoordinator().insert( entity, id, values, session );
 		}
+		final var generatedValues = persister.getInsertCoordinator().insert( entity, id, values, session );
+		registerUpdatedRevision( id, session );
+		return generatedValues;
 	}
 
 	boolean performRowEndUpdate(
@@ -110,6 +123,7 @@ public class MergeCoordinatorTemporal extends AbstractTemporalUpdateCoordinator 
 			@Nonnull Object id,
 			@Nullable Object rowId,
 			@Nullable Object oldVersion,
+			@Nullable Object[] state,
 			@Nonnull SharedSessionContractImplementor session) {
 		class Result implements OperationResultChecker {
 			private boolean updated;
@@ -126,6 +140,7 @@ public class MergeCoordinatorTemporal extends AbstractTemporalUpdateCoordinator 
 				id,
 				rowId,
 				oldVersion,
+				state,
 				session,
 				temporalMapping,
 				endingUpdateGroup,

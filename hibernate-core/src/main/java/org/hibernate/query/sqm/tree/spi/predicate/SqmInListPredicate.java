@@ -9,7 +9,6 @@ import java.util.Objects;
 import jakarta.annotation.Nonnull;
 import org.hibernate.internal.util.collections.ArrayHelper;
 import org.hibernate.query.criteria.JpaExpression;
-import org.hibernate.query.internal.QueryHelper;
 import org.hibernate.query.sqm.spi.NodeBuilder;
 import org.hibernate.query.sqm.spi.SemanticQueryWalker;
 import org.hibernate.query.sqm.tree.spi.SqmCacheable;
@@ -19,6 +18,7 @@ import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
 
 import jakarta.persistence.criteria.Expression;
 
+import static org.hibernate.query.internal.QueryHelper.highestPrecedenceType2;
 import static org.hibernate.query.sqm.internal.TypecheckUtil.assertComparable;
 
 /**
@@ -147,7 +147,8 @@ public class SqmInListPredicate<T> extends AbstractNegatableSqmPredicate impleme
 	private static void implyListElementType(@Nonnull SqmExpression<?> expression, @Nonnull SqmExpression<?> testExpression, @Nonnull NodeBuilder nodeBuilder) {
 		assertComparable( testExpression, expression, nodeBuilder );
 		expression.applyInferableType(
-				QueryHelper.highestPrecedenceType2( testExpression.getExpressible(), expression.getExpressible() )
+				highestPrecedenceType2( testExpression.getExpressible(), expression.getExpressible() ),
+				highestPrecedenceType2( testExpression.getJavaTypeDescriptor(), expression.getJavaTypeDescriptor() )
 		);
 	}
 
@@ -164,9 +165,10 @@ public class SqmInListPredicate<T> extends AbstractNegatableSqmPredicate impleme
 			hql.append( " not" );
 		}
 		hql.append( " in (" );
-		listExpressions.get( 0 ).appendHqlString( hql, context );
-		for ( int i = 1; i < listExpressions.size(); i++ ) {
-			hql.append( ", " );
+		for ( int i = 0; i < listExpressions.size(); i++ ) {
+			if ( i > 0 ) {
+				hql.append( ", " );
+			}
 			listExpressions.get( i ).appendHqlString( hql, context );
 		}
 		hql.append( ')' );

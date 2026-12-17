@@ -4,6 +4,7 @@ import jakarta.annotation.Nonnull;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.AssertionFailure;
+import org.hibernate.Hibernate;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.NotFoundAction;
 import org.hibernate.cache.MutableCacheKeyBuilder;
@@ -55,9 +56,9 @@ import org.hibernate.persister.entity.EntityNameUse;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.JoinedSubclassEntityPersister;
 import org.hibernate.property.access.spi.PropertyAccess;
-import org.hibernate.proxy.HibernateProxy;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
 import org.hibernate.spi.EntityIdentifierNavigablePath;
+import org.hibernate.metamodel.mapping.internal.CurrentState.TargetRead;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.spi.TreatedNavigablePath;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
@@ -65,6 +66,7 @@ import org.hibernate.sql.ast.spi.creation.FromClauseAccess;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBase;
 import org.hibernate.sql.ast.spi.creation.SqlAliasStemHelper;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
+import org.hibernate.sql.ast.spi.creation.SqlAstQueryNodeProcessingState;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.query.from.CorrelatedTableGroup;
 import org.hibernate.sql.ast.spi.query.from.LazyTableGroup;
@@ -87,6 +89,7 @@ import org.hibernate.sql.results.graph.FetchOptions;
 import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Fetchable;
 import org.hibernate.sql.results.graph.InitializerParent;
+import org.hibernate.sql.results.graph.embeddable.EmbeddableResultGraphNode;
 import org.hibernate.sql.results.graph.embeddable.EmbeddableValuedFetchable;
 import org.hibernate.sql.results.graph.entity.EntityFetch;
 import org.hibernate.sql.results.graph.entity.EntityValuedFetchable;
@@ -112,6 +115,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import static org.hibernate.metamodel.mapping.internal.CurrentState.hasHistory;
+import static org.hibernate.metamodel.mapping.internal.CurrentState.ownerRevision;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.createInverseModelPart;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getTableIdentifierExpression;
@@ -873,10 +878,21 @@ public class ToOneAttributeMapping
 
 	@Override
 	public void setForeignKeyDescriptor(ForeignKeyDescriptor foreignKeyDescriptor) {
-		assert identifyingColumnsTableExpression != null;
-		this.foreignKeyDescriptor = foreignKeyDescriptor;
+		final ForeignKeyDescriptor.Nature sideNature;
 		if ( cardinality == ONE_TO_ONE && bidirectionalAttributePath != null ) {
-			sideNature = ForeignKeyDescriptor.Nature.TARGET;
+			// Normally the mappedBy/inverse side of a bidirectional one-to-one is the TARGET side.
+			// But when the key and target tables of the descriptor are genuinely distinct (as opposed
+			// to a self-referencing one-to-one, where both sides share the same table and a table-name
+			// comparison can't disambiguate them) and this attribute's own table is actually the key
+			// table (e.g. a reversed-direction/TO_PARENT formula-based one-to-one), this side really is
+			// the KEY side, and forcing TARGET here would have it resolve the wrong table at runtime.
+			final boolean distinctKeyAndTargetTables =
+					!foreignKeyDescriptor.getKeyTable().equals( foreignKeyDescriptor.getTargetTable() );
+			final boolean ownTableIsKeyTable = foreignKeyDescriptor.getAssociationKey().table()
+					.equals( identifyingColumnsTableExpression );
+			sideNature = distinctKeyAndTargetTables && ownTableIsKeyTable
+					? ForeignKeyDescriptor.Nature.KEY
+					: ForeignKeyDescriptor.Nature.TARGET;
 		}
 		else {
 			sideNature = foreignKeyDescriptor.getAssociationKey().table()
@@ -884,6 +900,19 @@ public class ToOneAttributeMapping
 					? ForeignKeyDescriptor.Nature.KEY
 					: ForeignKeyDescriptor.Nature.TARGET;
 		}
+
+		setForeignKeyDescriptor( foreignKeyDescriptor, sideNature );
+	}
+
+	/**
+	 * Uses the descriptor's known orientation, even when both sides share a table.
+	 */
+	void setForeignKeyDescriptor(
+			ForeignKeyDescriptor foreignKeyDescriptor,
+			ForeignKeyDescriptor.Nature sideNature) {
+		assert identifyingColumnsTableExpression != null;
+		this.foreignKeyDescriptor = foreignKeyDescriptor;
+		this.sideNature = sideNature;
 
 		// We can only use the parent table group if
 		// 		* the FK is located there
@@ -1033,7 +1062,20 @@ public class ToOneAttributeMapping
 		checkIsReady();
 		// Prefer resolving the key part of the foreign key rather than the target part if possible
 		// This way, we don't have to register table groups the target entity type
-		if ( canUseParentTableGroup && targetKeyPropertyNames.contains( name ) ) {
+		if ( canUseParentTableGroup ) {
+			final var foreignKeySubPart = findForeignKeySubPart( name, targetType );
+			if ( foreignKeySubPart != null ) {
+				return foreignKeySubPart;
+			}
+		}
+		return EntityValuedFetchable.super.findSubPart( name, targetType );
+	}
+
+	/// The part of the foreign key which holds the given property of the key
+	/// referenced by this association, or null if it is not such a property.
+	public @Nullable ModelPart findForeignKeySubPart(@Nonnull String name, @Nullable EntityMappingType targetType) {
+		checkIsReady();
+		if ( targetKeyPropertyNames.contains( name ) ) {
 			final var fkPart =
 					sideNature == ForeignKeyDescriptor.Nature.KEY
 							? foreignKeyDescriptor.getKeyPart()
@@ -1048,7 +1090,7 @@ public class ToOneAttributeMapping
 			}
 			return fkPart;
 		}
-		return EntityValuedFetchable.super.findSubPart( name, targetType );
+		return null;
 	}
 
 	@Nullable
@@ -1182,7 +1224,10 @@ public class ToOneAttributeMapping
 		assert !creationState.isResolvingCircularFetch();
 		try {
 			creationState.setResolvingCircularFetch( true );
-			if ( circularFetchModelPart != null ) {
+			if ( isInverseFormulaReference() ) {
+				return createInverseFormulaKeyResult( fetchablePath, parentTableGroup, creationState );
+			}
+			else if ( circularFetchModelPart != null ) {
 				return circularFetchModelPart.createDomainResult(
 						fetchablePath,
 						createTableGroupForDelayedFetch( fetchablePath,
@@ -1381,7 +1426,7 @@ public class ToOneAttributeMapping
 		FetchParent realFetchParent = fetchParent;
 		// Traverse up the embeddable fetches
 		while ( realFetchParent.getNavigablePath() != parentNavigablePath ) {
-			realFetchParent = ( (Fetch) fetchParent ).getFetchParent();
+			realFetchParent = ( (Fetch) realFetchParent ).getFetchParent();
 		}
 		if ( parentNavigablePath.getParent() == null ) {
 			referencedNavigablePath = parentNavigablePath;
@@ -1668,6 +1713,9 @@ public class ToOneAttributeMapping
 
 		final var parentNavigablePath = castNonNull( fetchablePath.getParent() );
 		assert parentNavigablePath.equals( fetchParentNavigablePath )
+			// An explicit embeddable join may have an alias absent from the fetch parent's path.
+			|| fetchParent instanceof EmbeddableResultGraphNode
+					&& parentNavigablePath.pathsMatch( fetchParentNavigablePath )
 			|| fetchParentNavigablePath instanceof TreatedNavigablePath
 					&& parentNavigablePath.equals( fetchParentNavigablePath.getRealParent() );
 
@@ -1832,7 +1880,10 @@ public class ToOneAttributeMapping
 			DomainResultCreationState creationState,
 			ForeignKeyDescriptor.Nature side,
 			TableGroup parentTableGroup) {
-		if ( side == ForeignKeyDescriptor.Nature.KEY ) {
+		if ( isInverseFormulaReference() ) {
+			return createInverseFormulaKeyResult( fetchablePath, parentTableGroup, creationState );
+		}
+		else if ( side == ForeignKeyDescriptor.Nature.KEY ) {
 			final var tableGroup =
 					sideNature == ForeignKeyDescriptor.Nature.KEY
 							? createTableGroupForDelayedFetch( fetchablePath, parentTableGroup, null, creationState )
@@ -1856,6 +1907,33 @@ public class ToOneAttributeMapping
 					creationState
 			);
 		}
+	}
+
+	private boolean isInverseFormulaReference() {
+		if ( cardinality == ONE_TO_ONE && bidirectionalAttributePath != null
+				&& sideNature == ForeignKeyDescriptor.Nature.KEY ) {
+			final var targetPart = foreignKeyDescriptor.getTargetPart();
+			for ( int i = 0; i < targetPart.getJdbcTypeCount(); i++ ) {
+				if ( targetPart.getSelectable( i ).isFormula() ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private DomainResult<?> createInverseFormulaKeyResult(
+			NavigablePath fetchablePath,
+			TableGroup parentTableGroup,
+			DomainResultCreationState creationState) {
+		// The reversed descriptor's key is the owner's identifier, which does not prove
+		// that an inverse target exists. Read the associated entity's identifier after joining.
+		var tableGroup = createTableGroupForDelayedFetch( fetchablePath, parentTableGroup, null, creationState );
+		if ( tableGroup instanceof LazyTableGroup lazyTableGroup ) {
+			tableGroup = lazyTableGroup.getTableGroup();
+		}
+		return entityMappingType.getIdentifierMapping().createDomainResult(
+				fetchablePath.append( EntityIdentifierMapping.ID_ROLE_NAME ), tableGroup, null, creationState );
 	}
 
 	private ForeignKeyDescriptor.Nature getSide(DomainResultCreationState creationState) {
@@ -1932,16 +2010,26 @@ public class ToOneAttributeMapping
 	}
 
 	public boolean isAssociationKeyVisible(
-			Object key, boolean byUniqueKey, JdbcValuesSourceProcessingState processingState) {
+			Object identifier, JdbcValuesSourceProcessingState processingState) {
 		final var session = processingState.getSession();
 		if ( !restrictions.hasSqlRestriction() && !restrictions.isAffectedByFilters( session.getLoadQueryInfluencers() ) ) {
 			return true;
 		}
+		return getVisibilityLoader().isVisible( identifier, processingState );
+	}
+
+	/** Loads the target with the given unique key which satisfies the association restrictions, if any. */
+	public @Nullable Object loadAssociationTarget(
+			Object uniqueKey, JdbcValuesSourceProcessingState processingState) {
+		return getVisibilityLoader().loadByUniqueKey( uniqueKey, processingState );
+	}
+
+	private ToOneVisibilityLoader getVisibilityLoader() {
 		var loader = visibilityLoader;
 		if ( loader == null ) {
 			visibilityLoader = loader = new ToOneVisibilityLoader( this );
 		}
-		return loader.isVisible( key, byUniqueKey, processingState );
+		return loader;
 	}
 
 	public void applyAssociationRestrictions(
@@ -2240,6 +2328,7 @@ public class ToOneAttributeMapping
 
 		final var fromClauseAccess = creationState.getFromClauseAccess();
 		final var joinType = determineSqlJoinType( lhs, requestedJoinType, fetched );
+		boolean forceJoinInitialization = false;
 
 		// If a parent is a collection part, there is no custom predicate and the join is INNER or LEFT
 		// we check if this attribute is the map key property to reuse the existing index table group
@@ -2288,21 +2377,29 @@ public class ToOneAttributeMapping
 									? embeddablePathSb.append( getAttributeName() ).toString()
 									: getAttributeName();
 					if ( pathName.equals( indexPropertyName ) ) {
-						final var indexTableGroup = pluralTableGroup.getIndexTableGroup();
-						// If this is the map key property, we can reuse the index table group
-						initializeIfNeeded( lhs, requestedJoinType, indexTableGroup );
-						return new TableGroupJoin(
-								navigablePath,
-								joinType,
-								new MappedByTableGroup(
-										navigablePath,
-										this,
-										indexTableGroup,
-										fetched,
-										pluralTableGroup,
-										this
-								)
-						);
+						forceJoinInitialization = requestedJoinType == SqlAstJoinType.INNER
+								&& !tryUpgradeMapKeyJoin( pluralTableGroup, creationState );
+						if ( !forceJoinInitialization ) {
+							final var indexTableGroup = pluralTableGroup.getIndexTableGroup();
+							// If this is the map key property, we can reuse the index table group
+							if ( requestedJoinType == SqlAstJoinType.INNER && hasNotFoundAction() ) {
+								// A non-null foreign key does not guarantee a target row with @NotFound.
+								indexTableGroup.getPrimaryTableReference();
+							}
+							initializeIfNeeded( lhs, requestedJoinType, indexTableGroup );
+							return new TableGroupJoin(
+									navigablePath,
+									joinType,
+									new MappedByTableGroup(
+											navigablePath,
+											this,
+											indexTableGroup,
+											fetched,
+											pluralTableGroup,
+											this
+									)
+							);
+						}
 					}
 				}
 			}
@@ -2335,6 +2432,7 @@ public class ToOneAttributeMapping
 				this,
 				identifyingColumnsTableExpression
 		);
+		final var targetRead = targetRead( lhs, navigablePath, creationState );
 
 		lazyTableGroup.setTableGroupInitializerCallback(
 				tableGroup -> {
@@ -2366,7 +2464,7 @@ public class ToOneAttributeMapping
 								lazyTableGroup,
 								true,
 								creationState.getLoadQueryInfluencers().getEnabledFilters(),
-								creationState.applyOnlyLoadByKeyFilters(),
+								true,
 								null,
 								creationState
 						);
@@ -2386,18 +2484,98 @@ public class ToOneAttributeMapping
 					final var auxiliaryMapping =
 							associatedEntityMappingType.getAuxiliaryMapping();
 					if ( auxiliaryMapping != null ) {
-						auxiliaryMapping.applyPredicate(
+						targetRead.read( creationState.getLoadQueryInfluencers(), () -> auxiliaryMapping.applyPredicate(
 								associatedEntityMappingType,
 								join::applyPredicate,
 								lazyTableGroup,
 								navigablePath,
 								creationState
-						);
+						) );
 					}
 				}
 		);
 
+		if ( forceJoinInitialization ) {
+			lazyTableGroup.getPrimaryTableReference();
+		}
 		return join;
+	}
+
+	private static boolean tryUpgradeMapKeyJoin(
+			PluralTableGroup pluralTableGroup,
+			SqlAstCreationState creationState
+	) {
+		if ( !( creationState.getCurrentProcessingState() instanceof SqlAstQueryNodeProcessingState processingState ) ) {
+			return false;
+		}
+		for ( var root : processingState.getFromClause().getRoots() ) {
+			if ( hasRightOrFullJoin( root ) ) {
+				continue;
+			}
+			final var indexJoin = findNonNestedJoin( root, pluralTableGroup.getIndexTableGroup() );
+			if ( indexJoin != null ) {
+				final var elementTableGroup = pluralTableGroup.getElementTableGroup();
+				final var elementJoins = elementTableGroup.getTableGroupJoins();
+				if ( !elementJoins.contains( indexJoin ) ) {
+					pluralTableGroup.removeTableGroupJoin( indexJoin );
+					if ( elementJoins.isEmpty() ) {
+						elementTableGroup.addTableGroupJoin( indexJoin );
+					}
+					else {
+						elementTableGroup.prependTableGroupJoin(
+								elementJoins.get( 0 ).getNavigablePath(),
+								indexJoin
+						);
+					}
+				}
+				indexJoin.setJoinType( SqlAstJoinType.INNER );
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static @Nullable TableGroupJoin findNonNestedJoin(TableGroup tableGroup, TableGroup joinedGroup) {
+		for ( var join : tableGroup.getTableGroupJoins() ) {
+			if ( join.getJoinedGroup() == joinedGroup ) {
+				return join;
+			}
+			final var matchingJoin = findNonNestedJoin( join.getJoinedGroup(), joinedGroup );
+			if ( matchingJoin != null ) {
+				return matchingJoin;
+			}
+		}
+		return null;
+	}
+
+	private static boolean hasRightOrFullJoin(TableGroup tableGroup) {
+		for ( var join : tableGroup.getTableGroupJoins() ) {
+			if ( join.getJoinType() == SqlAstJoinType.RIGHT
+					|| join.getJoinType() == SqlAstJoinType.FULL
+					|| hasRightOrFullJoin( join.getJoinedGroup() ) ) {
+				return true;
+			}
+		}
+		for ( var join : tableGroup.getNestedTableGroupJoins() ) {
+			if ( hasRightOrFullJoin( join.getJoinedGroup() ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * How the tables of the target of this association, held by the given owner, are read.
+	 */
+	private TargetRead targetRead(TableGroup lhs, NavigablePath navigablePath, SqlAstCreationState creationState) {
+		final var target = getAssociatedEntityMappingType();
+		final var temporalMapping = target.getTemporalMapping();
+		return TargetRead.of(
+				hasHistory( target ),
+				lhs,
+				temporalMapping != null && ownerRevision( temporalMapping, navigablePath, creationState ) != null,
+				creationState
+		);
 	}
 
 	/**
@@ -2506,6 +2684,7 @@ public class ToOneAttributeMapping
 			tableGroupProducer = this;
 		}
 
+		final var targetRead = targetRead( lhs, navigablePath, creationState );
 		final var lazyTableGroup = new LazyTableGroup(
 				canUseInnerJoin,
 				navigablePath,
@@ -2516,6 +2695,7 @@ public class ToOneAttributeMapping
 						fetched,
 						null,
 						sqlAliasBase,
+						targetRead,
 						creationState
 				),
 				this,
@@ -2544,13 +2724,13 @@ public class ToOneAttributeMapping
 				final var auxiliaryMapping =
 						getAssociatedEntityMappingType().getAuxiliaryMapping();
 				if ( auxiliaryMapping != null ) {
-					auxiliaryMapping.applyPredicate(
+					targetRead.read( creationState.getLoadQueryInfluencers(), () -> auxiliaryMapping.applyPredicate(
 							getAssociatedEntityMappingType(),
 							predicateConsumer,
 							lazyTableGroup,
 							navigablePath,
 							creationState
-					);
+					) );
 				}
 			}
 		}
@@ -2573,12 +2753,13 @@ public class ToOneAttributeMapping
 			ValuedModelPart valuedModelPart) {
 		return producer == this
 			&& sideNature == ForeignKeyDescriptor.Nature.KEY
+			&& !isInverseFormulaReference()
 			&& foreignKeyDescriptor.isKeyPart( valuedModelPart );
 	}
 
 	private void initializeIfNeeded(TableGroup lhs, @Nullable SqlAstJoinType sqlAstJoinType, TableGroup tableGroup) {
 		if ( sqlAstJoinType == SqlAstJoinType.INNER
-				&& ( isNullable || !lhs.canUseInnerJoins() ) ) {
+				&& ( isKeyTableNullable || isNullable || !lhs.canUseInnerJoins() ) ) {
 			if ( hasJoinTable ) {
 				// Set the join type of the table reference join to INNER to retain cardinality expectation
 				final var lhsTableReference =
@@ -2587,16 +2768,11 @@ public class ToOneAttributeMapping
 				final var tableReferenceJoins = lhs.getTableReferenceJoins();
 				for ( int i = 0; i < tableReferenceJoins.size(); i++ ) {
 					final var tableReferenceJoin = tableReferenceJoins.get( i );
-					if ( tableReferenceJoin.getJoinType() != SqlAstJoinType.INNER
-							&& tableReferenceJoin.getJoinedTableReference() == lhsTableReference ) {
-						tableReferenceJoins.set(
-								i,
-								new TableReferenceJoin(
-										true,
-										tableReferenceJoin.getJoinedTableReference(),
-										tableReferenceJoin.getPredicate()
-								)
-						);
+					if ( tableReferenceJoin.getJoinedTableReference() == lhsTableReference ) {
+						if ( tableReferenceJoin.getJoinType() != SqlAstJoinType.INNER ) {
+							tableReferenceJoins.set( i, new TableReferenceJoin( true,
+									tableReferenceJoin.getJoinedTableReference(), tableReferenceJoin.getPredicate() ) );
+						}
 						return;
 					}
 				}
@@ -2626,9 +2802,22 @@ public class ToOneAttributeMapping
 			@Nullable String sourceAlias,
 			final SqlAliasBase sqlAliasBase,
 			SqlAstCreationState creationState) {
-		final var primaryTableReference =
-				getEntityMappingType()
-						.createPrimaryTableReference( sqlAliasBase, creationState );
+		return createTableGroupInternal( canUseInnerJoins, navigablePath, fetched, sourceAlias,
+				sqlAliasBase, TargetRead.QUERY, creationState );
+	}
+
+	private TableGroup createTableGroupInternal(
+			boolean canUseInnerJoins,
+			NavigablePath navigablePath,
+			boolean fetched,
+			@Nullable String sourceAlias,
+			final SqlAliasBase sqlAliasBase,
+			TargetRead targetRead,
+			SqlAstCreationState creationState) {
+		final var entityMappingType = getEntityMappingType();
+		final var influencers = creationState.getLoadQueryInfluencers();
+		final var primaryTableReference = targetRead.read( influencers,
+				() -> entityMappingType.createPrimaryTableReference( sqlAliasBase, creationState ) );
 
 		return new StandardTableGroup(
 				canUseInnerJoins,
@@ -2639,13 +2828,10 @@ public class ToOneAttributeMapping
 				primaryTableReference,
 				true,
 				sqlAliasBase,
-				getEntityMappingType().getRootEntityDescriptor()::containsTableReference,
-				(tableExpression, tg) -> getEntityMappingType().createTableReferenceJoin(
-						tableExpression,
-						sqlAliasBase,
-						primaryTableReference,
-						creationState
-				),
+				entityMappingType.getRootEntityDescriptor()::containsTableReference,
+				(tableExpression, tg) -> targetRead.read( influencers,
+						() -> entityMappingType.createTableReferenceJoin( tableExpression, sqlAliasBase,
+								primaryTableReference, creationState ) ),
 				creationState.getCreationContext().getSessionFactory()
 		);
 	}
@@ -2748,8 +2934,9 @@ public class ToOneAttributeMapping
 	 * when possible.
 	 */
 	protected Object lazyInitialize(Object domainValue) {
-		final var lazyInitializer = HibernateProxy.extractLazyInitializer( domainValue );
-		return lazyInitializer == null ? domainValue : lazyInitializer.getImplementation();
+		final Object entity = Hibernate.unproxy( domainValue );
+		Hibernate.initializeProperty( entity, StringHelper.root( referencedPropertyName ) );
+		return entity;
 	}
 
 	@Nullable

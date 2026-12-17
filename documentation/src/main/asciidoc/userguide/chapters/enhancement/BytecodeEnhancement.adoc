@@ -1,0 +1,340 @@
+[[BytecodeEnhancement]]
+== Bytecode Enhancement
+
+:example-dir-enhancement: {core-project-dir}/src/test/java/org/hibernate/orm/test/pc
+
+[[tooling-enhancement,Bytecode Enhancement]]
+Bytecode enhancement adds interception and state-tracking code to persistent classes.
+It provides the following capabilities:
+
+[cols="2,4,2",options="header"]
+|===
+|Capability |Effect |Default and status
+|<<BytecodeEnhancement-lazy-loading,Lazy attribute loading>>
+|Intercepts access to deferred persistent attributes so their state can be loaded when needed.
+|Enabled by default for managed-class enhancement.
+|<<BytecodeEnhancement-dirty-tracking,Inline dirty tracking>>
+|Records attribute writes to help identify changed state during dirty checking.
+|Enabled by default for managed-class enhancement.
+|<<BytecodeEnhancement-client,Client enhancement>>
+|Rewrites direct accesses to persistent fields into calls to Hibernate's generated readers and writers.
+|Optional; disabled by default.
+|<<BytecodeEnhancement-dirty-tracking-bidirectional,Bidirectional association management>>
+|Adds code to keep both sides of an association synchronized as it is changed.
+|Disabled by default; deprecated for removal.
+|<<BytecodeEnhancement-constructors-and-modifiers,Constructors and final modifiers>>
+|Supplies missing no-argument constructors and adjusts modifiers for instantiation and persistent-state access.
+|Included in managed-class enhancement.
+|<<BytecodeEnhancement-dirty-tracking-optimizations,Internal performance optimizations>>
+|Supplies hooks for efficiently maintaining persistence-context state.
+|Included in managed-class enhancement.
+|===
+
+These defaults apply when enhancement is enabled; the integration determines when it runs.
+
+[NOTE]
+====
+Hibernate's built-in Gradle, Maven, Ant, and container integrations use annotation-based
+recognition of persistent classes through `@Entity`, `@Embeddable`, and `@MappedSuperclass`.
+Discovery also recognizes otherwise unannotated classes used as `@Embedded` attributes.
+XML mappings alone do not supply persistence metadata to these integrations' enhancers.
+Custom integrations can supply their own persistence metadata through the enhancement SPI's
+`EnhancementModel` interface.
+====
+
+[[BytecodeEnhancement-lazy-loading]]
+=== Lazy attribute loading
+
+Enhancement intercepts access to deferred persistent state.
+See <<fetching-lazy-basic,lazy basic attributes and groups>> for loading behavior and the `@LazyGroup` example,
+and <<fetching-association-constraints,association-specific loading constraints>> for to-one mappings.
+
+[[BytecodeEnhancement-dirty-tracking]]
+=== Inline dirty tracking
+
+Enhanced classes record attribute writes, allowing Hibernate to identify changed attributes without comparing every value.
+Internally mutable values still require comparison against their snapshots: mutation inside a `Date`, array, or mutable document need not call an entity setter.
+Hibernate combines enhanced tracking with these comparisons according to the mapping's mutability information.
+See <<pc-dirty-checking,dirty checking>> and <<basic-mapping-composition-mutability,mutability plans>>.
+
+[[BytecodeEnhancement-client]]
+=== Client enhancement
+
+Client enhancement rewrites direct accesses to persistent fields into calls to Hibernate's generated field readers and writers.
+This allows client writes to participate in dirty tracking and client reads to trigger lazy loading.
+It does not make the client a managed class or add managed-class interfaces or state.
+
+A client is not part of the mapping model, so Hibernate cannot verify it while building the `SessionFactory`.
+Instead, a client rewritten by client enhancement verifies itself: when the class is initialized, it checks that it was enhanced by the version of Hibernate in use.
+If it was not, initialization of the class fails with an `ExceptionInInitializerError` caused by a `VersionMismatchException`.
+Like managed classes, clients must be enhanced again with every version of Hibernate.
+
+Managed classes may themselves access persistent fields of other managed objects.
+When client enhancement is enabled, it also processes those accesses, after managed enhancement of the class.
+Generated accessor methods are excluded from client rewriting.
+
+Target classes must be selected for managed enhancement in the same build invocation,
+or already have compatible Hibernate enhancement. For runtime transformation, the container
+may instead arrange managed enhancement before defining the target classes.
+Without prior or scheduled managed enhancement of the targets, there is no client enhancement work to perform.
+Unenhanced dependency classes are not automatically enhanced.
+
+Client enhancement uses the mapping recognition described above; listing an XML-only mapped class does not by itself make it eligible.
+It does not intercept reflection or method handles. Identifier accesses, static fields, nonpersistent fields, and final-field writes remain unchanged.
+See <<tooling-enhancement-build-time>> for build-tool activation and <<tooling-enhancement-runtime>> for container integration.
+
+[[BytecodeEnhancement-dirty-tracking-bidirectional]]
+=== Bidirectional association management
+
+Enhancement-based bidirectional association management is deprecated for removal.
+Manage both sides explicitly in new code, or use <<auto-bidir-mgmt,flush-time bidirectional association management>>,
+enabled with `hibernate.bidirectionality_management=true`. That alternative does not require
+association-management enhancement. See its discussion for owning-side responsibilities,
+flush timing, and treatment of lazy inverse collections.
+
+A bidirectional association has two Java references that must be kept consistent. Consider this `Person`/`Book` mapping:
+
+[[BytecodeEnhancement-dirty-tracking-bidirectional-example]]
+.Bidirectional association
+====
+[source, java, indent=0]
+----
+include::{example-dir-enhancement}/BytecodeEnhancementTest.java[tags=BytecodeEnhancement-dirty-tracking-bidirectional-example]
+----
+====
+
+[[BytecodeEnhancement-dirty-tracking-bidirectional-incorrect-usage-example]]
+.Changing only one side
+====
+[source, java, indent=0]
+----
+include::{example-dir-enhancement}/BytecodeEnhancementTest.java[tags=BytecodeEnhancement-dirty-tracking-bidirectional-incorrect-usage-example]
+----
+====
+
+Changing one side does not, by itself, change the other Java reference. Update both sides:
+
+[[BytecodeEnhancement-dirty-tracking-bidirectional-correct-usage-example]]
+.Keeping both sides consistent
+====
+[source, java, indent=0]
+----
+include::{example-dir-enhancement}/BytecodeEnhancementTest.java[tags=BytecodeEnhancement-dirty-tracking-bidirectional-correct-usage-example]
+----
+====
+
+When enabled, the deprecated enhancement capability updates the other side automatically.
+
+[[BytecodeEnhancement-constructors-and-modifiers]]
+=== Constructors and final modifiers
+
+Managed enhancement adds a public no-argument constructor when a processed entity,
+embeddable, or mapped superclass has none. For entities and mapped superclasses, it also
+removes `final` from the class and its non-generated methods. It removes `final` from
+enhanced persistent fields so Hibernate can populate their state. Record classes are not enhanced.
+
+These changes affect compiled bytecode; they do not change Java source-language checks.
+For example, a field declared `final` in source still cannot be assigned by ordinary client code.
+See <<entity-pojo-constructor,entity constructors>>, <<entity-pojo-final,final entity classes>>,
+and <<entity-pojo-final-fields,final persistent fields>> for mapping requirements and portability considerations.
+
+[[BytecodeEnhancement-dirty-tracking-optimizations]]
+=== Internal performance optimizations
+
+Enhancement also supplies hooks for maintaining persistence-context state efficiently.
+These internal optimizations do not change entity identity, transaction boundaries, or the need to synchronize pending changes.
+
+[[tooling-enhancement-build-time]]
+=== Build-time enhancement
+
+Build-time enhancement processes compiled classes before they are packaged or executed.
+Enhancement may also run as classes are loaded; see <<tooling-enhancement-runtime>>.
+
+For build configuration and examples, see <<tooling-gradle-enhancement,Gradle>>,
+<<tooling-maven-enhancement,Maven>>, or <<tooling-ant-enhancement,Ant>>.
+Client enhancement is disabled by default; enable it with the build tool's
+`enableClientEnhancement` option and include the client classes in the selected inputs.
+The deprecated `enableExtendedEnhancement` name remains an alias; an explicitly supplied
+`enableClientEnhancement` value takes precedence, including `false`.
+Tool file sets and class-name filters apply to client enhancement too.
+
+[IMPORTANT]
+====
+Classes must be enhanced again with every version of Hibernate, so keep the version of the enhancement tool and the version of Hibernate used at runtime exactly the same.
+
+Hibernate enforces this.
+If an enhanced entity, mapped superclass, or embeddable was enhanced by a version of Hibernate other than the one in use, building the `SessionFactory` fails with a `VersionMismatchException` naming the classes concerned.
+The remedy is to enhance the classes again using the version of Hibernate in use.
+====
+
+[IMPORTANT]
+====
+Enhance all classes of a model with the same options.
+
+Hibernate refuses the mixtures which are known not to work.
+Building the `SessionFactory` fails with an `InconsistentEnhancementException` if only some entities of an inheritance hierarchy were enhanced with dirty tracking, or if an entity enhanced with dirty tracking extends a mapped superclass which declares persistent attributes and was not enhanced.
+
+An embeddable which was not enhanced with dirty tracking is accepted in an entity which was: Hibernate finds changes to its values by comparing them with the loaded state on flush, at the cost which dirty tracking otherwise avoids.
+====
+
+[[tooling-enhancement-runtime]]
+=== Runtime transformation
+
+Container bootstrap can register a `jakarta.persistence.spi.ClassTransformer` to enhance
+classes as the container loads them. Whether transformation is available depends on the
+bootstrap integration and the container's class-loading lifecycle.
+See <<bootstrap>> and the container's integration documentation.
+
+Ordinary Java SE bootstrap does not by itself arrange transformation: by the time Hibernate
+is started, the application has usually loaded its classes. Outside a container, runtime
+enhancement is performed by the <<tooling-enhancement-agent,Java agent>> instead.
+
+For runtime client enhancement, a container may obtain a transformer using
+`HibernatePersistenceProvider.getClientClassTransformer(PersistenceUnitInfo, Map)`
+and install it into its class-loading lifecycle. There is no runtime setting to enable
+client enhancement. Obtaining the transformer neither registers it nor consumes the
+managed-class transformer's registration. This Hibernate entry point anticipates the proposed
+Jakarta Persistence client-transformer API.
+
+Targets must already have compatible managed-class enhancement from tooling, or the container
+must arrange it before defining them. A client may still be loaded before another class
+scheduled as its target; generated accessors need not be present in the original class resources.
+A container can therefore use runtime client enhancement with runtime managed enhancement disabled
+when tooling has already enhanced the targets. See <<BytecodeEnhancement-client>> for access limitations.
+
+The runtime capability settings have these defaults:
+
+* {doc-javadoc-url}org/hibernate/cfg/BytecodeSettings.html#ENHANCER_ENABLE_LAZY_INITIALIZATION[`hibernate.enhancer.enableLazyInitialization`]:
+  `true`; disabling this capability is deprecated for removal.
+* {doc-javadoc-url}org/hibernate/cfg/BytecodeSettings.html#ENHANCER_ENABLE_DIRTY_TRACKING[`hibernate.enhancer.enableDirtyTracking`]:
+  `true`; disabling this capability is deprecated for removal.
+// suppress inspection "AsciiDocLinkResolve"
+* <<settings-hibernate.enhancer.enableAssociationManagement,`hibernate.enhancer.enableAssociationManagement`>>:
+  `false`; this setting and enhancement-based association management are deprecated for
+  removal. See <<auto-bidir-mgmt,flush-time bidirectional association management>> instead.
+
+These settings control capabilities when runtime transformation is registered. They are
+separate from the options in <<tooling,Build Tool Integration>> and do not themselves provide an instrumentation agent.
+The <<tooling-enhancement-agent,Java agent>> does not read them.
+
+[[tooling-enhancement-agent]]
+==== Java agent
+
+The `hibernate-agent` artifact is a Java agent which enhances classes as the JVM loads them.
+It needs no container and no build tooling, and works with every way of bootstrapping
+Hibernate, because it does not depend on one.
+
+[source,subs="attributes"]
+----
+java -javaagent:hibernate-agent-{fullVersion}.jar -cp app.jar:lib/* com.acme.Main
+----
+
+The agent must be given when the JVM is started. It cannot be attached to a JVM which is
+already running, since a class which has been loaded can no longer be enhanced.
+For tests, pass the same option through the `jvmArgs` of the Gradle `test` task or the
+`argLine` of Maven Surefire.
+
+The jar has no dependencies and brings no copy of Hibernate. The enhancement is performed
+by the `hibernate-core` which is visible to the class loader of each class being loaded,
+so it always matches the version of Hibernate the application runs with. Classes of a class
+loader which cannot see Hibernate are left alone.
+
+[IMPORTANT]
+====
+Where a build exists, <<tooling-enhancement-build-time,build-time enhancement>> remains the
+recommended approach: it costs nothing at startup and its problems show up in the build.
+It is the only option for a native image, which has no load-time transformation.
+The agent is meant for applications which cannot enhance at build time, and for libraries
+which ship entities and therefore must ship them without enhancement, since an enhanced
+class works only with the version of Hibernate which enhanced it.
+====
+
+===== Which classes are enhanced
+
+The agent runs before any persistence unit is known, so it chooses classes by their
+annotations: a class annotated `@Entity`, `@Embeddable` or `@MappedSuperclass` is enhanced,
+whichever persistence unit it belongs to, if any. This is also how the build plugins choose.
+Classes are always enhanced for lazy attribute loading and inline dirty tracking, and never
+for bidirectional association management.
+
+Some classes are therefore not enhanced. They work as classes without enhancement do:
+
+* A class mapped only in XML, with none of these annotations.
+* A class used as an embedded attribute without being annotated `@Embeddable`, when the JVM
+  loaded it before any class which embeds it. If its owner is loaded first, it is enhanced.
+  Annotate the class to make the outcome independent of the order of loading.
+* A class which the enhancer declines, for example because a property accessor has no matching field.
+* A class already enhanced at build time by the same version of Hibernate, which is left as it is.
+
+A class enhanced by another version of Hibernate cannot be enhanced again, and is reported
+as a failure, described below.
+
+===== Arguments
+
+Arguments follow the path of the jar after `=`, as `key=value` pairs separated by `;`.
+A value is a comma-separated list. An invalid argument prevents the JVM from starting.
+
+[source,subs="attributes"]
+----
+java -javaagent:hibernate-agent-{fullVersion}.jar=include=com.acme.model;onError=log -jar app.jar
+----
+
+[cols="1,1,4"]
+|===
+|Argument |Default |Meaning
+
+|`include`
+|every package
+|Package names. The agent considers only classes of these packages and of their subpackages.
+
+|`exclude`
+|none
+|Package names whose classes, and those of their subpackages, the agent never considers.
+Takes precedence over `include`.
+
+|`client`
+|`false`
+|`true` to also give the classes considered <<BytecodeEnhancement-client,client enhancement>>.
+Needed only when classes read or write the persistent fields of other classes directly.
+
+|`onError`
+|`fail`
+|What Hibernate does at startup about a class the agent failed to enhance: `fail` or `log`.
+|===
+
+A package name matches the classes of that package and of its subpackages: `com.acme` matches
+`com.acme.Book` and `com.acme.model.Book`, but not `com.acmestore.Book`.
+
+`include` and `exclude` decide which classes the agent looks at, and every other argument
+applies to those classes. Without `include`, that is every class of the application and of
+its libraries. This costs little, since a class is handed to the enhancer only when it is
+annotated as managed or, with `client=true`, when it accesses a persistent field of another
+class. Still, naming the packages of the application keeps the agent away from everything else.
+
+With `client=true`:
+
+* Client enhancement does not depend on the order in which the JVM loads a class and the
+  classes whose fields it accesses.
+* A managed class which the enhancer declines is not given client enhancement either.
+  A direct access from another class to one of its persistent fields cannot be rewritten,
+  and is reported as a failure, described below.
+* Access to the fields of a class embedded without `@Embeddable` is rewritten only in classes
+  loaded after a class which embeds it. Annotate the embeddable to avoid depending on that.
+
+===== Failures
+
+The JVM silently discards an error raised while a class is being transformed, and uses the
+class as it was. So that such a class is not quietly used without enhancement, the agent
+remembers what it did to each class, and Hibernate consults that when a `SessionFactory`
+is built:
+
+* If the agent failed to enhance a class of the model, or a class given client enhancement,
+  startup fails with an `EnhancementException` naming every such class. With `onError=log`,
+  a warning is logged for each instead, and the class is used without enhancement.
+  Startup still fails with an `InconsistentEnhancementException` if such a class belongs to an
+  inheritance hierarchy in which other classes were enhanced with dirty tracking, as described in
+  <<tooling-enhancement-build-time>>, since changes to its state could otherwise be lost.
+* A class of the model which the agent left alone is reported at `DEBUG` level by the
+  logger `org.hibernate.orm.bytecode.enhancement`.
+
+The agent itself logs through `System.Logger`, under the name `org.hibernate.agent`.

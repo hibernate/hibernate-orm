@@ -32,6 +32,7 @@ import org.hibernate.MappingException;
 import org.hibernate.annotations.Any;
 import org.hibernate.annotations.AttributeBinderType;
 import org.hibernate.annotations.Audited;
+import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CompositeType;
 import org.hibernate.annotations.IdGeneratorType;
 import org.hibernate.annotations.Immutable;
@@ -66,6 +67,7 @@ import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.MemberDetails;
 import org.hibernate.models.spi.ModelsContext;
 import org.hibernate.models.spi.TypeDetails;
+import org.hibernate.persister.state.internal.HistoryStateManagement;
 import org.hibernate.temporal.TemporalTableStrategy;
 import org.hibernate.usertype.CompositeUserType;
 
@@ -76,6 +78,8 @@ import java.util.List;
 import java.util.Map;
 
 import static jakarta.persistence.FetchType.LAZY;
+import static org.hibernate.boot.model.internal.DuplicateAttributeWarnings.duplicateCollected;
+import static org.hibernate.boot.model.internal.DuplicateAttributeWarnings.duplicateOfSuperEntityAttribute;
 import static org.hibernate.boot.model.internal.AnyBinder.bindAny;
 import static org.hibernate.boot.model.internal.BasicValueBinder.Kind.ATTRIBUTE;
 import static org.hibernate.boot.model.internal.BinderHelper.getMappedSuperclassOrNull;
@@ -121,7 +125,6 @@ public class PropertyBinder {
 	private AnnotatedColumns columns;
 	private PropertyHolder holder;
 	private Value value;
-	private Component componentElement;
 	private boolean insertable = true;
 	private boolean updatable = true;
 	private EnumSet<CascadeType> cascadeTypes;
@@ -207,7 +210,6 @@ public class PropertyBinder {
 	}
 
 	private void setComponentElement(Component componentElement) {
-		this.componentElement = componentElement;
 	}
 
 	public void setCascade(EnumSet<CascadeType> cascadeTypes) {
@@ -313,6 +315,8 @@ public class PropertyBinder {
 	}
 
 	private void callAttributeBinders(Property property, Map<String, PersistentClass> persistentClasses) {
+		// The version property and temporal strategy are both known in the second pass.
+		validateTemporalVersionExclusion( property );
 		final var metaAnnotatedTargets =
 				memberDetails.getMetaAnnotated( AttributeBinderType.class, getSourceModelContext() );
 		for ( final var metaAnnotatedTarget : metaAnnotatedTargets ) {
@@ -612,6 +616,31 @@ public class PropertyBinder {
 		}
 	}
 
+	private void validateTemporalVersionExclusion(Property property) {
+		if ( !property.isTemporalExcluded() ) {
+			final String exclusion = versionExclusion();
+			final var entity = holder.getPersistentClass();
+			if ( exclusion != null && entity != null && entity.isVersioned()
+					&& entity.getRootClass().getStateManagementType() == HistoryStateManagement.class ) {
+				throw new AnnotationException( "Property '" + qualify( holder.getPath(), property.getName() )
+						+ "' is annotated '" + exclusion + "' and must also be annotated '@Temporal.Excluded'"
+						+ " for a versioned entity using HISTORY_TABLE" );
+			}
+		}
+	}
+
+	/// The annotation which excludes the property from optimistic locking, as
+	/// determined by [#inferOptimisticLocking], or `null` if it is not excluded.
+	private String versionExclusion() {
+		final var optimisticLock = memberDetails.getDirectAnnotationUsage( OptimisticLock.class );
+		if ( optimisticLock != null ) {
+			return optimisticLock.excluded() ? "@OptimisticLock(excluded=true)" : null;
+		}
+		else {
+			return memberDetails.hasDirectAnnotationUsage( ExcludedFromVersioning.class ) ? "@ExcludedFromVersioning" : null;
+		}
+	}
+
 	private void handleAuditedExcluded(Property property) {
 		if ( memberDetails != null && memberDetails.hasDirectAnnotationUsage( Audited.Excluded.class ) ) {
 			property.setAuditedExcluded( true );
@@ -719,6 +748,7 @@ public class PropertyBinder {
 		for ( var propertyData : inFlightPropertyDataList ) {
 			if ( propertyData.getPropertyName().equals( property.resolveAttributeName() ) ) {
 				checkIdProperty( property, propertyData, context.getBootstrapContext().getModelsContext() );
+				duplicateCollected( propertyData.getAttributeMember(), property );
 				// EARLY EXIT!!!
 				return idPropertyCounter;
 			}
@@ -807,7 +837,10 @@ public class PropertyBinder {
 			Map<ClassDetails, InheritanceState> inheritanceStatePerClass)
 					throws MappingException {
 
-		if ( !alreadyProcessedBySuper( propertyHolder, inferredData, entityBinder ) ) {
+		if ( alreadyProcessedBySuper( propertyHolder, inferredData, entityBinder ) ) {
+			duplicateOfSuperEntityAttribute( inferredData.getAttributeMember(), inheritanceStatePerClass );
+		}
+		else {
 			// inSecondPass can only be used to apply right away the second pass of a composite-element
 			// Because it's a value type, there is no bidirectional association, hence second pass
 			// ordering does not matter
@@ -870,6 +903,13 @@ public class PropertyBinder {
 				memberDetails.isPlural()
 						? memberDetails.getType()
 						: inferredData.getClassOrElementType();
+
+		if ( memberDetails.hasDirectAnnotationUsage( Cache.class ) && !isCollection( memberDetails ) ) {
+			// only a collection has a second-level cache of its own
+			throw new AnnotationException( "Property '" + getPath( propertyHolder, inferredData )
+					+ "' is annotated '@Cache' but is not a collection"
+					+ " (only a root entity class or a collection may be annotated '@Cache')" );
+		}
 
 		final var propertyBinder = propertyBinder(
 				propertyHolder,
@@ -1059,6 +1099,7 @@ public class PropertyBinder {
 			boolean isIdentifierMapper,
 			AnnotatedColumns columns) {
 		checkVersionProperty( propertyHolder, isIdentifierMapper );
+		forceColumnsNotNull( "Version property", propertyHolder, inferredData, columns );
 		final var rootClass = (RootClass) propertyHolder.getPersistentClass();
 		setColumns( columns );
 		final var property = makePropertyValueAndBind();
@@ -1133,6 +1174,11 @@ public class PropertyBinder {
 			isComposite = isEmbedded( memberDetails, returnedClass );
 		}
 
+		// Apply the constraint to the columns selected by @MapsId or @IdClass.
+		if ( nullability == Nullability.FORCED_NOT_NULL ) {
+			forceColumnsNotNull( "Identifier property", propertyHolder, inferredData, actualColumns );
+		}
+
 		final var propertyBinder = propertyBinder(
 				propertyHolder,
 				nullability,
@@ -1185,7 +1231,10 @@ public class PropertyBinder {
 			AnnotatedColumns actualColumns,
 			PropertyData overridingProperty) {
 
-		final var compositeUserType = resolveCompositeUserType( inferredData, buildingContext );
+		final var compositeUserType = TimeZoneStorageHelper.withinAggregate(
+				resolveCompositeUserType( inferredData, buildingContext ),
+				propertyHolder
+		);
 
 		final var memberDetails = inferredData.getAttributeMember();
 		if ( isComposite || compositeUserType != null ) {
@@ -1349,8 +1398,13 @@ public class PropertyBinder {
 			Nullability nullability,
 			MemberDetails property,
 			AnnotatedColumns columns) {
-		if ( shouldForceNotNull( nullability, isExplicitlyOptional( property ) ) ) {
-			forceColumnsNotNull( propertyHolder, inferredData, columns );
+		if ( isId() || nullability == Nullability.NO_CONSTRAINT && !isExplicitlyOptional( property ) ) {
+			forceColumnsNotNull(
+					isId() ? "Identifier property" : "Non-optional property",
+					propertyHolder,
+					inferredData,
+					columns
+			);
 		}
 
 		setLazy( isLazy( property ) );
@@ -1358,22 +1412,18 @@ public class PropertyBinder {
 		makePropertyValueAndBind();
 	}
 
-	private void forceColumnsNotNull(
+	private static void forceColumnsNotNull(
+			String kind,
 			PropertyHolder holder,
 			PropertyData data,
 			AnnotatedColumns columns) {
 		for ( AnnotatedColumn column : columns.getColumns() ) {
-			if ( isId() && column.isFormula() ) {
-				throw new CannotForceNonNullableException( "Identifier property '"
-						+ getPath( holder, data ) + "' cannot map to a '@Formula'" );
+			if ( column.isFormula() ) {
+				throw new CannotForceNonNullableException( kind + " '"
+						+ getPath( holder, data ) + "' cannot map to a formula" );
 			}
 			column.forceNotNull();
 		}
-	}
-
-	private boolean shouldForceNotNull(Nullability nullability, boolean optional) {
-		return isId()
-			|| !optional && nullability != Nullability.FORCED_NULL;
 	}
 
 	/**

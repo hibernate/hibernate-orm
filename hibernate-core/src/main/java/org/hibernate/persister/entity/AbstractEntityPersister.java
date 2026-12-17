@@ -105,6 +105,7 @@ import org.hibernate.mapping.Formula;
 import org.hibernate.mapping.Join;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
+import org.hibernate.mapping.RootClass;
 import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.UnsupportedMappingException;
 import org.hibernate.metamodel.mapping.Association;
@@ -163,10 +164,13 @@ import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.models.internal.util.CollectionHelper;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.mutation.DeleteCoordinator;
+import org.hibernate.persister.entity.mutation.EntityAuditSupport;
+import org.hibernate.persister.entity.mutation.HistoryRevisionWriter;
 import org.hibernate.action.queue.internal.decompose.entity.DeleteDecomposer;
 import org.hibernate.persister.entity.mutation.EntityTableMapping;
 import org.hibernate.persister.entity.mutation.EntityTableMappingImpl;
 import org.hibernate.persister.entity.mutation.InsertCoordinator;
+import org.hibernate.persister.entity.mutation.RowLocator;
 import org.hibernate.action.queue.internal.decompose.entity.InsertDecomposer;
 import org.hibernate.persister.entity.mutation.UpdateCoordinator;
 import org.hibernate.action.queue.internal.decompose.entity.UpdateDecomposer;
@@ -180,6 +184,7 @@ import org.hibernate.query.named.spi.NamedQueryMemento;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.sql.internal.SQLQueryParser;
 import org.hibernate.query.sqm.ComparisonOperator;
+import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableInsertStrategy;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategy;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategyProvider;
@@ -224,6 +229,7 @@ import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Fetchable;
 import org.hibernate.sql.results.graph.entity.internal.EntityResultImpl;
 import org.hibernate.sql.results.graph.internal.ImmutableFetchList;
+import org.hibernate.sql.results.spi.CollectionSetter;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.hibernate.type.AnyType;
 import org.hibernate.type.AssociationType;
@@ -237,6 +243,7 @@ import org.hibernate.type.MappingContext;
 import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.TypeConfiguration;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
 import java.io.Serializable;
 import java.sql.SQLException;
@@ -259,6 +266,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static org.hibernate.metamodel.mapping.internal.CurrentState.loadByKey;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 
 import static java.util.Collections.emptyList;
@@ -366,6 +374,8 @@ public abstract class AbstractEntityPersister
 	private final boolean hasSubselectLoadableCollections;
 	private final boolean hasSubselectLoadableAttributes;
 	private final boolean hasPartitionedSelectionMapping;
+	// the attributes whose partition key columns belong to the primary key of their table
+	private final Set<String> primaryKeyPartitionAttributes;
 	private final boolean hasCollectionNotReferencingPK;
 	@Nullable
 	protected final String rowIdName;
@@ -375,6 +385,7 @@ public abstract class AbstractEntityPersister
 	private final String sqlWhereStringTableExpression;
 	@Nullable
 	private final String sqlWhereStringTemplate;
+	private final Map<String, String> joinTableRestrictionTemplates;
 
 	//information about properties of this class,
 	//including inherited properties
@@ -406,9 +417,14 @@ public abstract class AbstractEntityPersister
 	private final FetchStyle[] subclassPropertyFetchStyleClosure;
 
 	private final StateManagement stateManagement;
+	@SuppressWarnings("NullAway.Init") // Initialized by postInstantiate().
+	private RowLocator rowLocator;
 
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
 	private Map<String, SingleIdArrayLoadPlan> lazyLoadPlanByFetchGroup;
+	// Repeated flushes commonly need the same subset. Keep at most one plan per entity type.
+	private volatile @Nullable LazyAttributeLoadPlan lastLazyAttributeLoadPlan;
+	private record LazyAttributeLoadPlan(List<AttributeMapping> attributes, SingleIdArrayLoadPlan plan) {}
 	private final LockModeEnumMap<LockingStrategy> lockers = new LockModeEnumMap<>();
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
 	private String sqlVersionSelectString;
@@ -424,6 +440,8 @@ public abstract class AbstractEntityPersister
 
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
 	private EntityTableMapping[] tableMappings;
+	private EntityAuditSupport entityAuditSupport;
+	private HistoryRevisionWriter historyRevisionWriter;
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
 	private InsertCoordinator insertCoordinator;
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
@@ -475,6 +493,8 @@ public abstract class AbstractEntityPersister
 	private String identitySelectString;
 
 	private final JavaType<?> javaType;
+
+	@Nonnull
 	private final EntityRepresentationStrategy representationStrategy;
 
 	@Nullable
@@ -511,6 +531,7 @@ public abstract class AbstractEntityPersister
 	// We build a cache for getters and setters to avoid megamorphic calls
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
 	private PropertyValueAccessor[] accessorCache;
+	private @Nullable CollectionSetter collectionSetter;
 
 	@Nullable
 	private final String queryLoaderName;
@@ -617,6 +638,7 @@ public abstract class AbstractEntityPersister
 		hasSubselectLoadableCollections = persistentClass.hasSubselectLoadableCollections();
 		hasSubselectLoadableAttributes = persistentClass.hasSubselectLoadableAttributes();
 		hasPartitionedSelectionMapping = persistentClass.hasPartitionedSelectionMapping();
+		primaryKeyPartitionAttributes = primaryKeyPartitionAttributes( persistentClass );
 		hasCollectionNotReferencingPK = persistentClass.hasCollectionNotReferencingPK();
 
 		// IDENTIFIER
@@ -663,6 +685,15 @@ public abstract class AbstractEntityPersister
 			sqlWhereStringTemplate =
 					renderSqlWhereStringTemplate( persistentClass, dialect, typeConfiguration );
 		}
+
+		final Map<String, String> joinRestrictions = new HashMap<>();
+		for ( var join : persistentClass.getSubclassJoinClosure() ) {
+			if ( !isEmpty( join.getSqlRestriction() ) ) {
+				joinRestrictions.put( determineTableName( join.getTable() ),
+						Template.renderWhereStringTemplate( "(" + join.getSqlRestriction() + ")", dialect, typeConfiguration ) );
+			}
+		}
+		joinTableRestrictionTemplates = Map.copyOf( joinRestrictions );
 
 		// PROPERTIES
 		final int hydrateSpan = getPropertySpan();
@@ -1422,16 +1453,16 @@ public abstract class AbstractEntityPersister
 		final Map<String, SingleIdArrayLoadPlan> result = new HashMap<>();
 		final var attributesMetadata = metadata.getLazyAttributesMetadata();
 		for ( String groupName : attributesMetadata.getFetchGroupNames() ) {
-			final var plan = createLazyLoadPlan( attributesMetadata.getFetchGroupAttributeDescriptors( groupName ) );
-			if ( plan != null ) {
-				result.put( groupName, plan );
+			final var parts = getLazyFetchGroupParts( attributesMetadata.getFetchGroupAttributeDescriptors( groupName ) );
+			if ( !parts.isEmpty() ) {
+				result.put( groupName, createLazyLoadPlan( parts, new LoadQueryInfluencers( factory ) ) );
 			}
 		}
 		return result;
 	}
 
-	@Nullable
-	private SingleIdArrayLoadPlan createLazyLoadPlan(@Nonnull List<LazyAttributeDescriptor> fetchGroupAttributeDescriptors) {
+	@Nonnull
+	private List<ModelPart> getLazyFetchGroupParts(@Nonnull List<LazyAttributeDescriptor> fetchGroupAttributeDescriptors) {
 		final List<ModelPart> partsToSelect = new ArrayList<>( fetchGroupAttributeDescriptors.size() );
 		for ( var lazyAttributeDescriptor : fetchGroupAttributeDescriptors ) {
 			// all this only really needs to consider properties
@@ -1440,11 +1471,13 @@ public abstract class AbstractEntityPersister
 			// use the subclass closure
 			partsToSelect.add( getAttributeMapping( getSubclassPropertyIndex( lazyAttributeDescriptor.getName() ) ) );
 		}
-		return partsToSelect.isEmpty() ? null : createLazyLoanPlan( partsToSelect );
+		return partsToSelect;
 	}
 
 	@Nonnull
-	private SingleIdArrayLoadPlan createLazyLoanPlan(@Nonnull List<ModelPart> partsToSelect) {
+	private SingleIdArrayLoadPlan createLazyLoadPlan(
+			@Nonnull List<? extends ModelPart> partsToSelect,
+			@Nonnull LoadQueryInfluencers influencers) {
 		assert !partsToSelect.isEmpty();
 		final var lockOptions = new LockOptions();
 		final var jdbcParametersBuilder = JdbcParametersList.newBuilder();
@@ -1454,7 +1487,7 @@ public abstract class AbstractEntityPersister
 				getIdentifierMapping(),
 				null,
 				1,
-				new LoadQueryInfluencers( factory ),
+				influencers,
 				lockOptions,
 				jdbcParametersBuilder::add,
 				new SqlAliasBaseManager(),
@@ -1589,14 +1622,26 @@ public abstract class AbstractEntityPersister
 			boolean innerJoin,
 			@Nonnull String[] targetColumns,
 			@Nonnull SqlAstCreationState creationState) {
-		final var joinedTableReference = new NamedTableReference(
-				joinTableExpression,
-				sqlAliasBase.generateNewAlias(),
-				!innerJoin
-		);
-		joinedTableReference.applyAuxiliaryTable( auxiliaryMapping,
-				creationState.getLoadQueryInfluencers() );
-		return new TableReferenceJoin(
+		final var loadQueryInfluencers = creationState.getLoadQueryInfluencers();
+		// a joined table of a snapshot is read from the auxiliary table, like the root table
+		final String auxiliaryTableName =
+				auxiliaryMapping != null && auxiliaryMapping.useAuxiliaryTable( loadQueryInfluencers )
+						? auxiliaryMapping.resolveTableName( joinTableExpression )
+						: null;
+		final var joinedTableReference = auxiliaryTableName != null
+				? new AuxiliaryTableReference(
+						auxiliaryTableName,
+						joinTableExpression,
+						sqlAliasBase.generateNewAlias(),
+						!innerJoin
+				)
+				: new NamedTableReference(
+						joinTableExpression,
+						sqlAliasBase.generateNewAlias(),
+						!innerJoin
+				);
+		joinedTableReference.applyAuxiliaryTable( auxiliaryMapping, loadQueryInfluencers );
+		final var tableReferenceJoin = new TableReferenceJoin(
 				innerJoin,
 				joinedTableReference,
 				generateJoinPredicate(
@@ -1607,6 +1652,17 @@ public abstract class AbstractEntityPersister
 						creationState
 				)
 		);
+		if ( auxiliaryTableName != null && lhs instanceof NamedTableReference primaryTableReference ) {
+			castNonNull( auxiliaryMapping ).applyPredicate(
+					tableReferenceJoin,
+					primaryTableReference,
+					joinTableExpression,
+					this,
+					creationState.getSqlAliasBaseGenerator(),
+					loadQueryInfluencers
+			);
+		}
+		return tableReferenceJoin;
 	}
 
 	@Nonnull
@@ -1663,7 +1719,56 @@ public abstract class AbstractEntityPersister
 				}
 		);
 
+		for ( var restriction : joinTableRestrictionTemplates.entrySet() ) {
+			if ( joinedTableReference.containsAffectedTableName( restriction.getKey() ) ) {
+				conjunction.add( new SqlFragmentPredicate( replace( restriction.getValue(), Template.TEMPLATE,
+						joinedTableReference.getIdentificationVariable() ) ) );
+			}
+		}
 		return conjunction;
+	}
+
+	@Override
+	public void initializeLazyProperties(
+			@Nonnull Object entity,
+			@Nonnull List<AttributeMapping> attributes,
+			@Nonnull SharedSessionContractImplementor session) {
+		final var entry = session.getPersistenceContextInternal().getEntry( entity );
+		if ( attributes.size() <= 1 || entry == null ) {
+			EntityPersister.super.initializeLazyProperties( entity, attributes, session );
+			return;
+		}
+		final var cacheEntry = getCacheEntryForLazyProperties( entry, session );
+		if ( cacheEntry != null ) {
+			applyCachedLazyProperties( entity, session, entry, cacheEntry, null );
+		}
+		final var missing = attributes.stream()
+				.filter( attribute -> !getBytecodeEnhancementMetadata().isAttributeLoaded( entity, attribute.getAttributeName() ) )
+				.toList();
+		if ( !missing.isEmpty() ) {
+			final var values = resolveLazyAttributeLoadPlan( missing, session.getLoadQueryInfluencers() ).load( entry.getId(), session );
+			if ( values == null ) {
+				throw new ObjectNotFoundException( entry.getId(), getEntityName() );
+			}
+			for ( int i = 0; i < missing.size(); i++ ) {
+				final int index = missing.get( i ).getStateArrayPosition();
+				initializeLazyProperty( entity, entry, values[i], index, getPropertyTypes()[index] );
+			}
+		}
+	}
+
+	private SingleIdArrayLoadPlan resolveLazyAttributeLoadPlan(List<AttributeMapping> attributes, LoadQueryInfluencers influencers) {
+		if ( influencers.getTemporalIdentifier() != null || influencers.hasEnabledCascadingFetchProfile()
+				|| isAffectedByInfluencers( influencers, false ) ) {
+			return createLazyLoadPlan( attributes, influencers );
+		}
+		final var previous = lastLazyAttributeLoadPlan;
+		if ( previous != null && previous.attributes().equals( attributes ) ) {
+			return previous.plan();
+		}
+		final var plan = createLazyLoadPlan( attributes, new LoadQueryInfluencers( factory ) );
+		lastLazyAttributeLoadPlan = new LazyAttributeLoadPlan( attributes, plan );
+		return plan;
 	}
 
 	@Nullable
@@ -1692,43 +1797,28 @@ public abstract class AbstractEntityPersister
 			);
 		}
 
-		// attempt to read it from second-level cache
-		if ( session.getCacheMode().isGetEnabled()
-				&& isLazyPropertiesCacheable() ) {
-			final Object cachedValue = initializeLazyFieldFromCache( fieldName, entity, session, id, entry );
-			if ( cachedValue != UNFETCHED_PROPERTY ) {
-				// The following should be redundant, since the setter should have set this already.
-				// interceptor.attributeInitialized(fieldName);
-
-				// NOTE EARLY EXIT!!!
-				return cachedValue;
+		final var cacheEntry = getCacheEntryForLazyProperties( entry, session );
+		if ( cacheEntry != null ) {
+			final Object value = initializeLazyPropertiesFromCache( fieldName, entity, session, entry, cacheEntry );
+			if ( value != UNFETCHED_PROPERTY ) {
+				return value;
 			}
 		}
-
 		return initializeLazyPropertiesFromDatastore( entity, id, entry, fieldName, session );
 	}
 
-	@Nonnull
-	private Object initializeLazyFieldFromCache(
-			@Nonnull String fieldName,
-			@Nonnull Object entity,
-			@Nonnull SharedSessionContractImplementor session,
-			@Nonnull Object id,
-			@Nonnull EntityEntry entry) {
+	@Nullable
+	private CacheEntry getCacheEntryForLazyProperties(
+			@Nonnull EntityEntry entry, @Nonnull SharedSessionContractImplementor session) {
+		if ( !session.getCacheMode().isGetEnabled() || !isLazyPropertiesCacheable() || entry.getEntityKey().isTemporal() ) {
+			return null;
+		}
 		return readingFromCache( this, cache -> {
-			final Object cacheKey =
-					cache.generateCacheKey(
-							id,
-							this,
-							session.getFactory(),
-							session.getTenantIdentifier()
-					);
+			final Object cacheKey = cache.generateCacheKey( entry.getId(), this, factory, session.getTenantIdentifier() );
 			final Object structuredEntry = fromSharedCache( session, cacheKey, this, cache );
-			return structuredEntry == null
-					? UNFETCHED_PROPERTY
-					: initializeLazyPropertiesFromCache( fieldName, entity, session, entry,
-							(CacheEntry) getCacheEntryStructure().destructure( structuredEntry, factory ) );
-		}, UNFETCHED_PROPERTY );
+			return structuredEntry == null ? null
+					: (CacheEntry) getCacheEntryStructure().destructure( structuredEntry, factory );
+		}, null );
 	}
 
 	@Nonnull
@@ -1851,16 +1941,43 @@ public abstract class AbstractEntityPersister
 
 		final var lazyAttributesMetadata = getBytecodeEnhancementMetadata().getLazyAttributesMetadata();
 		final String fetchGroup = lazyAttributesMetadata.getFetchGroupName( fieldName );
-		final var fetchGroupAttributeDescriptors =
-				lazyAttributesMetadata.getFetchGroupAttributeDescriptors( fetchGroup );
-		final var lazySelectLoadPlan = castNonNull( getSQLLazySelectLoadPlan( fetchGroup ) );
+		final var historical = entry.getEntityKey().isTemporal();
+		final var groupAttributes = lazyAttributesMetadata.getFetchGroupAttributeDescriptors( fetchGroup );
+		final boolean auditSnapshot = historical && getAuditMapping() != null;
+		final var fetchGroupAttributeDescriptors = auditSnapshot
+				? groupAttributes.stream()
+						.filter( attribute -> !isPropertyAuditedExcluded( attribute.getAttributeIndex() ) )
+						.toList()
+				: groupAttributes;
 		try {
 			Object finalResult = null;
-			final var results = lazySelectLoadPlan.load( id, session );
+			final var initializedLazyAttributeNames = interceptor.getInitializedLazyAttributeNames();
+			if ( auditSnapshot ) {
+				// An audit row has no columns for excluded attributes: they read as absent
+				for ( var attribute : groupAttributes ) {
+					final String attributeName = attribute.getName();
+					if ( isPropertyAuditedExcluded( attribute.getAttributeIndex() ) ) {
+						final int propertyIndex = getPropertyIndex( attributeName );
+						final Object absentValue = absentValue( getAttributeMapping( propertyIndex ) );
+						if ( fieldName.equals( attributeName ) ) {
+							finalResult = absentValue;
+						}
+						if ( !initializedLazyAttributeNames.contains( attributeName ) ) {
+							initializeLazyProperty( entity, entry, absentValue, propertyIndex, attribute.getType() );
+						}
+					}
+				}
+				if ( fetchGroupAttributeDescriptors.isEmpty() ) {
+					CORE_LOGGER.doneInitializingLazyProperties();
+					return finalResult;
+				}
+			}
+			final var results = historical
+					? loadHistoricalLazyAttributes( getLazyFetchGroupParts( fetchGroupAttributeDescriptors ), entry, session )
+					: castNonNull( getSQLLazySelectLoadPlan( fetchGroup ) ).load( id, session );
 			if ( results == null ) {
 				throw new ObjectNotFoundException( id, getEntityName() );
 			}
-			final var initializedLazyAttributeNames = interceptor.getInitializedLazyAttributeNames();
 			int i = 0;
 			for ( var fetchGroupAttributeDescriptor : fetchGroupAttributeDescriptors ) {
 				final String attributeName = fetchGroupAttributeDescriptor.getName();
@@ -1909,11 +2026,11 @@ public abstract class AbstractEntityPersister
 			@Nonnull SharedSessionContractImplementor session) {
 		// An eager property can be lazy because of an applied EntityGraph
 		final int propertyIndex = getPropertyIndex( fieldName );
-		final var lazyLoanPlan =
-				getOrCreateLazyLoadPlan( fieldName,
-						List.of( getAttributeMapping( propertyIndex ) ) );
+		final List<ModelPart> partsToSelect = List.of( getAttributeMapping( propertyIndex ) );
 		try {
-			final var results = lazyLoanPlan.load( id, session );
+			final var results = entry.getEntityKey().isTemporal()
+					? loadHistoricalLazyAttributes( partsToSelect, entry, session )
+					: getOrCreateLazyLoadPlan( fieldName, partsToSelect ).load( id, session );
 			if ( results == null ) {
 				throw new ObjectNotFoundException( id, getEntityName() );
 			}
@@ -1944,9 +2061,31 @@ public abstract class AbstractEntityPersister
 				return lazyLoanPlan;
 			}
 		}
-		final var newLazyLoanPlan = createLazyLoanPlan( partsToSelect );
+		final var newLazyLoanPlan = createLazyLoadPlan( partsToSelect, new LoadQueryInfluencers( factory ) );
 		plans.put( fieldName, newLazyLoanPlan );
 		return newLazyLoanPlan;
+	}
+
+	/**
+	 * The value of an attribute whose column is absent: {@code null}, or the
+	 * default for a primitive.
+	 */
+	private static @Nullable Object absentValue(@Nonnull AttributeMapping attributeMapping) {
+		final var propertyAccess = attributeMapping.getPropertyAccess();
+		return propertyAccess != null && propertyAccess.getGetter().getReturnTypeClass().isPrimitive()
+				? attributeMapping.getMappedType().getMappedJavaType().getDefaultValue()
+				: null;
+	}
+
+	@Nullable
+	private Object[] loadHistoricalLazyAttributes(
+			@Nonnull List<ModelPart> partsToSelect,
+			@Nonnull EntityEntry entry,
+			@Nonnull SharedSessionContractImplementor session) {
+		// An all-revisions session can hold snapshots from several changesets.
+		final var influencers = session.getLoadQueryInfluencers();
+		return influencers.withTemporalIdentifier( entry.getEntityKey().getChangesetId(),
+				() -> createLazyLoadPlan( partsToSelect, influencers ).load( entry.getId(), session ) );
 	}
 
 	@Nullable
@@ -1956,21 +2095,28 @@ public abstract class AbstractEntityPersister
 			@Nonnull final SharedSessionContractImplementor session,
 			@Nonnull final EntityEntry entry,
 			@Nonnull final CacheEntry cacheEntry) {
+		return applyCachedLazyProperties( entity, session, entry, cacheEntry, fieldName );
+	}
+
+	/// Apply the cached values and, for a single-field read, return the requested value.
+	private @Nullable Object applyCachedLazyProperties(
+			Object entity, SharedSessionContractImplementor session, EntityEntry entry,
+			CacheEntry cacheEntry, @Nullable String requestedField) {
 		CORE_LOGGER.initializingLazyPropertiesFromSecondLevelCache();
-		Object result = null;
+		Object result = UNFETCHED_PROPERTY;
 		final var disassembledValues = cacheEntry.getDisassembledState();
 		for ( int j = 0; j < lazyPropertyNames.length; j++ ) {
-			final var cachedValue = disassembledValues[lazyPropertyNumbers[j]];
-			if ( cachedValue == UNFETCHED_PROPERTY ) {
-				if ( fieldName.equals( lazyPropertyNames[j] ) ) {
-					result = UNFETCHED_PROPERTY;
+			final int index = lazyPropertyNumbers[j];
+			final var cachedValue = disassembledValues[index];
+			if ( cachedValue != UNFETCHED_PROPERTY
+					&& !getBytecodeEnhancementMetadata().isAttributeLoaded( entity, lazyPropertyNames[j] ) ) {
+				final var type = lazyPropertyTypes[j];
+				final Object value = type.assemble( cachedValue, session, entity );
+				if ( requestedField == null ) {
+					initializeLazyProperty( entity, entry, value, index, type );
 				}
-				// don't try to initialize the unfetched property
-			}
-			else {
-				final Object propValue = lazyPropertyTypes[j].assemble( cachedValue, session, entity );
-				if ( initializeLazyProperty( fieldName, entity, entry, j, propValue ) ) {
-					result = propValue;
+				else if ( initializeLazyProperty( requestedField, entity, entry, j, value ) ) {
+					result = value;
 				}
 			}
 		}
@@ -1987,30 +2133,8 @@ public abstract class AbstractEntityPersister
 			@Nonnull final EntityEntry entry,
 			final int index,
 			@Nullable final Object propValue) {
-		final int propertyNumber = lazyPropertyNumbers[index];
-		setPropertyValue( entity, propertyNumber, propValue );
-		final var maybeLazySet = entry.getMaybeLazySet();
-		if ( maybeLazySet != null ) {
-			final var bitSet = maybeLazySet.toBitSet();
-			bitSet.set( propertyNumber );
-			entry.setMaybeLazySet( ImmutableBitSet.valueOf( bitSet ) );
-		}
-		final var loadedState = entry.getLoadedState();
-		if ( loadedState != null ) {
-			// object have been loaded with setReadOnly(true); HHH-2236
-			loadedState[propertyNumber] = copiedLazyPropertyValue( index, propValue );
-		}
-		// If the entity has deleted state, then update that as well
-		final var deletedState = entry.getDeletedState();
-		if ( deletedState != null ) {
-			deletedState[propertyNumber] = copiedLazyPropertyValue( index, propValue );
-		}
+		initializeLazyProperty( entity, entry, propValue, lazyPropertyNumbers[index], lazyPropertyTypes[index] );
 		return fieldName.equals( lazyPropertyNames[index] );
-	}
-
-	@Nullable
-	private Object copiedLazyPropertyValue(int index, @Nullable Object propValue) {
-		return lazyPropertyTypes[index].deepCopy( propValue, factory );
 	}
 
 	/**
@@ -2092,7 +2216,7 @@ public abstract class AbstractEntityPersister
 
 	@Nonnull
 	public String getVersionedTableName() {
-		return getTableName( 0 );
+		return versionMapping == null ? getTableName( 0 ) : physicalTableNameForMutation( versionMapping );
 	}
 
 	/**
@@ -2381,7 +2505,8 @@ public abstract class AbstractEntityPersister
 	 */
 	@Nonnull
 	public String generateSelectVersionString() {
-		final var select = new SimpleSelect( getFactory() ).setTableName( getVersionedTableName() );
+		final var tableName = getVersionedTableName();
+		final var select = new SimpleSelect( getFactory() ).setTableName( tableName );
 		if ( isVersioned() ) {
 			select.addColumn( getVersionColumnName(), VERSION_COLUMN_ALIAS );
 		}
@@ -2391,7 +2516,11 @@ public abstract class AbstractEntityPersister
 		if ( getFactory().getSessionFactoryOptions().isCommentsEnabled() ) {
 			select.setComment( "get version " + getEntityName() );
 		}
-		return select.setCurrentRead( true ).addRestriction( rootTableKeyColumnNames ).toStatementString();
+		findTableMapping( tableName, 0 ).getKeyMapping().forEachKeyColumn(
+				(index, column) -> select.addRestriction( column.getColumnName() ) );
+		// the current row, when the table holds other rows of the instance
+		getRowLocator().applyNullRestrictions( tableName, select::addColumnIsNullRestriction );
+		return select.setCurrentRead( true ).toStatementString();
 	}
 
 	@Nonnull
@@ -2404,7 +2533,7 @@ public abstract class AbstractEntityPersister
 	@Nonnull
 	@Override
 	public Object forceVersionIncrement(@Nonnull Object id, @Nullable Object currentVersion, @Nonnull SharedSessionContractImplementor session) {
-		assert getMappedTableDetails().getTableName().equals( getVersionedTableName() );
+		assert isVersioned();
 		final Object nextVersion = calculateNextVersion( id, currentVersion, session );
 		updateCoordinator.forceVersionIncrement( id, currentVersion, nextVersion, session );
 		return nextVersion;
@@ -2418,7 +2547,7 @@ public abstract class AbstractEntityPersister
 			boolean batching,
 			@Nonnull SharedSessionContractImplementor session)
 					throws HibernateException {
-		assert getMappedTableDetails().getTableName().equals( getVersionedTableName() );
+		assert isVersioned();
 		final Object nextVersion = calculateNextVersion( id, currentVersion, session );
 		updateCoordinator.forceVersionIncrement( id, currentVersion, nextVersion, batching, session );
 		return nextVersion;
@@ -3698,7 +3827,8 @@ public abstract class AbstractEntityPersister
 			// the table is either this persister's driving table or (one of) its superclass persister's driving
 			// tables which can be inner-joined as long as the 'shouldInnerJoin' condition resolves to true
 			return !isInverseTable( subclassTableNumber )
-				&& !isNullableTable( subclassTableNumber );
+				&& ( !isNullableTable( subclassTableNumber )
+						|| isVersionTable( getSubclassTableName( subclassTableNumber ) ) );
 		}
 		else {
 			// otherwise we have a subclass table and need to look a little deeper...
@@ -3778,6 +3908,9 @@ public abstract class AbstractEntityPersister
 		tableMappings = buildTableMappings( bootEntityDescriptor );
 		filteredAssociationMapping = FilteredAssociationMapping.create( this );
 		tenantIdMapping = TenantIdMappingImpl.create( this );
+		// the coordinators, delegates, and loaders built from here on locate rows by it
+		rowLocator = RowLocator.create( this,
+				restrictions -> stateManagement.contributeRowRestrictions( this, restrictions ) );
 
 		final List<AttributeMapping> insertGeneratedAttributes =
 				hasInsertGeneratedProperties()
@@ -3807,6 +3940,13 @@ public abstract class AbstractEntityPersister
 					createGeneratedValuesProcessor( UPDATE, updateGeneratedAttributes );
 		}
 
+		if ( getAuditMapping() != null ) {
+			entityAuditSupport = new EntityAuditSupport( this, getFactory() );
+		}
+		final var temporalMapping = getTemporalMapping();
+		if ( temporalMapping != null && !temporalMapping.getCopiedColumns( getIdentifierTableName() ).isEmpty() ) {
+			historyRevisionWriter = new HistoryRevisionWriter( this, getFactory() );
+		}
 		final var legacyIntegration = stateManagement.getLegacyIntegration();
 		insertCoordinator = legacyIntegration.createInsertCoordinator( this );
 		updateCoordinator = legacyIntegration.createUpdateCoordinator( this );
@@ -4113,13 +4253,15 @@ public abstract class AbstractEntityPersister
 				-> keyColumns.add( ColumnDescriptor.from( selectableMapping ) ) );
 
 		final boolean isIdentifierTable = isIdentifierTable( tableName );
+		// A row containing the entity version must exist, even on a secondary table.
+		final boolean isVersionTable = isVersionTable( tableName );
 		final var mutationDetails = resolveTableMutationDetails( tableName, relativePosition );
 
 		return new TableDescriptorBuilder(
 				tableName,
 				relativePosition,
 				isIdentifierTable,
-				!isIdentifierTable && isNullableTable( relativePosition ),
+				!isIdentifierTable && !isVersionTable && isNullableTable( relativePosition ),
 				isInverseTable( relativePosition ),
 				mutationDetails,
 				isTableCascadeDeleteEnabled( relativePosition ),
@@ -4426,7 +4568,7 @@ public abstract class AbstractEntityPersister
 				tableExpression,
 				relativePosition,
 				EntityTableMapping.createKeyMapping( keyColumns, identifierMapping ),
-				!isIdentifierTable && isNullableTable( relativePosition ),
+				!isIdentifierTable && !isVersionTable( tableExpression ) && isNullableTable( relativePosition ),
 				isInverseTable( relativePosition ),
 				isIdentifierTable,
 				isSecondaryTable,
@@ -4435,6 +4577,10 @@ public abstract class AbstractEntityPersister
 				isDynamicUpdate(),
 				isDynamicInsert()
 		);
+	}
+
+	private boolean isVersionTable(String tableName) {
+		return versionMapping != null && tableName.equals( physicalTableNameForMutation( versionMapping ) );
 	}
 
 	/**
@@ -4534,11 +4680,22 @@ public abstract class AbstractEntityPersister
 			CORE_LOGGER.fetchingEntity( infoString( this, id, getFactory() ) );
 		}
 
+		return loadByKey( this, session, () -> loadWithLoader( id, optionalObject, lockOptions, readOnly, session ) );
+	}
+
+	@Nullable
+	private Object loadWithLoader(
+			@Nonnull Object id,
+			@Nullable Object optionalObject,
+			@Nonnull LockOptions lockOptions,
+			@Nullable Boolean readOnly,
+			@Nonnull SharedSessionContractImplementor session) {
 		final var loader = determineLoaderToUse( session, lockOptions );
 		return optionalObject == null
 				? loader.load( id, lockOptions, readOnly, session )
 				: loader.load( id, optionalObject, lockOptions, readOnly, session );
 	}
+
 
 	@Nonnull
 	protected SingleIdEntityLoader<?> determineLoaderToUse(@Nonnull SharedSessionContractImplementor session, @Nonnull LockOptions lockOptions) {
@@ -4568,7 +4725,8 @@ public abstract class AbstractEntityPersister
 //		}
 	}
 
-	private boolean hasNamedQueryLoader() {
+	@Override
+	public boolean hasNamedQueryLoader() {
 		return queryLoaderName != null;
 	}
 
@@ -4587,7 +4745,10 @@ public abstract class AbstractEntityPersister
 				instanceof EnhancementAsProxyLazinessInterceptor proxyInterceptor ) {
 			final var entityKey = proxyInterceptor.getEntityKey();
 			final Object id = entityKey.getIdentifier();
-			final Object loaded = loadEnhancedEntityUsedAsProxy( entity, session, entityKey );
+			// An enhanced proxy loads at the changeset of its key
+			final Object loaded = session.getLoadQueryInfluencers()
+					.withCapturedTemporalIdentifier( entityKey.getChangesetId(),
+							() -> loadEnhancedEntityUsedAsProxy( entity, session, entityKey ) );
 			if ( loaded == null ) {
 				final var persistenceContext = session.getPersistenceContext();
 				persistenceContext.removeEntry( entity );
@@ -4641,7 +4802,7 @@ public abstract class AbstractEntityPersister
 	@Nonnull
 	@Override
 	public List<?> multiLoad(@Nonnull Object[] ids, @Nonnull SharedSessionContractImplementor session, @Nonnull MultiIdLoadOptions loadOptions) {
-		return multiIdLoader.load( ids, loadOptions, session );
+		return loadByKey( this, session, () -> multiIdLoader.load( ids, loadOptions, session ) );
 	}
 
 	@Override
@@ -4951,12 +5112,11 @@ public abstract class AbstractEntityPersister
 				final var naturalIdResolutions = persistenceContext.getNaturalIdResolutions();
 				final Object id = castNonNull( getIdentifier( entity, session ) );
 
-				// for reattachment of mutable natural-ids, we absolutely positively have to grab the snapshot from the
-				// database, because we have no other way to know if the state changed while detached.
-				final Object[] entitySnapshot = persistenceContext.getDatabaseSnapshot( id, this );
-				final Object naturalIdSnapshot = naturalIdMapping.extractNaturalIdFromEntityState( entitySnapshot );
-
-				naturalIdResolutions.removeSharedResolution( id, naturalIdSnapshot, this, false );
+				if ( naturalIdMapping.getCacheAccess() != null ) {
+					// The natural id may have changed while detached, so evict the database value.
+					final Object naturalIdSnapshot = persistenceContext.getNaturalIdSnapshot( id, this );
+					naturalIdResolutions.removeSharedResolution( id, naturalIdSnapshot, this, false );
+				}
 				final Object naturalId = naturalIdMapping.extractNaturalIdFromEntity( entity );
 				naturalIdResolutions.manageLocalResolution( id, naturalId, this, CachedNaturalIdValueSource.UPDATE );
 			}
@@ -5112,7 +5272,7 @@ public abstract class AbstractEntityPersister
 	public Type getPropertyType(@Nonnull String propertyName) throws MappingException {
 		final var propertyPath = resolvePropertyPath( propertyName );
 		if ( propertyPath == null ) {
-			throw new QueryException( "Could not resolve property: " + propertyName + " of: " + getEntityName() );
+			throw new QueryException( "Could not resolve property: " + propertyName + " of: " + getEntityName(), (String) null );
 		}
 		return propertyPath.type();
 	}
@@ -5664,6 +5824,14 @@ public abstract class AbstractEntityPersister
 		);
 	}
 
+	/// The auxiliary table expression for each table expression of a hierarchy with per-class auxiliary tables.
+	@Internal
+	public Map<String, String> auxiliaryTableExpressions(
+			@Nonnull RootClass rootClass, @Nonnull List<String> extraColumns,
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
+		return Map.of();
+	}
+
 	/**
 	 * Consolidated these onto a single helper because the 2 pieces work in tandem.
 	 */
@@ -5925,10 +6093,13 @@ public abstract class AbstractEntityPersister
 
 	private void prepareMultiTableMutationStrategy(@Nonnull MappingModelCreationProcess creationProcess) {
 		// No need for multi-table mutation strategy for subselect entity since update/delete don't make sense
-		if ( !isSubselect() && hasMultipleTables() ) {
+		if ( !isSubselect() ) {
 			creationProcess.registerInitializationCallback(
 					"Entity(" + getEntityName() + ") `sqmMultiTableMutationStrategy` interpretation",
 					() -> {
+						if ( !hasMultipleTables() && !SqmMutationStrategyHelper.hasCollectionTableDeletes( this ) ) {
+							return true;
+						}
 						sqmMultiTableMutationStrategy =
 								interpretSqmMultiTableStrategy( this, creationProcess );
 						if ( sqmMultiTableMutationStrategy == null ) {
@@ -6016,12 +6187,39 @@ public abstract class AbstractEntityPersister
 						(role, process) -> new EntityRowIdMappingImpl( rowIdName, getTableName(), this ) );
 		discriminatorMapping = generateDiscriminatorMapping( bootEntityDescriptor );
 		final var rootClass = bootEntityDescriptor.getRootClass();
-		auxiliaryMapping = rootClass == bootEntityDescriptor ?
-				stateManagement.createAuxiliaryMapping( this, rootClass, creationProcess ) :
-				castNonNull( superMappingType ).getAuxiliaryMapping();
+		if ( rootClass == bootEntityDescriptor ) {
+			auxiliaryMapping = stateManagement.createAuxiliaryMapping( this, rootClass, creationProcess );
+		}
+		else {
+			final var inherited = castNonNull( superMappingType ).getAuxiliaryMapping();
+			auxiliaryMapping = inherited == null ? null
+					: inherited.forSubclass( this, bootEntityDescriptor, creationProcess );
+		}
 		if ( auxiliaryMapping instanceof SoftDeleteMapping && rootClass.getCustomSQLDelete() != null ) {
 			throw new UnsupportedMappingException( "Entity may not define both @SoftDelete and @SQLDelete" );
 		}
+		if ( ( auxiliaryMapping instanceof TemporalMapping || auxiliaryMapping instanceof AuditMapping )
+				&& hasCustomSql( bootEntityDescriptor ) ) {
+			throw new UnsupportedMappingException( "Entity '" + getEntityName() + "' is "
+					+ ( auxiliaryMapping instanceof AuditMapping ? "audited" : "temporal" )
+					+ " and so may not be annotated '@SQLInsert', '@SQLUpdate', or '@SQLDelete'" );
+		}
+	}
+
+	private static boolean hasCustomSql(@Nonnull PersistentClass bootEntityDescriptor) {
+		if ( bootEntityDescriptor.getCustomSQLInsert() != null
+				|| bootEntityDescriptor.getCustomSQLUpdate() != null
+				|| bootEntityDescriptor.getCustomSQLDelete() != null ) {
+			return true;
+		}
+		for ( var join : bootEntityDescriptor.getJoins() ) {
+			if ( join.getCustomSQLInsert() != null
+					|| join.getCustomSQLUpdate() != null
+					|| join.getCustomSQLDelete() != null ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private void initializeNaturalIdMapping
@@ -6093,11 +6291,10 @@ public abstract class AbstractEntityPersister
 	protected static SqmMultiTableMutationStrategy interpretSqmMultiTableStrategy(
 			@Nonnull AbstractEntityPersister entityMappingDescriptor,
 			@Nonnull MappingModelCreationProcess creationProcess) {
-		assert entityMappingDescriptor.hasMultipleTables();
 		final var superMappingType = entityMappingDescriptor.getSuperMappingType();
 		if ( superMappingType != null ) {
 			final var sqmMultiTableMutationStrategy =
-					superMappingType.getSqmMultiTableMutationStrategy();
+					superMappingType.getEntityPersister().getSqmMultiTableDeleteStrategy();
 			if ( sqmMultiTableMutationStrategy != null ) {
 				return sqmMultiTableMutationStrategy;
 			}
@@ -6119,6 +6316,12 @@ public abstract class AbstractEntityPersister
 	@Nullable
 	@Override
 	public SqmMultiTableMutationStrategy getSqmMultiTableMutationStrategy() {
+		return hasMultipleTables() ? sqmMultiTableMutationStrategy : null;
+	}
+
+	@Nullable
+	@Override
+	public SqmMultiTableMutationStrategy getSqmMultiTableDeleteStrategy() {
 		return sqmMultiTableMutationStrategy;
 	}
 
@@ -6366,10 +6569,11 @@ public abstract class AbstractEntityPersister
 		}
 		else {
 			final var column = identifier.getColumns().get( 0 );
-			length = column.getLength();
-			arrayLength = column.getArrayLength();
-			precision = column.getPrecision();
-			scale = column.getScale();
+			final var size = column.getColumnSize( getDialect(), creationProcess.getCreationContext().getMetadata() );
+			length = size.getLength();
+			arrayLength = size.getArrayLength();
+			precision = size.getPrecision();
+			scale = size.getScale();
 		}
 
 		final var identifierProperty = bootEntityDescriptor.getIdentifierProperty();
@@ -6421,17 +6625,24 @@ public abstract class AbstractEntityPersister
 
 		final var column = (Column) bootModelVersionValue.getColumn();
 		final var dialect = creationProcess.getCreationContext().getDialect();
+		final var size = column.getColumnSize( dialect, creationProcess.getCreationContext().getMetadata() );
+		final var length = size.getLength();
+		final var arrayLength = size.getArrayLength();
+		final var precision = size.getPrecision();
+		final var scale = size.getScale();
 
+		final int versionTableNumber =
+				entityPersister.getPropertyTableNumbers()[entityPersister.getVersionPropertyIndex()];
 		return new EntityVersionMappingImpl(
 				bootModelRootEntityDescriptor.getRootClass(),
 				templateInstanceCreator,
 				bootModelRootEntityDescriptor.getVersion().getName(),
-				entityPersister.getTableName(),
+				entityPersister.getTableName( versionTableNumber ),
 				column.getText( dialect ),
-				column.getLength(),
-				column.getArrayLength(),
-				column.getPrecision(),
-				column.getScale(),
+				length,
+				arrayLength,
+				precision,
+				scale,
 				column.getTemporalPrecision(),
 				basicTypeResolution.getLegacyResolvedBasicType(),
 				entityPersister
@@ -6481,6 +6692,11 @@ public abstract class AbstractEntityPersister
 		final var value = bootProperty.getValue();
 		if ( propertyIndex == getVersionPropertyIndex() ) {
 			final var column = value.getColumns().get( 0 );
+			final var size = column.getColumnSize( getDialect(), creationContext.getMetadata() );
+			final var length = size.getLength();
+			final var arrayLength = size.getArrayLength();
+			final var precision = size.getPrecision();
+			final var scale = size.getScale();
 			return buildBasicAttributeMapping(
 					attrName,
 					getNavigableRole().append( bootProperty.getName() ),
@@ -6495,16 +6711,17 @@ public abstract class AbstractEntityPersister
 					false,
 					null,
 					"?",
-					column.getLength(),
-					column.getArrayLength(),
-					column.getPrecision(),
-					column.getScale(),
+					length,
+					arrayLength,
+					precision,
+					scale,
 					column.getTemporalPrecision(),
 					column.isSqlTypeLob( creationProcess.getCreationContext().getMetadata() ),
 					column.isNullable(),
 					value.isColumnInsertable( 0 ),
 					value.isColumnUpdateable( 0 ),
-					propertyAccess
+					propertyAccess,
+					factory
 			);
 		}
 
@@ -6528,11 +6745,12 @@ public abstract class AbstractEntityPersister
 				customReadExpr = null;
 				customWriteExpr = "?";
 				Column column = value.getColumns().get( 0 );
-				length = column.getLength();
-				arrayLength = column.getArrayLength();
-				precision = column.getPrecision();
+				final var size = column.getColumnSize( getDialect(), creationContext.getMetadata() );
+				length = size.getLength();
+				arrayLength = size.getArrayLength();
+				precision = size.getPrecision();
 				temporalPrecision = column.getTemporalPrecision();
-				scale = column.getScale();
+				scale = size.getScale();
 				isLob = column.isSqlTypeLob( creationProcess.getCreationContext().getMetadata() );
 				nullable = column.isNullable();
 			}
@@ -6561,11 +6779,12 @@ public abstract class AbstractEntityPersister
 							creationContext.getBootModel()
 					);
 					final var column = value.getColumns().get( 0 );
-					length = column.getLength();
-					arrayLength = column.getArrayLength();
-					precision = column.getPrecision();
+					final var size = column.getColumnSize( dialect, creationContext.getMetadata() );
+					length = size.getLength();
+					arrayLength = size.getArrayLength();
+					precision = size.getPrecision();
 					temporalPrecision = column.getTemporalPrecision();
-					scale = column.getScale();
+					scale = size.getScale();
 					nullable = column.isNullable();
 					isLob = column.isSqlTypeLob( creationContext.getMetadata() );
 					resolveAggregateColumnBasicType( creationProcess, role, column );
@@ -6608,7 +6827,8 @@ public abstract class AbstractEntityPersister
 					nullable,
 					value.isColumnInsertable( 0 ),
 					value.isColumnUpdateable( 0 ),
-					propertyAccess
+					propertyAccess,
+					factory
 			);
 		}
 		else if ( attrType instanceof AnyType anyType ) {
@@ -6846,6 +7066,18 @@ public abstract class AbstractEntityPersister
 
 	@Nullable
 	@Override
+	public EntityAuditSupport getEntityAuditSupport() {
+		return entityAuditSupport;
+	}
+
+	@Nullable
+	@Override
+	public HistoryRevisionWriter getHistoryRevisionWriter() {
+		return historyRevisionWriter;
+	}
+
+	@Nullable
+	@Override
 	public AuditMapping getAuditMapping() {
 		return auxiliaryMapping instanceof AuditMapping auditMapping
 				? auditMapping : null;
@@ -6864,6 +7096,11 @@ public abstract class AbstractEntityPersister
 			initAttributeMappings();
 		}
 		return attributeMappings;
+	}
+
+	@Override
+	public @Nullable CollectionSetter getCollectionSetter() {
+		return collectionSetter;
 	}
 
 	private void initAttributeMappings() {
@@ -6885,6 +7122,7 @@ public abstract class AbstractEntityPersister
 			final var propertyAccess = attributeMappings.get( i ).getAttributeMetadata().getPropertyAccess();
 			accessorCache[i] = propertyAccess.getPropertyValueAccessor();
 		}
+		collectionSetter = CollectionSetter.create( this );
 		// subclasses?  it depends on the usage
 	}
 
@@ -7211,6 +7449,36 @@ public abstract class AbstractEntityPersister
 		return hasPartitionedSelectionMapping;
 	}
 
+	@Nonnull
+	@Override
+	public RowLocator getRowLocator() {
+		return rowLocator;
+	}
+
+	@Override
+	public boolean isPartitionKeyInPrimaryKey(@Nonnull AttributeMapping attribute) {
+		return primaryKeyPartitionAttributes.contains( attribute.getAttributeName() );
+	}
+
+	private static Set<String> primaryKeyPartitionAttributes(PersistentClass persistentClass) {
+		Set<String> attributes = Set.of();
+		if ( persistentClass.hasPartitionedSelectionMapping() ) {
+			for ( var property : persistentClass.getPropertyClosure() ) {
+				final var value = property.getValue();
+				if ( value.isPartitionKey() ) {
+					final var primaryKey = value.getTable().getPrimaryKey();
+					if ( primaryKey != null && primaryKey.getColumns().containsAll( value.getColumns() ) ) {
+						if ( attributes.isEmpty() ) {
+							attributes = new HashSet<>();
+						}
+						attributes.add( property.getName() );
+					}
+				}
+			}
+		}
+		return attributes;
+	}
+
 	public abstract boolean isTableCascadeDeleteEnabled(int j);
 
 
@@ -7375,8 +7643,13 @@ public abstract class AbstractEntityPersister
 		if ( contains( rootTableKeyColumnNames, columnName ) ) {
 			return true;
 		}
+		// a backref inserts the key or index of a collection, but never updates it
+		final boolean[] propertyInsertability = getPropertyInsertability();
+		final boolean[] propertyUpdateability = getPropertyUpdateability();
 		for ( int i = 0; i < propertyColumnNames.length; i++ ) {
 			if ( contains( propertyColumnNames[i], columnName )
+					&& propertyInsertability[i]
+					&& propertyUpdateability[i]
 					&& isAllTrue( propertyColumnInsertable[i] )
 					&& isAllTrue( propertyColumnUpdateable[i] ) ) {
 				return true;

@@ -26,6 +26,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import org.hibernate.AssertionFailure;
 import org.hibernate.boot.beanvalidation.GroupsPerOperation.Operation;
+import org.hibernate.boot.Metadata;
 import org.hibernate.boot.internal.ClassLoaderAccessImpl;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.registry.classloading.spi.ClassLoadingException;
@@ -45,6 +46,7 @@ import org.hibernate.mapping.Property;
 import org.hibernate.mapping.SingleTableSubclass;
 
 import org.hibernate.mapping.Table;
+import org.hibernate.service.ServiceRegistry;
 import org.hibernate.service.spi.SessionFactoryServiceRegistry;
 
 import jakarta.validation.Validation;
@@ -72,6 +74,42 @@ import static org.hibernate.internal.util.StringHelper.isNotEmpty;
  * @author Steve Ebersole
  */
 class TypeSafeActivator {
+
+	/// Prepare schema metadata, closing only a validator factory created for this operation.
+	@SuppressWarnings("unused")
+	public static void applyRelationalConstraints(
+			Metadata metadata,
+			ServiceRegistry serviceRegistry,
+			Object validatorFactoryReference,
+			ValidationConstraintDdlInfluence influence) {
+		final var configurationService = serviceRegistry.requireService( ConfigurationService.class );
+		final var suppliedFactory = validatorFactoryReference == null
+				? resolveProvidedFactory( configurationService )
+				: validatorFactory( validatorFactoryReference, "programmatic ValidatorFactory" );
+		if ( suppliedFactory != null ) {
+			applyRelationalConstraints( suppliedFactory, metadata, serviceRegistry );
+			return;
+		}
+
+		final ValidatorFactory factory;
+		try {
+			factory = buildDefaultValidatorFactory();
+		}
+		catch (IntegrationException e) {
+			if ( influence == ValidationConstraintDdlInfluence.REQUIRED ) {
+				throw new IntegrationException( "Jakarta Validation provider was not available, but '"
+						+ APPLY_VALIDATION_CONSTRAINTS + "' was resolved to 'REQUIRED'", e );
+			}
+			if ( e.getCause() instanceof NoProviderFoundException ) {
+				BEAN_VALIDATION_LOGGER.validationFactorySkipped();
+				return;
+			}
+			throw e;
+		}
+		try ( factory ) {
+			applyRelationalConstraints( factory, metadata, serviceRegistry );
+		}
+	}
 
 	/**
 	 * Used to validate a supplied ValidatorFactory instance as being castable to ValidatorFactory.
@@ -173,16 +211,18 @@ class TypeSafeActivator {
 
 	private static void applyRelationalConstraints(ValidatorFactory factory, ActivationContext context) {
 		if ( isConstraintBasedValidationEnabled( context ) ) {
-			final var serviceRegistry = context.getServiceRegistry();
-			applyRelationalConstraints(
-					factory,
-					context.getMetadata().getEntityBindings(),
-					serviceRegistry.requireService( ConfigurationService.class ).getSettings(),
-					serviceRegistry.requireService( JdbcServices.class ).getDialect(),
-					new ClassLoaderAccessImpl( null,
-							serviceRegistry.getService( ClassLoaderService.class ) )
-			);
+			applyRelationalConstraints( factory, context.getMetadata(), context.getServiceRegistry() );
 		}
+	}
+
+	private static void applyRelationalConstraints(ValidatorFactory factory, Metadata metadata, ServiceRegistry serviceRegistry) {
+		applyRelationalConstraints(
+				factory,
+				metadata.getEntityBindings(),
+				serviceRegistry.requireService( ConfigurationService.class ).getSettings(),
+				serviceRegistry.requireService( JdbcServices.class ).getDialect(),
+				new ClassLoaderAccessImpl( null, serviceRegistry.requireService( ClassLoaderService.class ) )
+		);
 	}
 
 	public static void applyRelationalConstraints(
@@ -274,6 +314,7 @@ class TypeSafeActivator {
 						bounds
 				);
 				bounds.apply( property, dialect );
+				bounds.applyLength( property );
 				if ( property.isComposite() && propertyDescriptor.isCascaded() ) {
 					final var component = (Component) property.getValue();
 					applyDDL(
@@ -317,7 +358,7 @@ class TypeSafeActivator {
 
 				// apply bean validation specific constraints
 				applyDigits( property, constraintDescriptor );
-				applySize( property, constraintDescriptor, propertyDesc );
+				applySize( bounds, constraintDescriptor, propertyDesc );
 
 				// collect range bounds - only the most restrictive will be applied
 				bounds.lower( extractLowerBound( constraintDescriptor ) );
@@ -326,7 +367,7 @@ class TypeSafeActivator {
 				// Apply Hibernate Validator specific constraints - we cannot import any HV specific classes though!
 				// No need to check explicitly for @Range. @Range is a composed constraint using @Min and @Max which
 				// will be taken care of later.
-				applyLength( property, constraintDescriptor, propertyDesc );
+				applyLength( bounds, constraintDescriptor, propertyDesc );
 
 				// Composing constraints
 				if ( !constraintDescriptor.getComposingConstraints().isEmpty() ) {
@@ -416,6 +457,7 @@ class TypeSafeActivator {
 		private Bound lower;
 		private Bound upper;
 		private final boolean orComposition;
+		private Integer maxLength;
 
 		Bounds() {
 			this( false );
@@ -435,6 +477,26 @@ class TypeSafeActivator {
 			upper = orComposition
 					? leastRestrictiveUpperBound( upper, bound )
 					: moreRestrictiveUpperBound( upper, bound );
+		}
+
+		// Multiple constraints may apply to one property (e.g. an overridden getter inheriting @Size),
+		// and all of them are enforced, so only the most restrictive length is used
+		public void maxLength(int max) {
+			if ( max < Integer.MAX_VALUE ) {
+				maxLength = maxLength == null
+						? max
+						: orComposition ? Math.max( maxLength, max ) : Math.min( maxLength, max );
+			}
+		}
+
+		public void applyLength(Property property) {
+			if ( maxLength != null ) {
+				for ( var selectable : property.getSelectables() ) {
+					if ( selectable instanceof Column column ) {
+						column.setLength( maxLength );
+					}
+				}
+			}
 		}
 
 		public void apply(Property property, Dialect dialect) {
@@ -481,6 +543,9 @@ class TypeSafeActivator {
 		}
 
 		public void mergeInto(Bounds parent, Property property, Dialect dialect) {
+			if ( maxLength != null ) {
+				parent.maxLength( maxLength );
+			}
 			if ( lower != null && upper != null ) {
 				// both sides present - can't reduce to a single bound, apply an OR expression
 				apply( property, dialect );
@@ -609,31 +674,19 @@ class TypeSafeActivator {
 		}
 	}
 
-	private static void applySize(Property property, ConstraintDescriptor<?> descriptor, PropertyDescriptor propertyDescriptor) {
+	private static void applySize(Bounds bounds, ConstraintDescriptor<?> descriptor, PropertyDescriptor propertyDescriptor) {
 		if ( Size.class.equals( descriptor.getAnnotation().annotationType() )
 				&& String.class.equals( propertyDescriptor.getElementClass() ) ) {
 			@SuppressWarnings("unchecked")
 			final var sizeConstraint = (ConstraintDescriptor<Size>) descriptor;
-			final int max = sizeConstraint.getAnnotation().max();
-			for ( var column : property.getColumns() ) {
-				if ( max < Integer.MAX_VALUE ) {
-					column.setLength( max );
-				}
-			}
+			bounds.maxLength( sizeConstraint.getAnnotation().max() );
 		}
 	}
 
-	private static void applyLength(Property property, ConstraintDescriptor<?> descriptor, PropertyDescriptor propertyDescriptor) {
+	private static void applyLength(Bounds bounds, ConstraintDescriptor<?> descriptor, PropertyDescriptor propertyDescriptor) {
 		if ( isValidatorLengthAnnotation( descriptor )
 				&& String.class.equals( propertyDescriptor.getElementClass() ) ) {
-			final int max = (Integer) descriptor.getAttributes().get( "max" );
-			for ( var selectable : property.getSelectables() ) {
-				if ( selectable instanceof Column column ) {
-					if ( max < Integer.MAX_VALUE ) {
-						column.setLength( max );
-					}
-				}
-			}
+			bounds.maxLength( (Integer) descriptor.getAttributes().get( "max" ) );
 		}
 	}
 
@@ -665,6 +718,10 @@ class TypeSafeActivator {
 		}
 
 		// 3 - build our own
+		return buildDefaultValidatorFactory();
+	}
+
+	private static ValidatorFactory buildDefaultValidatorFactory() {
 		try {
 			return Validation.buildDefaultValidatorFactory();
 		}
@@ -708,7 +765,7 @@ class TypeSafeActivator {
 		);
 		if ( jpaValidationFactory != null ) {
 			DEPRECATION_LOGGER.deprecatedSetting( JPA_VALIDATION_FACTORY, JAKARTA_VALIDATION_FACTORY );
-			return null;
+			return jpaValidationFactory;
 		}
 		return null;
 	}

@@ -83,6 +83,7 @@ public abstract class AbstractTableInsertBuilder
 		else {
 			valueBindingList.add( valueBinding );
 		}
+		ColumnValueBindingBuilder.addIndexBindings( valueBinding, getMutatingTable(), this::addColumnAssignment );
 	}
 
 	@Override

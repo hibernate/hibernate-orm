@@ -1,13 +1,16 @@
 package org.hibernate.sql.ast.spi.model.builder;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
@@ -60,6 +63,55 @@ public final class ColumnValueBindingBuilder {
 		return new ColumnValueBinding( columnReference, columnWriteFragment ) ;
 	}
 
+	/// All index bindings share the parameter of the value being written.
+	public static void addIndexBindings(
+			ColumnValueBinding binding,
+			MutatingTableReference mutatingTableReference,
+			Consumer<ColumnValueBinding> consumer
+	) {
+		final var transformer = binding.getColumnReference().getValueTransformer();
+		final var write = binding.getValueExpression();
+		if ( transformer != null && write != null && write.getParameters().size() == 1 ) {
+			final var parameter = write.getParameters().iterator().next();
+			if ( parameter.getUsage() == ParameterUsage.SET ) {
+				for ( var index : transformer.getWriteIndexes() ) {
+					consumer.accept( createIndexBinding( binding, mutatingTableReference, index, parameter ) );
+				}
+			}
+		}
+	}
+
+	private static ColumnValueBinding createIndexBinding(
+			ColumnValueBinding binding,
+			MutatingTableReference mutatingTableReference,
+			ColumnValueTransformer.Index index,
+			ColumnValueParameter parameter
+	) {
+		final var indexMapping = new SelectableMappingImpl(
+				mutatingTableReference.getTableName(),
+				index.getColumnName(),
+				null,
+				null,
+				null,
+				32L,
+				null,
+				null,
+				null,
+				false,
+				true,
+				binding.isAttributeInsertable(),
+				binding.isAttributeUpdatable(),
+				false,
+				false,
+				index.getJdbcMapping()
+		);
+		return new ColumnValueBinding(
+				new ColumnReference( mutatingTableReference, indexMapping ),
+				new ColumnWriteFragment( List.of( parameter ), indexMapping, index.of( parameter ) ),
+				binding.isAttributeInsertable()
+		);
+	}
+
 	public static ColumnWriteFragment buildWriteFragment(
 			@Nullable String writeExpression,
 			SelectableMapping selectableMapping,
@@ -95,6 +147,13 @@ public final class ColumnValueBindingBuilder {
 			ParameterUsage parameterUsage,
 			Consumer<Object> parameterConsumer) {
 		final JdbcType jdbcType = selectableMapping.getJdbcMapping().getJdbcType();
+		final var valueTransformer = selectableMapping.getValueTransformer();
+		if ( valueTransformer != null && parameterUsage == ParameterUsage.SET ) {
+			final var parameter = new ColumnValueParameter( columnReference, parameterUsage );
+			parameterConsumer.accept( parameter );
+			return new ColumnWriteFragment( List.of( parameter ), selectableMapping,
+					valueTransformer.write( parameter ) );
+		}
 		final EmbeddableMappingType aggregateMappingType =
 				jdbcType instanceof AggregateJdbcType aggregateJdbcType
 						? aggregateJdbcType.getEmbeddableMappingType()

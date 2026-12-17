@@ -289,4 +289,15 @@ public interface DeprecationLogger extends BasicLogger {
 			value = "--text or --quiet was used; prefer --target=none|(stdout|database|script)*"
 	)
 	void deprecatedSchemaToolTargetArguments();
+
+	// id 90000048 is already in use on the 9.0 branch
+	@LogMessage(level = WARN)
+	@Message(
+			id = 90000049,
+			value = "Persistent attribute '%s' is declared by both %s and %s in one inheritance hierarchy, "
+					+ "and only the mapping of the former is applied. "
+					+ "Jakarta Persistence 4.0 disallows two persistent attributes with the same name, "
+					+ "declared or inherited, and Hibernate 9.0 will reject this mapping."
+	)
+	void duplicatePersistentAttribute(String attributeName, String retainedMember, String ignoredMember);
 }

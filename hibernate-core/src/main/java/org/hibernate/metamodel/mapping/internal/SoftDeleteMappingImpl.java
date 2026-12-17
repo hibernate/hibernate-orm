@@ -48,12 +48,14 @@ import org.hibernate.sql.results.graph.basic.BasicResult;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
 import java.time.Instant;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import static org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard.currentInstantExpression;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static java.util.Collections.emptyList;
 import static org.hibernate.query.sqm.ComparisonOperator.EQUAL;
@@ -88,7 +90,7 @@ public class SoftDeleteMappingImpl implements SoftDeleteMapping, LegacyAuxiliary
 			SoftDeletableModelPart softDeletable,
 			SoftDeletable bootMapping,
 			String tableName,
-			MappingModelCreationProcess modelCreationProcess) {
+			AuxiliaryMappingCreationContext modelCreationProcess) {
 		assert bootMapping.getSoftDeleteColumn() != null;
 
 		this.softDeletable = softDeletable;
@@ -106,7 +108,13 @@ public class SoftDeleteMappingImpl implements SoftDeleteMapping, LegacyAuxiliary
 		jdbcMapping = resolution.getJdbcMapping();
 
 		if ( bootMapping.getSoftDeleteStrategy() == SoftDeleteType.TIMESTAMP ) {
-			currentTimestampFunctionName = dialect.getCurrentTemporalSupport().currentTimestamp();
+			currentTimestampFunctionName = currentInstantExpression(
+					dialect,
+					jdbcMapping,
+					modelCreationProcess.getCreationContext().getSessionFactory()
+							.getSessionFactoryOptions().isTemporalPreservationEnabled(),
+					navigableRole.getFullPath()
+			);
 			final var currentTimestampFunctionType =
 					modelCreationProcess.getCreationContext().getTypeConfiguration()
 							.getBasicTypeForJavaType( Instant.class );
@@ -431,7 +439,10 @@ public class SoftDeleteMappingImpl implements SoftDeleteMapping, LegacyAuxiliary
 	}
 
 	@Override
-	public void applyPredicate(@Nonnull TableGroupJoin tableGroupJoin, @Nonnull LoadQueryInfluencers loadQueryInfluencers) {
+	public void applyPredicate(
+			@Nonnull TableGroupJoin tableGroupJoin,
+			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
+			@Nonnull LoadQueryInfluencers loadQueryInfluencers) {
 		tableGroupJoin.applyPredicate( createNonDeletedRestriction(
 				tableGroupJoin.getJoinedGroup().resolveTableReference( getTableName() )
 		) );

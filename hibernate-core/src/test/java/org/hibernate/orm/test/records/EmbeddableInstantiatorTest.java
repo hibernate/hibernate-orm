@@ -11,6 +11,7 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.Test;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -72,12 +73,12 @@ public class EmbeddableInstantiatorTest {
 			}
 
 			@Override
-			public boolean isSameClass(Object object) {
+			public boolean isSameClass(@Nonnull Object object) {
 				return MyRecord.class.equals( object.getClass() );
 			}
 
 			@Override
-			public Object instantiate(ValueAccess valueAccess) {
+			public Object instantiate(@Nonnull ValueAccess valueAccess) {
 				return new MyRecord( valueAccess.getValue( 2, Integer.class ), valueAccess.getValue( 1, String.class ),
 									valueAccess.getValue( 0, LocalDate.class )
 				);

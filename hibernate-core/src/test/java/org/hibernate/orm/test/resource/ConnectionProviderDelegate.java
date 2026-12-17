@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.resource;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.jdbc.connections.internal.ConnectionProviderInitiator;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
@@ -8,7 +9,6 @@ import org.hibernate.service.spi.Configurable;
 import org.hibernate.service.spi.ServiceRegistryAwareService;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 import org.hibernate.service.spi.Stoppable;
-import org.jspecify.annotations.NonNull;
 
 import java.io.InputStream;
 import java.io.Reader;
@@ -79,12 +79,12 @@ public class ConnectionProviderDelegate implements
 	}
 
 	@Override
-	public void injectServices(@NonNull ServiceRegistryImplementor serviceRegistry) {
+	public void injectServices(@Nonnull ServiceRegistryImplementor serviceRegistry) {
 		this.serviceRegistry = serviceRegistry;
 	}
 
 	@Override
-	public void configure(@NonNull Map<String, Object> configurationValues) {
+	public void configure(@Nonnull Map<String, Object> configurationValues) {
 		if ( !configured ) {
 			if ( connectionProvider == null ) {
 				final var settings = new HashMap<>( configurationValues );
@@ -105,6 +105,7 @@ public class ConnectionProviderDelegate implements
 	HashMap<Connection, ConnectionWrapper> xref = new HashMap<>();
 
 	@Override
+	@Nonnull
 	public Connection getConnection() throws SQLException {
 		final var connection = connectionProvider.getConnection();
 		ConnectionWrapper connectionWrapper = xref.get( connection );
@@ -116,7 +117,7 @@ public class ConnectionProviderDelegate implements
 	}
 
 	@Override
-	public void closeConnection(Connection connection) throws SQLException {
+	public void closeConnection(@Nonnull Connection connection) throws SQLException {
 		connectionProvider.closeConnection( ((ConnectionWrapper) connection).delegate );
 	}
 
@@ -127,17 +128,18 @@ public class ConnectionProviderDelegate implements
 	}
 
 	@Override
-	public DatabaseConnectionInfo getDatabaseConnectionInfo(Dialect dialect) {
+	@Nonnull
+	public DatabaseConnectionInfo getDatabaseConnectionInfo(@Nonnull Dialect dialect) {
 		return connectionProvider.getDatabaseConnectionInfo( dialect );
 	}
 
 	@Override
-	public boolean isUnwrappableAs(@NonNull Class<?> unwrapType) {
+	public boolean isUnwrappableAs(@Nonnull Class<?> unwrapType) {
 		return connectionProvider.isUnwrappableAs( unwrapType );
 	}
 
 	@Override
-	public <T> T unwrap(@NonNull Class<T> unwrapType) {
+	public <T> T unwrap(@Nonnull Class<T> unwrapType) {
 		return connectionProvider.unwrap( unwrapType );
 	}
 

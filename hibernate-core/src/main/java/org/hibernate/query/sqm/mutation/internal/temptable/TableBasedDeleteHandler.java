@@ -24,13 +24,11 @@ import org.hibernate.query.sqm.mutation.spi.AfterUseAction;
 import org.hibernate.query.sqm.spi.SqmParameterMappingModelResolutionAccess;
 import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
-import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlExpressionResolver;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
-import org.hibernate.sql.ast.spi.query.from.MutatingTableReferenceGroupWrapper;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.UnionTableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
@@ -38,9 +36,6 @@ import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.predicate.PredicateCollector;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
-import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
-import org.hibernate.sql.exec.internal.JdbcParameterBindingsImpl;
-import org.hibernate.sql.exec.internal.SqlTypedMappingJdbcParameter;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
@@ -50,20 +45,22 @@ import org.jboss.logging.Logger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.buildColumnReferenceExpression;
 import static org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter.omittingLockingAndPaging;
+import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.collectionKeyExpression;
+import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.createCollectionKeySubQuery;
 import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.visitCollectionTableDeletes;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createIdTableSelectQuerySpec;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createMatchingIdsIntoIdTableInsert;
+import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createSessionUidParameter;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performAfterTemporaryTableUseActions;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performBeforeTemporaryTableUseActions;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.saveIntoTemporaryTable;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithoutIdTableHelper.createIdMatchingSubQuerySpec;
+import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithoutIdTableHelper.createMatchingSubQuerySpec;
 
 /**
 * @author Steve Ebersole
@@ -103,11 +100,7 @@ public class TableBasedDeleteHandler
 
 		this.sessionUidAccess = sessionUidAccess;
 
-		final var sessionUidColumn = idTable.getSessionUidColumn();
-		this.sessionUidParameter =
-				sessionUidColumn == null
-						? null
-						: new SqlTypedMappingJdbcParameter( sessionUidColumn );
+		this.sessionUidParameter = createSessionUidParameter( idTable, sessionUidAccess );
 
 		final var converter = new MultiTableSqmMutationConverter(
 				getEntityDescriptor(),
@@ -152,20 +145,20 @@ public class TableBasedDeleteHandler
 		);
 
 		converter.pruneTableGroupJoins();
-		final var walker = new ColumnReferenceCheckingSqlAstWalker(
-				hierarchyRootTableReference.getIdentificationVariable()
-		);
-		if ( predicateCollector.getPredicate() != null ) {
-			predicateCollector.getPredicate().accept( walker );
-		}
 
 		// We need an id table if we want to delete from an intermediate table to avoid FK violations
 		// The intermediate table has a FK to the root table, so we can't delete from the root table first
 		// Deleting from the intermediate table first also isn't possible,
 		// because that is the source for deletion in other tables, hence we need an id table
 		final boolean needsIdTable =
-				!walker.isAllColumnReferencesFromIdentificationVariable()
-						|| entityDescriptor != entityDescriptor.getRootEntityDescriptor();
+				// For a single-table owner we get here only when cleanup would change the restriction.
+				!entityDescriptor.hasMultipleTables()
+						|| deletingTableGroup.hasRealJoins()
+						|| entityDescriptor != entityDescriptor.getRootEntityDescriptor()
+						|| !ColumnReferenceCheckingSqlAstWalker.canUseDirectRestriction(
+								hierarchyRootTableReference,
+								predicateCollector.getPredicate()
+						);
 
 		final var executionContextAdapter = omittingLockingAndPaging( context );
 
@@ -185,15 +178,6 @@ public class TableBasedDeleteHandler
 				},
 				context.getSession()
 		);
-		if ( sessionUidParameter != null ) {
-			jdbcParameterBindings.addBinding(
-					sessionUidParameter,
-					new JdbcParameterBindingImpl(
-							idTable.getSessionUidColumn().getJdbcMapping(),
-							UUID.fromString( sessionUidAccess.apply( context.getSession() ) )
-					)
-			);
-		}
 
 		this.idTableInsert =
 				!needsIdTable
@@ -219,37 +203,15 @@ public class TableBasedDeleteHandler
 
 			visitCollectionTableDeletes(
 					getEntityDescriptor(),
-					(tableReference, attributeMapping) -> {
-						final var foreignKeyDescriptor = attributeMapping.getKeyDescriptor();
-						final QuerySpec idTableFkSubQuery;
-						if ( foreignKeyDescriptor.getTargetPart().isEntityIdentifierMapping() ) {
-							idTableFkSubQuery = idTableIdentifierSubQuery;
-						}
-						else {
-							idTableFkSubQuery = createIdTableSelectQuerySpec(
-									idTable,
-									foreignKeyDescriptor.getTargetPart(),
-									sessionUidParameter,
+					(tableReference, attributeMapping) -> new InSubQueryPredicate(
+							collectionKeyExpression( tableReference, attributeMapping ),
+							createCollectionKeySubQuery(
+									attributeMapping,
 									getEntityDescriptor(),
-									executionContextAdapter
-							);
-						}
-						return new InSubQueryPredicate(
-								buildColumnReferenceExpression(
-										new MutatingTableReferenceGroupWrapper(
-												new NavigablePath( attributeMapping.getRootPathName() ),
-												attributeMapping,
-												(NamedTableReference) tableReference
-										),
-										foreignKeyDescriptor,
-										null,
-										getSessionFactory()
-								),
-								idTableFkSubQuery,
-								false
-						);
-
-					},
+									idTableIdentifierSubQuery
+							),
+							false
+					),
 					JdbcParameterBindings.NO_BINDINGS,
 					executionContextAdapter.getQueryOptions(),
 					collectionTableDeletes::add
@@ -291,37 +253,35 @@ public class TableBasedDeleteHandler
 						if ( predicateCollector.getPredicate() == null ) {
 							return null;
 						}
-						final var foreignKeyDescriptor = attributeMapping.getKeyDescriptor();
-						final QuerySpec idSelectFkSubQuery;
-						// todo (6.0): based on the location of the attribute mapping, we could prune the table group of the subquery
-						if ( foreignKeyDescriptor.getTargetPart().isEntityIdentifierMapping() ) {
-							idSelectFkSubQuery = matchingIdSubQuerySpec;
+						final var targetPart = attributeMapping.getKeyDescriptor().getTargetPart();
+						final QuerySpec keySubQuery;
+						if ( targetPart.isEntityIdentifierMapping() ) {
+							keySubQuery = matchingIdSubQuerySpec;
 						}
-						else {
-							idSelectFkSubQuery = createIdMatchingSubQuerySpec(
+						else if ( !( rootTableReference instanceof UnionTableReference )
+								&& rootTableReference.getTableExpression().equals( targetPart.getContainingTableExpression() ) ) {
+							keySubQuery = createMatchingSubQuerySpec(
 									deletingTableGroup.getNavigablePath(),
 									rootTableReference,
+									targetPart,
 									predicateCollector.getPredicate(),
 									rootEntityPersister,
 									converter.getSqlExpressionResolver(),
 									getSessionFactory()
 							);
 						}
+						else {
+							keySubQuery = createCollectionKeySubQuery(
+									attributeMapping,
+									getEntityDescriptor(),
+									matchingIdSubQuerySpec
+							);
+						}
 						return new InSubQueryPredicate(
-								buildColumnReferenceExpression(
-										new MutatingTableReferenceGroupWrapper(
-												new NavigablePath( attributeMapping.getRootPathName() ),
-												attributeMapping,
-												(NamedTableReference) tableReference
-										),
-										foreignKeyDescriptor,
-										null,
-										getSessionFactory()
-								),
-								idSelectFkSubQuery,
+								collectionKeyExpression( tableReference, attributeMapping ),
+								keySubQuery,
 								false
 						);
-
 					},
 					jdbcParameterBindings,
 					executionContextAdapter.getQueryOptions(),
@@ -496,7 +456,7 @@ public class TableBasedDeleteHandler
 
 	@Override
 	public JdbcParameterBindings createJdbcParameterBindings(DomainQueryExecutionContext context) {
-		final var jdbcParameterBindings = SqmUtil.createJdbcParameterBindings(
+		return SqmUtil.createJdbcParameterBindings(
 				context.getQueryParameterBindings(),
 				domainParameterXref,
 				jdbcParamsXref,
@@ -509,16 +469,6 @@ public class TableBasedDeleteHandler
 				},
 				context.getSession()
 		);
-		if ( sessionUidParameter != null ) {
-			jdbcParameterBindings.addBinding(
-					sessionUidParameter,
-					new JdbcParameterBindingImpl(
-							idTable.getSessionUidColumn().getJdbcMapping(),
-							UUID.fromString( sessionUidAccess.apply( context.getSession() ) )
-					)
-			);
-		}
-		return jdbcParameterBindings;
 	}
 
 	@Override
@@ -580,15 +530,8 @@ public class TableBasedDeleteHandler
 						jdbcParameterBindings,
 						executionContext
 				);
-				final var sessionUidBindings = new JdbcParameterBindingsImpl( 1 );
-				if ( sessionUidParameter != null ) {
-					sessionUidBindings.addBinding(
-							sessionUidParameter,
-							new JdbcParameterBindingImpl(
-									sessionUidParameter.getExpressionType().getSingleJdbcMapping(),
-									UUID.fromString( sessionUidAccess.apply( executionContext.getSession() ) )
-							)
-					);
+				if ( rows == 0 ) {
+					return 0;
 				}
 				final var jdbcMutationExecutor =
 						executionContext.getSession().getFactory()
@@ -596,7 +539,7 @@ public class TableBasedDeleteHandler
 				for ( var delete : collectionTableDeletes ) {
 					jdbcMutationExecutor.execute(
 							delete,
-							sessionUidBindings,
+							JdbcParameterBindings.NO_BINDINGS,
 							sql -> executionContext.getSession()
 									.getJdbcCoordinator()
 									.getStatementPreparer()
@@ -608,7 +551,7 @@ public class TableBasedDeleteHandler
 				for ( var delete : deletes ) {
 					jdbcMutationExecutor.execute(
 							delete,
-							sessionUidBindings,
+							JdbcParameterBindings.NO_BINDINGS,
 							sql -> executionContext.getSession()
 									.getJdbcCoordinator()
 									.getStatementPreparer()

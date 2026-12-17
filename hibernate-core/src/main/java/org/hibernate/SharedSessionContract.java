@@ -6,12 +6,15 @@ import jakarta.persistence.EntityGraph;
 import jakarta.persistence.EntityHandler;
 import jakarta.persistence.FindOption;
 import jakarta.persistence.StatementReference;
+import jakarta.persistence.TransactionRequiredException;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.TypedQueryReference;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.CriteriaSelect;
 import jakarta.persistence.criteria.CriteriaStatement;
 import jakarta.persistence.sql.ResultSetMapping;
+import org.hibernate.batch.UnbatchableStatementException;
+import org.hibernate.batch.UndefinedBatchSizeException;
 import org.hibernate.graph.RootGraph;
 import org.hibernate.jdbc.ReturningWork;
 import org.hibernate.jdbc.Work;
@@ -513,6 +516,69 @@ public interface SharedSessionContract extends EntityHandler, AutoCloseable, Ser
 	MutationQuery createMutationQuery(@Nonnull JpaCriteriaInsert<?> insert);
 
 	/**
+	 * Create a {@link Batch} for repeated execution of the given HQL insert, update, or delete statement,
+	 * each time with different parameter values, via JDBC batching.
+	 * <p>
+	 * An {@code insert} statement with an {@code on conflict do update} clause, that is, an upsert, is a typical use:
+	 * <pre>
+	 * session.createBatch(
+	 *         "insert into Item (id, name, quantity) values (:id, :name, :quantity)"
+	 *                 + " on conflict (id) do update set quantity = excluded.quantity",
+	 *         new Batch.Size(50)
+	 * )
+	 * </pre>
+	 * <p>
+	 * The statement is completely validated by this method, and no SQL is sent to the database until rows
+	 * are {@linkplain Batch#add added} to the batch.
+	 *
+	 * @param hqlString The HQL {@code insert}, {@code update}, or {@code delete} statement.
+	 * 		An {@code insert} statement may have an {@code on conflict} clause, and so may be an upsert.
+	 * @param options Options controlling the batch
+	 *
+	 * @return The batch, which must be {@linkplain Batch#execute() executed}
+	 * 		or {@linkplain Batch#close() closed} before the current transaction is committed
+	 *
+	 * @throws IllegalMutationQueryException if the given HQL query is a {@code select} query
+	 * @throws TransactionRequiredException if there is no active transaction
+	 * @throws UndefinedBatchSizeException if no JDBC batch size is defined
+	 * @throws UnbatchableStatementException if the statement cannot be executed via JDBC batching
+	 *
+	 * @see Batch
+	 *
+	 * @since 8.0
+	 */
+	@Incubating(since = "8.0")
+	@Nonnull
+	Batch createBatch(@Nonnull String hqlString, Batch.Option... options);
+
+	/**
+	 * Create a {@link Batch} for repeated execution of the given criteria
+	 * insert, update, or delete statement, each time with different
+	 * parameter values, via JDBC batching.
+	 * <p>
+	 * The statement is completely validated by this method, and no SQL is
+	 * sent to the database until rows are {@linkplain Batch#add added} to
+	 * the batch.
+	 *
+	 * @param criteriaStatement The criteria statement
+	 * @param options Options controlling the batch
+	 *
+	 * @return The batch, which must be {@linkplain Batch#execute() executed}
+	 * 		or {@linkplain Batch#close() closed} before the current transaction is committed
+	 *
+	 * @throws TransactionRequiredException if there is no active transaction
+	 * @throws UndefinedBatchSizeException if no JDBC batch size is defined
+	 * @throws UnbatchableStatementException if the statement cannot be executed via JDBC batching
+	 *
+	 * @see Batch
+	 *
+	 * @since 8.0
+	 */
+	@Incubating(since = "8.0")
+	@Nonnull
+	Batch createBatch(@Nonnull CriteriaStatement<?> criteriaStatement, Batch.Option... options);
+
+	/**
 	 * Create a {@link NativeQuery} instance for the given native SQL query.
 	 *
 	 * @param sqlString The native (SQL) query string
@@ -963,6 +1029,12 @@ public interface SharedSessionContract extends EntityHandler, AutoCloseable, Ser
 	 * The returned {@link Filter} object must be used to bind arguments
 	 * to parameters of the filter, and every parameter must be set before
 	 * any other operation of this session is called.
+	 *
+	 * @apiNote Filters should be enabled at the beginning of a persistence
+	 *          context, before any entity data is read into the first-level
+	 *          cache. Mutating the filters of a stateful session which has
+	 *          already read entities whose state is affected by the filters
+	 *          leads to undefined behavior.
 	 *
 	 * @param filterName the name of the filter to be enabled.
 	 *

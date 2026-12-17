@@ -11,10 +11,13 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
+import org.hibernate.Hibernate;
+import org.hibernate.graph.GraphSemantic;
 import org.hibernate.loader.MultipleBagFetchException;
 import org.hibernate.testing.orm.junit.ImplicitListAsBagProvider;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -24,7 +27,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.hibernate.cfg.AvailableSettings.DEFAULT_LIST_SEMANTICS;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 @ServiceRegistry(
@@ -52,9 +59,14 @@ public class MultipleBagFetchHqlTest {
 					PostComment comment = new PostComment();
 					comment.setId( 1L );
 					comment.setReview( "Excellent!" );
+					PostComment secondComment = new PostComment();
+					secondComment.setId( 2L );
+					secondComment.setReview( "Good" );
 					session.persist( post );
 					session.persist( comment );
+					session.persist( secondComment );
 					post.comments.add( comment );
+					post.comments.add( secondComment );
 				}
 		);
 	}
@@ -88,6 +100,60 @@ public class MultipleBagFetchHqlTest {
 							"select p from Post p join fetch p.tags join p.comments where p.id = :id")
 					.setParameter( "id", 1L )
 					.uniqueResult();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21404")
+	public void testEntitySelectedTwiceWithFetchedBag(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var rows =
+					session.createQuery(
+									"select p, p from Post p join fetch p.comments where p.id = :id",
+									Object[].class
+							)
+							.setParameter( "id", 1L )
+							.getResultList();
+			assertEquals( 1, rows.size() );
+			assertSame( rows.get( 0 )[0], rows.get( 0 )[1] );
+			final var post = (Post) rows.get( 0 )[0];
+			assertTrue( Hibernate.isInitialized( post.comments ) );
+			assertEquals( 2, post.comments.size() );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21404")
+	public void testEntitySelectedTwiceWithBagInEntityGraph(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var graph = session.createEntityGraph( Post.class );
+			graph.addAttributeNodes( "comments" );
+			final var rows =
+					session.createQuery( "select p, p from Post p where p.id = :id", Object[].class )
+							.setParameter( "id", 1L )
+							.setHint( GraphSemantic.FETCH.getJakartaHintName(), graph )
+							.getResultList();
+			assertEquals( 1, rows.size() );
+			assertSame( rows.get( 0 )[0], rows.get( 0 )[1] );
+			final var post = (Post) rows.get( 0 )[0];
+			assertTrue( Hibernate.isInitialized( post.comments ) );
+			assertEquals( 2, post.comments.size() );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21404")
+	public void testSameBagFetchedByDifferentJoins(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var exception = assertThrows(
+					IllegalArgumentException.class,
+					() -> session.createQuery(
+									"select p, q from Post p join fetch p.comments, Post q join fetch q.comments",
+									Object[].class
+							)
+							.getResultList()
+			);
+			assertInstanceOf( MultipleBagFetchException.class, exception.getCause() );
 		} );
 	}
 

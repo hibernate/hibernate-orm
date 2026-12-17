@@ -1,5 +1,14 @@
 package org.hibernate.dialect;
 
+import org.hibernate.dialect.encryption.internal.PostgreSQLKeyRotationSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
+import org.hibernate.dialect.schema.spi.IndexDdlRequest;
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
+import org.hibernate.type.descriptor.jdbc.TimeUtcAsLocalTimeJdbcType;
+import org.hibernate.type.descriptor.jdbc.TimestampUtcAsJdbcTimestampJdbcType;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
+import org.hibernate.dialect.type.internal.StandardTemporalPreservations;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -69,6 +78,7 @@ import org.hibernate.QueryTimeoutException;
 import org.hibernate.SPI;
 import org.hibernate.boot.model.FunctionContributions;
 import org.hibernate.boot.model.TypeContributions;
+import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.dialect.aggregate.spi.AggregateSupport;
 import org.hibernate.dialect.aggregate.internal.PostgreSQLAggregateSupport;
 import org.hibernate.dialect.function.CommonFunctionFactory;
@@ -155,9 +165,6 @@ import org.hibernate.type.spi.TypeConfiguration;
 
 import java.sql.SQLException;
 import java.sql.Types;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.temporal.ChronoField;
 import java.time.temporal.TemporalAccessor;
 import java.util.Calendar;
@@ -208,7 +215,7 @@ import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering
 import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering.appendAsTimestampWithMicros;
 import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering.appendAsTimestampWithMillis;
 
-/// A {@linkplain Dialect SQL dialect} for PostgreSQL 14 and above.
+/// A {@linkplain Dialect SQL dialect} for PostgreSQL 15 and above.
 ///
 /// Please refer to the
 /// <a href="https://www.postgresql.org/docs/current/index.html">PostgreSQL documentation</a>.
@@ -225,12 +232,62 @@ import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering
 /// @since 8.0
 @SPI({ USE, IMPLEMENT })
 public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport, TemporalFormatSupport, TemporalOperationSupport {
-	private static final DirectJavaTimeJdbcSupport DIRECT_JAVA_TIME_JDBC_SUPPORT =
-			DirectJavaTimeJdbcSupports.of( LocalDate.class, LocalTime.class, LocalDateTime.class );
+
+	protected final static DatabaseVersion MINIMUM_VERSION = DatabaseVersion.make( 15 );
+
+	/// Assessed for PostgreSQL with the PostgreSQL JDBC driver. PostgreSQL uses
+	/// the proleptic Gregorian calendar, as does the driver when given Java Time
+	/// values directly. An `Instant` is stored in a `timestamp with time zone`
+	/// column by way of a [java.sql.Timestamp], for which the driver uses the
+	/// Julian calendar before 1582-10-15. An earlier instant would be stored
+	/// as a different one, and a stored instant from before that date, as seen
+	/// in the time zone of the database session, is read as one ten days
+	/// later. Hence the first day, the start of 1583, below which a value is
+	/// rejected both when written and when read.
+	@Override
+	public TemporalPreservation getTemporalPreservation(JavaType<?> javaType, JdbcType jdbcType) {
+		var preservation = StandardTemporalPreservations.directLocal(
+				javaType,
+				jdbcType,
+				StandardTemporalPreservations.COMMON_ERA_START
+		);
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.directLocalTime( javaType, jdbcType );
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.instant(
+					javaType,
+					jdbcType,
+					TimestampUtcAsJdbcTimestampJdbcType.class,
+					TemporalPreservation.InstantBasis.NATIVE,
+					StandardTemporalPreservations.TIMESTAMP_READ_SAFE_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// stored the way an Instant is: the column keeps the instant and nothing else
+			preservation = StandardTemporalPreservations.offsetOrZoned(
+					javaType,
+					jdbcType,
+					TimestampUtcAsJdbcTimestampJdbcType.class,
+					TemporalPreservation.Level.UNSUPPORTED,
+					StandardTemporalPreservations.TIMESTAMP_READ_SAFE_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// stored as its time of day at UTC, in a column which keeps nothing else
+			preservation = StandardTemporalPreservations.offsetTime(
+					javaType,
+					jdbcType,
+					TimeUtcAsLocalTimeJdbcType.class,
+					TemporalPreservation.Level.UNSUPPORTED
+			);
+		}
+		return preservation;
+	}
 
 	@Override
 	public DirectJavaTimeJdbcSupport getDirectJavaTimeJdbcSupport() {
-		return DIRECT_JAVA_TIME_JDBC_SUPPORT;
+		return DirectJavaTimeJdbcSupports.local();
 	}
 
 	private IfExistsSupport ifExistsSupport;
@@ -255,6 +312,19 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 		return this;
 	}
 	private static final RefCursorSupportFactory REF_CURSOR_SUPPORT_FACTORY = RefCursorSupports.postgresql();
+	private final CteSupport cteSupport = CteSupport.builder()
+			.recursiveFeatures(
+					CteSupport.RecursiveFeature.RECURSIVE,
+					CteSupport.RecursiveFeature.SEARCH,
+					CteSupport.RecursiveFeature.CYCLE,
+					CteSupport.RecursiveFeature.CYCLE_USING
+			)
+			.mutationFeatures(
+					CteSupport.MutationFeature.NON_QUERY,
+					CteSupport.MutationFeature.INSERT_CONFLICT
+			)
+			.build();
+	private final MutationSyntaxSupport mutationSyntaxSupport = MutationSyntaxSupport.of( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );
 	private final TypeSizingProfile typeSizingProfile = TypeSizingProfile.builder( super.getTypeSizingProfile() )
 			.defaultIntervalSecondScale( 6 )
 			.maxVarcharLength( 10_485_760 ).maxVarcharCapacity( 1_073_741_824 )
@@ -266,13 +336,12 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	public TypeSizingProfile getTypeSizingProfile() {
 		return typeSizingProfile;
 	}
-	protected final static DatabaseVersion MINIMUM_VERSION = DatabaseVersion.make( 14 );
 
 	private final UniqueDelegate uniqueDelegate = new org.hibernate.dialect.unique.spi.DelegatingUniqueDelegate(
 			UniqueDelegates.createTable( this ) ) {
 		@Override
 		public boolean supportsNullsNotDistinct() {
-			return getVersion().isSameOrAfter( 15 );
+			return true;
 		}
 	};
 	private final StandardTableExporter postgresqlTableExporter = new StandardTableExporter( this ) {
@@ -318,7 +387,7 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 				driverKind == PostgreSQLDriverKind.VERT_X
 						? NativeParameterMarkers.INSTANCE
 						: super.getNativeParameterMarkerStrategy();
-		supportsMerge = version.isSameOrAfter( DatabaseVersion.make( 15, 0 ) );
+		supportsMerge = true;
 	}
 
 	public PostgreSQLDriverKind getDriverKind() {
@@ -623,7 +692,7 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 				// all the following units:
 				case HOUR, MINUTE, SECOND, NANOSECOND, NATIVE ->
 						"extract(epoch from ?3-?2)" + EPOCH.conversionFactor( unit, this );
-				default -> throw new SemanticException( "Unrecognized field: " + unit );
+				default -> throw new SemanticException( "Unrecognized field: " + unit, (String) null );
 			};
 		}
 	}
@@ -690,6 +759,7 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 		final var functionFactory = new CommonFunctionFactory( functionContributions );
 		final var functionRegistry =  functionContributions.getFunctionRegistry();
 
+		functionFactory.rand_random();
 		functionFactory.localtimeLocaltimestamp();
 
 		functionFactory.median_percentileCont( false );
@@ -734,7 +804,7 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 		functionFactory.sha( "sha256(?1)" );
 		functionFactory.md5( "decode(md5(?1), 'hex')" );
 
-		functionFactory.regexpLike_postgresql( getVersion().isSameOrAfter( 15 ) );
+		functionFactory.regexpLike_postgresql( true );
 	}
 
 	protected void registerXmlFunctions(CommonFunctionFactory functionFactory) {
@@ -886,6 +956,13 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	}
 
 	@Override
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.builder( super.getArithmeticSupport() )
+				.moduloForm( ArithmeticSupport.ModuloForm.OPERATOR )
+				.build();
+	}
+
+	@Override
 	public PredicateSupport getPredicateSupport() {
 		return PredicateSupport.builder( super.getPredicateSupport() )
 				.caseInsensitiveLikeOperator( "ilike" )
@@ -893,6 +970,7 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 						PredicateSupport.Capability.DISTINCT_FROM,
 						PredicateSupport.Capability.TRUTHNESS
 				)
+				.capability( PredicateSupport.Capability.BOOLEAN_EXPRESSION, true )
 				.build();
 	}
 
@@ -930,18 +1008,7 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 
 	@Override
 	public CteSupport getCteSupport() {
-		return CteSupport.builder()
-				.recursiveFeatures(
-						CteSupport.RecursiveFeature.RECURSIVE,
-						CteSupport.RecursiveFeature.SEARCH,
-						CteSupport.RecursiveFeature.CYCLE,
-						CteSupport.RecursiveFeature.CYCLE_USING
-				)
-				.mutationFeatures(
-						CteSupport.MutationFeature.NON_QUERY,
-						CteSupport.MutationFeature.INSERT_CONFLICT
-				)
-				.build();
+		return cteSupport;
 	}
 
 	@Override
@@ -1166,6 +1233,37 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 
 	@Override
 	@SPI({ USE, IMPLEMENT })
+	public String createCommand(IndexDdlRequest request) {
+		return super.createCommand( request ) + ( request.online() ? " concurrently" : "" );
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String createTail(IndexDdlRequest request) {
+		return request.nullsNotDistinct() ? " nulls not distinct" : "";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String onlineIndexQuery() {
+		// Concurrent DDL is only supported on individual partitions.
+		return "select relkind <> 'p' from pg_class where oid=to_regclass(?)";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String indexValidityQuery() {
+		return "select indisvalid from pg_index where indexrelid=to_regclass(?)";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String dropIndexCommand(String table, String name, String qualifiedName, boolean online) {
+		return ( online ? "drop index concurrently " : "drop index " ) + qualifiedName;
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
 	public IndexNameQualification nameQualification() {
 		return IndexNameQualification.UNQUALIFIED;
 	}
@@ -1246,6 +1344,12 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	@SPI({ IMPLEMENT, SUPPLY })
 	public AggregateSupport getAggregateSupport() {
 		return PostgreSQLAggregateSupport.valueOf( this );
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public KeyRotationSupport getKeyRotationSupport() {
+		return PostgreSQLKeyRotationSupport.INSTANCE;
 	}
 
 	@Override
@@ -1436,6 +1540,12 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	protected void contributePostgreSQLTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
 		final var jdbcTypeRegistry = typeContributions.getTypeConfiguration()
 				.getJdbcTypeRegistry();
+		if ( serviceRegistry != null && MetadataBuildingContext.isTemporalPreservationEnabled( serviceRegistry ) ) {
+			// The time of an OffsetTime at UTC is exchanged with the driver as a LocalTime.
+			// Passing through a java.sql.Time stores a time which depends on the default
+			// time zone of the JVM, which is left as it is when preservation is disabled.
+			jdbcTypeRegistry.addDescriptor( TimeUtcAsLocalTimeJdbcType.INSTANCE );
+		}
 		// For discussion of BLOB support in Postgres, as of 8.4, see:
 		//     http://jdbc.postgresql.org/documentation/84/binary-data.html
 		// For how this affects Hibernate, see:
@@ -1533,7 +1643,7 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public RowIdSupport getRowIdSupport() {
-		return RowIdSupports.fixed( "ctid", OTHER );
+		return RowIdSupports.fixed( "ctid", OTHER, false );
 	}
 
 	@Override
@@ -1554,7 +1664,9 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 			OptionalTableUpdateOperationRequest request) {
 		final var optionalTableUpdate = request.update();
 		final var factory = request.sessionFactory();
-		return supportsMerge
+		// We now use insert ... on conflict do update for non-optional tables,
+		// which is better than using a separate update statement
+		return supportsMerge || !optionalTableUpdate.getMutatingTable().isOptional()
 				? new PostgreSQLSqlAstTranslator<>( new SqlAstTranslationRequest.ModelMutation<>( factory, optionalTableUpdate ) )
 						.createMergeOperation( optionalTableUpdate )
 				: new OptionalTableUpdateWithUpsertOperation( optionalTableUpdate, request.versionedTarget() );
@@ -1586,13 +1698,18 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 
 	@Override
 	public MutationSyntaxSupport getMutationSyntaxSupport() {
-		return MutationSyntaxSupport.of( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );
+		return mutationSyntaxSupport;
 	}
 
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public ObjectNullBindingStrategy getObjectNullBindingStrategy() {
 		return ObjectNullBindingStrategy.SET_NULL_WITH_NULL_TYPE;
+	}
+
+	@Override
+	public boolean supportsNestedCollectionFetch() {
+		return true;
 	}
 
 	@Override

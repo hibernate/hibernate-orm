@@ -5,10 +5,9 @@ import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import jakarta.annotation.Nullable;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.internal.util.MutableInteger;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.metamodel.mapping.EntityMappingType;
-import org.hibernate.metamodel.mapping.ModelPart;
+import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SoftDeleteMapping;
 import org.hibernate.metamodel.mapping.TableDetails;
@@ -17,15 +16,17 @@ import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter;
 import org.hibernate.query.sqm.mutation.internal.DeleteHandler;
 import org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper;
-import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.softDeleteTargets;
+import org.hibernate.query.sqm.mutation.internal.TableKeyExpressionCollector;
 import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
 import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
 import org.hibernate.sql.ast.spi.query.AbstractUpdateOrDeleteStatement;
 import org.hibernate.sql.ast.spi.query.MutationStatement;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
@@ -38,7 +39,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
+
+import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.collectionKeyExpression;
+import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.createCollectionKeySubQuery;
+import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.softDeleteTargets;
 
 /**
  * DeleteHandler for the in-line strategy
@@ -66,59 +70,29 @@ public class InlineDeleteHandler extends AbstractInlineHandler implements Delete
 			}
 		}
 		else {
-			// delete from the tables
-			final MutableInteger valueIndexCounter = new MutableInteger();
 			SqmMutationStrategyHelper.visitCollectionTables(
 					getEntityDescriptor(),
-					pluralAttribute -> {
-						// Skip deleting rows in collection tables if cascade delete is enabled
-						if ( pluralAttribute.getSeparateCollectionTable() != null
-							&& !pluralAttribute.getCollectionDescriptor().isCascadeDeleteEnabled() ) {
-							// this collection has a separate collection table, meaning it is one of:
-							//		1) element-collection
-							//		2) many-to-many
-							//		3) one-to many using a dedicated join-table
-							//
-							// in all of these cases, we should clean up the matching rows in the
-							// collection table
-							final ModelPart fkTargetPart = pluralAttribute.getKeyDescriptor().getTargetPart();
-							final int valueIndex;
-							if ( fkTargetPart.isEntityIdentifierMapping() ) {
-								valueIndex = 0;
-							}
-							else {
-								if ( valueIndexCounter.get() == 0 ) {
-									valueIndexCounter.set(
-											getEntityDescriptor().getIdentifierMapping().getJdbcTypeCount() );
-								}
-								valueIndex = valueIndexCounter.get();
-								valueIndexCounter.plus( fkTargetPart.getJdbcTypeCount() );
-							}
-							final NamedTableReference targetTableReference = new NamedTableReference(
-									pluralAttribute.getSeparateCollectionTable(),
-									DeleteStatement.DEFAULT_ALIAS
-							);
-
+					attribute -> {
+						final var table = attribute.getSeparateCollectionTable();
+						if ( table != null && !attribute.getCollectionDescriptor().isCascadeDeleteEnabled() ) {
+							final var target = new NamedTableReference( table, DeleteStatement.DEFAULT_ALIAS );
 							tableDeleters.add( new TableDeleter(
-									new DeleteStatement( targetTableReference, null ),
-									() -> fkTargetPart::forEachSelectable,
-									valueIndex,
-									fkTargetPart
+									new DeleteStatement( target, null ),
+									collectionKeyExpression( target, attribute ),
+									attribute
 							) );
 						}
 					}
 			);
-
 			getEntityDescriptor().visitConstraintOrderedTables(
-					(tableExpression, tableKeyColumnsVisitationSupplier) -> tableDeleters.add( new TableDeleter(
-							new DeleteStatement(
-									new NamedTableReference( tableExpression, DeleteStatement.DEFAULT_ALIAS ),
-									null
-							),
-							tableKeyColumnsVisitationSupplier,
-							0,
-							null
-					) )
+					(table, keyColumns) -> {
+						final var target = new NamedTableReference( table, DeleteStatement.DEFAULT_ALIAS );
+						tableDeleters.add( new TableDeleter(
+								new DeleteStatement( target, null ),
+								keyExpression( target, keyColumns.get() ),
+								null
+						) );
+					}
 			);
 		}
 
@@ -142,22 +116,33 @@ public class InlineDeleteHandler extends AbstractInlineHandler implements Delete
 				softDeleteMapping.createNonDeletedRestriction( targetTableReference )
 		);
 
-		return new TableDeleter( updateStatement, null, 0, entityDescriptor.getIdentifierMapping() );
+		return new TableDeleter(
+				updateStatement,
+				keyExpression( targetTableReference, softDeleteTable.getKeyDetails()::forEachSelectable ),
+				null
+		);
+	}
+
+	private Expression keyExpression(NamedTableReference table, Consumer<SelectableConsumer> keyColumns) {
+		final var collector = new TableKeyExpressionCollector( getEntityDescriptor() );
+		keyColumns.accept( (i, column) -> collector.apply( new ColumnReference( table, column ) ) );
+		return collector.buildKeyExpression();
 	}
 
 	@Override
 	public int execute(JdbcParameterBindings jdbcParameterBindings, DomainQueryExecutionContext executionContext) {
-		final List<Object> idsAndFks = MatchingIdSelectionHelper.selectMatchingIds(
+		final List<Object> ids = MatchingIdSelectionHelper.selectMatchingIds(
 				getMatchingIdsInterpretation(),
 				jdbcParameterBindings,
 				executionContext
 		);
 
-		if ( idsAndFks == null || idsAndFks.isEmpty() ) {
+		if ( ids == null || ids.isEmpty() ) {
 			return 0;
 		}
 
-		final List<Expression> inListExpressions = getMatchingIdsPredicateProducer().produceIdExpressionList( idsAndFks, getEntityDescriptor() );
+		final var restrictionProducer = getMatchingIdsPredicateProducer();
+		final List<Expression> idExpressions = restrictionProducer.produceIdExpressionList( ids, getEntityDescriptor() );
 		final SharedSessionContractImplementor session = executionContext.getSession();
 		final SessionFactoryImplementor sessionFactory = session.getFactory();
 		final JdbcMutationExecutor jdbcMutationExecutor = sessionFactory.getJdbcServices().getJdbcMutationExecutor();
@@ -165,11 +150,7 @@ public class InlineDeleteHandler extends AbstractInlineHandler implements Delete
 
 		for ( TableDeleter tableDeleter : tableDeleters ) {
 			jdbcMutationExecutor.execute(
-					createMutation(
-							tableDeleter,
-							inListExpressions,
-							executionContextAdapter
-					),
+					createMutation( tableDeleter, idExpressions, executionContextAdapter ),
 					JdbcParameterBindings.NO_BINDINGS,
 					sql -> session.getJdbcCoordinator().getStatementPreparer().prepareStatement( sql ),
 					(integer, preparedStatement) -> {},
@@ -177,18 +158,44 @@ public class InlineDeleteHandler extends AbstractInlineHandler implements Delete
 			);
 		}
 
-		return idsAndFks.size();
+		return ids.size();
 	}
 
 	protected record TableDeleter(
 			AbstractUpdateOrDeleteStatement statement,
-			@Nullable Supplier<Consumer<SelectableConsumer>> tableKeyColumnsVisitationSupplier,
-			int valueIndex,
-			@Nullable ModelPart valueModelPart
+			Expression keyExpression,
+			@Nullable PluralAttributeMapping collection
 	) {}
 
+	private Predicate createRestriction(
+			TableDeleter deleter,
+			List<Expression> ids,
+			ExecutionContext executionContext) {
+		final var producer = getMatchingIdsPredicateProducer();
+		final var collection = deleter.collection;
+		if ( collection == null || collection.getKeyDescriptor().getTargetPart().isEntityIdentifierMapping() ) {
+			return producer.produceRestriction( deleter.keyExpression, ids, executionContext );
+		}
+		return new InSubQueryPredicate(
+				deleter.keyExpression,
+				createCollectionKeySubQuery(
+						collection,
+						getEntityDescriptor(),
+						key -> producer.produceRestriction( key, ids, executionContext )
+				),
+				false
+		);
+	}
+
 	// For Hibernate Reactive
-	protected JdbcOperationQueryMutation createMutation(TableDeleter tableDeleter, List<Expression> inListExpressions, ExecutionContext executionContext) {
+	protected JdbcOperationQueryMutation createMutation(
+			TableDeleter tableDeleter,
+			List<Expression> inListExpressions,
+			ExecutionContext executionContext) {
+		final var restriction = Predicate.combinePredicates(
+				tableDeleter.statement.getRestriction(),
+				createRestriction( tableDeleter, inListExpressions, executionContext )
+		);
 		final MutationStatement statement;
 		if ( tableDeleter.statement instanceof UpdateStatement updateStatement ) {
 			statement = new UpdateStatement(
@@ -197,18 +204,7 @@ public class InlineDeleteHandler extends AbstractInlineHandler implements Delete
 					updateStatement.getMutationTarget(),
 					updateStatement.getFromClause(),
 					updateStatement.getAssignments(),
-					Predicate.combinePredicates(
-							updateStatement.getRestriction(),
-							getMatchingIdsPredicateProducer().produceRestriction(
-									inListExpressions,
-									getEntityDescriptor(),
-									tableDeleter.valueIndex,
-									tableDeleter.valueModelPart,
-									updateStatement.getTargetTable(),
-									tableDeleter.tableKeyColumnsVisitationSupplier,
-									executionContext
-							)
-					),
+					restriction,
 					updateStatement.getReturningColumns()
 			);
 		}
@@ -219,18 +215,7 @@ public class InlineDeleteHandler extends AbstractInlineHandler implements Delete
 					deleteStatement.getTargetTable(),
 					deleteStatement.getMutationTarget(),
 					deleteStatement.getFromClause(),
-					Predicate.combinePredicates(
-							deleteStatement.getRestriction(),
-							getMatchingIdsPredicateProducer().produceRestriction(
-									inListExpressions,
-									getEntityDescriptor(),
-									tableDeleter.valueIndex,
-									tableDeleter.valueModelPart,
-									deleteStatement.getTargetTable(),
-									tableDeleter.tableKeyColumnsVisitationSupplier,
-									executionContext
-							)
-					),
+					restriction,
 					deleteStatement.getReturningColumns()
 			);
 		}

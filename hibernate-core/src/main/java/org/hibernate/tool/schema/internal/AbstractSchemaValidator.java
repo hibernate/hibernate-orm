@@ -212,7 +212,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				for ( int i = 0; i < index.getSelectables().size(); i++ ) {
 					final Selectable column = index.getSelectables().get( i );
 					final ColumnInformation columnInfo = indexInformation.getIndexedColumns().get( i );
-					if ( !column.getText().equals( columnInfo.getColumnIdentifier().getText() ) ) {
+					if ( columnInfo == null || !column.getText().equals( columnInfo.getColumnIdentifier().getText() ) ) {
 						indicesMatch = false;
 						break;
 					}
@@ -278,7 +278,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				for ( int i = 0; i < uk.getColumns().size(); i++ ) {
 					final Column column = uk.getColumns().get( i );
 					final ColumnInformation columnInfo = ukInfo.getIndexedColumns().get( i );
-					if ( !column.getName().equals( columnInfo.getColumnIdentifier().getText() ) ) {
+					if ( columnInfo == null || !column.getName().equals( columnInfo.getColumnIdentifier().getText() ) ) {
 						matches = false;
 						break;
 					}

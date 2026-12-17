@@ -1,26 +1,34 @@
 package org.hibernate.action.queue.internal.decompose.entity;
 
-import org.hibernate.engine.internal.TenantIdHelper;
-import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContributor;
+import jakarta.annotation.Nullable;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.function.Consumer;
 
 import org.hibernate.action.queue.spi.MutationKind;
+import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContributor;
 import org.hibernate.action.queue.spi.meta.EntityTableDescriptor;
 import org.hibernate.action.queue.spi.meta.TableDescriptorAsTableMapping;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
-import org.hibernate.engine.OptimisticLockStyle;
+import org.hibernate.engine.internal.FilteredAssociationState;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.metamodel.mapping.ModelPart.JdbcValueConsumer;
 import org.hibernate.metamodel.mapping.SoftDeleteMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
-import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.persister.entity.mutation.RowLocation;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.TableMutation;
 import org.hibernate.sql.ast.spi.model.TableUpdate;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.spi.mutation.TableMapping;
+
+import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.isIncludedInOptimisticLock;
+import static org.hibernate.internal.util.collections.ArrayHelper.contains;
 
 /// Graph mutation plan contributor for soft-delete entity deletes.
 ///
@@ -28,7 +36,9 @@ import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
 public class SoftDeleteEntityMutationPlanContributor implements EntityMutationPlanContributor {
 	private final EntityPersister entityPersister;
 	private final SessionFactoryImplementor sessionFactory;
+	private final boolean versioned;
 	private final TableUpdate<?> softDeleteOperation;
+	private final TableUpdate<?> unversionedSoftDeleteOperation;
 
 	public SoftDeleteEntityMutationPlanContributor(
 			EntityPersister entityPersister,
@@ -37,7 +47,12 @@ public class SoftDeleteEntityMutationPlanContributor implements EntityMutationPl
 				? entityPersister
 				: entityPersister.getRootEntityDescriptor().getEntityPersister();
 		this.sessionFactory = sessionFactory;
-		this.softDeleteOperation = generateSoftDeleteOperation();
+		this.versioned = this.entityPersister.optimisticLockStyle().isVersion()
+				&& this.entityPersister.getVersionMapping() != null;
+		this.softDeleteOperation = buildSoftDelete( softDeleteBuilder( versioned, null ) );
+		this.unversionedSoftDeleteOperation = versioned
+				? buildSoftDelete( softDeleteBuilder( false, null ) )
+				: softDeleteOperation;
 	}
 
 	@Override
@@ -50,8 +65,27 @@ public class SoftDeleteEntityMutationPlanContributor implements EntityMutationPl
 			DeleteContext context,
 			Consumer<FlushOperation> operationConsumer) {
 		final Object identifier = context.identifier();
-		final Object version = context.version();
-		final var mutation = softDeleteOperation.createMutationOperation( null, sessionFactory );
+		// An entity which is deleted without being loaded has no version to check.
+		// An entity whose row is located by key columns is always loaded before it is deleted.
+		final boolean applyVersion = versioned && context.action().getInstance() != null;
+		final var loadedState = loadedState( context );
+		final var rowLocation = entityPersister.getRowLocator().locate( loadedState, context.session() );
+		final boolean lockLoadedState = loadedState != null
+				&& context.entityPersister().optimisticLockStyle().isAllOrDirty();
+		final Map<String, Object> optimisticLockBindings;
+		final TableUpdate<?> update;
+		if ( lockLoadedState || rowLocation.needsDynamicRestriction() ) {
+			final var builder = softDeleteBuilder( applyVersion, rowLocation );
+			optimisticLockBindings = lockLoadedState
+					? addOptimisticLockRestrictions( builder, context, loadedState )
+					: Map.of();
+			update = buildSoftDelete( builder );
+		}
+		else {
+			optimisticLockBindings = Map.of();
+			update = applyVersion ? softDeleteOperation : unversionedSoftDeleteOperation;
+		}
+		final var mutation = update.createMutationOperation( null, sessionFactory );
 		final var tableMapping = (TableDescriptorAsTableMapping) mutation.getTableDetails();
 		final var tableDescriptor = (EntityTableDescriptor) tableMapping.descriptor();
 		final var operation = new FlushOperation(
@@ -62,9 +96,10 @@ public class SoftDeleteEntityMutationPlanContributor implements EntityMutationPl
 						tableDescriptor,
 						entityPersister,
 						identifier,
-						version,
-						null,
-						OptimisticLockStyle.NONE
+						applyVersion,
+						context.version(),
+						optimisticLockBindings,
+						rowLocation
 				),
 				context.ordinalBase() * 1_000,
 				"EntityDeleteAction(" + entityPersister.getEntityName() + ")"
@@ -75,7 +110,60 @@ public class SoftDeleteEntityMutationPlanContributor implements EntityMutationPl
 		return true;
 	}
 
-	private TableUpdate<?> generateSoftDeleteOperation() {
+	/// The state of the entity when it was loaded, or `null` if there is no snapshot
+	/// of it, as for a read-only entity, whose current state may differ from the
+	/// persistent state
+	private static Object[] loadedState(DeleteContext context) {
+		final Object instance = context.action().getInstance();
+		final var entityEntry = instance == null ? null
+				: context.session().getPersistenceContextInternal().getEntry( instance );
+		if ( entityEntry == null ) {
+			return null;
+		}
+		final var filteredState = entityEntry.getExtraState( FilteredAssociationState.class );
+		return filteredState == null ? entityEntry.getLoadedState()
+				: filteredState.physicalState( entityEntry.getLoadedState(), context.entityPersister() );
+	}
+
+	/// Add the predicates and collect their JDBC parameter values from the same snapshot.
+	private static Map<String, Object> addOptimisticLockRestrictions(
+			TableUpdateBuilder<?> builder, DeleteContext context, Object[] loadedState) {
+		final var persister = context.entityPersister();
+		final var table = builder.getMutatingTable().getTableName();
+		final var lockRestrictions = builder.getOptimisticLockBindings();
+		// The identifier, partition key and soft-delete indicator already restrict this row.
+		final var restrictedColumns = new HashSet<String>();
+		builder.getKeyRestrictionBindings().forEach( binding ->
+				restrictedColumns.add( binding.getColumnReference().getColumnExpression() ) );
+		lockRestrictions.forEach( binding ->
+				restrictedColumns.add( binding.getColumnReference().getColumnExpression() ) );
+		final Map<String, Object> bindings = new HashMap<>();
+		final JdbcValueConsumer addRestriction = (index, value, selectable) -> {
+			final var column = selectable.getSelectionExpression();
+			if ( !selectable.isFormula() && table.equals( persister.physicalTableNameForMutation( selectable ) )
+					&& restrictedColumns.add( column ) ) {
+				lockRestrictions.consume( index, value, selectable );
+				if ( value != null ) {
+					bindings.put( column, value );
+				}
+			}
+		};
+		final var updatedAttributes = context.decompositionContext() == null ? null
+				: context.decompositionContext().getUpdatedAttributeIndexesForDeletedEntity( context.action().getInstance() );
+		final var versionability = persister.getPropertyVersionability();
+		for ( int i = 0; i < versionability.length; i++ ) {
+			final var attribute = persister.getAttributeMapping( i );
+			if ( isIncludedInOptimisticLock( attribute, versionability, loadedState )
+					&& ( updatedAttributes == null || !contains( updatedAttributes, i ) ) ) {
+				attribute.breakDownJdbcValues( loadedState[i], addRestriction, context.session() );
+			}
+		}
+		return bindings;
+	}
+
+	/// @param rowLocation the location of the row of the instance, or `null`
+	///                    for a statement with a parameter for each key column
+	private TableUpdateBuilder<?> softDeleteBuilder(boolean applyVersion, @Nullable RowLocation rowLocation) {
 		final var softDeleteMapping = entityPersister.getSoftDeleteMapping();
 		assert softDeleteMapping != null;
 
@@ -95,14 +183,21 @@ public class SoftDeleteEntityMutationPlanContributor implements EntityMutationPl
 
 		tableUpdateBuilder.addKeyRestrictions( rootTableDescriptor.keyDescriptor() );
 		applySoftDelete( softDeleteMapping, tableUpdateBuilder );
-		applyPartitionKeyRestrictionForSoftDelete( tableUpdateBuilder );
-
-		if ( entityPersister.optimisticLockStyle().isVersion() && entityPersister.getVersionMapping() != null ) {
+		if ( applyVersion ) {
 			tableUpdateBuilder.addOptimisticLockRestriction( entityPersister.getVersionMapping() );
 		}
-		TenantIdHelper.applyTenantRestriction( entityPersister, tableUpdateBuilder );
+		// only the restrictions on the root table restrict the soft delete
+		entityPersister.getRowLocator().applyRestrictions(
+				rootTableDescriptor.name(),
+				tableUpdateBuilder,
+				rowLocation,
+				TableMapping::getUpdateDetails
+		);
+		return tableUpdateBuilder;
+	}
 
-		return (TableUpdate<?>) tableUpdateBuilder.buildMutation();
+	private TableUpdate<?> buildSoftDelete(TableUpdateBuilder<?> builder) {
+		return (TableUpdate<?>) builder.buildMutation();
 	}
 
 	private void applySoftDelete(
@@ -115,21 +210,5 @@ public class SoftDeleteEntityMutationPlanContributor implements EntityMutationPl
 
 		tableUpdateBuilder.addColumnAssignment( softDeleteMapping.createDeletedValueBinding( softDeleteColumnReference ) );
 		tableUpdateBuilder.addNonKeyRestriction( softDeleteMapping.createNonDeletedValueBinding( softDeleteColumnReference ) );
-	}
-
-	private void applyPartitionKeyRestrictionForSoftDelete(TableUpdateBuilder<?> tableUpdateBuilder) {
-		if ( entityPersister.hasPartitionedSelectionMapping() ) {
-			final var attributeMappings = entityPersister.getAttributeMappings();
-			for ( int m = 0; m < attributeMappings.size(); m++ ) {
-				final var attributeMapping = attributeMappings.get( m );
-				final int jdbcTypeCount = attributeMapping.getJdbcTypeCount();
-				for ( int i = 0; i < jdbcTypeCount; i++ ) {
-					final var selectableMapping = attributeMapping.getSelectable( i );
-					if ( selectableMapping.isPartitioned() ) {
-						tableUpdateBuilder.addKeyRestriction( selectableMapping );
-					}
-				}
-			}
-		}
 	}
 }

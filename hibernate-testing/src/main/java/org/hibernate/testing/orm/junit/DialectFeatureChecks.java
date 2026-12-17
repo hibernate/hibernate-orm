@@ -1,8 +1,11 @@
 package org.hibernate.testing.orm.junit;
 
+import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.dialect.aggregate.spi.FunctionalDependencyAnalysisSupport;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.PessimisticLockScope;
 import org.hibernate.DuplicateMappingException;
@@ -45,6 +48,7 @@ import org.hibernate.boot.spi.PropertyData;
 import org.hibernate.boot.spi.SecondPass;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.community.dialect.AltibaseDialect;
+import org.hibernate.community.dialect.CUBRIDDialect;
 import org.hibernate.community.dialect.DerbyDialect;
 import org.hibernate.community.dialect.FirebirdDialect;
 import org.hibernate.community.dialect.GaussDBDialect;
@@ -53,13 +57,22 @@ import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.community.dialect.TiDBDialect;
 import org.hibernate.dialect.CockroachDialect;
+import org.hibernate.dialect.generated.spi.GeneratedValuesSupport;
+import org.hibernate.dialect.identifier.spi.IdentifierHelperBuildRequest;
 import org.hibernate.dialect.sql.ast.spi.CteSupport;
 import org.hibernate.dialect.sql.ast.spi.ValuesListSupport;
 import org.hibernate.dialect.DB2Dialect;
 import org.hibernate.dialect.Dialect;
+import org.hibernate.engine.jdbc.Size;
+import org.hibernate.engine.jdbc.env.spi.IdentifierHelperBuilder;
+import org.hibernate.engine.jdbc.env.spi.IdentifierCaseStrategy;
+import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
+import org.hibernate.engine.jdbc.env.spi.JdbcMetadata;
+import org.hibernate.engine.jdbc.env.spi.NameQualifierSupport;
 import org.hibernate.testing.DialectChecks;
 import org.hibernate.dialect.aggregate.spi.AggregateComponentReadRequest;
 import org.hibernate.dialect.array.spi.ArraySupport;
+import org.hibernate.dialect.constraint.spi.CheckConstraintPlacement;
 import org.hibernate.dialect.sql.ast.spi.DmlTargetColumnQualifierSupport;
 import org.hibernate.dialect.sql.ast.spi.NullOrderingSupport;
 import org.hibernate.dialect.sql.ast.spi.SetOperationSupport;
@@ -113,6 +126,7 @@ import org.hibernate.sql.spi.StringBuilderSqlAppender;
 import org.hibernate.testing.DialectTestSupport;
 import org.hibernate.testing.boot.BootstrapContextImpl;
 import org.hibernate.type.SqlTypes;
+import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.StringJavaType;
@@ -133,6 +147,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.mockito.Mockito;
 
 /**
  * Container class for different implementation of the {@link DialectFeatureCheck} interface.
@@ -142,6 +157,27 @@ import java.util.function.Supplier;
  * @author Yoobin Yoon
  */
 abstract public class DialectFeatureChecks {
+
+	public static class PreservesTrailingZeroBytes implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return dialect.preservesTrailingZeroBytes();
+		}
+	}
+
+	public static class SupportsKeyRotation implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return dialect.getKeyRotationSupport() != null;
+		}
+	}
+
+	public static class SupportsNullablePartitionKey implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return !dialect.addPartitionKeyToPrimaryKey();
+		}
+	}
 	public static FollowOnLockingRequest followOnLockingProbe() {
 		return new FollowOnLockingRequest(
 				"select distinct 1",
@@ -231,7 +267,8 @@ abstract public class DialectFeatureChecks {
 	public static class SupportsJdbcEscapes implements DialectFeatureCheck {
 		@Override
 		public boolean apply(Dialect dialect) {
-			return !(dialect instanceof SpannerPostgreSQLDialect || dialect instanceof SpannerDialect);
+			return !(dialect instanceof SpannerPostgreSQLDialect || dialect instanceof SpannerDialect
+					|| dialect instanceof CUBRIDDialect);
 		}
 	}
 
@@ -273,6 +310,15 @@ abstract public class DialectFeatureChecks {
 		}
 	}
 
+	public static class SupportsBatchIdentityReturn implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			return new SupportsIdentityColumns().apply( dialect )
+				&& (dialect.getGeneratedValuesSupport().getCapabilities().contains( GeneratedValuesSupport.Capability.INSERT_RETURNING )
+				|| dialect.getGeneratedValuesSupport().getCapabilities().contains( GeneratedValuesSupport.Capability.ARBITRARY_GENERATED_KEYS )
+					|| "true".equals( dialect.getDefaultProperties().get( JdbcSettings.USE_GET_GENERATED_KEYS ) ));
+		}
+	}
+
 	public static class SupportsTemporaryTableIdentity implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
 			return dialect.getLocalTemporaryTableStrategy() != null
@@ -294,6 +340,14 @@ abstract public class DialectFeatureChecks {
 	public static class SupportsTableCheck implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
 			return dialect.getCheckConstraintSupport().supports( org.hibernate.dialect.constraint.spi.CheckConstraintPlacement.TABLE );
+		}
+	}
+
+	public static class SupportsCheckConstraints implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			return dialect.getCheckConstraintSupport().supports( CheckConstraintPlacement.ANONYMOUS_COLUMN )
+					|| dialect.getCheckConstraintSupport().supports( CheckConstraintPlacement.NAMED_COLUMN )
+					|| dialect.getCheckConstraintSupport().supports( CheckConstraintPlacement.TABLE );
 		}
 	}
 
@@ -339,6 +393,12 @@ abstract public class DialectFeatureChecks {
 
 	public static class SupportsCircularCascadeDeleteCheck implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
+			if ( dialect instanceof org.hibernate.dialect.MySQLDialect mysqlDialect
+					&& mysqlDialect.isForeignKeysInServer() ) {
+				// The server-level foreign key implementation used when
+				// innodb_native_foreign_keys=OFF does not support circular cascade deletes
+				return false;
+			}
 			return switch ( dialect.getClass().getSimpleName() ) {
 				case "SQLServerDialect", "SQLServerLegacyDialect", "SpannerDialect",
 						"TeradataDialect", "SingleStoreDialect", "TimesTenDialect" -> false;
@@ -614,7 +674,8 @@ abstract public class DialectFeatureChecks {
 				|| dialect instanceof SQLServerDialect
 				|| dialect instanceof DerbyDialect
 				|| dialect instanceof MySQLDialect && !(dialect instanceof TiDBDialect)
-				|| dialect instanceof MariaDBDialect;
+				|| dialect instanceof MariaDBDialect
+				|| dialect instanceof CUBRIDDialect;
 		}
 	}
 
@@ -636,6 +697,15 @@ abstract public class DialectFeatureChecks {
 	public static class SupportsOffsetInSubquery implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
 			return dialect.getSubquerySupport().supports( SubquerySupport.Feature.OFFSET );
+		}
+	}
+
+	/// Whether the rows of a query can be numbered, either by a window function,
+	/// or by a native function.
+	public static class SupportsRowNumbering implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			return dialect.getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS )
+				|| definesFunction( dialect, "rownum" );
 		}
 	}
 
@@ -836,20 +906,126 @@ abstract public class DialectFeatureChecks {
 
 	public static class SupportsSubqueryInOnClause implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
-			// TiDB db does not support subqueries for ON condition
-			return !( dialect instanceof TiDBDialect );
+			// TiDB and CUBRID do not support subqueries in an ON condition
+			return !( dialect instanceof TiDBDialect || dialect instanceof CUBRIDDialect );
+		}
+	}
+
+	public static class SupportsLateralOrSubqueryInOnClause implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			// without lateral, a lateral join is emulated with a subquery in the ON condition
+			return dialect.getSubquerySupport().supports( SubquerySupport.Feature.LATERAL )
+					|| new SupportsSubqueryInOnClause().apply( dialect );
+		}
+	}
+
+	public static class SupportsAtChangesetJoin implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			// with atChangeset(), the default audit strategy restricts
+			// a joined audit table with a subquery in the ON condition
+			return new SupportsSubqueryInOnClause().apply( dialect );
+		}
+	}
+
+	public static class SupportsCorrelatedAttributeJoin implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			// the ON condition of such a join can refer to the enclosing query,
+			// which CUBRID and Altibase do not allow
+			return !( dialect instanceof CUBRIDDialect || dialect instanceof AltibaseDialect );
+		}
+	}
+
+	public static class SupportsOuterReferenceInOnClause implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			// CUBRID does not allow a reference to an enclosing query in an ON condition
+			return !( dialect instanceof CUBRIDDialect );
 		}
 	}
 
 	public static class SupportsFullJoin implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
-			return !( dialect instanceof DerbyDialect );
+			// Derby and CUBRID do not support FULL [OUTER] JOIN
+			return !( dialect instanceof DerbyDialect || dialect instanceof CUBRIDDialect );
+		}
+	}
+
+	public static class SupportsMicroSecondPrecision implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			return dialect.getTypeSizingProfile().maxTimestampPrecision() >= 6;
+		}
+	}
+
+	public static class SupportsTimestampPrecision0 implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			return declaresTimestampPrecision( dialect, 0 );
+		}
+	}
+
+	public static class SupportsTimestampPrecision3 implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			return declaresTimestampPrecision( dialect, 3 )
+					|| dialect.getTypeSizingProfile().defaultTimestampPrecision() == 3;
+		}
+	}
+
+	/// Whether the timestamp DDL type carries the requested precision, rather than ignoring it.
+	private static boolean declaresTimestampPrecision(Dialect dialect, int precision) {
+		final var typeConfiguration = getFunctionContributions( dialect ).typeConfiguration;
+		final var ddlTypeRegistry = typeConfiguration.getDdlTypeRegistry();
+		return ddlTypeRegistry.getDescriptor( SqlTypes.TIMESTAMP )
+				.getTypeName(
+						Size.precision( precision ),
+						typeConfiguration.getBasicTypeRegistry().resolve( StandardBasicTypes.TIMESTAMP ),
+						ddlTypeRegistry
+				)
+				.contains( String.valueOf( precision ) );
+	}
+
+	public static class SupportsNestedJoinGroups implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			// CUBRID accepts a parenthesized joined table as a from item, but not as the right
+			// operand of a join, and an outer join of such a group cannot be flattened into a
+			// sequence of joins without changing which rows are null-extended
+			return !( dialect instanceof CUBRIDDialect );
+		}
+	}
+
+	public static class NoAutoQuotingEnabled implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			final var keywords = dialect.getKeywordSupport().getKeywords();
+			if ( keywords.isEmpty() ) {
+				return true;
+			}
+			final var jdbcMetadata = Mockito.mock( JdbcMetadata.class );
+			Mockito.when( jdbcMetadata.getUnquotedIdentifierCaseStrategy() )
+					.thenReturn( IdentifierCaseStrategy.UPPER );
+			Mockito.when( jdbcMetadata.getQuotedIdentifierCaseStrategy() )
+					.thenReturn( IdentifierCaseStrategy.MIXED );
+			Mockito.when( jdbcMetadata.getSqlKeywords() ).thenReturn( Set.of() );
+			final var builder = IdentifierHelperBuilder.from( Mockito.mock( JdbcEnvironment.class ) );
+			// what the default configuration seeds; a dialect that wants auto-quoting turns it back on
+			builder.setAutoQuoteKeywords( false );
+			final var helper = dialect.getIdentifierSupport().buildIdentifierHelper(
+					new IdentifierHelperBuildRequest(
+							builder,
+							jdbcMetadata,
+							dialect.getKeywordSupport(),
+							NameQualifierSupport.BOTH
+					)
+			);
+			return !helper.toIdentifier( keywords.iterator().next() ).isQuoted();
 		}
 	}
 
 	public static class SupportsExceptAll implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
 			return dialect.getSetOperationSupport().supports( SetOperator.EXCEPT_ALL );
+		}
+	}
+
+	public static class SupportsListagg implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			return definesFunction( dialect, "listagg" );
 		}
 	}
 
@@ -882,7 +1058,8 @@ abstract public class DialectFeatureChecks {
 				|| dialect instanceof OracleDialect
 				|| dialect instanceof SybaseDialect
 				|| dialect instanceof DerbyDialect
-				|| dialect instanceof HSQLDialect;
+				|| dialect instanceof HSQLDialect
+				|| dialect instanceof CUBRIDDialect;
 		}
 	}
 
@@ -1015,6 +1192,8 @@ abstract public class DialectFeatureChecks {
 				&& !( dialect instanceof CockroachDialect )
 				// Spanner does not support ON ERROR or ON EMPTY clauses
 				&& !( dialect instanceof SpannerDialect )
+				// CUBRID doesn't have a native json_value or json_query function
+				&& !( dialect instanceof CUBRIDDialect )
 				// PostgreSQL added support for native json_value in version 17
 				&& !( dialect instanceof PostgreSQLDialect && dialect.getVersion().isBefore( 17 ) );
 		}
@@ -1023,6 +1202,20 @@ abstract public class DialectFeatureChecks {
 	public static class SupportsJsonArrayAgg implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
 			return definesFunction( dialect, "json_arrayagg" );
+		}
+	}
+
+	public static class SupportsJsonArrayAggOrderBy implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			return definesFunction( dialect, "json_arrayagg" )
+				// CUBRID's group_concat can only be ordered by its own argument
+				&& !( dialect instanceof CUBRIDDialect );
+		}
+	}
+
+	public static class SupportsNestedCollectionFetch implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			return dialect.supportsNestedCollectionFetch();
 		}
 	}
 
@@ -1073,6 +1266,14 @@ abstract public class DialectFeatureChecks {
 	public static class SupportsJsonArrayInsert implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
 			return definesFunction( dialect, "json_array_insert" );
+		}
+	}
+
+	public static class SupportsLenientJsonModification implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			// CUBRID raises an error when the path of json_remove, json_array_append or json_array_insert
+			// does not exist, and json_array_insert wraps a target that is not an array
+			return !( dialect instanceof CUBRIDDialect );
 		}
 	}
 
@@ -1690,6 +1891,7 @@ abstract public class DialectFeatureChecks {
 		}
 
 		@Override
+		@Nonnull
 		public Database getDatabase() {
 			return database;
 		}
@@ -2155,136 +2357,162 @@ abstract public class DialectFeatureChecks {
 		}
 
 		@Override
+		@Nonnull
 		public SessionFactoryBuilder getSessionFactoryBuilder() {
-			return null;
+			throw new UnsupportedOperationException();
 		}
 
 		@Override
+		@Nonnull
 		public SessionFactoryImplementor buildSessionFactory() {
-			return null;
+			throw new UnsupportedOperationException();
 		}
 
 		@Override
+		@Nullable
 		public UUID getUUID() {
 			return null;
 		}
 
 		@Override
+		@Nonnull
 		public java.util.Collection<PersistentClass> getEntityBindings() {
 			return List.of();
 		}
 
 		@Override
-		public PersistentClass getEntityBinding(String entityName) {
+		@Nullable
+		public PersistentClass getEntityBinding(@Nonnull String entityName) {
 			return null;
 		}
 
 		@Override
+		@Nonnull
 		public java.util.Collection<Collection> getCollectionBindings() {
 			return List.of();
 		}
 
 		@Override
-		public Collection getCollectionBinding(String role) {
+		@Nullable
+		public Collection getCollectionBinding(@Nonnull String role) {
 			return null;
 		}
 
 		@Override
+		@Nonnull
 		public Map<String, String> getImports() {
 			return Map.of();
 		}
 
 		@Override
-		public NamedHqlQueryDefinition<?> getNamedHqlQueryMapping(String name) {
+		@Nullable
+		public NamedHqlQueryDefinition<?> getNamedHqlQueryMapping(@Nonnull String name) {
 			return null;
 		}
 
 		@Override
-		public void visitNamedHqlQueryDefinitions(Consumer<NamedHqlQueryDefinition<?>> definitionConsumer) {
+		public void visitNamedHqlQueryDefinitions(@Nonnull Consumer<NamedHqlQueryDefinition<?>> definitionConsumer) {
 
 		}
 
 		@Override
-		public NamedNativeQueryDefinition<?> getNamedNativeQueryMapping(String name) {
+		@Nullable
+		public NamedNativeQueryDefinition<?> getNamedNativeQueryMapping(@Nonnull String name) {
 			return null;
 		}
 
 		@Override
-		public void visitNamedNativeQueryDefinitions(Consumer<NamedNativeQueryDefinition<?>> definitionConsumer) {
+		public void visitNamedNativeQueryDefinitions(
+				@Nonnull Consumer<NamedNativeQueryDefinition<?>> definitionConsumer) {
 
 		}
 
 		@Override
-		public NamedProcedureCallDefinition getNamedProcedureCallMapping(String name) {
+		@Nullable
+		public NamedProcedureCallDefinition getNamedProcedureCallMapping(@Nonnull String name) {
 			return null;
 		}
 
 		@Override
-		public void visitNamedProcedureCallDefinition(Consumer<NamedProcedureCallDefinition> definitionConsumer) {
+		public void visitNamedProcedureCallDefinition(
+				@Nonnull Consumer<NamedProcedureCallDefinition> definitionConsumer) {
 
 		}
 
 		@Override
-		public NamedResultSetMappingDescriptor getResultSetMapping(String name) {
+		@Nullable
+		public NamedResultSetMappingDescriptor getResultSetMapping(@Nonnull String name) {
 			return null;
 		}
 
 		@Override
-		public void visitNamedResultSetMappingDefinition(Consumer<NamedResultSetMappingDescriptor> definitionConsumer) {
+		public void visitNamedResultSetMappingDefinition(
+				@Nonnull Consumer<NamedResultSetMappingDescriptor> definitionConsumer) {
 
 		}
 
 		@Override
-		public TypeDefinition getTypeDefinition(String typeName) {
+		@Nullable
+		public TypeDefinition getTypeDefinition(@Nonnull String typeName) {
 			return null;
 		}
 
 		@Override
+		@Nonnull
 		public Map<String, FilterDefinition> getFilterDefinitions() {
 			return Map.of();
 		}
 
 		@Override
-		public FilterDefinition getFilterDefinition(String name) {
+		@Nullable
+		public FilterDefinition getFilterDefinition(@Nonnull String name) {
 			return null;
 		}
 
 		@Override
-		public FetchProfile getFetchProfile(String name) {
+		@Nullable
+		public FetchProfile getFetchProfile(@Nonnull String name) {
 			return null;
 		}
 
 		@Override
+		@Nonnull
 		public java.util.Collection<FetchProfile> getFetchProfiles() {
 			return List.of();
 		}
 
 		@Override
-		public NamedEntityGraphDefinition getNamedEntityGraph(String name) {
+		@Nullable
+		public NamedEntityGraphDefinition getNamedEntityGraph(@Nonnull String name) {
 			return null;
 		}
 
 		@Override
+		@Nonnull
 		public Map<String, NamedEntityGraphDefinition> getNamedEntityGraphs() {
 			return Map.of();
 		}
 
 		@Override
-		public IdentifierGeneratorDefinition getIdentifierGenerator(String name) {
+		@Nullable
+		public IdentifierGeneratorDefinition getIdentifierGenerator(@Nonnull String name) {
 			return null;
 		}
 
 		@Override
+		@Nonnull
 		public java.util.Collection<Table> collectTableMappings() {
 			return List.of();
 		}
 
 		@Override
+		@Nonnull
 		public Map<String, SqmFunctionDescriptor> getSqlFunctionMap() {
 			return Map.of();
 		}
 
 		@Override
+		@Nonnull
 		public Set<String> getContributors() {
 			return Set.of();
 		}

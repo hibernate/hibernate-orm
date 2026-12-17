@@ -5,7 +5,6 @@ buildscript {
 
 	dependencies {
 		classpath libs.buildscript.forbiddenapis
-		classpath libs.test.junitJupiterPlatformGradlePlugin
 	}
 }
 
@@ -74,20 +73,10 @@ idea {
 	}
 }
 
-tasks.register('copyDependenciesSonar', Copy) {
-    description = "Aggregates all runtime dependencies for Sonar CLI analysis."
-
-    def targetProjects = subprojects.findAll { it.name != 'reporting' }
-
-    targetProjects.each { sub ->
-        evaluationDependsOn(sub.path)
-
-        if (sub.plugins.hasPlugin('java')) {
-            from(sub.configurations.runtimeClasspath)
-        }
+// Apply workaround for Spotless clean bug: https://github.com/diffplug/spotless/issues/2850#issuecomment-5207457291
+allprojects {
+    def everyClean = rootProject.allprojects.collect { p -> p.tasks.matching { it.name == 'clean' } }
+    tasks.matching { it.name.startsWith('spotless') }.configureEach {
+        mustRunAfter everyClean
     }
-
-    into(layout.buildDirectory.dir("sonar-dependencies"))
-
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }

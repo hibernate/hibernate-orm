@@ -1,5 +1,5 @@
 = Hibernate ORM Integration Guide
-:toc2:
+:toc: left
 :toclevels: 3
 :sectanchors:
 :html-meta-canonical-link: https://docs.hibernate.org/stable/orm/integrationguide/html_single/

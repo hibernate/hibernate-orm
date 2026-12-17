@@ -67,7 +67,7 @@ public class PreparedStatementGroupStandard extends AbstractPreparedStatementGro
 	@Override
 	public boolean canRetry() {
 		for ( PreparableMutationOperation jdbcMutation : jdbcMutations ) {
-			if ( jdbcMutation.canRetry() ) {
+			if ( jdbcMutation.getExpectation().canRetry() ) {
 				return true;
 			}
 		}

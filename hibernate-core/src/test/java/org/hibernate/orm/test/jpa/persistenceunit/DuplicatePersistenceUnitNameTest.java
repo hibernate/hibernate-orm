@@ -10,7 +10,6 @@ import org.hibernate.testing.orm.junit.LoggingInspections;
 import org.hibernate.testing.orm.junit.LoggingInspectionsScope;
 import org.junit.jupiter.api.Test;
 
-import static org.hibernate.internal.util.ConfigHelper.findAsResource;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -30,8 +29,8 @@ public class DuplicatePersistenceUnitNameTest {
 	@Test
 	public void testDuplicatePersistenceUnitNameLogAWarnMessage(LoggingInspectionsScope scope) {
 		PersistenceXmlParser.create().parse( List.of(
-				findAsResource( "org/hibernate/jpa/test/persistenceunit/META-INF/persistence.xml" ),
-				findAsResource( "org/hibernate/jpa/test/persistenceunit/META-INF/persistenceUnitForNameDuplicationTest.xml" )
+				DuplicatePersistenceUnitNameTest.class.getResource( "/org/hibernate/jpa/test/persistenceunit/META-INF/persistence.xml" ),
+				DuplicatePersistenceUnitNameTest.class.getResource( "/org/hibernate/jpa/test/persistenceunit/META-INF/persistenceUnitForNameDuplicationTest.xml" )
 		) );
 		assertTrue( scope.getWatcher( "HHH008518", JpaLogger.NAME ).wasTriggered(),
 				"The warning HHH015018 was not logged" );

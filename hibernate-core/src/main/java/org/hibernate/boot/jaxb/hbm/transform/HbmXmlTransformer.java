@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 import org.hibernate.AssertionFailure;
 import org.hibernate.annotations.NotFoundAction;
 import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.annotations.SourceType;
 import org.hibernate.boot.MappingException;
 import org.hibernate.boot.internal.LimitedCollectionClassification;
 import org.hibernate.boot.jaxb.Origin;
@@ -54,6 +55,7 @@ import org.hibernate.boot.jaxb.hbm.spi.JaxbHbmLazyWithExtraEnum;
 import org.hibernate.boot.jaxb.hbm.spi.JaxbHbmLazyWithNoProxyEnum;
 import org.hibernate.boot.jaxb.hbm.spi.JaxbHbmListIndexType;
 import org.hibernate.boot.jaxb.hbm.spi.JaxbHbmListType;
+import org.hibernate.boot.jaxb.hbm.spi.JaxbHbmTimestampSourceEnum;
 import org.hibernate.boot.jaxb.hbm.spi.JaxbHbmManyToAnyCollectionElementType;
 import org.hibernate.boot.jaxb.hbm.spi.JaxbHbmManyToManyCollectionElementType;
 import org.hibernate.boot.jaxb.hbm.spi.JaxbHbmManyToOneType;
@@ -166,6 +168,7 @@ import org.hibernate.boot.jaxb.mapping.spi.JaxbSqlSelectImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbSynchronizedTableImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbTableImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbTransientImpl;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbUpdateTimestampImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbUserTypeImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbVersionImpl;
 import org.hibernate.boot.jaxb.mapping.spi.db.JaxbTableMapping;
@@ -2065,6 +2068,10 @@ public class HbmXmlTransformer {
 				final var targetColumnAdapter = target.makeColumnAdapter( columnDefaults );
 				targetColumnAdapter.setName( column.getQuotedName() );
 				targetColumnAdapter.setTable( table );
+				if ( column.isUnique() ) {
+					targetColumnAdapter.setUnique( true );
+				}
+				targetColumnAdapter.setColumnDefinition( column.getSqlType() );
 				targetColumnAdapter.setLength( convertColumnLength( column.getLength() ) );
 				targetColumnAdapter.setPrecision( column.getPrecision() );
 				targetColumnAdapter.setScale( column.getScale() );
@@ -2670,6 +2677,15 @@ public class HbmXmlTransformer {
 
 
 	private void transferOneToOne(JaxbHbmOneToOneType hbmOneToOne, PropertyInfo propertyInfo, JaxbAttributesContainer attributes) {
+		if ( isNotEmpty( hbmOneToOne.getPropertyRef() )
+				&& hbmOneToOne.getFormula().isEmpty()
+				&& propertyInfo.bootModelProperty().getValue() instanceof OneToOne oneToOneValue
+				&& !isPropertyRefBackReference( hbmOneToOne, propertyInfo ) ) {
+			attributes.getManyToOneAttributes()
+					.add( transformOneToOneAsManyToOne( hbmOneToOne, oneToOneValue, propertyInfo ) );
+			return;
+		}
+
 		final var oneToOne = new JaxbOneToOneImpl();
 		transferAccess(
 				hbmOneToOne.getAccess(),
@@ -2679,8 +2695,6 @@ public class HbmXmlTransformer {
 		oneToOne.setOptional( propertyInfo.bootModelProperty().isOptional() );
 		oneToOne.setCascade( convertCascadeType( hbmOneToOne.getCascade() ) );
 		oneToOne.setOrphanRemoval( isOrphanRemoval( hbmOneToOne.getCascade() ) );
-		oneToOne.setForeignKey( new JaxbForeignKeyImpl() );
-		oneToOne.getForeignKey().setName( hbmOneToOne.getForeignKey() );
 		if ( isNotEmpty( hbmOneToOne.getPropertyRef() ) ) {
 			if ( isPropertyRefBackReference( hbmOneToOne, propertyInfo ) ) {
 				oneToOne.setMappedBy( hbmOneToOne.getPropertyRef() );
@@ -2710,11 +2724,20 @@ public class HbmXmlTransformer {
 				}
 			}
 		}
-		if ( oneToOne.getMappedBy() == null && hbmOneToOne.getFormula().isEmpty() ) {
-			final Value value = propertyInfo.bootModelProperty().getValue();
-			if ( value instanceof OneToOne oneToOneValue && !oneToOneValue.isConstrained() ) {
-				oneToOne.getPrimaryKeyJoinColumn().add( new JaxbPrimaryKeyJoinColumnImpl() );
+		final var foreignKey = new JaxbForeignKeyImpl();
+		foreignKey.setName( hbmOneToOne.getForeignKey() );
+		if ( oneToOne.getMappedBy() == null
+				&& hbmOneToOne.getFormula().isEmpty()
+				&& propertyInfo.bootModelProperty().getValue() instanceof OneToOne ) {
+			// a join on the primary key, which cannot be combined with <foreign-key/>
+			oneToOne.getPrimaryKeyJoinColumn().add( new JaxbPrimaryKeyJoinColumnImpl() );
+			oneToOne.setPrimaryKeyForeignKey( foreignKey );
+			if ( hbmOneToOne.getOnDelete() == JaxbHbmOnDeleteEnum.CASCADE ) {
+				oneToOne.setOnDelete( OnDeleteAction.CASCADE );
 			}
+		}
+		else {
+			oneToOne.setForeignKey( foreignKey );
 		}
 		for ( String formula : hbmOneToOne.getFormula() ) {
 			oneToOne.getJoinColumnOrJoinFormula().add( formula );
@@ -2725,6 +2748,60 @@ public class HbmXmlTransformer {
 		transferFetchable( hbmOneToOne.getLazy(), hbmOneToOne.getFetch(), hbmOneToOne.getOuterJoin(), hbmOneToOne.isConstrained(), oneToOne );
 
 		attributes.getOneToOneAttributes().add( oneToOne );
+	}
+
+	/**
+	 * Transforms a {@code <one-to-one/>} with a {@code property-ref} which is not an
+	 * association back to its owner. It joins the primary key of its owner to a unique
+	 * key of the target, that is, the primary key columns hold a foreign key, and so it
+	 * is a many-to-one with read-only join columns.
+	 */
+	private JaxbManyToOneImpl transformOneToOneAsManyToOne(
+			JaxbHbmOneToOneType hbmOneToOne,
+			OneToOne oneToOneValue,
+			PropertyInfo propertyInfo) {
+		if ( isOrphanRemoval( hbmOneToOne.getCascade() ) ) {
+			handleUnsupported(
+					"Orphan removal is not supported for <one-to-one/> '%s' with a property-ref which is not an association (%s)",
+					hbmOneToOne.getName(),
+					origin()
+			);
+		}
+
+		final var manyToOne = new JaxbManyToOneImpl();
+		manyToOne.setName( hbmOneToOne.getName() );
+		manyToOne.setTargetEntity( determineOneToOneTargetEntityName( hbmOneToOne, propertyInfo ) );
+		manyToOne.setOptional( propertyInfo.bootModelProperty().isOptional() );
+		transferAccess(
+				hbmOneToOne.getAccess(),
+				manyToOne::setAccess,
+				manyToOne::setAttributeAccessor
+		);
+		manyToOne.setCascade( convertCascadeType( hbmOneToOne.getCascade() ) );
+		transferFetchable( hbmOneToOne.getLazy(), hbmOneToOne.getFetch(), hbmOneToOne.getOuterJoin(), hbmOneToOne.isConstrained(), manyToOne );
+
+		for ( var column : oneToOneValue.getConstraintColumns() ) {
+			final var joinColumn = new JaxbJoinColumnImpl();
+			joinColumn.setName( column.getQuotedName() );
+			joinColumn.setInsertable( false );
+			joinColumn.setUpdatable( false );
+			manyToOne.getJoinColumnOrJoinFormula().add( joinColumn );
+		}
+		final var propertyRef = new JaxbPropertyRefImpl();
+		propertyRef.setName( hbmOneToOne.getPropertyRef() );
+		manyToOne.setPropertyRef( propertyRef );
+
+		if ( hbmOneToOne.isConstrained() ) {
+			manyToOne.setForeignKey( transformForeignKey( hbmOneToOne.getForeignKey() ) );
+			if ( hbmOneToOne.getOnDelete() == JaxbHbmOnDeleteEnum.CASCADE ) {
+				manyToOne.setOnDelete( OnDeleteAction.CASCADE );
+			}
+		}
+		else {
+			// there need not be a matching row of the target
+			manyToOne.setNotFound( NotFoundAction.IGNORE );
+		}
+		return manyToOne;
 	}
 
 	/**
@@ -3527,7 +3604,7 @@ public class HbmXmlTransformer {
 		target.setOrderColumn( orderColumn );
 
 		if ( index != null ) {
-			// todo : base on order-column
+			// <index/> (legacy form) has no `base` attribute - it is always 0-based
 			if ( isNotEmpty( index.getColumnAttribute() ) ) {
 				orderColumn.setName( index.getColumnAttribute() );
 			}
@@ -3539,7 +3616,6 @@ public class HbmXmlTransformer {
 			}
 		}
 		else if ( listIndex != null ) {
-			// todo : base on order-column
 			if ( isNotEmpty( listIndex.getColumnAttribute() ) ) {
 				orderColumn.setName( listIndex.getColumnAttribute() );
 			}
@@ -3547,6 +3623,18 @@ public class HbmXmlTransformer {
 				orderColumn.setName( listIndex.getColumn().getName() );
 				orderColumn.setNullable( invert( listIndex.getColumn().isNotNull() ) );
 				orderColumn.setColumnDefinition( listIndex.getColumn().getSqlType() );
+			}
+
+			// <list-index base="N"/> indicates the value stored in the index column for the
+			// first element of the list; it defaults to "0" and has no equivalent on
+			// <order-column/> in mapping.xml - it must be transferred as <list-index-base/>
+			// (@org.hibernate.annotations.ListIndexBase) instead.
+			final var base = listIndex.getBase();
+			if ( isNotEmpty( base ) ) {
+				final var baseValue = Integer.parseInt( base );
+				if ( baseValue != 0 ) {
+					target.setListIndexBase( baseValue );
+				}
 			}
 		}
 	}
@@ -4607,7 +4695,7 @@ public class HbmXmlTransformer {
 
 					@Override
 					public List<Serializable> getColumnOrFormula() {
-						return Collections.emptyList();
+						return new ArrayList<>( hbmKeyProperty.getColumn() );
 					}
 
 					@Override
@@ -4712,7 +4800,7 @@ public class HbmXmlTransformer {
 
 					@Override
 					public List<Serializable> getColumnOrFormula() {
-						return Collections.emptyList();
+						return new ArrayList<>( hbmKeyManyToOne.getColumn() );
 					}
 
 					@Override
@@ -5009,6 +5097,11 @@ public class HbmXmlTransformer {
 			}
 			//noinspection deprecation
 			version.setTemporal( TemporalType.TIMESTAMP );
+			if ( hbmTimestamp.getSource() == JaxbHbmTimestampSourceEnum.DB ) {
+				final var updateTimestamp = new JaxbUpdateTimestampImpl();
+				updateTimestamp.setSource( SourceType.DB );
+				version.setUpdateTimestamp( updateTimestamp );
+			}
 			target.getAttributes().setVersion( version );
 		}
 	}

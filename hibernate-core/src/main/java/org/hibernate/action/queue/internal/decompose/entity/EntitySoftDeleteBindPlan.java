@@ -1,6 +1,7 @@
 package org.hibernate.action.queue.internal.decompose.entity;
 
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.engine.internal.TenantIdHelper;
 import org.hibernate.action.queue.spi.bind.BindPlan;
@@ -9,14 +10,15 @@ import org.hibernate.action.queue.spi.bind.JdbcValueBindings;
 import org.hibernate.action.queue.spi.bind.OperationResultChecker;
 import org.hibernate.action.queue.spi.meta.EntityTableDescriptor;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
-import org.hibernate.engine.OptimisticLockStyle;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.entity.mutation.RowLocation;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Map;
 
 /// Specialized BindPlan for soft delete operations.
 ///
@@ -28,23 +30,26 @@ public class EntitySoftDeleteBindPlan implements BindPlan, OperationResultChecke
 	private final EntityTableDescriptor tableDescriptor;
 	private final EntityPersister entityPersister;
 	private final Object identifier;
+	private final boolean applyVersion;
 	private final Object version;
-	private final Object[] loadedState;
-	private final OptimisticLockStyle effectiveOptLockStyle;
+	private final Map<String, Object> optimisticLockBindings;
+	private final RowLocation rowLocation;
 
 	public EntitySoftDeleteBindPlan(
 			EntityTableDescriptor tableDescriptor,
 			EntityPersister entityPersister,
 			Object identifier,
+			boolean applyVersion,
 			Object version,
-			Object[] loadedState,
-			OptimisticLockStyle effectiveOptLockStyle) {
+			Map<String, Object> optimisticLockBindings,
+			@Nonnull RowLocation rowLocation) {
 		this.tableDescriptor = tableDescriptor;
 		this.entityPersister = entityPersister;
 		this.identifier = identifier;
+		this.applyVersion = applyVersion;
 		this.version = version;
-		this.loadedState = loadedState;
-		this.effectiveOptLockStyle = effectiveOptLockStyle;
+		this.optimisticLockBindings = optimisticLockBindings;
+		this.rowLocation = rowLocation;
 	}
 
 	@Override
@@ -58,7 +63,6 @@ public class EntitySoftDeleteBindPlan implements BindPlan, OperationResultChecke
 			FlushOperation flushOperation,
 			SharedSessionContractImplementor session) {
 		TenantIdHelper.validateIdentifierTenant( identifier, entityPersister, session );
-		TenantIdHelper.bindTenantRestriction( entityPersister, flushOperation.getJdbcOperation(), valueBindings, session );
 
 		// NOTE: We do NOT bind the soft delete value or non-deleted restriction here.
 		// These are literal values (e.g., true/false or CURRENT_TIMESTAMP) that are
@@ -68,17 +72,21 @@ public class EntitySoftDeleteBindPlan implements BindPlan, OperationResultChecke
 		breakDownKeyJdbcValue( valueBindings, session );
 
 		// Apply optimistic locking if needed
-		if ( effectiveOptLockStyle == OptimisticLockStyle.VERSION ) {
+		if ( applyVersion ) {
 			applyVersionBasedOptLocking( valueBindings, session );
 		}
-		else if ( effectiveOptLockStyle.isAllOrDirty() ) {
-			applyNonVersionOptLocking( valueBindings, session );
+		else {
+			optimisticLockBindings.forEach( (column, value) ->
+					valueBindings.bindValue( value, column, ParameterUsage.RESTRICT ) );
 		}
 
-		// Apply partitioned selection restrictions if needed
-		if ( entityPersister.hasPartitionedSelectionMapping() && loadedState != null ) {
-			applyPartitionedSelectionRestrictions( valueBindings, session );
-		}
+		entityPersister.getRowLocator().bindRestrictions(
+				rowLocation,
+				tableDescriptor.name(),
+				valueBindings,
+				flushOperation.getJdbcOperation(),
+				session
+		);
 	}
 
 	private void breakDownKeyJdbcValue(
@@ -104,7 +112,7 @@ public class EntitySoftDeleteBindPlan implements BindPlan, OperationResultChecke
 		if ( versionMapping == null ) {
 			return;
 		}
-		if ( tableDescriptor.name().equals( versionMapping.getContainingTableExpression() ) ) {
+		if ( tableDescriptor.name().equals( entityPersister.physicalTableNameForMutation( versionMapping ) ) ) {
 			versionMapping.decompose(
 					version,
 					0,
@@ -119,71 +127,6 @@ public class EntitySoftDeleteBindPlan implements BindPlan, OperationResultChecke
 					},
 					session
 			);
-		}
-	}
-
-	protected void applyNonVersionOptLocking(
-			JdbcValueBindings jdbcValueBindings,
-			SharedSessionContractImplementor session) {
-		if ( loadedState == null ) {
-			throw new IllegalStateException( "This should never happen based on previous handling" );
-		}
-
-		final boolean[] versionability = entityPersister.getPropertyVersionability();
-		for ( int i = 0; i < tableDescriptor.attributes().size(); i++ ) {
-			var attribute = tableDescriptor.attributes().get( i );
-			if ( !versionability[attribute.getStateArrayPosition()] ) {
-				continue;
-			}
-			var loadedValue = loadedState[attribute.getStateArrayPosition()];
-			attribute.decompose(
-					loadedValue,
-					(valueIndex, jdbcValue, selectableMapping) -> {
-						if ( !selectableMapping.isFormula() && jdbcValue != null ) {
-							jdbcValueBindings.bindValue(
-									jdbcValue,
-									selectableMapping.getSelectionExpression(),
-									ParameterUsage.RESTRICT
-							);
-						}
-					},
-					session
-			);
-		}
-	}
-
-	protected void applyPartitionedSelectionRestrictions(
-			JdbcValueBindings jdbcValueBindings,
-			SharedSessionContractImplementor session) {
-		for ( int i = 0; i < tableDescriptor.attributes().size(); i++ ) {
-			var attribute = tableDescriptor.attributes().get( i );
-
-			attribute.forEachSelectable( (selectionIndex, selectableMapping) -> {
-				if ( selectableMapping.isPartitioned() ) {
-					final String tableNameForMutation = entityPersister.physicalTableNameForMutation( selectableMapping );
-					final Object value = loadedState != null
-							? loadedState[attribute.getStateArrayPosition()]
-							: null;
-					if ( value != null ) {
-						attribute.decompose(
-								value,
-								0,
-								jdbcValueBindings,
-								null,
-								(valueIndex, bindings, noop, jdbcValue, selectable) -> {
-									if ( selectable.isPartitioned() ) {
-										bindings.bindValue(
-												jdbcValue,
-												( selectable.getSelectionExpression() ),
-												ParameterUsage.RESTRICT
-										);
-									}
-								},
-								session
-						);
-					}
-				}
-			} );
 		}
 	}
 

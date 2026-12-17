@@ -35,7 +35,7 @@ public class PostgreSQLJsonObjectAggFunction extends JsonObjectAggFunction {
 		}
 		else {
 			if ( arguments.uniqueKeysBehavior() == JsonObjectAggUniqueKeysBehavior.WITH ) {
-				throw new QueryException( "Can't emulate json_objectagg 'with unique keys' clause." );
+				throw new QueryException( "Can't emulate json_objectagg 'with unique keys' clause.", (String) null );
 			}
 			final String jsonTypeName = translator.getSessionFactory().getTypeConfiguration().getDdlTypeRegistry()
 					.getTypeName( SqlTypes.JSON, translator.getSessionFactory().getJdbcServices().getDialect() );
@@ -48,16 +48,16 @@ public class PostgreSQLJsonObjectAggFunction extends JsonObjectAggFunction {
 			sqlAppender.appendSql( ')' );
 
 			if ( filter != null ) {
-				translator.getCurrentClauseStack().push( Clause.WHERE );
-				sqlAppender.appendSql( " filter (where " );
-				filter.accept( translator );
-				if ( arguments.nullBehavior() != JsonNullBehavior.NULL ) {
-					sqlAppender.appendSql( " and " );
-					arguments.value().accept( translator );
-					sqlAppender.appendSql( " is not null" );
-				}
-				sqlAppender.appendSql( ')' );
-				translator.getCurrentClauseStack().pop();
+				translator.withClause( Clause.WHERE, () -> {
+					sqlAppender.appendSql( " filter (where " );
+					filter.accept( translator );
+					if ( arguments.nullBehavior() != JsonNullBehavior.NULL ) {
+						sqlAppender.appendSql( " and " );
+						arguments.value().accept( translator );
+						sqlAppender.appendSql( " is not null" );
+					}
+					sqlAppender.appendSql( ')' );
+				} );
 			}
 			else if ( arguments.nullBehavior() != JsonNullBehavior.NULL ) {
 				sqlAppender.appendSql( " filter (where " );

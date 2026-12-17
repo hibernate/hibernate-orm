@@ -143,6 +143,16 @@ public class UnifiedAnyDiscriminatorConverter<O,R> extends DiscriminatorConverte
 	@Nonnull
 	@Override
 	public DiscriminatorValueDetails getDetailsForEntityName(@Nonnull String entityName) {
+		final var details = findDetailsForEntityName( entityName );
+		if ( details == null ) {
+			throw new HibernateException( "Cannot determine discriminator value from entity-name (" + discriminatorRole.getFullPath() + ") : " + entityName );
+		}
+		return details;
+	}
+
+	@Nullable
+	@Override
+	public DiscriminatorValueDetails findDetailsForEntityName(@Nonnull String entityName) {
 		final var existing = detailsByEntityName.get( entityName );
 		if ( existing != null ) {
 			return existing;
@@ -159,7 +169,7 @@ public class UnifiedAnyDiscriminatorConverter<O,R> extends DiscriminatorConverte
 			return register( DiscriminatorValue.of( discriminatorValue ), entityMapping );
 		}
 
-		throw new HibernateException( "Cannot determine discriminator value from entity-name (" + discriminatorRole.getFullPath() + ") : " + entityName );
+		return null;
 	}
 
 	@Override

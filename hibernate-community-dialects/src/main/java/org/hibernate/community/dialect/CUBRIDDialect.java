@@ -48,7 +48,14 @@ import java.util.TimeZone;
 
 import org.hibernate.boot.model.FunctionContributions;
 import org.hibernate.boot.model.TypeContributions;
+import org.hibernate.community.dialect.aggregate.internal.CUBRIDAggregateSupport;
 import org.hibernate.community.dialect.function.CUBRIDExtractFunction;
+import org.hibernate.community.dialect.function.json.CUBRIDJsonArrayAggFunction;
+import org.hibernate.community.dialect.function.json.CUBRIDJsonArrayFunction;
+import org.hibernate.community.dialect.function.json.CUBRIDJsonExistsFunction;
+import org.hibernate.community.dialect.function.json.CUBRIDJsonObjectAggFunction;
+import org.hibernate.community.dialect.function.json.CUBRIDJsonObjectFunction;
+import org.hibernate.community.dialect.function.json.CUBRIDJsonValueFunction;
 import org.hibernate.community.dialect.identity.internal.CUBRIDIdentityColumnSupport;
 import org.hibernate.community.dialect.sequence.CUBRIDSequenceSupport;
 import org.hibernate.dialect.DatabaseVersion;
@@ -63,6 +70,8 @@ import org.hibernate.dialect.type.spi.ObjectNullBindingStrategy;
 import org.hibernate.dialect.type.spi.SizeStrategy;
 import org.hibernate.dialect.type.spi.StandardSizeStrategy;
 import org.hibernate.dialect.type.spi.TimeZoneSupport;
+import org.hibernate.dialect.aggregate.spi.AggregateSupport;
+import org.hibernate.dialect.aggregate.spi.FunctionalDependencyAnalysisSupport;
 import org.hibernate.dialect.function.CommonFunctionFactory;
 import org.hibernate.dialect.function.TruncFunction;
 import org.hibernate.dialect.identity.spi.IdentityColumnSupport;
@@ -119,6 +128,7 @@ import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
 import org.hibernate.type.descriptor.jdbc.BasicBinder;
 import org.hibernate.type.descriptor.jdbc.BlobJdbcType;
 import org.hibernate.type.descriptor.jdbc.ClobJdbcType;
@@ -570,7 +580,9 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public int getPreferredSqlTypeCodeForBoolean() {
-		return Types.SMALLINT;
+		//'bit' here is the JDBC type code, not CUBRID's fixed-length bit string:
+		//it keeps the boolean JdbcType, which SMALLINT would replace, and the column stays smallint
+		return Types.BIT;
 	}
 
 	@Override
@@ -672,6 +684,18 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 		functionFactory.windowFunctions();
 		functionFactory.hypotheticalOrderedSetAggregates_windowEmulation();
 
+		functionFactory.jsonQuery_mysql();
+		functionFactory.jsonSet_mysql();
+		functionFactory.jsonRemove_mysql();
+		functionFactory.jsonReplace_mysql();
+		functionFactory.jsonInsert_mysql();
+		functionFactory.jsonMergepatch_mysql();
+		functionFactory.jsonArrayAppend_mysql();
+		functionFactory.jsonArrayInsert_mysql();
+		functionFactory.jsonTable_mysql();
+
+		functionFactory.generateSeries_recursive( getMaximumSeriesSize(), false, false );
+
 		final SqmFunctionRegistry functionRegistry = functionContributions.getFunctionRegistry();
 		final TypeConfiguration typeConfiguration = functionContributions.getTypeConfiguration();
 		//CUBRID rejects extract(millisecond from <time>), so handle the TIME case separately
@@ -683,6 +707,23 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 				.setInvariantType( typeConfiguration.getBasicTypeRegistry().resolve( StandardBasicTypes.LOCAL_TIME ) )
 				.setUseParenthesesWhenNoArgs( false )
 				.register();
+
+		functionRegistry.register( "json_value", new CUBRIDJsonValueFunction( typeConfiguration ) );
+		functionRegistry.register( "json_exists", new CUBRIDJsonExistsFunction( typeConfiguration ) );
+		functionRegistry.register( "json_object", new CUBRIDJsonObjectFunction( typeConfiguration ) );
+		functionRegistry.register( "json_array", new CUBRIDJsonArrayFunction( typeConfiguration ) );
+		functionRegistry.register( "json_arrayagg", new CUBRIDJsonArrayAggFunction( typeConfiguration ) );
+		functionRegistry.register( "json_objectagg", new CUBRIDJsonObjectAggFunction( typeConfiguration ) );
+	}
+
+	/**
+	 * CUBRID doesn't support the {@code generate_series} function or {@code lateral} recursive CTEs,
+	 * so it has to be emulated with a top level recursive CTE which requires an upper bound on the amount
+	 * of elements that the series can return.
+	 */
+	protected int getMaximumSeriesSize() {
+		//the default of cte_max_recursions
+		return 2000;
 	}
 
 	@Override
@@ -839,9 +880,26 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 	}
 
 	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public AggregateSupport getAggregateSupport() {
+		return CUBRIDAggregateSupport.INSTANCE;
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public FunctionalDependencyAnalysisSupport getFunctionalDependencyAnalysisSupport() {
+		//CUBRID does not analyze functional dependency, but by default (only_full_group_by=no)
+		//it accepts columns that are not in the group by clause
+		return FunctionalDependencyAnalysisSupport.TABLE_GROUP_AND_CONSTANTS;
+	}
+
+	@Override
 	public CteSupport getCteSupport() {
 		return CteSupport.builder()
-				.placement( CteSupport.Placement.SUBQUERY )
+				//CUBRID accepts a WITH clause in a subquery, but not one whose CTE references the outer query,
+				//and with SUBQUERY Hibernate hoists such a CTE to the top of the statement, out of that query's
+				//scope; with TOP_LEVEL it inlines the CTE as a derived table instead
+				.placement( CteSupport.Placement.TOP_LEVEL )
 				.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
 				.mutationFeatures( CteSupport.MutationFeature.NON_QUERY )
 				.build();
@@ -1116,10 +1174,10 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 			case HOUR -> "(" + wholeSecondDiff( fromTemporalType, toTemporalType ) + "/3600)";
 			case MINUTE -> "(" + wholeSecondDiff( fromTemporalType, toTemporalType ) + "/60)";
 			case SECOND -> wholeSecondDiff( fromTemporalType, toTemporalType );
-			//a sub-second difference cannot be computed portably: current_timestamp is a second-precision
-			//TIMESTAMP and extract(millisecond) rejects it, so the sub-second digits are always 0 here
-			case NATIVE -> "(" + wholeSecondDiff( fromTemporalType, toTemporalType ) + "*1e3)";
-			case NANOSECOND -> "(" + wholeSecondDiff( fromTemporalType, toTemporalType ) + "*1e9)";
+			case NATIVE -> "(" + wholeSecondDiff( fromTemporalType, toTemporalType ) + "*1e3"
+					+ millisecondDiff( fromTemporalType, toTemporalType ) + ")";
+			case NANOSECOND -> "(cast((" + wholeSecondDiff( fromTemporalType, toTemporalType ) + "*1e3"
+					+ millisecondDiff( fromTemporalType, toTemporalType ) + ") as bigint)*1000000)";
 			default -> throw new SemanticException( "unsupported temporal unit for CUBRID: " + unit );
 		};
 	}
@@ -1138,7 +1196,7 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 		String separator = "";
 		if ( spansWholeDays ) {
 			//note: datediff() is backwards on CUBRID and ignores the time component
-			pattern.append( "datediff(?3,?2)*86400" );
+			pattern.append( "cast(datediff(?3,?2) as bigint)*86400" );
 			separator = "+";
 		}
 		if ( toHasTimeOfDay ) {
@@ -1151,6 +1209,22 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 			pattern.append( "-time_to_sec(?2)" );
 		}
 		return pattern.append( ")" ).toString();
+	}
+
+	/**
+	 * Renders the sub-second part of the difference between {@code ?2} (from) and {@code ?3} (to) in
+	 * milliseconds. CUBRID rejects {@code extract(millisecond)} on a TIMESTAMP, so each operand is cast to
+	 * DATETIME first; a TIME is left out because CUBRID's TIME has no sub-second digits to contribute.
+	 */
+	private static String millisecondDiff(TemporalType fromTemporalType, TemporalType toTemporalType) {
+		final StringBuilder pattern = new StringBuilder();
+		if ( toTemporalType != TemporalType.TIME ) {
+			pattern.append( "+extract(millisecond from cast(?3 as datetime))" );
+		}
+		if ( fromTemporalType != TemporalType.TIME ) {
+			pattern.append( "-extract(millisecond from cast(?2 as datetime))" );
+		}
+		return pattern.toString();
 	}
 
 	@Override
@@ -1173,8 +1247,11 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 				Integer scale,
 				Long length) {
 			final Size size = super.resolveSize( jdbcType, javaType, precision, scale, length );
+			final JdbcType elementJdbcType = jdbcType instanceof ArrayJdbcType arrayJdbcType
+				? arrayJdbcType.getElementJdbcType()
+				: jdbcType;
 			//CUBRID measures 'bit'/'bit varying' length in bits, so scale the byte length up to bits
-			final int ddlTypeCode = jdbcType.getDdlTypeCode();
+			final int ddlTypeCode = elementJdbcType.getDdlTypeCode();
 			if ( ( ddlTypeCode == BINARY || ddlTypeCode == VARBINARY || ddlTypeCode == LONGVARBINARY )
 					&& size.getLength() != null ) {
 				size.setLength( size.getLength() * 8 );

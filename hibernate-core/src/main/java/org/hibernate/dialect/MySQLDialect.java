@@ -1,7 +1,10 @@
 package org.hibernate.dialect;
 
+import org.hibernate.dialect.encryption.internal.MySQLKeyRotationSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
 
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -12,7 +15,10 @@ import org.hibernate.dialect.temporaltype.spi.TemporalFormatSupport;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTemporalSupport;
 
+import org.hibernate.boot.spi.MetadataBuildingContext;
+import org.hibernate.dialect.type.internal.StandardTemporalPreservations;
 import org.hibernate.dialect.type.spi.DdlTypeBuilder;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
 
 import org.hibernate.dialect.type.spi.StandardDdlTypes;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
@@ -129,17 +135,17 @@ import org.hibernate.type.NullType;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
 import org.hibernate.type.descriptor.jdbc.EnumJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.descriptor.jdbc.NullJdbcType;
 import org.hibernate.type.descriptor.jdbc.OrdinalEnumJdbcType;
+import org.hibernate.type.descriptor.jdbc.TimeUtcAsLocalTimeJdbcType;
+import org.hibernate.type.descriptor.jdbc.TimestampUtcAsJdbcTimestampJdbcType;
 import org.hibernate.type.descriptor.jdbc.spi.JdbcTypeRegistry;
 
 import java.sql.SQLException;
 import java.sql.Types;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.time.temporal.TemporalAccessor;
 import java.util.Calendar;
@@ -166,8 +172,6 @@ import static org.hibernate.type.SqlTypes.BOOLEAN;
 import static org.hibernate.type.SqlTypes.CHAR;
 import static org.hibernate.type.SqlTypes.CLOB;
 import static org.hibernate.type.SqlTypes.DECIMAL;
-import static org.hibernate.type.SqlTypes.DOUBLE;
-import static org.hibernate.type.SqlTypes.FLOAT;
 import static org.hibernate.type.SqlTypes.GEOMETRY;
 import static org.hibernate.type.SqlTypes.INTEGER;
 import static org.hibernate.type.SqlTypes.JSON;
@@ -178,7 +182,6 @@ import static org.hibernate.type.SqlTypes.NCHAR;
 import static org.hibernate.type.SqlTypes.NCLOB;
 import static org.hibernate.type.SqlTypes.NUMERIC;
 import static org.hibernate.type.SqlTypes.NVARCHAR;
-import static org.hibernate.type.SqlTypes.REAL;
 import static org.hibernate.type.SqlTypes.SMALLINT;
 import static org.hibernate.type.SqlTypes.TIMESTAMP;
 import static org.hibernate.type.SqlTypes.TIMESTAMP_WITH_TIMEZONE;
@@ -207,8 +210,6 @@ import static org.hibernate.dialect.literal.spi.ZeroOffsetLiteralStyle.NUMERIC_O
 /// @since 8.0
 @SPI({ USE, IMPLEMENT })
 public class MySQLDialect extends Dialect implements CurrentTemporalSupport, TemporalFormatSupport, TemporalOperationSupport {
-	private static final DirectJavaTimeJdbcSupport DIRECT_JAVA_TIME_JDBC_SUPPORT =
-			DirectJavaTimeJdbcSupports.of( LocalDate.class, LocalTime.class, LocalDateTime.class );
 
 	private final org.hibernate.dialect.unique.spi.UniqueDelegate uniqueDelegate =
 			new org.hibernate.dialect.unique.spi.DelegatingUniqueDelegate(
@@ -226,7 +227,7 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 
 	@Override
 	public DirectJavaTimeJdbcSupport getDirectJavaTimeJdbcSupport() {
-		return DIRECT_JAVA_TIME_JDBC_SUPPORT;
+		return DirectJavaTimeJdbcSupports.local();
 	}
 
 
@@ -266,23 +267,15 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 				Integer precision,
 				Integer scale,
 				Long length) {
-			switch ( jdbcType.getDdlTypeCode() ) {
+			final JdbcType elementJdbcType = jdbcType instanceof ArrayJdbcType arrayJdbcType
+				? arrayJdbcType.getElementJdbcType()
+				: jdbcType;
+			switch ( elementJdbcType.getDdlTypeCode() ) {
 				case BIT:
 					// MySQL allows BIT with a length up to 64 (less the default length 255)
 					if ( length != null ) {
 						return Size.length( Math.min( Math.max( length, 1 ), 64 ) );
 					}
-				case FLOAT:
-				case DOUBLE:
-				case REAL:
-					//MySQL doesn't let you cast to DOUBLE/FLOAT
-					//but don't just return 'decimal' because
-					//the default scale is 0 (no decimal places)
-					Size size = super.resolveSize( jdbcType, javaType, precision, scale, length );
-					//cast() on MySQL does not behave sensibly if
-					//we set scale > 20
-					size.setScale( Math.min( size.getPrecision(), 20 ) );
-					return size;
 				case BLOB:
 				case NCLOB:
 				case CLOB:
@@ -301,9 +294,15 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 
 	private final int maxVarcharLength;
 	private final int maxVarbinaryLength;
+	private final CteSupport cteSupport;
+	private final MutationSyntaxSupport mutationSyntaxSupport = MutationSyntaxSupport.builder()
+			.capability( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE )
+			.capability( MutationKind.DELETE, MutationSyntaxCapability.JOIN )
+			.build();
 	private final TypeSizingProfile typeSizingProfile;
 
 	private final boolean noBackslashEscapesEnabled;
+	private final boolean foreignKeysInServer;
 
 	@SPI( IMPLEMENT )
 	public MySQLDialect() {
@@ -325,8 +324,15 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 	@SPI( IMPLEMENT )
 	public MySQLDialect(DatabaseVersion version, MySQLServerConfiguration serverConfiguration) {
 		super( version );
-		maxVarcharLength = maxVarcharLength( getMySQLVersion(), serverConfiguration.getBytesPerCharacter() ); //conservative assumption
-		maxVarbinaryLength = maxVarbinaryLength( getMySQLVersion() );
+		final DatabaseVersion mysqlVersion = getMySQLVersion();
+		maxVarcharLength = maxVarcharLength( mysqlVersion, serverConfiguration.getBytesPerCharacter() ); //conservative assumption
+		maxVarbinaryLength = maxVarbinaryLength( mysqlVersion );
+		cteSupport = CteSupport.builder()
+				.recursiveFeature(
+						CteSupport.RecursiveFeature.RECURSIVE,
+						mysqlVersion.isSameOrAfter( 8, 0, 14 )
+				)
+				.build();
 		typeSizingProfile = TypeSizingProfile.builder( super.getTypeSizingProfile() )
 				.defaultLobLength( Length.LONG32 )
 				.floatPrecision( 23 )
@@ -335,6 +341,7 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 				.maxVarbinaryLength( maxVarbinaryLength ).maxVarbinaryCapacity( maxVarbinaryLength )
 				.build();
 		noBackslashEscapesEnabled = serverConfiguration.isNoBackslashEscapesEnabled();
+		foreignKeysInServer = serverConfiguration.isForeignKeysInServer();
 		storageEngine = createStorageEngine( serverConfiguration.getConfiguredStorageEngine() );
 		schemaDropSupport = new SchemaDropSupport(
 				List.of(),
@@ -444,13 +451,6 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 			case BOOLEAN, BIT -> "unsigned";
 			// MySQL doesn't let you cast to INTEGER/BIGINT/TINYINT
 			case TINYINT, SMALLINT, INTEGER, BIGINT -> "signed";
-			// MySQL doesn't let you cast to DOUBLE/FLOAT
-			// but don't just return 'decimal' because
-			// the default scale is 0 (no decimal places)
-			case FLOAT, REAL, DOUBLE -> getMySQLVersion().isSameOrAfter( 8, 0, 17 )
-					// In newer versions of MySQL, casting to float/double is supported
-					? super.castType( sqlTypeCode )
-					: "decimal($p,$s)";
 			// MySQL doesn't let you cast to TEXT/LONGTEXT
 			case CHAR, VARCHAR, LONG32VARCHAR, CLOB -> "char";
 			case NCHAR, NVARCHAR, LONG32NVARCHAR, NCLOB -> "char character set utf8mb4";
@@ -517,7 +517,7 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 		final var varbinaryBuilder =
 				StandardDdlTypes.builder( VARBINARY, columnType( BLOB ), this )
 						.lobKind( DdlTypeBuilder.LobKind.BIGGEST )
-						.castTypeNamePattern( columnType( BINARY ) )
+						.castTypeNamePattern( castType( VARBINARY ) )
 						.castTypeName( castType( BINARY ) )
 						.withTypeCapacity( getTypeSizingProfile().maxVarbinaryLength(), "varbinary($l)" )
 						.withTypeCapacity( maxMediumLobLen, "mediumblob" );
@@ -571,6 +571,12 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 		return MySQLAggregateSupport.forMySQL( this );
 	}
 
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public KeyRotationSupport getKeyRotationSupport() {
+		return MySQLKeyRotationSupport.INSTANCE;
+	}
+
 	private static int maxVarbinaryLength(DatabaseVersion version) {
 		return 65_535;
 	}
@@ -586,6 +592,18 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 
 	public boolean isNoBackslashEscapesEnabled() {
 		return noBackslashEscapesEnabled;
+	}
+
+	/**
+	 * Whether foreign keys are enforced by the server rather than natively by InnoDB,
+	 * that is, whether {@code @@innodb_native_foreign_keys} is {@code OFF}.
+	 * <p>
+	 * The server-level implementation does not yet fully support circular cascade deletes.
+	 *
+	 * @see org.hibernate.cfg.DialectSpecificSettings#MYSQL_FOREIGN_KEYS_IN_SERVER
+	 */
+	public boolean isForeignKeysInServer() {
+		return foreignKeysInServer;
 	}
 
 	@Override
@@ -719,6 +737,12 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 		functionFactory.format_dateFormat();
 		functionFactory.makedateMaketime();
 		functionFactory.localtimeLocaltimestamp();
+		// The generic registration uses bare localtimestamp, whose precision is
+		// only seconds on MySQL. Database-generated versions need microseconds.
+		functionRegistry.patternDescriptorBuilder( "local_datetime", getCurrentTemporalSupport().currentLocalTimestamp() )
+				.setInvariantType( basicTypeRegistry.resolve( StandardBasicTypes.LOCAL_DATE_TIME ) )
+				.setExactArgumentCount( 0 )
+				.register();
 
 		// pi() produces a value with 7 digits unless we're explicit
 		functionRegistry.patternDescriptorBuilder( "pi", "cast(pi() as double)" )
@@ -803,6 +827,9 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 		jdbcTypeRegistry.addDescriptorIfAbsent( SqlTypes.JSON, MySQLJdbcTypes.castingJson() );
 		jdbcTypeRegistry.addTypeConstructorIfAbsent( MySQLJdbcTypes.castingJsonArrayConstructor() );
 
+		// Custom VARBINARY type that allows casting with a size
+		typeContributions.contributeJdbcType( MySQLJdbcTypes.varbinary() );
+
 		// MySQL requires a custom binder for binding untyped nulls with the NULL type
 		typeContributions.contributeJdbcType( NullJdbcType.INSTANCE );
 
@@ -818,6 +845,74 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 
 		jdbcTypeRegistry.addDescriptor( EnumJdbcType.INSTANCE );
 		jdbcTypeRegistry.addDescriptor( OrdinalEnumJdbcType.INSTANCE );
+
+		if ( serviceRegistry != null && MetadataBuildingContext.isTemporalPreservationEnabled( serviceRegistry ) ) {
+			// The time of an OffsetTime at UTC is exchanged with the driver as a LocalTime.
+			// Passing through a java.sql.Time stores a time which depends on the default
+			// time zone of the JVM, which is left as it is when preservation is disabled.
+			jdbcTypeRegistry.addDescriptor( TimeUtcAsLocalTimeJdbcType.INSTANCE );
+		}
+	}
+
+	/// What has been established for MySQL with MySQL Connector/J.
+	///
+	/// A date or a date and time is exchanged with the driver directly, and
+	/// is qualified from the first day of the documented range of the DATE
+	/// and DATETIME types. There is no column type which denotes an instant:
+	/// an `Instant`, and the instant of an `OffsetDateTime` or `ZonedDateTime`,
+	/// is stored in a DATETIME column as its date and time at UTC, by
+	/// convention. It passes through a [java.sql.Timestamp], which stores the
+	/// date of the Julian calendar before 15 October 1582, and reads a stored
+	/// date before then as the date ten days later, so only values from 1583
+	/// are qualified. The time of an `OffsetTime` at UTC is exchanged as a
+	/// `LocalTime`.
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public TemporalPreservation getTemporalPreservation(JavaType<?> javaType, JdbcType jdbcType) {
+		return mySqlFamilyTemporalPreservation( javaType, jdbcType );
+	}
+
+	/// The assessment shared by MySQL and MariaDB, each of which has been
+	/// established to behave this way with its own JDBC driver.
+	static TemporalPreservation mySqlFamilyTemporalPreservation(JavaType<?> javaType, JdbcType jdbcType) {
+		var preservation = StandardTemporalPreservations.directLocal(
+				javaType,
+				jdbcType,
+				StandardTemporalPreservations.MYSQL_SUPPORTED_START
+		);
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.directLocalTime( javaType, jdbcType );
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.instant(
+					javaType,
+					jdbcType,
+					TimestampUtcAsJdbcTimestampJdbcType.class,
+					TemporalPreservation.InstantBasis.UTC_CONVENTION,
+					StandardTemporalPreservations.TIMESTAMP_READ_SAFE_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// stored the way an Instant is: the column keeps the instant and nothing else
+			preservation = StandardTemporalPreservations.offsetOrZoned(
+					javaType,
+					jdbcType,
+					TimestampUtcAsJdbcTimestampJdbcType.class,
+					TemporalPreservation.Level.UNSUPPORTED,
+					TemporalPreservation.InstantBasis.UTC_CONVENTION,
+					StandardTemporalPreservations.TIMESTAMP_READ_SAFE_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// stored as its time of day at UTC, in a column which keeps nothing else
+			preservation = StandardTemporalPreservations.offsetTime(
+					javaType,
+					jdbcType,
+					TimeUtcAsLocalTimeJdbcType.class,
+					TemporalPreservation.Level.UNSUPPORTED
+			);
+		}
+		return preservation;
 	}
 
 	@Override
@@ -868,6 +963,11 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 	@SPI({ USE, IMPLEMENT })
 	public String currentTimestamp() {
 		return "current_timestamp(6)";
+	}
+
+	@Override
+	public String currentUtcTimestamp() {
+		return "utc_timestamp(6)";
 	}
 
 	// for consistency, we could do this: but I decided not to
@@ -1087,6 +1187,12 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 
 	@Override
 	@SPI({ USE, IMPLEMENT })
+	public String dropIndexCommand(String table, String name, String qualifiedName, boolean online) {
+		return "drop index " + name + " on " + table;
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
 	public IndexNameQualification nameQualification() {
 		return IndexNameQualification.UNQUALIFIED;
 	}
@@ -1220,12 +1326,20 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 	}
 
 	@Override
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.builder( super.getArithmeticSupport() )
+				.integerDivisionForm( ArithmeticSupport.IntegerDivisionForm.DIV_OPERATOR )
+				.build();
+	}
+
+	@Override
 	public PredicateSupport getPredicateSupport() {
 		return PredicateSupport.builder( super.getPredicateSupport() )
 				.capabilities(
 						PredicateSupport.Capability.DISTINCT_FROM,
 						PredicateSupport.Capability.TRUTHNESS
 				)
+				.capability( PredicateSupport.Capability.BOOLEAN_EXPRESSION, true )
 				.build();
 	}
 
@@ -1318,6 +1432,12 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 	}
 
 	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public boolean supportsNestedCollectionFetch() {
+		return true;
+	}
+
+	@Override
 	@SPI({ USE, IMPLEMENT })
 	public boolean supportsOnDeleteAction(org.hibernate.annotations.OnDeleteAction action) {
 		return storageEngine.supportsOnDeleteAction( action );
@@ -1353,6 +1473,13 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 	@SPI({ USE, IMPLEMENT })
 	public void appendLiteral(SqlAppender appender, String literal) {
 		appender.appendSql( '\'' );
+		appendLiteralContent( appender, literal );
+		appender.appendSql( '\'' );
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public void appendLiteralContent(SqlAppender appender, String literal) {
 		for ( int i = 0; i < literal.length(); i++ ) {
 			final char c = literal.charAt( i );
 			switch ( c ) {
@@ -1368,7 +1495,6 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 			}
 			appender.appendSql( c );
 		}
-		appender.appendSql( '\'' );
 	}
 
 	@Override
@@ -1493,12 +1619,7 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 
 	@Override
 	public CteSupport getCteSupport() {
-		return CteSupport.builder()
-				.recursiveFeature(
-						CteSupport.RecursiveFeature.RECURSIVE,
-						getMySQLVersion().isSameOrAfter( 8, 0, 14 )
-				)
-				.build();
+		return cteSupport;
 	}
 
 	@Override
@@ -1562,10 +1683,7 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 
 	@Override
 	public MutationSyntaxSupport getMutationSyntaxSupport() {
-		return MutationSyntaxSupport.builder()
-				.capability( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE )
-				.capability( MutationKind.DELETE, MutationSyntaxCapability.JOIN )
-				.build();
+		return mutationSyntaxSupport;
 	}
 
 	@Override

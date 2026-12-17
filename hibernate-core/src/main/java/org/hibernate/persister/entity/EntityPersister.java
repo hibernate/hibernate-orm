@@ -3,6 +3,7 @@ package org.hibernate.persister.entity;
 import jakarta.persistence.Entity;
 import jakarta.annotation.Nullable;
 import jakarta.annotation.Nonnull;
+import org.hibernate.Hibernate;
 import org.hibernate.HibernateException;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.engine.internal.EntityCacheRestrictions;
@@ -45,8 +46,11 @@ import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.internal.InFlightEntityMappingType;
 import org.hibernate.metamodel.spi.EntityRepresentationStrategy;
 import org.hibernate.persister.entity.mutation.DeleteCoordinator;
+import org.hibernate.persister.entity.mutation.EntityAuditSupport;
+import org.hibernate.persister.entity.mutation.HistoryRevisionWriter;
 import org.hibernate.persister.entity.mutation.EntityMutationTarget;
 import org.hibernate.persister.entity.mutation.InsertCoordinator;
+import org.hibernate.persister.entity.mutation.RowLocator;
 import org.hibernate.persister.entity.mutation.UpdateCoordinator;
 import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.persister.filter.internal.TableGroupFilterAliasGenerator;
@@ -220,6 +224,15 @@ public interface EntityPersister extends EntityMappingType, EntityMutationTarget
 	 */
 	@Nullable
 	SqmMultiTableMutationStrategy getSqmMultiTableMutationStrategy();
+
+	/**
+	 * The strategy for deletes that also need to modify collection tables,
+	 * even when the owner itself is mapped to a single table.
+	 */
+	@Nullable
+	default SqmMultiTableMutationStrategy getSqmMultiTableDeleteStrategy() {
+		return getSqmMultiTableMutationStrategy();
+	}
 
 	@Nullable
 	SqmMultiTableInsertStrategy getSqmMultiTableInsertStrategy();
@@ -417,6 +430,16 @@ public interface EntityPersister extends EntityMappingType, EntityMutationTarget
 	 * @return True if the entity is considered mutable; false otherwise.
 	 */
 	boolean isMutable();
+
+	/**
+	 * Determine whether instances of this entity are loaded by a named query
+	 * supplied by the application, instead of by SQL which Hibernate generates.
+	 *
+	 * @since 8.0
+	 */
+	default boolean hasNamedQueryLoader() {
+		return false;
+	}
 
 	/**
 	 * Determine whether the entity is inherited one or more other entities.
@@ -781,6 +804,21 @@ public interface EntityPersister extends EntityMappingType, EntityMutationTarget
 		);
 	}
 
+	/// The shared audit mutation plans for this entity, if it is audited.
+	@Nullable
+	default EntityAuditSupport getEntityAuditSupport() {
+		return getAuditMapping() == null ? null : new EntityAuditSupport( this, getFactory() );
+	}
+
+	/// The writer of revisions of this entity, if its revisions are held in a
+	/// separate history table.
+	@Nullable
+	default HistoryRevisionWriter getHistoryRevisionWriter() {
+		final var temporalMapping = getTemporalMapping();
+		return temporalMapping == null || temporalMapping.getCopiedColumns( getIdentifierTableName() ).isEmpty() ? null
+				: new HistoryRevisionWriter( this, getFactory() );
+	}
+
 	/**
 	 * Get the insert coordinator instance.
 	 *
@@ -1012,9 +1050,31 @@ public interface EntityPersister extends EntityMappingType, EntityMutationTarget
 	@Nullable
 	Object[] getDatabaseSnapshot(@Nonnull Object id, @Nonnull SharedSessionContractImplementor session) throws HibernateException;
 
+	/// Initialize the attributes needed to insert a complete revision.
+	default void initializeLazyProperties(
+			@Nonnull Object entity,
+			@Nonnull List<AttributeMapping> attributes,
+			@Nonnull SharedSessionContractImplementor session) {
+		for ( var attribute : attributes ) {
+			Hibernate.initializeProperty( entity, attribute.getAttributeName() );
+		}
+	}
+
 	@Nullable
 	default TenantIdLoader getTenantIdLoader() {
 		return null;
+	}
+
+	/// Locates the row of an instance of this entity in each of its tables,
+	/// and in each of its auxiliary tables, when the row is updated or
+	/// deleted, by restrictions which apply in addition to the identifier
+	/// of the instance.
+	///
+	/// @since 8.0
+	@Incubating(since = "8.0")
+	@Nonnull
+	default RowLocator getRowLocator() {
+		return RowLocator.create( this, restrictions -> {} );
 	}
 
 	@Nullable

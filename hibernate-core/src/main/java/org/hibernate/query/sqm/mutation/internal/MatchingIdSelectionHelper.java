@@ -11,8 +11,6 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
-import org.hibernate.metamodel.mapping.PluralAttributeMapping;
-import org.hibernate.metamodel.mapping.ValuedModelPart;
 import org.hibernate.metamodel.model.domain.EntityDomainType;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.spi.QueryParameterImplementor;
@@ -28,7 +26,6 @@ import org.hibernate.query.sqm.sql.spi.SqmTranslator;
 import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
 import org.hibernate.query.sqm.sql.internal.SqlAstQueryPartProcessingStateImpl;
 import org.hibernate.query.sqm.tree.spi.SqmDeleteOrUpdateStatement;
-import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.from.SqmFromClause;
 import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
@@ -89,6 +86,7 @@ public class MatchingIdSelectionHelper {
 
 		final TableGroup mutatingTableGroup = sqmConverter.getMutatingTableGroup();
 		idSelectionQuery.getFromClause().addRoot( mutatingTableGroup );
+		idSelectionQuery.getSelectClause().makeDistinct( mutatingTableGroup.hasRealJoins() );
 
 		final List<DomainResult<?>> domainResults = new ArrayList<>();
 		sqmConverter.getProcessingStateStack().push(
@@ -173,32 +171,6 @@ public class MatchingIdSelectionHelper {
 						.getEntityDescriptor( sqmMutationStatement.getTarget().getModel().getHibernateEntityName() );
 		final SqmSelectStatement<?> sqmSelectStatement =
 				generateMatchingIdSelectStatement( sqmMutationStatement, entityDescriptor );
-		final SqmQuerySpec<?> sqmQuerySpec = sqmSelectStatement.getQuerySpec();
-
-		if ( sqmMutationStatement instanceof SqmDeleteStatement<?> ) {
-			// For delete statements we also want to collect FK values to execute collection table cleanups
-			entityDescriptor.visitSubTypeAttributeMappings(
-					attribute -> {
-						if ( attribute instanceof PluralAttributeMapping pluralAttribute ) {
-							if ( pluralAttribute.getSeparateCollectionTable() != null ) {
-								// Ensure that the FK target columns are available
-								final ValuedModelPart targetPart = pluralAttribute.getKeyDescriptor().getTargetPart();
-								final boolean useFkTarget = !targetPart.isEntityIdentifierMapping();
-								if ( useFkTarget ) {
-									targetPart.forEachSelectable( 0, (selectionIndex, selectableMapping) ->
-											sqmQuerySpec.getSelectClause().addSelection(
-													SelectableMappingExpressionConverter.forSelectableMapping(
-															sqmMutationStatement.getTarget(),
-															selectableMapping
-													)
-											)
-									);
-								}
-							}
-						}
-					}
-			);
-		}
 
 		final SqmTranslator<SelectStatement> translator = factory.getQueryEngine()
 				.getSqmTranslatorFactory()
@@ -241,8 +213,9 @@ public class MatchingIdSelectionHelper {
 		// Acquire a WRITE lock for the rows that are about to be modified
 		lockOptions.setLockMode( LockMode.WRITE );
 		// Visit the table joins and reset the lock mode if we encounter OUTER joins that are not supported
-		if ( jdbcEnvironment.getDialect().getLockingSupport().getMetadata().getOuterJoinLockingType()
-				== OuterJoinLockingType.UNSUPPORTED ) {
+		final var outerJoinLocking = jdbcEnvironment.getDialect().getLockingSupport().getMetadata().getOuterJoinLockingType();
+		if ( outerJoinLocking == OuterJoinLockingType.UNSUPPORTED
+				|| outerJoinLocking == OuterJoinLockingType.NON_NULL_TARGETS ) {
 			translation.getSqlAst().getQuerySpec().getFromClause().visitTableJoins(
 					tableJoin -> {
 						if ( tableJoin.isInitialized() && tableJoin.getJoinType() != SqlAstJoinType.INNER ) {

@@ -1,5 +1,6 @@
 package org.hibernate.resource.transaction.spi;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.resource.jdbc.spi.JdbcSessionOwner;
 
 /**
@@ -23,6 +24,15 @@ public interface TransactionCoordinatorOwner {
 	boolean isActive();
 
 	/**
+	 * Validate retained state before completion, including when the owner is inactive/closed.
+	 * Must not access services destroyed by factory closure.
+	 *
+	 * @since 8.0
+	 */
+	default void validateBeforeCompletion() {
+	}
+
+	/**
 	 * Callback indicating recognition of entering into a transactional
 	 * context whether that is explicitly via the Hibernate
 	 * {@link org.hibernate.Transaction} API or via registration
@@ -42,6 +52,11 @@ public interface TransactionCoordinatorOwner {
 	 */
 	void beforeTransactionCompletion();
 
+	/// Final database work after completion callbacks and shared-session flushes,
+	/// but before the physical commit. Not invoked if an earlier callback failed.
+	default void beforeTransactionCommit() {
+	}
+
 	/**
 	 * An after-completion callback from the coordinator to its owner.
 	 *
@@ -50,6 +65,7 @@ public interface TransactionCoordinatorOwner {
 	 */
 	void afterTransactionCompletion(boolean successful, boolean delayed);
 
+	@Nonnull
 	JdbcSessionOwner getJdbcSessionOwner();
 
 	/**

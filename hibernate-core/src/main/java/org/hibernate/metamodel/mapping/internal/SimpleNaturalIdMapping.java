@@ -30,7 +30,6 @@ import org.hibernate.metamodel.mapping.SingularAttributeMapping;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
-import org.hibernate.sql.results.graph.DomainResult;
 import org.hibernate.sql.results.graph.DomainResultCreationState;
 import org.hibernate.type.descriptor.java.JavaType;
 
@@ -196,16 +195,6 @@ public class SimpleNaturalIdMapping extends AbstractNaturalIdMapping
 	@Override
 	public JavaType<?> getJavaType() {
 		return attribute.getJavaType();
-	}
-
-	@Nonnull
-	@Override
-	public <T> DomainResult<T> createDomainResult(
-			@Nonnull NavigablePath navigablePath,
-			@Nonnull TableGroup tableGroup,
-			@Nullable String resultVariable,
-			@Nonnull DomainResultCreationState creationState) {
-		return attribute.createDomainResult( navigablePath, tableGroup, resultVariable, creationState );
 	}
 
 	@Override

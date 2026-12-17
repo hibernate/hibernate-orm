@@ -4,10 +4,10 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.function.Consumer;
 
-import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.community.dialect.TiDBDialect;
 import org.hibernate.query.Query;
+import org.hibernate.query.SyntaxException;
 import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.hibernate.query.criteria.JpaCriteriaQuery;
 import org.hibernate.query.criteria.JpaCteCriteria;
@@ -32,10 +32,13 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.persistence.Tuple;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -127,8 +130,6 @@ public class CteTests {
 	}
 
 	@Test
-	@SkipForDialect(dialectClass = InformixDialect.class,
-			reason = "Apparently nested CTEs are not supported")
 	public void testNested(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
@@ -277,6 +278,52 @@ public class CteTests {
 					}
 			);
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21418")
+	public void testCteInParenthesizedSetOperand(SessionFactoryScope scope) {
+		final String females = "with females as (select c.id id from Contact c where c.gender = FEMALE) ";
+		final String male = "select c.id from Contact c where c.gender = MALE";
+		final String fourth = "select c.id from Contact c where c.id = 4";
+		assertEquals(
+				List.of( 1, 2, 3 ),
+				sortedIds( scope, females + male + " union all (select f.id from females f)" )
+		);
+		assertEquals(
+				List.of( 1, 2, 3 ),
+				sortedIds( scope, females + male + " union all ((select f.id from females f))" )
+		);
+		assertEquals(
+				List.of( 1, 2, 3, 4 ),
+				sortedIds( scope, females + male + " union all (select f.id from females f) union all " + fourth )
+		);
+		assertEquals(
+				List.of( 1, 2, 3, 4 ),
+				sortedIds( scope, females + male + " union all (select f.id from females f union all " + fourth + ")" )
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21418")
+	@SkipForDialect(dialectClass = SybaseASEDialect.class, reason = "The emulation of CTEs in subqueries results in correlation in nesting level 2, which is not possible with Sybase ASE")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	public void testCteInParenthesizedSetOperandOfSubquery(SessionFactoryScope scope) {
+		assertEquals(
+				List.of( 1, 2, 3 ),
+				sortedIds(
+						scope,
+						"select c.id from Contact c where c.id in ("
+								+ "with females as (select c.id id from Contact c where c.gender = FEMALE)"
+								+ " select c.id from Contact c where c.gender = MALE"
+								+ " union all (select f.id from females f))"
+				)
+		);
+	}
+
+	private static List<Integer> sortedIds(SessionFactoryScope scope, String hql) {
+		return scope.fromSession( session -> session.createSelectionQuery( hql, Integer.class )
+				.getResultList().stream().sorted().toList() );
 	}
 
 	@Test
@@ -589,6 +636,64 @@ public class CteTests {
 					);
 				}
 		);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"select c.id from Contact c union all"
+					+ " (with x as (select c.id id from Contact c) select f.id from x f)",
+			"(with x as (select c.id id from Contact c) select f.id from x f)"
+					+ " union all select c.id from Contact c",
+			"select c.id from Contact c union all"
+					+ " (with x as (select c.id id from Contact c) select f.id from x f)"
+					+ " union all select c.id from Contact c",
+			"select c.id from Contact c intersect"
+					+ " ((with x as (select c.id id from Contact c) select f.id from x f))",
+			"select c.id from Contact c union all (with x as (select c.id id from Contact c)"
+					+ " select f.id from x f union all select c.id from Contact c)",
+			"select c.id from Contact c where c.id in (select c.id from Contact c union all"
+					+ " (with x as (select c.id id from Contact c) select f.id from x f))",
+			"with y as (select c.id id from Contact c union all"
+					+ " (with x as (select c.id id from Contact c) select f.id id from x f))"
+					+ " select g.id from y g",
+			"with y as (select c.id id from Contact c intersect"
+					+ " (with x as (select c.id id from Contact c) select f.id id from x f))"
+					+ " select g.id from y g",
+			"(with x as (select c.id id from Contact c) select f.id from x f)",
+			"(with x as (select c.id id from Contact c) select f.id from x f) order by 1",
+			"select d.id from ((with x as (select c.id id from Contact c) select f.id id from x f)) d",
+			"with y as ((with x as (select c.id id from Contact c) select f.id id from x f))"
+					+ " select g.id from y g"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21417")
+	public void testWithClauseInParenthesizedQueryRejected(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> assertThatThrownBy( () -> session.createSelectionQuery( hql, Integer.class ) )
+				.isInstanceOf( SyntaxException.class )
+				.hasMessageContaining( "'with'" ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"with x as (select c.id id from Contact c) select f.id from x f",
+			"with x as (select c.id id from Contact c)"
+					+ " select f.id from x f union all select c.id from Contact c",
+			"select c.id from Contact c where c.id in"
+					+ " (with x as (select c.id id from Contact c) select f.id from x f)",
+			"select c.id from Contact c where c.id in"
+					+ " ((with x as (select c.id id from Contact c) select f.id from x f))",
+			"select c.id from Contact c where c.id ="
+					+ " ((with x as (select c.id id from Contact c) select max(f.id) from x f))",
+			"select d.id from (with x as (select c.id id from Contact c) select f.id id from x f) d",
+			"with y as (with x as (select c.id id from Contact c) select f.id id from x f)"
+					+ " select g.id from y g",
+			"with y as (select c.id id from Contact c union all select c.id id from Contact c)"
+					+ " select g.id from y g",
+			"with y as (select c.id id from Contact c union all (select c.id id from Contact c))"
+					+ " select g.id from y g"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21417")
+	public void testWithClauseAtStartOfQueryAccepted(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> session.createSelectionQuery( hql, Integer.class ) );
 	}
 
 	@BeforeEach

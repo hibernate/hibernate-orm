@@ -1,6 +1,6 @@
 package org.hibernate.boot.model.internal;
 
-import jakarta.persistence.Access;
+import jakarta.annotation.Nullable;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.CascadeType;
@@ -18,6 +18,8 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.MapKey;
 import jakarta.persistence.MapKeyColumn;
+import jakarta.persistence.MapKeyJoinColumn;
+import jakarta.persistence.MapKeyJoinColumns;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.OrderColumn;
@@ -53,6 +55,7 @@ import org.hibernate.annotations.ListIndexJavaType;
 import org.hibernate.annotations.ListIndexJdbcType;
 import org.hibernate.annotations.ListIndexJdbcTypeCode;
 import org.hibernate.annotations.ManyToAny;
+import org.hibernate.annotations.MapKeyFormula;
 import org.hibernate.annotations.MapKeyJavaType;
 import org.hibernate.annotations.MapKeyJdbcType;
 import org.hibernate.annotations.MapKeyJdbcTypeCode;
@@ -81,6 +84,7 @@ import org.hibernate.annotations.Temporal;
 import org.hibernate.boot.model.IdentifierGeneratorDefinition;
 import org.hibernate.boot.models.AnnotationPlacementException;
 import org.hibernate.boot.models.JpaAnnotations;
+import org.hibernate.boot.models.annotations.internal.FormulaAnnotation;
 import org.hibernate.boot.models.annotations.internal.MapKeyColumnJpaAnnotation;
 import org.hibernate.boot.spi.AccessType;
 import org.hibernate.boot.spi.InFlightMetadataCollector;
@@ -92,9 +96,11 @@ import org.hibernate.engine.FetchStyle;
 import org.hibernate.internal.util.PropertiesHelper;
 import org.hibernate.internal.util.collections.ArrayHelper;
 import org.hibernate.jdbc.Expectation;
+import org.hibernate.mapping.IndexedCollection;
 import org.hibernate.mapping.Backref;
 import org.hibernate.mapping.CheckConstraint;
 import org.hibernate.mapping.Collection;
+import org.hibernate.mapping.Component;
 import org.hibernate.mapping.DependantValue;
 import org.hibernate.mapping.KeyValue;
 import org.hibernate.mapping.ManyToOne;
@@ -114,6 +120,7 @@ import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.MemberDetails;
 import org.hibernate.models.spi.ModelsContext;
 import org.hibernate.models.spi.TypeDetails;
+import org.hibernate.persister.state.internal.AuditStateManagement;
 import org.hibernate.resource.beans.spi.ManagedBean;
 import org.hibernate.usertype.CompositeUserType;
 import org.hibernate.usertype.UserCollectionType;
@@ -128,7 +135,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.function.Supplier;
 
-import static jakarta.persistence.AccessType.PROPERTY;
 import static jakarta.persistence.ConstraintMode.NO_CONSTRAINT;
 import static jakarta.persistence.ConstraintMode.PROVIDER_DEFAULT;
 import static jakarta.persistence.FetchType.DEFAULT;
@@ -170,7 +176,6 @@ import static org.hibernate.internal.util.StringHelper.qualify;
 import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 import static org.hibernate.internal.util.collections.CollectionHelper.isNotEmpty;
 import static org.hibernate.mapping.MappingHelper.createUserTypeBean;
-import static org.hibernate.property.access.spi.BuiltInPropertyAccessStrategies.BASIC;
 
 /**
  * Base class for stateful binders responsible for producing mapping model objects of type {@link Collection}.
@@ -227,6 +232,7 @@ public abstract class CollectionBinder {
 	protected Map<ClassDetails, InheritanceState> inheritanceStatePerClass;
 	private boolean declaringClassSet;
 	private AccessType accessType;
+	private AccessType containingClassAccessType;
 	private boolean hibernateExtensionMapping;
 
 	private jakarta.persistence.OrderBy jpaOrderBy;
@@ -286,6 +292,7 @@ public abstract class CollectionBinder {
 		collectionBinder.setNotFoundAction( notFoundAction( propertyHolder, inferredData, memberDetails, manyToManyAnn, modelsContext ) );
 		collectionBinder.setElementType( inferredData.getClassOrElementType() );
 		collectionBinder.setAccessType( inferredData.getDefaultAccess() );
+		collectionBinder.containingClassAccessType = inferredData.getClassAccess();
 		collectionBinder.setEmbedded( memberDetails.hasAnnotationUsage( Embedded.class, modelsContext ) );
 		collectionBinder.setProperty( memberDetails );
 		collectionBinder.setOnDeleteActionAction( onDeleteAction( memberDetails ) );
@@ -626,6 +633,20 @@ public abstract class CollectionBinder {
 			MetadataBuildingContext context,
 			MemberDetails property) {
 //			Comment comment) {
+		final var mapKeyFormula = property.getDirectAnnotationUsage( MapKeyFormula.class );
+		if ( mapKeyFormula != null ) {
+			final var formulaAnnotation =
+					new FormulaAnnotation( context.getBootstrapContext().getModelsContext() );
+			formulaAnnotation.value( mapKeyFormula.value() );
+			return buildFormulaFromAnnotation(
+					formulaAnnotation,
+					Nullability.FORCED_NOT_NULL,
+					propertyHolder,
+					inferredData,
+					entityBinder.getSecondaryTables(),
+					context
+			);
+		}
 		return buildColumnFromAnnotations(
 				property.hasDirectAnnotationUsage( MapKeyColumn.class )
 						? MapKeyColumnJpaAnnotation.toColumnAnnotation(
@@ -1166,6 +1187,21 @@ public abstract class CollectionBinder {
 			throw new AnnotationException( "Collection '" + qualify( propertyHolder.getPath(), propertyName )
 					+ "' is annotated both '@MapKey' and '@MapKeyColumn'" );
 		}
+		if ( property.hasDirectAnnotationUsage( MapKeyFormula.class ) ) {
+			if ( property.hasDirectAnnotationUsage( MapKeyColumn.class ) ) {
+				throw new AnnotationException( "Collection '" + qualify( propertyHolder.getPath(), propertyName )
+						+ "' is annotated both '@MapKeyFormula' and '@MapKeyColumn'" );
+			}
+			if ( property.hasDirectAnnotationUsage( MapKeyJoinColumn.class )
+					|| property.hasDirectAnnotationUsage( MapKeyJoinColumns.class ) ) {
+				throw new AnnotationException( "Collection '" + qualify( propertyHolder.getPath(), propertyName )
+						+ "' is annotated both '@MapKeyFormula' and '@MapKeyJoinColumn'" );
+			}
+			if ( hasMapKeyProperty ) {
+				throw new AnnotationException( "Collection '" + qualify( propertyHolder.getPath(), propertyName )
+						+ "' is annotated both '@MapKey' and '@MapKeyFormula'" );
+			}
+		}
 	}
 
 	private void scheduleSecondPass(boolean isMappedBy) {
@@ -1219,6 +1255,14 @@ public abstract class CollectionBinder {
 						+ qualify( propertyHolder.getPath(), propertyName )
 						+ "' is 'mappedBy' another entity and may not specify the '@JoinTable'" );
 			}
+			detectMappedByCustomSql( SQLInsert.class );
+			detectMappedByCustomSql( SQLDelete.class );
+			detectMappedByCustomSql( SQLDeleteAll.class );
+			// an unowned one-to-many association with an order column
+			// or map key column writes that column using an update
+			if ( !oneToMany || !collection.isIndexed() || hasMapKeyProperty ) {
+				detectMappedByCustomSql( SQLUpdate.class );
+			}
 			if ( oneToMany ) {
 				if ( property.hasDirectAnnotationUsage( MapKeyColumn.class ) ) {
 					BOOT_LOGGER.mappedByShouldNotSpecifyMapKeyColumn(
@@ -1252,6 +1296,15 @@ public abstract class CollectionBinder {
 			throw new AnnotationException( "Unidirectional '@OneToMany' association '"
 					+ qualify( propertyHolder.getPath(), propertyName )
 					+ "' is annotated '@OnDelete' and must explicitly specify a '@JoinColumn'" );
+		}
+	}
+
+	private void detectMappedByCustomSql(Class<? extends Annotation> annotationType) {
+		if ( property.hasDirectAnnotationUsage( annotationType ) ) {
+			throw new AnnotationException( "Association '"
+					+ qualify( propertyHolder.getPath(), propertyName )
+					+ "' is 'mappedBy' another entity and may not specify '@"
+					+ annotationType.getSimpleName() + "'" );
 		}
 	}
 
@@ -1486,6 +1539,10 @@ public abstract class CollectionBinder {
 				collection.getOwner().setSubselectLoadableCollections( true );
 				collection.getOwner().setSubselectLoadableAttributes( true );
 				break;
+			case NESTED:
+				throw new AnnotationException( "Collection '" + qualify( propertyHolder.getPath(), propertyName )
+						+ "' is annotated '@Fetch(NESTED)' (nested fetching may only be requested by a fetch profile"
+						+ " or an entity graph)" );
 			default:
 				throw new AssertionFailure( "unknown fetch type" );
 		}
@@ -1588,11 +1645,10 @@ public abstract class CollectionBinder {
 	}
 
 	private boolean isReversePropertyInJoin(
-			TypeDetails elementType,
 			PersistentClass persistentClass,
 			Map<String, PersistentClass> persistentClasses) {
 		if ( persistentClass != null && isUnownedCollection() ) {
-			final var mappedByProperty = getMappedByProperty( elementType, persistentClass );
+			final var mappedByProperty = getMappedByProperty( persistentClass, mappedBy );
 			checkMappedByType( mappedBy, mappedByProperty.getValue(), propertyName, propertyHolder, persistentClasses );
 			return persistentClass.getJoinNumber( mappedByProperty ) != 0;
 		}
@@ -1601,7 +1657,7 @@ public abstract class CollectionBinder {
 		}
 	}
 
-	private Property getMappedByProperty(TypeDetails elementType, PersistentClass persistentClass) {
+	private Property getMappedByProperty(PersistentClass persistentClass, String mappedBy) {
 		try {
 			return persistentClass.getRecursiveProperty( mappedBy );
 		}
@@ -1609,7 +1665,7 @@ public abstract class CollectionBinder {
 			throw new AnnotationException(
 					"Collection '" + safeCollectionRole()
 					+ "' is 'mappedBy' a property named '" + mappedBy
-					+ "' which does not exist in the target entity '" + elementType.getName() + "'"
+					+ "' which does not exist in the target entity '" + persistentClass.getEntityName() + "'", e
 			);
 		}
 	}
@@ -1617,7 +1673,7 @@ public abstract class CollectionBinder {
 	private boolean noAssociationTable(Map<String, PersistentClass> persistentClasses) {
 		final var persistentClass = persistentClasses.get( getElementType().getName() );
 		return persistentClass != null
-			&& !isReversePropertyInJoin( getElementType(), persistentClass, persistentClasses )
+			&& !isReversePropertyInJoin( persistentClass, persistentClasses )
 			&& oneToMany
 			&& !isExplicitAssociationTable
 			&& ( implicitJoinColumn() || explicitForeignJoinColumn() );
@@ -1676,13 +1732,18 @@ public abstract class CollectionBinder {
 
 		// For @OneToMany @JoinColumn on an @Audited entity, create a middle audit table
 		// to track collection membership changes (same approach as @ManyToMany / @JoinTable)
-		if ( !collection.isInverse() ) {
-			final var audited = extract( Audited.class, property, buildingContext );
-			if ( audited != null && !property.hasDirectAnnotationUsage( Audited.Excluded.class ) ) {
-				AuditHelper.bindOneToManyAuditTable(
-						extract( Audited.Table.class, property, buildingContext ),
+		final var auditOverride = auditOverride();
+		if ( isAudited( auditOverride ) ) {
+			if ( collection.isInverse() ) {
+				if ( collection instanceof IndexedCollection indexed ) {
+					collectionTable.addAuditedInverseCollection( indexed );
+				}
+			}
+			else {
+				AuditHelper.bindCollectionAuditTable(
 						collection,
 						oneToMany.getReferencedEntityName(),
+						auditOverride == null ? null : auditOverride.collectionTable(),
 						extract( Audited.CollectionTable.class, property, buildingContext ),
 						buildingContext
 				);
@@ -1691,10 +1752,9 @@ public abstract class CollectionBinder {
 
 		bindSynchronize();
 		bindFilters( false );
-		handleWhere( false );
+		handleWhere( false, associatedClass.getWhere() );
 
-		final var targetEntity = persistentClasses.get( getElementType().getName() );
-		bindCollectionSecondPass( targetEntity, foreignJoinColumns );
+		bindCollectionSecondPass( associatedClass, foreignJoinColumns );
 
 		if ( !collection.isInverse() && !collection.getKey().isNullable() ) {
 			createOneToManyBackref( oneToMany );
@@ -1804,8 +1864,9 @@ public abstract class CollectionBinder {
 		}
 	}
 
-	private void handleWhere(boolean hasAssociationTable) {
-		final String whereClause = getWhereClause();
+	private void handleWhere(boolean hasAssociationTable, String elementRestriction) {
+		final String whereClause =
+				getNonEmptyOrConjunctionIfBothNonEmpty( elementRestriction, getWhereOnCollectionClause() );
 		if ( hasAssociationTable ) {
 			// A many-to-many association has an association (join) table
 			// Collection#setManytoManyWhere is used to set the "where" clause that applies
@@ -1839,16 +1900,6 @@ public abstract class CollectionBinder {
 	private String getWhereJoinTableClause() {
 		final var joinTableRestriction = property.getDirectAnnotationUsage( SQLJoinTableRestriction.class );
 		return joinTableRestriction != null ? joinTableRestriction.value() : null;
-	}
-
-	private String getWhereClause() {
-		// There are 2 possible sources of "where" clauses that apply to the associated entity table:
-		// 1) from the associated entity mapping; i.e., @Entity @Where(clause="...")
-		//    (ignored if useEntityWhereClauseForCollections == false)
-		// 2) from the collection mapping;
-		//    for one-to-many, e.g., @OneToMany @JoinColumn @Where(clause="...") public Set<Rating> getRatings();
-		//    for many-to-many e.g., @ManyToMany @Where(clause="...") public Set<Rating> getRatings();
-		return getNonEmptyOrConjunctionIfBothNonEmpty( getWhereOnClassClause(), getWhereOnCollectionClause() );
 	}
 
 	private String getWhereOnCollectionClause() {
@@ -2174,7 +2225,8 @@ public abstract class CollectionBinder {
 
 		bindSynchronize();
 		bindFilters( isCollectionOfEntities );
-		handleWhere( isCollectionOfEntities );
+		handleWhere( isCollectionOfEntities,
+				isCollectionOfEntities ? targetEntity.getWhere() : getWhereOnClassClause() );
 
 		bindCollectionSecondPass( targetEntity, joinColumns );
 
@@ -2256,7 +2308,7 @@ public abstract class CollectionBinder {
 			CollectionPropertyHolder holder,
 			Class<? extends CompositeUserType<?>> compositeUserType) {
 		//TODO be smart with isNullable
-		final var accessType = accessType( property, collection.getOwner() );
+		final var accessType = embeddableAccessType();
 		// We create a new entity binder here because it's needed for processing the embeddable
 		// Since this is an element collection, there is no real entity binder though,
 		// so we just create an "empty shell" for the purpose of avoiding null checks in the fillEmbeddable() method etc.
@@ -2288,36 +2340,8 @@ public abstract class CollectionBinder {
 		}
 	}
 
-	static AccessType accessType(MemberDetails property, PersistentClass owner) {
-		final var access = property.getDirectAnnotationUsage( Access.class );
-		if ( access != null ) {
-			// the attribute is locally annotated with `@Access`, use that
-			return access.value() == PROPERTY
-					? AccessType.PROPERTY
-					: AccessType.FIELD;
-		}
-		else {
-			final var identifierProperty = owner.getIdentifierProperty();
-			if ( identifierProperty != null ) {
-				// use the access for the owning entity's id attribute, if one
-				return identifierProperty.getPropertyAccessorName().equals( BASIC.getExternalName() )
-						? AccessType.PROPERTY
-						: AccessType.FIELD;
-			}
-			else {
-				final var identifierMapper = owner.getIdentifierMapper();
-				if ( identifierMapper != null && identifierMapper.getPropertySpan() > 0 ) {
-					// use the access for the owning entity's "id mapper"
-					final Property first = identifierMapper.getProperties().get( 0 );
-					return first.getPropertyAccessorName().equals( BASIC.getExternalName() )
-							? AccessType.PROPERTY
-							: AccessType.FIELD;
-				}
-				else {
-					throw new AssertionFailure( "Unable to guess collection property accessor name" );
-				}
-			}
-		}
+	protected AccessType embeddableAccessType() {
+		return containingClassAccessType;
 	}
 
 	private AnnotatedClassType annotatedElementType(
@@ -2569,14 +2593,71 @@ public abstract class CollectionBinder {
 		if ( collection.isInverse() ) {
 			return;
 		}
-		final var audited = extract( Audited.class, property, buildingContext );
-		if ( audited != null && !property.hasDirectAnnotationUsage( Audited.Excluded.class ) ) {
-			AuditHelper.bindAuditTable(
-					extract( Audited.Table.class, property, buildingContext ),
+		final var auditOverride = auditOverride();
+		if ( isAudited( auditOverride ) ) {
+			AuditHelper.bindCollectionAuditTable(
 					collection,
+					null,
+					auditOverride == null ? null : auditOverride.collectionTable(),
+					property.getDirectAnnotationUsage( Audited.CollectionTable.class ),
 					buildingContext
 			);
 		}
+	}
+
+	private @Nullable Audited.Override auditOverride() {
+		// Overrides name top-level attributes, never the members of an embeddable
+		return propertyHolder.isComponent()
+				? null
+				: AuditHelper.findAuditOverride( propertyName, collection.getOwner(), buildingContext );
+	}
+
+	/**
+	 * Whether the collection is audited. On an audited hierarchy, overrides were already
+	 * applied to the owner's properties; on an unaudited one, the given override decides.
+	 */
+	private boolean isAudited(@Nullable Audited.Override auditOverride) {
+		// Runs in a second pass, after the owner hierarchy is bound and its audit overrides are applied
+		final var owner = collection.getOwner();
+		if ( owner.getRootClass().getStateManagementType() != AuditStateManagement.class ) {
+			// An override of a collection of an unaudited hierarchy takes precedence over its @Audited
+			if ( auditOverride != null ) {
+				return !auditOverride.excluded();
+			}
+			else if ( extract( Audited.class, property, buildingContext ) == null ) {
+				return false;
+			}
+		}
+		if ( propertyHolder instanceof ComponentPropertyHolder componentHolder ) {
+			return !property.hasDirectAnnotationUsage( Audited.Excluded.class )
+					&& isComponentAudited( owner, componentHolder.getComponent() );
+		}
+		return !owner.getProperty( propertyName ).isAuditedExcluded();
+	}
+
+	private static boolean isComponentAudited(PersistentClass owner, Component target) {
+		for ( var property : owner.getPropertyClosure() ) {
+			if ( property.getValue() instanceof Component component
+					&& !property.isAuditedExcluded()
+					&& containsAuditedComponent( component, target ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean containsAuditedComponent(Component component, Component target) {
+		if ( component == target ) {
+			return true;
+		}
+		for ( var property : component.getProperties() ) {
+			if ( property.getValue() instanceof Component nested
+					&& !property.isAuditedExcluded()
+					&& containsAuditedComponent( nested, target ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static <T extends Annotation> T extract(
@@ -2604,7 +2685,7 @@ public abstract class CollectionBinder {
 
 		joinColumns.setManyToManyOwnerSideEntityName( collectionEntity.getEntityName() );
 		final var mappedByPropertyValue =
-				getMappedByProperty( elementType, collectionEntity )
+				getMappedByProperty( collectionEntity, mappedBy )
 						.getValue();
 		final var table =
 				mappedByPropertyValue instanceof Collection collectionProperty
@@ -2857,7 +2938,8 @@ public abstract class CollectionBinder {
 			PersistentClass targetEntity,
 			AnnotatedJoinColumns joinColumns,
 			SimpleValue value) {
-		final var mappedByProperty = targetEntity.getRecursiveProperty( mappedBy );
+		final String mappedBy = joinColumns.getMappedBy();
+		final var mappedByProperty = getMappedByProperty( targetEntity, mappedBy );
 		final var firstColumn = joinColumns.getJoinColumns().get(0);
 		for ( var selectable: mappedByColumns( targetEntity, mappedByProperty ) ) {
 			firstColumn.linkValueUsingCopy( selectable, value );

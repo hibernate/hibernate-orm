@@ -1,6 +1,8 @@
 package org.hibernate.query.sqm.tree.spi.select;
 
 import jakarta.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,13 +22,28 @@ import org.hibernate.query.sqm.spi.NodeBuilder;
 import org.hibernate.query.sqm.spi.SemanticQueryWalker;
 import org.hibernate.query.sqm.spi.SqmQuerySource;
 import org.hibernate.query.sqm.internal.ParameterCollector;
+import org.hibernate.query.sqm.internal.SqmPathVisitor;
 import org.hibernate.query.sqm.internal.SqmUtil;
 import org.hibernate.query.sqm.tree.spi.SqmCopyContext;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPluralValuedSimplePath;
 import org.hibernate.query.sqm.tree.spi.cte.SqmCteStatement;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
-import org.hibernate.query.sqm.tree.spi.from.SqmRoot;
+import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
+import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
+import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
+import org.hibernate.metamodel.model.domain.EntityDomainType;
+import org.hibernate.query.sqm.tree.spi.SqmJoinType;
+import org.hibernate.query.sqm.tree.spi.SqmVisitableNode;
+import org.hibernate.query.sqm.tree.spi.domain.SqmEntityValuedSimplePath;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPathWrapper;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPluralPartJoin;
+import org.hibernate.query.sqm.tree.spi.domain.SqmTreatedPath;
+import org.hibernate.query.sqm.tree.spi.expression.SqmAliasedNodeRef;
+import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
+import org.hibernate.query.sqm.tuple.internal.AnonymousTupleType;
+import org.hibernate.spi.NavigablePath;
 
 import jakarta.persistence.Tuple;
 import jakarta.persistence.criteria.AbstractQuery;
@@ -39,8 +56,14 @@ import jakarta.persistence.metamodel.EntityType;
 import static java.util.Collections.emptySet;
 import static java.util.Collections.unmodifiableList;
 import static java.util.Collections.unmodifiableSet;
+import static org.hibernate.query.sqm.internal.SqmAggregateFunctionChecker.hasAggregateFunctions;
+import static org.hibernate.query.sqm.internal.SqmFetchJoinRemover.removeFetchJoins;
+import static org.hibernate.query.sqm.internal.SqmMappingModelHelper.resolveMappingModelExpressible;
+import static org.hibernate.query.sqm.spi.SqmCreationHelper.IMPLICIT_ALIAS;
 import static org.hibernate.query.sqm.spi.SqmQuerySource.CRITERIA;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.noParamCopyContext;
+import static org.hibernate.query.sqm.tree.spi.SqmJoinType.FULL;
+import static org.hibernate.query.sqm.tree.spi.SqmJoinType.RIGHT;
 import static org.hibernate.query.sqm.tree.spi.jpa.ParameterCollector.collectParameters;
 
 /**
@@ -207,6 +230,20 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 		// For query groups we have to assume that duplicates are possible
 		return !( getQueryPart() instanceof SqmQuerySpec<?> querySpec )
 			|| querySpec.producesUniqueResults();
+	}
+
+	/**
+	 * @see SqmQueryPart#producesOneResultPerRoot()
+	 */
+	public boolean producesOneResultPerRoot() {
+		return getQueryPart().producesOneResultPerRoot();
+	}
+
+	/**
+	 * @see SqmQueryPart#mergesRepeatedEntities()
+	 */
+	public boolean mergesRepeatedEntities() {
+		return getQueryPart().mergesRepeatedEntities();
 	}
 
 	public boolean containsCollectionFetches() {
@@ -573,37 +610,266 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 	public SqmSelectStatement<Long> createCountQuery() {
 		final SqmSelectStatement<Long> copy = createCopy( noParamCopyContext(), Long.class );
 		final SqmQueryPart<Long> queryPart = copy.getQueryPart();
-		//TODO: detect queries with no 'group by', but aggregate functions
-		//      in 'select' list (we don't even need to hit the database to
-		//      know they return exactly one row)
+		// Whether the rows of the query which a fetched collection repeats are
+		// merged into one result for each root, decided before the fetch joins
+		// are removed, after which those joins would look like ordinary joins
+		final boolean oneResultPerRoot =
+				queryPart instanceof SqmQuerySpec<?> spec
+						&& spec.containsCollectionFetches()
+						&& spec.producesOneResultPerRoot();
+		removeOrderBy( queryPart );
+		// A fetch join never adds results, but an inner fetch join of a collection
+		// removes the results which have no element, so it becomes a test for the
+		// existence of an element, unless something else refers to it
+		final boolean retainsCollectionFetch = removeFetchJoins( copy );
 		if ( queryPart instanceof SqmQuerySpec<?> querySpec
-				&& !querySpec.isDistinct()
-				&& querySpec.getGroupingExpressions().isEmpty() ) {
-			// we can just remove any fetch joins and
-			// replace the select list with count(*)
-			for ( SqmRoot<?> root : querySpec.getRootList() ) {
-				root.removeLeftFetchJoins();
+				&& !groupsRows( querySpec )
+				&& querySpec.getFetch() == null && querySpec.getOffset() == null
+				// the selection does not contribute any joins, so it may be replaced
+				&& !selectsImplicitJoins( querySpec ) ) {
+			// A collection fetch join which could not be removed is now an ordinary
+			// join, whose rows repeat the root, but each root has just one result
+			final boolean countRoots =
+					retainsCollectionFetch && oneResultPerRoot
+						|| querySpec.isDistinct()
+							&& selectsOnlyRoot( querySpec )
+							// A right or full join produces null roots, which a
+							// count of the distinct roots would not include
+							&& !hasRightOrFullJoin( querySpec.getRootList().get( 0 ) );
+			if ( countRoots || !querySpec.isDistinct() ) {
+				querySpec.setDistinct( false );
+				querySpec.getSelectClause().setSelection(
+						countRoots
+								? nodeBuilder().countDistinct( querySpec.getRootList().get( 0 ) )
+								: nodeBuilder().count()
+				);
+				return copy;
 			}
-			querySpec.getSelectClause().setSelection( nodeBuilder().count() );
-			if ( querySpec.getFetch() == null && querySpec.getOffset() == null ) {
-				querySpec.setOrderByClause( null );
+		}
+		// We have to wrap the query in an outer query.
+		if ( retainsCollectionFetch && oneResultPerRoot
+				&& queryPart instanceof SqmQuerySpec<?> querySpec
+				&& querySpec.getSortSpecifications().isEmpty() ) {
+			// A collection fetch join which could not be removed is now an ordinary
+			// join, whose rows repeat the root, but each root has just one result,
+			// which the limit of the query applies to
+			querySpec.setDistinct( true );
+		}
+		//TODO: do some deeper analysis for unions (simplify their select lists)
+		// An entity-valued selection becomes a foreign key in a derived query.
+		// Make its join explicit before that optimization can omit it.
+		makeSelectedJoinsExplicit( queryPart );
+		aliasSelections( queryPart );
+		final SqmSelectStatement<Long> query = nodeBuilder().createQuery( Long.class );
+		final SqmSubQuery<?> subquery = new SqmSubQuery<>( query, queryPart, Long.class, nodeBuilder() );
+		query.from( subquery );
+		query.select( nodeBuilder().count() );
+		query.addCteStatements( copy.getCteStatementMap() );
+		return query;
+	}
+
+	/**
+	 * The order of the results of a query affects neither their number nor their
+	 * existence, even when the query has a limit of its own, unless the limit
+	 * includes ties, and so the {@code order by} clause is removed, before it can
+	 * keep a fetch join which is of use only to it.
+	 */
+	private void removeOrderBy(SqmQueryPart<?> queryPart) {
+		if ( !limitsWithTies( queryPart ) ) {
+			if ( queryPart instanceof SqmQuerySpec<?> querySpec && !querySpec.isDistinct() ) {
+				// Removing ORDER BY must preserve aggregates and implicit joins which
+				// affect the result count. Keep those expressions in the projection.
+				for ( var sort : querySpec.getSortSpecifications() ) {
+					final var expression = sortExpressionToPreserve( sort.getSortExpression() );
+					if ( expression != null
+							&& ( querySpec.getGroupingExpressions().isEmpty() && hasAggregateFunctions( expression )
+								|| hasImplicitJoins( expression ) ) ) {
+						querySpec.getSelectClause().addSelection( new SqmSelection<>(
+								expression,
+								nodeBuilder()
+						) );
+					}
+				}
 			}
-			return copy;
+			queryPart.setOrderByClause( null );
+		}
+	}
+
+	private static boolean limitsWithTies(SqmQueryPart<?> queryPart) {
+		if ( queryPart.getFetchExpression() == null ) {
+			return false;
+		}
+		final var fetchClauseType = queryPart.getFetchClauseType();
+		return fetchClauseType == FetchClauseType.ROWS_WITH_TIES
+			|| fetchClauseType == FetchClauseType.PERCENT_WITH_TIES;
+	}
+
+	private static @Nullable SqmExpression<?> sortExpressionToPreserve(SqmExpression<?> expression) {
+		if ( expression instanceof SqmAliasedNodeRef ) {
+			// The referenced expression is already in the select list.
+			return null;
+		}
+		if ( expression instanceof SqmEntityValuedSimplePath<?> path && isSortedByKey( path ) ) {
+			// Sorting by a to-one may use its foreign key or a left join, whereas
+			// selecting it would require an inner join. Only preserve its owner.
+			return path.getLhs();
+		}
+		return expression;
+	}
+
+	private static boolean isSortedByKey(SqmEntityValuedSimplePath<?> path) {
+		final var lhs = path.getLhs();
+		if ( lhs.getReferencedPathSource() instanceof AnonymousTupleType<?> ) {
+			// A derived table or CTE exposes just the key of an entity.
+			return true;
+		}
+		final var metamodel = path.nodeBuilder().getMappingMetamodel();
+		var mapping = resolveMappingModelExpressible( path, metamodel, p -> null );
+		if ( mapping == null && lhs.getNodeType() instanceof EntityDomainType<?> entityType ) {
+			// The owner is itself an entity exposed by a derived table or CTE.
+			mapping = metamodel.getEntityDescriptor( entityType.getHibernateEntityName() )
+					.findSubPart( path.getReferencedPathSource().getPathName(), null );
+		}
+		return mapping instanceof ToOneAttributeMapping toOne
+			&& toOne.getSideNature() == ForeignKeyDescriptor.Nature.KEY;
+	}
+
+	private static void makeSelectedJoinsExplicit(SqmQueryPart<?> queryPart) {
+		if ( queryPart instanceof SqmQuerySpec<?> querySpec ) {
+			final var joins = new HashMap<NavigablePath, SqmFrom<?, ?>>();
+			for ( var selection : querySpec.getSelectClause().getSelections() ) {
+				makeSelectedJoinsExplicit( selection.getSelectableNode(), joins );
+			}
 		}
 		else {
-			// we have to wrap query in an outer query
-			//TODO: do some deeper analysis for unions (simplify their select lists)
-			aliasSelections( queryPart );
-			final SqmSelectStatement<Long> query = nodeBuilder().createQuery( Long.class );
-			final SqmSubQuery<?> subquery = new SqmSubQuery<>( query, queryPart, Long.class, nodeBuilder() );
-			query.from( subquery );
-			query.select( nodeBuilder().count() );
-			if ( subquery.getFetch() == null && subquery.getOffset() == null ) {
-				subquery.getQueryPart().setOrderByClause( null );
+			for ( var part : ( (SqmQueryGroup<?>) queryPart ).getQueryParts() ) {
+				makeSelectedJoinsExplicit( part );
 			}
-			query.addCteStatements( copy.getCteStatementMap() );
-			return query;
 		}
+	}
+
+	private static void makeSelectedJoinsExplicit(
+			SqmSelectableNode<?> node,
+			Map<NavigablePath, SqmFrom<?, ?>> joins
+	) {
+		if ( node instanceof SqmEntityValuedSimplePath<?> path ) {
+			// A selected TREAT returns null for other subtypes, without filtering
+			// those rows. Only its underlying association must be joined here.
+			joinPath(
+					path instanceof SqmTreatedPath<?, ?> treatedPath ? treatedPath.getWrappedPath() : path,
+					joins
+			);
+		}
+		else if ( node instanceof SqmPluralValuedSimplePath<?> path ) {
+			// A collection is selected once for each row of its owner, and the
+			// derived query selects the owner in its place. See aliasSelection().
+			makeSelectedJoinsExplicit( path.getLhs(), joins );
+		}
+		else {
+			node.visitSubSelectableNodes( child -> {
+				if ( child != node ) {
+					makeSelectedJoinsExplicit( child, joins );
+				}
+			} );
+		}
+	}
+
+	private static SqmFrom<?, ?> joinPath(SqmPath<?> path, Map<NavigablePath, SqmFrom<?, ?>> joins) {
+		if ( path instanceof SqmFrom<?, ?> from ) {
+			return from;
+		}
+		final var existing = joins.get( path.getNavigablePath() );
+		if ( existing != null ) {
+			return existing;
+		}
+		final var join = path instanceof SqmTreatedPath<?, ?> treatedPath
+				? joinTreatedPath( treatedPath, joins )
+				: joinPath( joinPath( path.getLhs(), joins ), path );
+		joins.put( path.getNavigablePath(), join );
+		return join;
+	}
+
+	private static <L> SqmFrom<?, ?> joinPath(SqmFrom<?, L> lhs, SqmPath<?> path) {
+		final var pathSource = path.getReferencedPathSource();
+		final var nature = CollectionPart.Nature.fromNameExact( pathSource.getPathName() );
+		if ( nature == null ) {
+			// Preserve the implicit path's identity instead of creating an independent join.
+			return lhs.join( pathSource.getPathName(), SqmJoinType.INNER, IMPLICIT_ALIAS );
+		}
+		else if ( nature == CollectionPart.Nature.ELEMENT ) {
+			// A join of a collection joins its elements.
+			return lhs;
+		}
+		// A map key is part of the collection join,
+		// not an association attribute of the element entity.
+		final var join = new SqmPluralPartJoin<>(
+				lhs,
+				pathSource,
+				IMPLICIT_ALIAS,
+				SqmJoinType.INNER,
+				path.nodeBuilder()
+		);
+		lhs.addSqmJoin( join );
+		return join;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T, S extends T> SqmFrom<?, S> joinTreatedPath(
+			SqmTreatedPath<T, S> path,
+			Map<NavigablePath, SqmFrom<?, ?>> joins
+	) {
+		final var joined = (SqmFrom<?, T>) joinPath( path.getWrappedPath(), joins );
+		return joined.treatAs( path.getJavaType() );
+	}
+
+	private static boolean selectsImplicitJoins(@Nonnull SqmQuerySpec<?> querySpec) {
+		for ( var selection : querySpec.getSelectClause().getSelections() ) {
+			if ( hasImplicitJoins( selection.getSelectableNode() ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasImplicitJoins(@Nonnull SqmVisitableNode node) {
+		final boolean[] implicitJoins = { false };
+		node.accept( new SqmPathVisitor( path -> {
+			// A collection itself is not joined, but its owner might be.
+			final SqmPath<?> start = path instanceof SqmPluralValuedSimplePath<?> ? path.getLhs() : path;
+			for ( SqmPath<?> current = start; current != null && !( current instanceof SqmFrom<?, ?> ); ) {
+				if ( current.getNodeType() instanceof EntityDomainType<?>
+						|| current instanceof SqmPluralValuedSimplePath<?> ) {
+					implicitJoins[0] = true;
+					break;
+				}
+				current = current instanceof SqmPathWrapper<?, ?> wrapper
+						? wrapper.getWrappedPath()
+						: current.getLhs();
+			}
+		} ) );
+		return implicitJoins[0];
+	}
+
+	private static boolean selectsOnlyRoot(@Nonnull SqmQuerySpec<?> querySpec) {
+		final var roots = querySpec.getRootList();
+		final var selections = querySpec.getSelectClause().getSelections();
+		return roots.size() == 1
+			&& selections.size() == 1
+			&& selections.get( 0 ).getSelectableNode() == roots.get( 0 );
+	}
+
+	private static boolean hasRightOrFullJoin(@Nonnull SqmFrom<?, ?> from) {
+		for ( var join : from.getSqmJoins() ) {
+			if ( join.getSqmJoinType() == RIGHT || join.getSqmJoinType() == FULL || hasRightOrFullJoin( join ) ) {
+				return true;
+			}
+		}
+		for ( var treat : from.getSqmTreats() ) {
+			if ( hasRightOrFullJoin( treat ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override
@@ -611,31 +877,56 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 	public SqmSelectStatement<Boolean> createExistsQuery() {
 		final SqmSelectStatement<?> copy = createCopy( noParamCopyContext(), Object.class );
 		final SqmQueryPart<?> queryPart = copy.getQueryPart();
-		//TODO: detect queries with no 'group by', but aggregate functions
-		//      in 'select' list (we don't even need to hit the database to
-		//      know they return exactly one row)
-		if ( queryPart.isSimpleQueryPart() ) {
-			final SqmQuerySpec<?> querySpec = (SqmQuerySpec<?>) queryPart;
+		if ( queryPart instanceof SqmQuerySpec<?> querySpec
+				&& querySpec.getFetch() == null && querySpec.getOffset() == null ) {
 			querySpec.setDistinct( false );
-			if ( querySpec.getGroupingExpressions().isEmpty() ) {
-				for ( SqmRoot<?> root : querySpec.getRootList() ) {
-					root.removeLeftFetchJoins();
-				}
-				querySpec.getSelectClause().setSelection( nodeBuilder().literal( 1 ) );
-			}
 		}
+		removeOrderBy( queryPart );
+		removeFetchJoins( copy );
+		if ( queryPart instanceof SqmQuerySpec<?> querySpec
+				&& !querySpec.isDistinct()
+				&& !groupsRows( querySpec )
+				&& !selectsImplicitJoins( querySpec ) ) {
+			// An order by clause which is kept may refer to an item of the select list
+			resolveSelectionReferences( querySpec );
+			querySpec.getSelectClause().setSelection( nodeBuilder().literal( 1 ) );
+		}
+		makeSelectedJoinsExplicit( queryPart );
 		//TODO: do some deeper analysis for unions (simplify their select lists)
 		aliasSelections( queryPart );
-		@SuppressWarnings("unchecked")
-		final SqmSubQuery<?> subquery =
-				new SqmSubQuery<>( copy, (SqmQueryPart<Object>) queryPart, Object.class, nodeBuilder() );
 		final SqmSelectStatement<Boolean> query = nodeBuilder().createQuery( Boolean.class );
-		query.select( nodeBuilder().exists( subquery ) );
-		if ( subquery.getFetch() == null && subquery.getOffset() == null ) {
-			subquery.getQueryPart().setOrderByClause( null );
+		@SuppressWarnings("unchecked")
+		final var queryPartObject = (SqmQueryPart<Object>) queryPart;
+		final SqmSubQuery<?> subquery;
+		if ( hasLimitOverDistinctRows( queryPart ) ) {
+			// MySQL and MariaDB ignore distinct and group by in an exists subquery
+			// even when the subquery has a limit, so the rows go in a derived table.
+			final SqmSubQuery<Integer> outer = query.subquery( Integer.class );
+			outer.from( new SqmSubQuery<>( outer, queryPartObject, Object.class, nodeBuilder() ) );
+			outer.select( nodeBuilder().literal( 1 ) );
+			subquery = outer;
 		}
-		query.addCteStatements( getCteStatementMap() );
+		else {
+			subquery = new SqmSubQuery<>( copy, queryPartObject, Object.class, nodeBuilder() );
+		}
+		query.select( nodeBuilder().exists( subquery ) );
+		query.addCteStatements( copy.getCteStatementMap() );
 		return query;
+	}
+
+	private static boolean hasLimitOverDistinctRows(SqmQueryPart<?> queryPart) {
+		return ( queryPart.getFetchExpression() != null || queryPart.getOffsetExpression() != null )
+			&& !( queryPart instanceof SqmQuerySpec<?> querySpec
+					&& !querySpec.isDistinct()
+					&& !groupsRows( querySpec ) );
+	}
+
+	/// Whether the query combines its rows into groups, explicitly, or implicitly
+	/// with an aggregate function.
+	private static boolean groupsRows(@Nonnull SqmQuerySpec<?> querySpec) {
+		return !querySpec.getGroupingExpressions().isEmpty()
+			|| querySpec.getHavingClausePredicate() != null
+			|| hasAggregateFunctions( querySpec );
 	}
 
 	/**
@@ -645,6 +936,14 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 	private <S> void aliasSelections(@Nonnull SqmQueryPart<S> queryPart) {
 		if ( queryPart.isSimpleQueryPart() ) {
 			final SqmQuerySpec<S> querySpec = queryPart.getFirstQuerySpec();
+			final SqmSelectClause selectClause = querySpec.getSelectClause();
+			if ( selectClause.getSelections().isEmpty() ) {
+				// The subquery needs an explicit select list.
+				selectClause.setSelection( querySpec.getImplicitSelection() );
+			}
+			// The select list is flattened and its duplicates removed, and
+			// so an item of the order by clause may not refer to its position.
+			resolveSelectionReferences( querySpec );
 			final LinkedHashSet<JpaSelection<?>> newSelections = new LinkedHashSet<>();
 			aliasSelection( querySpec.getSelection(), newSelections );
 			final JpaSelection<?> selection =
@@ -659,11 +958,43 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 		}
 	}
 
+	private static void resolveSelectionReferences(@Nonnull SqmQuerySpec<?> querySpec) {
+		final var orderByClause = querySpec.getOrderByClause();
+		if ( orderByClause != null && orderByClause.hasPositionalSortItem() ) {
+			final var selections = querySpec.getSelectClause().getSelections();
+			final List<SqmSortSpecification> sortSpecifications = new ArrayList<>();
+			for ( var sort : orderByClause.getSortSpecifications() ) {
+				if ( sort.getSortExpression() instanceof SqmAliasedNodeRef ref
+						&& ref.getNavigablePath() == null
+						&& ref.getPosition() <= selections.size()
+						&& selections.get( ref.getPosition() - 1 ).getSelectableNode()
+								instanceof SqmExpression<?> expression
+						&& !expression.isCompoundSelection() ) {
+					sortSpecifications.add( new SqmSortSpecification(
+							expression,
+							sort.getSortDirection(),
+							sort.getNullPrecedence(),
+							sort.isIgnoreCase()
+					) );
+				}
+				else {
+					sortSpecifications.add( sort );
+				}
+			}
+			orderByClause.setSortSpecifications( sortSpecifications );
+		}
+	}
+
 	private void aliasSelection(@Nonnull JpaSelection<?> selection, @Nonnull LinkedHashSet<JpaSelection<?>> newSelections) {
 		if ( selection.isCompoundSelection() || selection instanceof SqmDynamicInstantiation<?> ) {
 			for ( JpaSelection<?> selectionItem : selection.getSelectionItems() ) {
 				aliasSelection( selectionItem, newSelections );
 			}
+		}
+		else if ( selection instanceof SqmPluralValuedSimplePath<?> path ) {
+			// A collection cannot be selected by a derived query. It is selected
+			// once for each row of its owner, which is selected in its place.
+			aliasSelection( path.getLhs(), newSelections );
 		}
 		// careful, if we don't want to reinsert the same selection
 		// with a different hash (because we modified the alias) or

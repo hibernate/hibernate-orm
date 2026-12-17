@@ -13,10 +13,14 @@ import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.results.graph.InitializerData;
 import org.hibernate.sql.results.graph.entity.EntityFetch;
 import org.hibernate.sql.results.jdbc.internal.JdbcValuesCacheHit;
+import org.hibernate.sql.results.jdbc.internal.NonNullTargetJdbcValuesMappingProducer;
 import org.hibernate.sql.results.jdbc.spi.JdbcValues;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingState;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.sql.results.spi.RowReader;
+
+import static java.util.Arrays.deepEquals;
+import static java.util.Arrays.deepHashCode;
 
 /**
  * Standard RowProcessingState implementation
@@ -27,6 +31,7 @@ public class RowProcessingStateStandardImpl extends BaseExecutionContext impleme
 
 	private final RowReader<?> rowReader;
 	private final JdbcValues jdbcValues;
+	private final int[] resultRowIdentifierPositions;
 	private final ExecutionContext executionContext;
 	private final boolean needsResolveState;
 
@@ -42,6 +47,7 @@ public class RowProcessingStateStandardImpl extends BaseExecutionContext impleme
 		this.executionContext = executionContext;
 		this.rowReader = rowReader;
 		this.jdbcValues = jdbcValues;
+		this.resultRowIdentifierPositions = jdbcValues.getValuesMapping().getResultRowIdentifierPositions();
 		this.needsResolveState = !isQueryCacheHit()
 				&& getQueryOptions().isResultCachingEnabled() == Boolean.TRUE;
 		this.initializerData = new InitializerData[rowReader.getInitializerCount()];
@@ -50,6 +56,42 @@ public class RowProcessingStateStandardImpl extends BaseExecutionContext impleme
 	@Override
 	public JdbcValuesSourceProcessingState getJdbcValuesSourceProcessingState() {
 		return resultSetProcessingState;
+	}
+
+	@Override
+	public Object getResultRowIdentifier() {
+		return switch ( resultRowIdentifierPositions.length ) {
+			case 0 -> null;
+			case 1 -> {
+				// usually the number of the row
+				final Object value = getJdbcValue( resultRowIdentifierPositions[0] );
+				yield value != null && value.getClass().isArray()
+						? new ResultRowIdentifier( new Object[] { value } )
+						: value;
+			}
+			default -> {
+				final var values = new Object[resultRowIdentifierPositions.length];
+				for ( int i = 0; i < values.length; i++ ) {
+					values[i] = getJdbcValue( resultRowIdentifierPositions[i] );
+				}
+				yield new ResultRowIdentifier( values );
+			}
+		};
+	}
+
+	/// The identifiers of the elements of the from clause which make up a row of
+	/// the query, some of which may be null. An identifier may be an array, as a
+	/// binary identifier is, and so two arrays with the same elements are equal.
+	private record ResultRowIdentifier(Object[] values) {
+		@Override
+		public boolean equals(Object other) {
+			return other instanceof ResultRowIdentifier that && deepEquals( values, that.values );
+		}
+
+		@Override
+		public int hashCode() {
+			return deepHashCode( values );
+		}
 	}
 
 	@Override
@@ -62,6 +104,9 @@ public class RowProcessingStateStandardImpl extends BaseExecutionContext impleme
 			return LockMode.NONE;
 		}
 		final LockMode effectiveLockMode = resultSetProcessingState.getQueryOptions().getLockOptions().getLockMode();
+		if ( jdbcValues.getValuesMapping() instanceof NonNullTargetJdbcValuesMappingProducer.TargetedMapping mapping ) {
+			return mapping.determineTargetLockMode( alias, effectiveLockMode );
+		}
 		return effectiveLockMode == LockMode.NONE
 				? jdbcValues.getValuesMapping().determineDefaultLockMode( alias, effectiveLockMode )
 				: effectiveLockMode;

@@ -104,11 +104,6 @@ public class EntityDeleteAction extends EntityAction {
 	}
 
 	@Nullable
-	private Object getNaturalIdValues() {
-		return naturalIdValues;
-	}
-
-	@Nullable
 	protected SoftLock getLock() {
 		return lock;
 	}
@@ -134,7 +129,6 @@ public class EntityDeleteAction extends EntityAction {
 		final var persister = getPersister();
 		final var session = getSession();
 		final Object instance = getInstance();
-		assert instance != null;
 
 		final boolean veto = isInstanceLoaded() && preDelete();
 

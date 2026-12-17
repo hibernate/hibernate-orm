@@ -25,6 +25,7 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 import static org.hibernate.action.internal.ActionLogging.ACTION_LOGGER;
+import static org.hibernate.action.internal.UnresolvedEntityInsertActions.unresolvedInsertException;
 
 /// Manages decomposition of [actions][Executable] into table operations for planning.
 ///
@@ -53,6 +55,8 @@ public class Decomposer implements DecompositionContext {
 	// Tracks entities being inserted in the current flush
 	// Used to recognize that entities with INSERT actions in this flush are not unresolved dependencies
 	private Set<Object> entitiesBeingInserted = null;
+	// Only allocated for temporal entities with both an insert and an update in this flush.
+	private Map<Object, Map<String, FlushOperation>> initialVersionInserts;
 
 	// Tracks entities being deleted in the current flush
 	// Used to skip unnecessary UPDATE operations for entities about to be deleted
@@ -62,7 +66,6 @@ public class Decomposer implements DecompositionContext {
 	private Map<PersistentCollection<?>, CollectionMutationCompletion> pendingQueuedCollectionMutations;
 	private List<CollectionMutationCompletion> flushSuccessCompletions;
 	private long nextCollectionMutationId;
-	private boolean flushActive;
 
 	public Decomposer(SessionImplementor session) {
 		this.session = session;
@@ -77,7 +80,6 @@ public class Decomposer implements DecompositionContext {
 		// if this ever shows up as a hot spot (unlikely), we could move collecting these
 		// into the action queue proper as the actions are added and then pass into the
 		// Decomposer as arguments.
-		flushActive = true;
 		generatedIdentifierHandles = null;
 		pendingQueuedCollectionMutations = null;
 		flushSuccessCompletions = null;
@@ -93,6 +95,18 @@ public class Decomposer implements DecompositionContext {
 		}
 		else {
 			entitiesBeingInserted = null;
+		}
+
+		initialVersionInserts = null;
+		if ( entitiesBeingInserted != null ) {
+			for ( var update : updates ) {
+				if ( entitiesBeingInserted.contains( update.getInstance() ) && update.getPersister().getTemporalMapping() != null ) {
+					if ( initialVersionInserts == null ) {
+						initialVersionInserts = new IdentityHashMap<>();
+					}
+					initialVersionInserts.put( update.getInstance(), new HashMap<>() );
+				}
+			}
 		}
 
 		if ( CollectionHelper.isNotEmpty( deletions ) || CollectionHelper.isNotEmpty( orphanRemovals ) ) {
@@ -136,7 +150,7 @@ public class Decomposer implements DecompositionContext {
 	/// End a flush operation - clear the tracking sets
 	public void endFlush() {
 		sealPendingQueuedCollectionMutations();
-		flushActive = false;
+		initialVersionInserts = null;
 		entitiesBeingInserted = null;
 		entitiesBeingDeleted = null;
 		updatedAttributesByDeletedEntity = null;
@@ -243,7 +257,7 @@ public class Decomposer implements DecompositionContext {
 					ordinalBase,
 					session,
 					this,
-					operationConsumer
+					orderInitialVersionUpdates( insert.getInstance(), operationConsumer )
 			);
 			return;
 		}
@@ -254,7 +268,7 @@ public class Decomposer implements DecompositionContext {
 					ordinalBase,
 					session,
 					this,
-					operationConsumer
+					orderInitialVersionUpdates( eua.getInstance(), operationConsumer )
 			);
 			return;
 		}
@@ -270,6 +284,23 @@ public class Decomposer implements DecompositionContext {
 		}
 
 		throw new UnsupportedOperationException( "Decomposition not supported for " +  executable.getClass().getName() );
+	}
+
+	private Consumer<FlushOperation> orderInitialVersionUpdates(Object entity, Consumer<FlushOperation> consumer) {
+		final var inserts = initialVersionInserts == null ? null : initialVersionInserts.get( entity );
+		if ( inserts == null ) {
+			return consumer;
+		}
+		return operation -> {
+			// Inserts are decomposed before updates. Each physical row must exist before its FK can be filled in.
+			if ( operation.getKind() == MutationKind.INSERT ) {
+				inserts.put( operation.getTableExpression(), operation );
+			}
+			else if ( operation.getKind() == MutationKind.UPDATE ) {
+				operation.addExecutionPrerequisite( inserts.get( operation.getTableExpression() ) );
+			}
+			consumer.accept( operation );
+		};
 	}
 
 	public void decompose(
@@ -530,36 +561,7 @@ public class Decomposer implements DecompositionContext {
 			return;
 		}
 
-		// Get first unresolved insert for error reporting
-		final var firstEntry = unresolvedInserts.entrySet().iterator().next();
-		final AbstractEntityInsertAction firstInsert = firstEntry.getKey();
-		final NonNullableTransientDependencies dependencies = firstEntry.getValue();
-
-		// Get first transient dependency for error message
-		final Object firstTransient = dependencies.getNonNullableTransientEntities().iterator().next();
-		final String firstPropertyPath = dependencies.getNonNullableTransientPropertyPaths(firstTransient).iterator().next();
-
-		final String entityName = firstInsert.getEntityName();
-		final String transientEntityName = session.guessEntityName(firstTransient);
-
-		// Log all unresolved dependencies for debugging
-		logUnresolvedDependencies();
-
-		throw new TransientPropertyValueException(
-				"Instance of '" + entityName +
-						"' references an unsaved transient instance of '" + transientEntityName +
-						"' (persist the transient instance before flushing)",
-				transientEntityName,
-				entityName,
-				firstPropertyPath
-		);
-	}
-
-	/// Log details about all unresolved dependencies for debugging purposes.
-	private void logUnresolvedDependencies() {
-		// Log via ActionLogger or similar when available
-		// For now, just track the data for error reporting
-		// The error message already includes the first unresolved dependency
+		throw unresolvedInsertException( unresolvedInserts.entrySet().iterator().next().getKey(), unresolvedInserts );
 	}
 
 	/// Clear all tracked unresolved inserts. Used for cleanup.

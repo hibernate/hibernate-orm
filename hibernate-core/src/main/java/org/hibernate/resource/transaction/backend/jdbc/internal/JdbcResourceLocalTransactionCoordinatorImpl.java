@@ -9,6 +9,7 @@ import jakarta.annotation.Nullable;
 import jakarta.persistence.RollbackException;
 import jakarta.transaction.Status;
 
+import org.hibernate.exception.AfterTransactionCompletionException;
 import org.hibernate.resource.transaction.backend.jta.internal.StatusTranslator;
 import org.hibernate.resource.transaction.spi.IsolationDelegate;
 import org.hibernate.jpa.spi.JpaCompliance;
@@ -24,6 +25,7 @@ import org.hibernate.resource.transaction.spi.TransactionStatus;
 
 import static java.util.Collections.emptyList;
 import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
+import static org.hibernate.resource.transaction.internal.TransactionCompletion.notifyAfterCompletion;
 
 /**
  * An implementation of {@link TransactionCoordinator} based on managing a
@@ -173,11 +175,16 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 	private void beforeCompletionCallback() {
 		JDBC_LOGGER.notifyingResourceLocalObserversBeforeCompletion();
 		try {
+			transactionCoordinatorOwner.validateBeforeCompletion();
+			for ( var observer : observers() ) {
+				observer.validateBeforeCompletion();
+			}
 			transactionCoordinatorOwner.beforeTransactionCompletion();
 			synchronizationRegistry.notifySynchronizationsBeforeTransactionCompletion();
 			for ( var transactionObserver : observers() ) {
 				transactionObserver.beforeCompletion();
 			}
+			transactionCoordinatorOwner.beforeTransactionCommit();
 		}
 		catch (RuntimeException e) {
 			if ( physicalTransactionDelegate != null ) {
@@ -191,11 +198,7 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 	private void afterCompletionCallback(int status) {
 		JDBC_LOGGER.notifyingResourceLocalObserversAfterCompletion();
 		synchronizationRegistry.notifySynchronizationsAfterTransactionCompletion( status );
-		final boolean successful = status == Status.STATUS_COMMITTED;
-		transactionCoordinatorOwner.afterTransactionCompletion( successful, false );
-		for ( var transactionObserver : observers() ) {
-			transactionObserver.afterCompletion( successful, false );
-		}
+		notifyAfterCompletion( transactionCoordinatorOwner, this::observers, status == Status.STATUS_COMMITTED, false );
 	}
 
 	@Override
@@ -297,16 +300,38 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 
 		private void commitRollbackOnly() {
 			JDBC_LOGGER.onCommitMarkedRollbackOnlyRollingBack();
-			rollback();
 			if ( jpaCompliance.isJpaTransactionComplianceEnabled() ) {
-				throw new RollbackException( "Transaction was marked for rollback only" );
+				final var failure = new RollbackException( "Transaction was marked for rollback only" );
+				try {
+					rollback();
+				}
+				catch (AfterTransactionCompletionException e) {
+					failure.addSuppressed( e );
+				}
+				throw failure;
 			}
+			rollback();
 		}
 
 		@Override
 		public void rollback() {
 			if ( isActive() ) {
-				jdbcResourceTransaction.rollback();
+				try {
+					jdbcResourceTransaction.rollback();
+				}
+				catch (RuntimeException e) {
+					try {
+						// Rollback may have succeeded before connection cleanup failed.
+						// Resetting auto-commit changes ROLLED_BACK to NOT_ACTIVE.
+						if ( getStatus().isOneOf( TransactionStatus.ROLLED_BACK, TransactionStatus.NOT_ACTIVE ) ) {
+							afterCompletionCallback( Status.STATUS_ROLLEDBACK );
+						}
+					}
+					catch (RuntimeException e2) {
+						e.addSuppressed( e2 );
+					}
+					throw e;
+				}
 				afterCompletionCallback( Status.STATUS_ROLLEDBACK );
 			}
 		}

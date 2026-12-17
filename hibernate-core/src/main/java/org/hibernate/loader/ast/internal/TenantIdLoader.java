@@ -63,7 +63,7 @@ public class TenantIdLoader {
 		if ( cacheInvalidationPlan == null ) {
 			return new Snapshot( loadTenantId( id, session ), null );
 		}
-		final Object[] row = cacheInvalidationPlan.loadDatabaseSnapshot( id, null, session );
+		final Object[] row = cacheInvalidationPlan.loadDatabaseSnapshot( id, session );
 		return row == null ? new Snapshot( null, null ) : new Snapshot( row[0], row[1] );
 	}
 
@@ -104,11 +104,7 @@ public class TenantIdLoader {
 			select.addRestriction( selectable.getSelectionExpression() );
 		}
 		// Select only the current row when history shares the entity's physical table.
-		if ( persister.getTemporalMapping() != null
-				&& persister.getFactory().getSessionFactoryOptions().getTemporalTableStrategy()
-						== org.hibernate.temporal.TemporalTableStrategy.SINGLE_TABLE ) {
-			select.addWhereToken( persister.getTemporalMapping().getEndingColumnMapping().getSelectionExpression() + " is null" );
-		}
+		persister.getRowLocator().applyNullRestrictions( tableName, select::addColumnIsNullRestriction );
 		return select.toStatementString();
 	}
 

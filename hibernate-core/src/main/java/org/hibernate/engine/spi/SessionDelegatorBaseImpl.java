@@ -1,6 +1,7 @@
 package org.hibernate.engine.spi;
 
 import org.hibernate.audit.spi.AuditWorkQueue;
+import org.hibernate.temporal.spi.HistoryWorkQueue;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -25,6 +26,7 @@ import jakarta.persistence.criteria.CriteriaStatement;
 import jakarta.persistence.metamodel.EntityType;
 import jakarta.persistence.metamodel.Metamodel;
 import jakarta.persistence.sql.ResultSetMapping;
+import org.hibernate.Batch;
 import org.hibernate.CacheMode;
 import org.hibernate.Filter;
 import org.hibernate.FlushMode;
@@ -126,6 +128,11 @@ public class SessionDelegatorBaseImpl implements SessionImplementor {
 	@Override
 	public AuditWorkQueue getAuditWorkQueue() {
 		return delegate.getAuditWorkQueue();
+	}
+
+	@Override
+	public HistoryWorkQueue getHistoryWorkQueue() {
+		return delegate.getHistoryWorkQueue();
 	}
 
 	@Override
@@ -548,11 +555,6 @@ public class SessionDelegatorBaseImpl implements SessionImplementor {
 	}
 
 	@Override
-	public @Nullable Object getCurrentChangesetContext() {
-		return delegate.getCurrentChangesetContext();
-	}
-
-	@Override
 	public void afterTransactionBegin() {
 		delegate.afterTransactionBegin();
 	}
@@ -675,8 +677,15 @@ public class SessionDelegatorBaseImpl implements SessionImplementor {
 	}
 
 	@Override
-	public <T extends Extension> T getExtension(Class<T> extension) {
+	@Nullable
+	public <T extends Extension> T getExtension(@Nonnull Class<T> extension) {
 		return delegate.getExtension( extension );
+	}
+
+	@Override
+	@Nonnull
+	public <T extends Extension> T getOrCreateExtension(@Nonnull Class<T> extension, @Nonnull Supplier<? extends T> creator) {
+		return delegate.getOrCreateExtension( extension, creator );
 	}
 
 	private SessionImplementor queryDelegate() {
@@ -893,6 +902,18 @@ public class SessionDelegatorBaseImpl implements SessionImplementor {
 			@Nonnull Class<T> resultClass) {
 		//noinspection resource
 		return queryDelegate().createNativeQuery( sqlString, resultSetMappingName, resultClass );
+	}
+
+	@Override
+	@Nonnull
+	public Batch createBatch(@Nonnull String hqlString, Batch.Option... options) {
+		return delegate.createBatch( hqlString, options );
+	}
+
+	@Override
+	@Nonnull
+	public Batch createBatch(@Nonnull CriteriaStatement<?> criteriaStatement, Batch.Option... options) {
+		return delegate.createBatch( criteriaStatement, options );
 	}
 
 	@Override
@@ -1223,12 +1244,6 @@ public class SessionDelegatorBaseImpl implements SessionImplementor {
 	}
 
 	@Override
-	@SuppressWarnings("removal")
-	public void lock(@Nonnull Object object, @Nonnull LockOptions lockOptions) {
-		delegate.lock( object, lockOptions );
-	}
-
-	@Override
 	public void refresh(@Nonnull Object object) {
 		delegate.refresh( object );
 	}
@@ -1246,12 +1261,6 @@ public class SessionDelegatorBaseImpl implements SessionImplementor {
 	@Override
 	public void refresh(@Nonnull Object entity, @Nullable RefreshOption... options) {
 		delegate.refresh( entity, options );
-	}
-
-	@Override
-	@SuppressWarnings("removal")
-	public void refresh(@Nonnull Object object, @Nonnull LockOptions lockOptions) {
-		delegate.refresh( object, lockOptions );
 	}
 
 	@Override
@@ -1288,37 +1297,9 @@ public class SessionDelegatorBaseImpl implements SessionImplementor {
 	}
 
 	@Override
-	@SuppressWarnings("removal")
-	@Nonnull
-	public <T> T get(@Nonnull Class<T> theClass, @Nonnull Object id, @Nonnull LockMode lockMode) {
-		return delegate.get( theClass, id, lockMode );
-	}
-
-	@Override
 	@Nonnull
 	public Object get(@Nonnull String entityName, @Nonnull Object key, @Nullable FindOption... findOptions) {
 		return delegate.get( entityName, key, findOptions );
-	}
-
-	@Override
-	@SuppressWarnings("removal")
-	@Nonnull
-	public Object get(@Nonnull String entityName, @Nonnull Object id, @Nonnull LockMode lockMode) {
-		return delegate.get( entityName, id, lockMode );
-	}
-
-	@Override
-	@SuppressWarnings("removal")
-	@Nonnull
-	public <T> T get(@Nonnull Class<T> entityType, @Nonnull Object id, @Nonnull LockOptions lockOptions) {
-		return delegate.get( entityType, id, lockOptions );
-	}
-
-	@Override
-	@SuppressWarnings("removal")
-	@Nonnull
-	public Object get(@Nonnull String entityName, @Nonnull Object id, @Nonnull LockOptions lockOptions) {
-		return delegate.get( entityName, id, lockOptions );
 	}
 
 	@Override

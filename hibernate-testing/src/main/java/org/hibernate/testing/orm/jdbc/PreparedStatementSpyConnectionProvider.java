@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
 
 import org.hibernate.testing.jdbc.ConnectionProviderDelegate;
@@ -28,6 +29,7 @@ public class PreparedStatementSpyConnectionProvider extends ConnectionProviderDe
 	private final Map<PreparedStatement, String> preparedStatementMap = new LinkedHashMap<>();
 	private final List<String> executeStatements = new ArrayList<>( 4 );
 	private final List<String> executeUpdateStatements = new ArrayList<>( 4 );
+	private final List<int[]> batchUpdateCounts = new ArrayList<>( 4 );
 
 	public final JdbcSpies.SpyContext spyContext = new JdbcSpies.SpyContext()
 			.registerCallback(
@@ -43,6 +45,10 @@ public class PreparedStatementSpyConnectionProvider extends ConnectionProviderDe
 						else if ( method.getDeclaringClass() == Statement.class
 								&& method.getName().equals( "executeUpdate" ) ) {
 							executeUpdateStatements.add( (String) args[0] );
+						}
+						else if ( method.getDeclaringClass() == Statement.class
+								&& method.getName().equals( "executeBatch" ) ) {
+							batchUpdateCounts.add( (int[]) result );
 						}
 					}
 			);
@@ -65,6 +71,7 @@ public class PreparedStatementSpyConnectionProvider extends ConnectionProviderDe
 	}
 
 	@Override
+	@Nonnull
 	public Connection getConnection() throws SQLException {
 		Connection connection = instrumentConnection( actualConnection() );
 		acquiredConnections.add( connection );
@@ -72,7 +79,7 @@ public class PreparedStatementSpyConnectionProvider extends ConnectionProviderDe
 	}
 
 	@Override
-	public void closeConnection(Connection connection) throws SQLException {
+	public void closeConnection(@Nonnull Connection connection) throws SQLException {
 		acquiredConnections.remove( connection );
 		releasedConnections.add( connection );
 		super.closeConnection( spyContext.getSpiedInstance( connection ) );
@@ -98,6 +105,7 @@ public class PreparedStatementSpyConnectionProvider extends ConnectionProviderDe
 		preparedStatementMap.clear();
 		executeStatements.clear();
 		executeUpdateStatements.clear();
+		batchUpdateCounts.clear();
 	}
 
 	/**
@@ -193,5 +201,13 @@ public class PreparedStatementSpyConnectionProvider extends ConnectionProviderDe
 	 */
 	public List<Connection> getReleasedConnections() {
 		return releasedConnections;
+	}
+
+	/**
+	 * Gets a list of the update counts of batch executions.
+	 * @return list of update counts
+	 */
+	public List<int[]> getBatchUpdateCounts() {
+		return batchUpdateCounts;
 	}
 }

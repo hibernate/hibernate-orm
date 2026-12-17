@@ -14,11 +14,11 @@ import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -309,12 +309,14 @@ public class HqlDetachedCollectionSelectionTest {
 	}
 
 	@SuppressWarnings("unchecked")
-	private static @NonNull <T> Class<Collection<T>> collectionType(Class<T> elementType) {
+	@Nonnull
+	private static <T> Class<Collection<T>> collectionType(Class<T> elementType) {
 		return (Class<Collection<T>>) (Class) Collection.class;
 	}
 
 	@SuppressWarnings("unchecked")
-	private static @NonNull <K, V> Class<Map<K, V>> mapType(Class<K> keyType, Class<V> valueType) {
+	@Nonnull
+	private static <K, V> Class<Map<K, V>> mapType(Class<K> keyType, Class<V> valueType) {
 		return (Class<Map<K, V>>) (Class) Map.class;
 	}
 

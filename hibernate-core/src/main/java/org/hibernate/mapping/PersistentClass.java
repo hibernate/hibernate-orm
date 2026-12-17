@@ -91,6 +91,7 @@ public abstract sealed class PersistentClass
 	private final List<Join> joins = new ArrayList<>();
 	private final List<Join> subclassJoins = new ArrayList<>();
 	private final List<FilterConfiguration> filters = new ArrayList<>();
+	private Property tenantIdProperty;
 	protected final Set<String> synchronizedTables = new HashSet<>();
 	private String loaderName;
 	private Boolean isAbstract;
@@ -295,8 +296,12 @@ public abstract sealed class PersistentClass
 		assert joins.contains( join );
 		assert property.getPersistentClass() == this;
 		properties.remove( property );
-		declaredProperties.remove( property );
-		join.addProperty( property );
+		if ( declaredProperties.remove( property ) ) {
+			join.addProperty( property );
+		}
+		else {
+			join.addMappedSuperclassProperty( property );
+		}
 	}
 
 	@Internal
@@ -476,7 +481,8 @@ public abstract sealed class PersistentClass
 		primaryKey.setName( PK_ALIAS.toAliasString( table.getName() ) );
 		primaryKey.addColumns( getKey() );
 		if ( addPartitionKeyToPrimaryKey() ) {
-			for ( var property : getProperties() ) {
+			// a partition key column of a secondary table belongs to the primary key of that table
+			for ( var property : getUnjoinedProperties() ) {
 				if ( property.getValue().isPartitionKey() ) {
 					primaryKey.addColumns( property.getValue() );
 				}
@@ -485,7 +491,7 @@ public abstract sealed class PersistentClass
 		return primaryKey;
 	}
 
-	private boolean addPartitionKeyToPrimaryKey() {
+	boolean addPartitionKeyToPrimaryKey() {
 		return metadataBuildingContext.getMetadataCollector()
 				.getDatabase().getDialect()
 				.addPartitionKeyToPrimaryKey();
@@ -692,19 +698,30 @@ public abstract sealed class PersistentClass
 	public void validate(Metadata mapping) throws MappingException {
 		for ( var prop : getProperties() ) {
 			if ( !prop.isValid( mapping ) ) {
-				final var type = prop.getType();
-				final int actualColumns = prop.getColumnSpan();
-				final int requiredColumns = type.getColumnSpan( mapping );
-				throw new MappingException(
-						"Property '" + qualify( getEntityName(), prop.getName() )
-								+ "' maps to " + actualColumns + " columns but " + requiredColumns
-								+ " columns are required (type '" + type.getName()
-								+ "' spans " + requiredColumns + " columns)"
-				);
+				throw columnSpanMismatch( prop, qualify( getEntityName(), prop.getName() ), mapping );
 			}
 		}
 		checkPropertyDuplication();
 		checkColumnDuplication();
+	}
+
+	private static MappingException columnSpanMismatch(Property property, String path, Metadata mapping) {
+		if ( property.getValue() instanceof Component component ) {
+			for ( var nested : component.getProperties() ) {
+				if ( nested.getColumnSpan() != nested.getType().getColumnSpan( mapping ) ) {
+					return columnSpanMismatch( nested, qualify( path, nested.getName() ), mapping );
+				}
+			}
+		}
+		final var type = property.getType();
+		final int actualColumns = property.getColumnSpan();
+		final int requiredColumns = type.getColumnSpan( mapping );
+		return new MappingException(
+				"Property '" + path
+						+ "' maps to " + actualColumns + " columns but " + requiredColumns
+						+ " columns are required (type '" + type.getName()
+						+ "' spans " + requiredColumns + " columns)"
+		);
 	}
 
 	private void checkPropertyDuplication() throws MappingException {
@@ -904,6 +921,16 @@ public abstract sealed class PersistentClass
 						this
 				)
 		);
+	}
+
+	public Property getTenantIdProperty() {
+		return tenantIdProperty == null && getSuperclass() != null
+				? getSuperclass().getTenantIdProperty()
+				: tenantIdProperty;
+	}
+
+	public void setTenantIdProperty(Property tenantIdProperty) {
+		this.tenantIdProperty = tenantIdProperty;
 	}
 
 	public java.util.List<FilterConfiguration> getFilters() {

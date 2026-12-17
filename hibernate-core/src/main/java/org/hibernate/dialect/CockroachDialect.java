@@ -1,5 +1,6 @@
 package org.hibernate.dialect;
 
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -19,6 +20,9 @@ import static org.hibernate.SPI.Role.USE;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
+
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
 import org.hibernate.dialect.type.spi.StandardDdlTypes;
 
 import org.hibernate.dialect.type.spi.TypeSizingProfile;
@@ -56,6 +60,8 @@ import org.hibernate.boot.model.FunctionContributions;
 import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.dialect.aggregate.spi.AggregateSupport;
 import org.hibernate.dialect.aggregate.internal.CockroachDBAggregateSupport;
+import org.hibernate.dialect.encryption.internal.CockroachDBKeyRotationSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 import org.hibernate.dialect.function.CommonFunctionFactory;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.dialect.function.spi.TupleCountSupport;
@@ -119,6 +125,12 @@ import org.hibernate.type.JavaObjectType;
 import org.hibernate.type.descriptor.jdbc.BlobJdbcType;
 import org.hibernate.type.descriptor.jdbc.ClobJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
+import org.hibernate.type.descriptor.jdbc.TimestampUtcAsJdbcTimestampJdbcType;
+import org.hibernate.type.descriptor.jdbc.TimeUtcAsLocalTimeJdbcType;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
+import org.hibernate.dialect.type.internal.StandardTemporalPreservations;
+import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.type.descriptor.jdbc.ObjectNullAsBinaryTypeJdbcType;
 import org.hibernate.type.descriptor.jdbc.UUIDJdbcType;
 import org.hibernate.type.descriptor.jdbc.spi.JdbcTypeRegistry;
@@ -181,6 +193,62 @@ import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering
  * @author Yoobin Yoon
  */
 public class CockroachDialect extends Dialect implements CurrentTemporalSupport, TemporalFormatSupport, TemporalOperationSupport {
+
+	@Override
+	public DirectJavaTimeJdbcSupport getDirectJavaTimeJdbcSupport() {
+		return DirectJavaTimeJdbcSupports.local();
+	}
+
+	/// Assessed for CockroachDB with the PostgreSQL JDBC driver, which is the
+	/// driver used with it. CockroachDB is a different database than
+	/// PostgreSQL, so what [PostgreSQLDialect] answers is not taken for
+	/// granted: it has been verified against CockroachDB itself, and holds
+	/// there as well. The first day for an `Instant` comes from the driver,
+	/// which reads a `timestamp with time zone` by way of a
+	/// [java.sql.Timestamp] the same way whichever database it talks to.
+	///
+	/// @see PostgreSQLDialect#getTemporalPreservation
+	@Override
+	public TemporalPreservation getTemporalPreservation(JavaType<?> javaType, JdbcType jdbcType) {
+		var preservation = StandardTemporalPreservations.directLocal(
+				javaType,
+				jdbcType,
+				StandardTemporalPreservations.COMMON_ERA_START
+		);
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.directLocalTime( javaType, jdbcType );
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.instant(
+					javaType,
+					jdbcType,
+					TimestampUtcAsJdbcTimestampJdbcType.class,
+					TemporalPreservation.InstantBasis.NATIVE,
+					StandardTemporalPreservations.TIMESTAMP_READ_SAFE_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// stored the way an Instant is: the column keeps the instant and nothing else
+			preservation = StandardTemporalPreservations.offsetOrZoned(
+					javaType,
+					jdbcType,
+					TimestampUtcAsJdbcTimestampJdbcType.class,
+					TemporalPreservation.Level.UNSUPPORTED,
+					StandardTemporalPreservations.TIMESTAMP_READ_SAFE_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			// stored as its time of day at UTC, in a column which keeps nothing else
+			preservation = StandardTemporalPreservations.offsetTime(
+					javaType,
+					jdbcType,
+					TimeUtcAsLocalTimeJdbcType.class,
+					TemporalPreservation.Level.UNSUPPORTED
+			);
+		}
+		return preservation;
+	}
+
 	private IfExistsSupport ifExistsSupport;
 	private SchemaDropSupport schemaDropSupport;
 
@@ -202,6 +270,14 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 	public CurrentTemporalSupport getCurrentTemporalSupport() {
 		return this;
 	}
+	private final CteSupport cteSupport = CteSupport.builder()
+			.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
+			.mutationFeatures(
+					CteSupport.MutationFeature.NON_QUERY,
+					CteSupport.MutationFeature.INSERT_CONFLICT
+			)
+			.build();
+	private final MutationSyntaxSupport mutationSyntaxSupport = MutationSyntaxSupport.of( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );
 	private final TypeSizingProfile typeSizingProfile = TypeSizingProfile.builder( super.getTypeSizingProfile() )
 			.defaultIntervalSecondScale( 6 )
 			.build();
@@ -453,6 +529,12 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 	protected void contributeCockroachTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
 		final var jdbcTypeRegistry = typeContributions.getTypeConfiguration()
 				.getJdbcTypeRegistry();
+		if ( serviceRegistry != null && MetadataBuildingContext.isTemporalPreservationEnabled( serviceRegistry ) ) {
+			// The time of an OffsetTime at UTC is exchanged with the driver as a LocalTime.
+			// Passing through a java.sql.Time stores a time which depends on the default
+			// time zone of the JVM, which is left as it is when preservation is disabled.
+			jdbcTypeRegistry.addDescriptor( TimeUtcAsLocalTimeJdbcType.INSTANCE );
+		}
 		// Don't use this type due to https://github.com/pgjdbc/pgjdbc/issues/2862
 		//jdbcTypeRegistry.addDescriptor( TimestampUtcAsOffsetDateTimeJdbcType.INSTANCE );
 		if ( driverKind == PostgreSQLDriverKind.PG_JDBC ) {
@@ -669,6 +751,13 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 	}
 
 	@Override
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.builder( super.getArithmeticSupport() )
+				.integerDivisionForm( ArithmeticSupport.IntegerDivisionForm.FLOOR )
+				.build();
+	}
+
+	@Override
 	public PredicateSupport getPredicateSupport() {
 		return PredicateSupport.builder( super.getPredicateSupport() )
 				.caseInsensitiveLikeOperator( "ilike" )
@@ -692,8 +781,20 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 
 	@Override
 	@SPI({ USE, IMPLEMENT })
+	public String dropIndexCommand(String table, String name, String qualifiedName, boolean online) {
+		return "drop index " + table + "@" + name;
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
 	public IndexNameQualification nameQualification() {
 		return IndexNameQualification.UNQUALIFIED;
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public org.hibernate.dialect.schema.spi.SchemaCommentSupport getSchemaCommentSupport() {
+		return org.hibernate.dialect.schema.spi.SchemaCommentSupports.commentOn();
 	}
 
 	@Override
@@ -715,13 +816,7 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 
 	@Override
 	public CteSupport getCteSupport() {
-		return CteSupport.builder()
-				.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
-				.mutationFeatures(
-						CteSupport.MutationFeature.NON_QUERY,
-						CteSupport.MutationFeature.INSERT_CONFLICT
-				)
-				.build();
+		return cteSupport;
 	}
 
 	@Override
@@ -751,6 +846,12 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 	@SPI({ IMPLEMENT, SUPPLY })
 	public SequenceSupport getSequenceSupport() {
 		return PostgreSQLSequenceSupport.getInstance();
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public KeyRotationSupport getKeyRotationSupport() {
+		return CockroachDBKeyRotationSupport.INSTANCE;
 	}
 
 	@Override
@@ -920,6 +1021,24 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 		}
 	}
 
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String currentTime() {
+		return "localtime";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String currentTimestamp() {
+		return "localtimestamp";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String currentTimestampWithTimeZone() {
+		return "current_timestamp";
+	}
+
 	/**
 	 * The {@code extract()} function returns {@link TemporalUnit#DAY_OF_WEEK}
 	 * numbered from 0 to 6. This isn't consistent with what most other
@@ -1009,7 +1128,7 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 				// https://github.com/cockroachdb/cockroach/issues/72523
 				case HOUR, MINUTE, SECOND, NANOSECOND, NATIVE ->
 						"round(extract(epoch from ?3-?2)" + EPOCH.conversionFactor( unit, this ) + ")::int";
-				default -> throw new SemanticException( "Unrecognized field: " + unit );
+				default -> throw new SemanticException( "Unrecognized field: " + unit, (String) null );
 			};
 		}
 	}
@@ -1194,7 +1313,7 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 
 	@Override
 	public MutationSyntaxSupport getMutationSyntaxSupport() {
-		return MutationSyntaxSupport.of( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );
+		return mutationSyntaxSupport;
 	}
 
 	@Override

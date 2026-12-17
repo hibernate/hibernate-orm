@@ -66,7 +66,7 @@ gradlePlugin {
 			implementationClass = "org.hibernate.orm.tooling.gradle.HibernateOrmPlugin"
 			displayName = 'Gradle plugin for Hibernate ORM'
 			description = 'Applies Hibernate aspects into the build'
-			tags = ['hibernate','orm','bytecode','enhancement','bytebuddy','reverse engineering','reveng','generation']
+			tags = ['hibernate','orm','bytecode','enhancement','bytebuddy','reverse-engineering','reveng','generation']
 		}
 	}
 }
@@ -109,6 +109,13 @@ if ( jdkVersions.test.launcher.asInt() > 21 ) {
     project.logger.lifecycle( "Skipping {} tests for JDK version {}", project.name, jdkVersions.test.launcher.asInt() )
     tasks.getByName( "test" ).enabled = false
     tasks.getByName( "functionalTest" ).enabled = false
+}
+else {
+    // The User Guide fixtures consume the matching runtime and annotation processor.
+    functionalTestTask.configure {
+        dependsOn ':hibernate-core:publishToMavenLocal', ':hibernate-processor:publishToMavenLocal',
+                ':hibernate-platform:publishToMavenLocal'
+    }
 }
 
 def releasePrepareTask = tasks.register("releasePrepare") {
@@ -196,3 +203,8 @@ else {
 
 tasks.publish.enabled = !ormBuildDetails.hibernateVersion.isSnapshot
 tasks.publishPlugins.enabled = !ormBuildDetails.hibernateVersion.isSnapshot
+
+// The tests in this module don't use the database selected with -Pdb
+tasks.named( "ciDatabaseCheck" ) {
+	setDependsOn( [] )
+}

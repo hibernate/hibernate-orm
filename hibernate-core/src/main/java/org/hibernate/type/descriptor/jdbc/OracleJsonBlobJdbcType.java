@@ -7,14 +7,17 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.type.spi.OracleJdbcTypes;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.type.SqlTypes;
+import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.java.PrimitiveByteArrayJavaType;
 
 /**
  * Specialized type mapping for {@code JSON} and the BLOB SQL data type for Oracle.
@@ -61,27 +64,39 @@ public class OracleJsonBlobJdbcType extends JsonJdbcType {
 
 	@Override
 	public <X> ValueBinder<X> getBinder(JavaType<X> javaType) {
+		// The serialized JSON is bound like any other materialized BLOB,
+		// which takes care of the size limit of byte binds and the parameter context
+		final ValueBinder<byte[]> bytesBinder =
+				OracleJdbcTypes.materializedBlob().getBinder( PrimitiveByteArrayJavaType.INSTANCE );
 		return new BasicBinder<>( javaType, this ) {
-			@Override
-			protected void doBind(PreparedStatement st, X value, int index, WrapperOptions options)
-					throws SQLException {
-				final String json = OracleJsonBlobJdbcType.this.toString(
+			private byte[] toBytes(X value, WrapperOptions options) {
+				return OracleJsonBlobJdbcType.this.toString(
 						value,
 						getJavaType(),
 						options
-				);
-				st.setBytes( index, json.getBytes( StandardCharsets.UTF_8 ) );
+				).getBytes( StandardCharsets.UTF_8 );
+			}
+
+			@Override
+			protected void doBind(PreparedStatement st, X value, int index, WrapperOptions options)
+					throws SQLException {
+				doBind( st, value, index, options, ParameterContext.OTHER );
+			}
+
+			@Override
+			protected void doBind(
+					PreparedStatement st,
+					X value,
+					int index,
+					WrapperOptions options,
+					ParameterContext context) throws SQLException {
+				bytesBinder.bind( st, toBytes( value, options ), index, options, context );
 			}
 
 			@Override
 			protected void doBind(CallableStatement st, X value, String name, WrapperOptions options)
 					throws SQLException {
-				final String json = OracleJsonBlobJdbcType.this.toString(
-						value,
-						getJavaType(),
-						options
-				);
-				st.setBytes( name, json.getBytes( StandardCharsets.UTF_8 ) );
+				bytesBinder.bind( st, toBytes( value, options ), name, options );
 			}
 		};
 	}

@@ -86,6 +86,7 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 	private final Map<String, ManagedDomainType<?>> managedTypeByName = new TreeMap<>();
 	private final Map<Class<?>, ManagedDomainType<?>> managedTypeByClass = new HashMap<>();
 	private JpaMetamodelPopulationSetting jpaMetaModelPopulationSetting;
+	private JpaStaticMetamodelPopulationSetting jpaStaticMetaModelPopulationSetting;
 	private final Map<String, Set<String>> allowedEnumLiteralsToEnumTypeNames = new HashMap<>();
 	private final Map<String, EnumJavaType<?>> enumJavaTypes = new HashMap<>();
 
@@ -582,14 +583,16 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 				// We should add it to the collecting set of matching descriptors. It should
 				// be added aside from a few cases...
 
-				// If the managed type has a supertype and the java type is assignable from the super type,
-				// do not add the managed type as the supertype itself will get added and the initializers
-				// for entity mappings already handle loading subtypes - adding it would be redundant and
-				// lead to incorrect results
-				final var superType = managedType.getSuperType();
-				if ( superType == null
-						|| superType.getPersistenceType() != Type.PersistenceType.ENTITY
-						|| !javaType.isAssignableFrom( superType.getJavaType() ) ) {
+				// If the managed type has an entity supertype and the java type is assignable from that
+				// supertype, do not add the managed type as the supertype itself will get added and the
+				// initializers for entity mappings already handle loading subtypes - adding it would be
+				// redundant and lead to incorrect results. Mapped superclasses in between are skipped,
+				// since they do not get a query of their own.
+				var superType = managedType.getSuperType();
+				while ( superType != null && superType.getPersistenceType() != Type.PersistenceType.ENTITY ) {
+					superType = superType.getSuperType();
+				}
+				if ( superType == null || !javaType.isAssignableFrom( superType.getJavaType() ) ) {
 					final var entityDomainType = (EntityDomainType<?>) managedType;
 					if ( !javaType.isAssignableFrom( entityDomainType.getJavaType() ) ) {
 						throw new AssertionFailure( "Supertype mismatch: " + javaType.getTypeName()
@@ -652,6 +655,7 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 		context.wrapUp();
 
 		this.jpaMetaModelPopulationSetting = jpaMetaModelPopulationSetting;
+		this.jpaStaticMetaModelPopulationSetting = jpaStaticMetaModelPopulationSetting;
 
 		// Identifiable types (Entities and MappedSuperclasses)
 		managedTypeByName.putAll( context.getIdentifiableTypesByName() );
@@ -700,6 +704,9 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 	private void populateStaticMetamodel(
 			MetadataImplementor bootMetamodel,
 			MetadataContext context) {
+		if ( jpaStaticMetaModelPopulationSetting == JpaStaticMetamodelPopulationSetting.DISABLED ) {
+			return;
+		}
 		bootMetamodel.visitNamedHqlQueryDefinitions( definition
 				-> injectTypedQueryReference( definition, namedQueryMetamodelClass( definition, context ) ) );
 		bootMetamodel.visitNamedNativeQueryDefinitions( definition
@@ -714,6 +721,9 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 	public void populateStaticMetamodelResultSetMappings(
 			MetadataImplementor bootMetamodel,
 			SessionFactoryImplementor sessionFactory) {
+		if ( jpaStaticMetaModelPopulationSetting == JpaStaticMetamodelPopulationSetting.DISABLED ) {
+			return;
+		}
 		bootMetamodel.visitNamedResultSetMappingDefinition( definition
 				-> injectResultSetMapping(
 						definition,

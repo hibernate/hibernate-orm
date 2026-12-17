@@ -189,6 +189,25 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <p>
 	 * The client should call {@link Stream#close()} after processing the
 	 * stream so that resources are freed as soon as possible.
+	 * <p>
+	 * A query which fetches a collection can be processed incrementally
+	 * only when all of the following rules are satisfied:
+	 * <ol>
+	 * <li>The query is not {@code distinct}, or, alternatively, if it
+	 *     is {@code distinct}, it selects a single entity and orders
+	 *     only by scalar expressions involving singular attributes of
+	 *     the entity.
+	 * <li>Every operand of a set operation such as {@code union all}
+	 *     selects a single entity of the same type.
+	 * <li>No {@code order by} item refers to a fetched collection.
+	 * <li>Every root type is an entity type; that is, the query does
+	 *     not involve implicit polymorphism.
+	 * <li>The query is executed without a {@link ResultListTransformer}.
+	 * </ol>
+	 * <p>
+	 * If these requirements are not met, the complete result list is
+	 * materialized into memory before the stream is returned, which is
+	 * equivalent to calling {@code getResultList().stream()}.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -209,6 +228,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <p>
 	 * The client should call {@link Stream#close()} after processing the
 	 * stream so that resources are freed as soon as possible.
+	 * <p>
+	 * Collection fetching follows the incremental processing rules and
+	 * materialization fallback documented by {@link #getResultStream()}.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -285,8 +307,13 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * returned by calling {@link #getResultList()} with no
 	 * {@linkplain #getFirstResult() offset} or
 	 * {@linkplain #getMaxResults() limit} applied to the query.
+	 * Offset and fetch clauses written into the query itself are honored.
+	 * A fetch join never adds results, and so the rows which a fetched
+	 * collection adds to the query are not counted, but each row of an
+	 * ordinary join is counted as a separate result, just as in SQL,
+	 * unless the query is {@code distinct}.
 	 *
-	 * @return the size of the list that would be returned
+	 * @return the number of query results
 	 *
 	 * @since 6.5
 	 */
@@ -298,6 +325,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * to the query results, with capabilities determined by the
 	 * {@linkplain org.hibernate.dialect.Dialect#defaultScrollMode
 	 * default scroll mode of the SQL dialect}.
+	 * <p>
+	 * Collection fetching follows the incremental processing rules and
+	 * materialization fallback documented by {@link #getResultStream()}.
 	 *
 	 * @apiNote The exact behavior of this method depends somewhat
 	 *          on the level of JDBC driver support for scrollable
@@ -316,6 +346,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * to the query results. The capabilities of the returned
 	 * {@link ScrollableResults} instance depend on the specified
 	 * {@link ScrollMode}.
+	 * <p>
+	 * Collection fetching follows the incremental processing rules and
+	 * materialization fallback documented by {@link #getResultStream()}.
 	 *
 	 * @apiNote Not every JDBC driver supports every {@link ScrollMode}.
 	 */
@@ -547,6 +580,57 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 
 	/**
 	 * {@inheritDoc}
+	 * <p>
+	 * The offset and limit are always applied by the database unless the
+	 * query fetches a collection, via {@code join fetch}, an entity graph,
+	 * or a fetch profile. A query which fetches a collection is paginated
+	 * by the database, in a derived table over its root entity, only when
+	 * all of the following rules are satisfied:
+	 * <ol>
+	 * <li>The root from which the collection is fetched is an entity.
+	 *     Other roots may be subqueries, CTEs, or set-returning functions.
+	 * <li>The {@code order by} criteria do not refer to an element of a
+	 *     fetched collection, nor to anything joined via such an element.
+	 * <li>If the query uses {@code union}, {@code intersect}, or
+	 *     {@code except}, then every operand selects exactly one entity,
+	 *     one of its roots, the same entity in every operand, without an
+	 *     {@code order by}, offset, or limit of its own, and every join
+	 *     below a fetched collection has the same join type in every
+	 *     operand.
+	 * <li>The database supports offset and fetch in a subquery, and, for
+	 *     a set operation, a set operation in a subquery. A query with
+	 *     {@code fetch first n percent} also requires support for window
+	 *     functions or native percent fetching.
+	 * <li>Unless the entities which the query selects determine each of
+	 *     its rows, as when it selects just its root entity and joins no
+	 *     collection, the query is not {@code distinct}.
+	 * </ol>
+	 * <p>
+	 * If these requirements are not met, the complete result list is
+	 * read into memory, and the offset and limit are applied to it.
+	 * A warning is logged, or, if
+	 * {@value org.hibernate.cfg.QuerySettings#FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH}
+	 * is enabled, an exception is thrown.
+	 * <p>
+	 * A set operation which retains duplicate rows, such as {@code union
+	 * all}, returns an entity once for each operand which returns it, and
+	 * each of those results has its complete collection. Such a query is
+	 * paginated by the database only if, in addition, the database can
+	 * number the rows of a query.
+	 * <p>
+	 * When an operand of such a set operation may itself return the
+	 * selected entity more than once, since it has an additional root, or
+	 * joins a collection, the rows of the set operation are numbered in a
+	 * derived table even when the query has no limit, so that its results
+	 * can be told apart from the rows which a fetched collection adds. If
+	 * the database cannot number the rows of a query, or does not support
+	 * a set operation in a subquery, or if the third rule above is not
+	 * satisfied, the query is rejected.
+	 * <p>
+	 * For a query with implicit polymorphism, the offset and limit apply
+	 * to the concatenated results of the SQL queries executed for each
+	 * entity, and each of those queries is limited to the remainder of
+	 * the page.
 	 */
 	@Override
 	@Nonnull
@@ -560,6 +644,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 
 	/**
 	 * {@inheritDoc}
+	 * <p>
+	 * Whether the offset is applied by the database or in memory follows
+	 * the rules documented by {@link #setMaxResults(int)}.
 	 */
 	@Override
 	@Nonnull
@@ -567,6 +654,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 
 	/**
 	 * Set the {@linkplain Page page} of results to return.
+	 * <p>
+	 * Whether the page is selected by the database or in memory follows
+	 * the rules documented by {@link #setMaxResults(int)}.
 	 *
 	 * @see Page
 	 *
@@ -720,6 +810,8 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * {@inheritDoc}
 	 *
 	 * @see #setHibernateLockMode
+	 * @see LockMode
+	 * @see Locking.FollowOn
 	 */
 	@Override
 	@Nonnull
@@ -738,6 +830,13 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * {@inheritDoc}
 	 *
 	 * @see #setLockMode(LockModeType)
+	 * @apiNote Pessimistic locking uses direct or follow-on acquisition according
+	 * to the dialect, query shape, and {@linkplain #setFollowOnStrategy policy}.
+	 * Follow-on acquisition requires entity results covering every requested
+	 * lock target and does not support skip-locked requests. Scalar projections,
+	 * aggregates, and pagination are not universally supported or rejected:
+	 * support depends on the chosen strategy and dialect. Acquiring a lock does
+	 * not generally refresh an existing managed instance.
 	 */
 	@Override
 	@Nonnull
@@ -755,6 +854,10 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	/**
 	 * {@inheritDoc}
 	 *
+	 * Normal scope covers mapped entity-table rows. Extended scope adds the
+	 * applicable owned collection and join-table rows; fetched scope follows
+	 * the operation's fetch plan. A fetch plan is not a recursive graph lock.
+	 *
 	 * @since 8.0
 	 */
 	@Override
@@ -770,15 +873,22 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	Timeout getLockTimeout();
 
 	/**
-	 * Specify a pessimistic lock timeout.
+	 * Specify a pessimistic lock acquisition timeout, subject to dialect
+	 * support and precision. This controls waiting for database protection,
+	 * not total query execution, transaction duration, or an overall deadline
+	 * for all follow-on statements.
 	 *
+	 * @see org.hibernate.Timeouts
 	 * @since 8.0
 	 */
 	@Nonnull
 	SelectionQuery<R> setLockTimeout(@Nullable Timeout lockTimeout);
 
 	/**
-	 * Specifies whether follow-on locking should be applied
+	 * Specify the {@linkplain Locking.FollowOn follow-on acquisition policy}.
+	 * Selection and acquisition are separate phases; acquisition does not
+	 * rerun the selection predicate or establish unchanged page membership.
+	 * The result mapping and requested options must support the chosen policy.
 	 */
 	@Override
 	@Nonnull

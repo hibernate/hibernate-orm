@@ -88,7 +88,7 @@ public class SqmTreatedSingularJoin<O,T, S extends T>
 						wrappedPath.copy( context ),
 						treatTarget,
 						getExplicitAlias(),
-						isFetched()
+						context.copyFetchedFlag() && isFetched()
 				)
 		);
 		copyTo( path, context );

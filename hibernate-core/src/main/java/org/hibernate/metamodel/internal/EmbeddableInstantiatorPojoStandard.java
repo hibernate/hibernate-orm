@@ -1,10 +1,15 @@
 package org.hibernate.metamodel.internal;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import java.lang.reflect.Constructor;
 import java.util.function.Supplier;
 
 import org.hibernate.InstantiationException;
 import org.hibernate.PropertyNotFoundException;
+import org.hibernate.accessor.AccessorFactory;
+import org.hibernate.accessor.Instantiator;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.spi.ValueAccess;
 
@@ -19,17 +24,20 @@ public class EmbeddableInstantiatorPojoStandard
 		implements StandardEmbeddableInstantiator {
 
 	private final Supplier<EmbeddableMappingType> embeddableMappingAccess;
-	private final Constructor<?> constructor;
+	private final Instantiator<?> instantiator;
 
 	public EmbeddableInstantiatorPojoStandard(
-			Class<?> embeddableClass,
-			Supplier<EmbeddableMappingType> embeddableMappingAccess) {
+			@Nonnull Class<?> embeddableClass,
+			@Nonnull Supplier<EmbeddableMappingType> embeddableMappingAccess,
+			@Nonnull AccessorFactory accessorFactory) {
 		super( embeddableClass );
 		this.embeddableMappingAccess = embeddableMappingAccess;
-		this.constructor = resolveConstructor( embeddableClass );
+		final var constructor = resolveConstructor( embeddableClass );
+		this.instantiator = constructor == null ? null : accessorFactory.instantiator( constructor );
 	}
 
-	protected static Constructor<?> resolveConstructor(Class<?> mappedPojoClass) {
+	@Nullable
+	protected static Constructor<?> resolveConstructor(@Nonnull Class<?> mappedPojoClass) {
 		try {
 			return getDefaultConstructor( mappedPojoClass );
 		}
@@ -40,20 +48,21 @@ public class EmbeddableInstantiatorPojoStandard
 	}
 
 	@Override
-	public Object instantiate(ValueAccess valuesAccess) {
+	@Nonnull
+	public Object instantiate(@Nonnull ValueAccess valuesAccess) {
 		if ( isAbstract() ) {
 			throw new InstantiationException(
 					"Cannot instantiate abstract class or interface", getMappedPojoClass()
 			);
 		}
 
-		if ( constructor == null ) {
+		if ( instantiator == null ) {
 			throw new InstantiationException( "Unable to locate constructor for embeddable", getMappedPojoClass() );
 		}
 
 		try {
 			final var values = valuesAccess == null ? null : valuesAccess.getValues();
-			final Object instance = constructor.newInstance();
+			final Object instance = instantiator.create();
 			if ( values != null ) {
 				// At this point, createEmptyCompositesEnabled is always true.
 				// We can only set the property values on the compositeInstance though if there is at least one non null value.

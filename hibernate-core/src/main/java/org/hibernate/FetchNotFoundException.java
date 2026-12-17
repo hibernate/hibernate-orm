@@ -1,6 +1,5 @@
 package org.hibernate;
 
-import java.util.Locale;
 import jakarta.persistence.EntityNotFoundException;
 
 /**
@@ -15,14 +14,19 @@ public class FetchNotFoundException extends EntityNotFoundException {
 	private final Object identifier;
 
 	public FetchNotFoundException(String entityName, Object identifier) {
-		super(
-				String.format(
-						Locale.ROOT,
-						"Entity `%s` with identifier value `%s` does not exist",
-						entityName,
-						identifier
-				)
-		);
+		super( "Entity '" + entityName
+				+ "' with identifier value '" + identifier + "' does not exist" );
+		this.entityName = entityName;
+		this.identifier = identifier;
+	}
+
+	/**
+	 * Constructs an exception identifying the association with the missing target.
+	 */
+	@Internal
+	public FetchNotFoundException(String entityName, Object identifier, String associationRole) {
+		super( "Association '" + associationRole + "' references entity '" + entityName
+				+ "' with identifier '" + identifier + "', but no matching row was found" );
 		this.entityName = entityName;
 		this.identifier = identifier;
 	}

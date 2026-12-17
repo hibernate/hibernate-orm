@@ -18,6 +18,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.metamodel.Attribute;
 import org.hibernate.bytecode.enhance.spi.interceptor.BytecodeLazyAttributeInterceptor;
 import org.hibernate.bytecode.enhance.spi.interceptor.EnhancementAsProxyLazinessInterceptor;
@@ -172,7 +173,8 @@ public final class Hibernate {
 
 	/**
 	 * Obtain the {@linkplain Collection#size() size} of a persistent collection,
-	 * without fetching its state from the database.
+	 * without fetching its state from the database. The size of a collection
+	 * which is already initialized is its size in memory.
 	 *
 	 * @param collection a persistent collection associated with an open session
 	 * @return the size of the collection
@@ -181,13 +183,15 @@ public final class Hibernate {
 	 */
 	public static int size(Collection<?> collection) {
 		return collection instanceof PersistentCollection<?> persistentCollection
+			&& !persistentCollection.wasInitialized()
 				? persistentCollection.getSize()
 				: collection.size();
 	}
 
 	/**
 	 * Determine is the given persistent collection is {@linkplain Collection#isEmpty() empty},
-	 * without fetching its state from the database.
+	 * without fetching its state from the database. A collection which is already
+	 * initialized is empty if it is empty in memory.
 	 *
 	 * @param collection a persistent collection associated with an open session
 	 * @return {@code true} if the collection is empty
@@ -196,13 +200,15 @@ public final class Hibernate {
 	 */
 	public static boolean isEmpty(Collection<?> collection) {
 		return collection instanceof PersistentCollection<?> persistentCollection
+			&& !persistentCollection.wasInitialized()
 				? persistentCollection.getSize() == 0
 				: collection.isEmpty();
 	}
 
 	/**
 	 * Determine if the given persistent collection {@linkplain Collection#contains(Object) contains}
-	 * the given element, without fetching its state from the database.
+	 * the given element, without fetching its state from the database. A collection
+	 * which is already initialized is searched in memory.
 	 *
 	 * @param collection a persistent collection associated with an open session
 	 * @return true if the collection does contain the given element
@@ -211,13 +217,15 @@ public final class Hibernate {
 	 */
 	public static <T> boolean contains(Collection<? super T> collection, T element) {
 		return collection instanceof PersistentCollection<?> persistentCollection
+			&& !persistentCollection.wasInitialized()
 				? persistentCollection.elementExists( element )
 				: collection.contains( element );
 	}
 
 	/**
 	 * Obtain the value associated with the given key by the given persistent
-	 * map, without fetching the state of the map from the database.
+	 * map, without fetching the state of the map from the database. The value
+	 * is read from memory if the map is already initialized.
 	 *
 	 * @param map a persistent map associated with an open session
 	 * @param key a key belonging to the map
@@ -228,25 +236,34 @@ public final class Hibernate {
 	@SuppressWarnings("unchecked")
 	public static <K,V> V get(Map<? super K, V> map, K key) {
 		return map instanceof PersistentCollection<?> persistentCollection
+			&& !persistentCollection.wasInitialized()
 				? (V) persistentCollection.elementByIndex( key )
 				: map.get( key );
 	}
 
 	/**
 	 * Obtain the element of the given persistent list with the given index,
-	 * without fetching the state of the list from the database.
+	 * without fetching the state of the list from the database. The element
+	 * is read from memory if the list is already initialized.
 	 *
 	 * @param list a persistent list associated with an open session
-	 * @param key an index belonging to the list
-	 * @return the element of the list with the given index
+	 * @param key the index to look up
+	 * @return the element at the given index, or {@code null} if the index
+	 *         is outside the bounds of a persistent list
 	 *
 	 * @since 6.1.1
 	 */
 	@SuppressWarnings("unchecked")
 	public static <T> T get(List<T> list, int key) {
-		return list instanceof PersistentCollection<?> persistentCollection
-				? (T) persistentCollection.elementByIndex( key )
-				: list.get( key );
+		if ( list instanceof PersistentCollection<?> persistentCollection ) {
+			if ( !persistentCollection.wasInitialized() ) {
+				return (T) persistentCollection.elementByIndex( key );
+			}
+			else if ( key < 0 || key >= list.size() ) {
+				return null;
+			}
+		}
+		return list.get( key );
 	}
 
 	/**
@@ -379,7 +396,10 @@ public final class Hibernate {
 		final var lazyInitializer = extractLazyInitializer( proxy );
 		final Object entity = lazyInitializer != null ? lazyInitializer.getImplementation() : proxy;
 		if ( isPersistentAttributeInterceptable( entity ) ) {
-			getAttributeInterceptor( entity ).readObject( entity, attributeName, null );
+			final var interceptor = getAttributeInterceptor( entity );
+			if ( interceptor != null ) {
+				interceptor.readObject( entity, attributeName, null );
+			}
 		}
 	}
 
@@ -598,6 +618,7 @@ public final class Hibernate {
 	 *
 	 * @since 7.1
 	 */
+	@Nonnull
 	public static LobHelper getLobHelper() {
 		return lobHelper;
 	}
@@ -608,10 +629,12 @@ public final class Hibernate {
 
 	private static class LobHelperImpl implements LobHelper {
 		@Override
-		public Blob createBlob(byte[] bytes) {
+		@Nonnull
+		public Blob createBlob(@Nonnull byte[] bytes) {
 			return lobCreator().createBlob( bytes );
 		}
 
+		@Nonnull
 		private LobCreator lobCreator() {
 			// Always use NonContextualLobCreator.  If ContextualLobCreator is
 			// used both here and in WrapperOptions,
@@ -619,27 +642,32 @@ public final class Hibernate {
 		}
 
 		@Override
-		public Blob createBlob(InputStream stream, long length) {
+		@Nonnull
+		public Blob createBlob(@Nonnull InputStream stream, long length) {
 			return lobCreator().createBlob( stream, length );
 		}
 
 		@Override
-		public Clob createClob(String string) {
+		@Nonnull
+		public Clob createClob(@Nonnull String string) {
 			return lobCreator().createClob( string );
 		}
 
 		@Override
-		public Clob createClob(Reader reader, long length) {
+		@Nonnull
+		public Clob createClob(@Nonnull Reader reader, long length) {
 			return lobCreator().createClob( reader, length );
 		}
 
 		@Override
-		public NClob createNClob(String string) {
+		@Nonnull
+		public NClob createNClob(@Nonnull String string) {
 			return lobCreator().createNClob( string );
 		}
 
 		@Override
-		public NClob createNClob(Reader reader, long length) {
+		@Nonnull
+		public NClob createNClob(@Nonnull Reader reader, long length) {
 			return lobCreator().createNClob( reader, length );
 		}
 	}

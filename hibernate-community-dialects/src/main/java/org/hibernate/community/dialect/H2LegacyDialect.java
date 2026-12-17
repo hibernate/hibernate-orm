@@ -4,6 +4,8 @@ import java.sql.SQLException;
 
 import static org.hibernate.jdbc.spi.JdbcExceptionHelper.extractErrorCode;
 
+import org.hibernate.dialect.function.spi.ExpressionCoercionSupport;
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -21,6 +23,7 @@ import org.hibernate.dialect.type.spi.ObjectNullBindingStrategy;
 import org.hibernate.dialect.rowid.spi.RowIdSupport;
 import org.hibernate.dialect.rowid.spi.RowIdSupports;
 
+import org.hibernate.Internal;
 import org.hibernate.SPI;
 import static org.hibernate.SPI.Role.USE;
 
@@ -404,7 +407,9 @@ public class H2LegacyDialect extends Dialect implements CurrentTemporalSupport, 
 		return new H2Dialect( getVersion() ).getAggregateSupport();
 	}
 
-	public boolean hasOddDstBehavior() {
+	@Override
+	@Internal
+	public boolean convertsJdbcTemporalsUsingJavaTime() {
 		// H2 1.4.200 has a bug: https://github.com/h2database/h2database/issues/3184
 		return getVersion().isSameOrAfter( 1, 4, 200 );
 	}
@@ -830,12 +835,29 @@ public class H2LegacyDialect extends Dialect implements CurrentTemporalSupport, 
 	}
 
 	@Override
+	public ExpressionCoercionSupport getExpressionCoercionSupport() {
+		return ExpressionCoercionSupport.builder( super.getExpressionCoercionSupport() )
+				.requirements(
+						ExpressionCoercionSupport.Requirement.TYPED_ARITHMETIC_PARAMETERS
+				)
+				.build();
+	}
+
+	@Override
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.builder( super.getArithmeticSupport() )
+				.moduloForm( ArithmeticSupport.ModuloForm.OPERATOR )
+				.build();
+	}
+
+	@Override
 	public PredicateSupport getPredicateSupport() {
 		final PredicateSupport.Builder builder = PredicateSupport.builder( super.getPredicateSupport() )
 				.capability( PredicateSupport.Capability.DISTINCT_FROM, true );
 		if ( getVersion().isSameOrAfter( 1, 4, 194 ) ) {
 			builder.caseInsensitiveLikeOperator( "ilike" );
 		}
+		builder.capability( PredicateSupport.Capability.BOOLEAN_EXPRESSION, true );
 		return builder.build();
 	}
 

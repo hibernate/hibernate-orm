@@ -85,7 +85,7 @@ public class SqmTreatedSetJoin<O,T, S extends T> extends SqmSetJoin<O,S> impleme
 						wrappedPath.copy( context ),
 						treatTarget,
 						getExplicitAlias(),
-						isFetched()
+						context.copyFetchedFlag() && isFetched()
 				)
 		);
 		copyTo( path, context );

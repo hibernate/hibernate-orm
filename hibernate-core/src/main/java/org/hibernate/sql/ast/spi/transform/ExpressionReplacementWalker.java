@@ -86,6 +86,7 @@ import org.hibernate.sql.ast.spi.model.OptionalTableUpdate;
 import org.hibernate.sql.ast.spi.model.TableDeleteCustomSql;
 import org.hibernate.sql.ast.spi.model.TableDeleteStandard;
 import org.hibernate.sql.ast.spi.model.TableInsertCustomSql;
+import org.hibernate.sql.ast.spi.model.TableInsertSelect;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
 import org.hibernate.sql.ast.spi.model.TableUpdateCustomSql;
 import org.hibernate.sql.ast.spi.model.TableUpdateStandard;
@@ -114,6 +115,10 @@ public class ExpressionReplacementWalker implements SqlAstWalker {
 	}
 
 	public final <X extends SqlAstNode> X replaceExpressions(X expression) {
+		// A window function may omit its filter and either frame bound.
+		if ( expression == null ) {
+			return null;
+		}
 		final var newExpression = replaceExpression( expression );
 		if ( newExpression != expression ) {
 			return newExpression;
@@ -129,6 +134,11 @@ public class ExpressionReplacementWalker implements SqlAstWalker {
 
 	protected <X extends SqlAstNode> X replaceExpression(X expression) {
 		return expression;
+	}
+
+	/// Keep an opaque expression for which this walker cannot rewrite child nodes.
+	protected final void keepExpression(SqlAstNode expression) {
+		returnedNode = expression;
 	}
 
 	private void doReplaceExpression(SqlAstNode expression) {
@@ -925,7 +935,7 @@ public class ExpressionReplacementWalker implements SqlAstWalker {
 
 	@Override
 	public void visitSortSpecification(SortSpecification sortSpecification) {
-		throw new UnsupportedOperationException();
+		returnedNode = sortSpecification.withSortExpression( replaceExpressions( sortSpecification.getSortExpression() ) );
 	}
 
 	@Override
@@ -1000,6 +1010,11 @@ public class ExpressionReplacementWalker implements SqlAstWalker {
 
 	@Override
 	public void visitCustomTableInsert(TableInsertCustomSql tableInsert) {
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
+	public void visitTableInsertSelect(TableInsertSelect tableInsert) {
 		throw new UnsupportedOperationException();
 	}
 

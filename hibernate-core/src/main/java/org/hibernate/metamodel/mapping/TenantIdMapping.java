@@ -16,6 +16,13 @@ public interface TenantIdMapping {
 	@Nullable
 	AttributeMapping getAttributeMapping();
 
+	/**
+	 * The tenant discriminator, including one mapped by the identifier
+	 * or an attribute of a composite identifier.
+	 */
+	@Nonnull
+	ModelPart getTenantIdPart();
+
 	@Nullable
 	Object getTenantIdFromIdentifier(@Nullable Object id, @Nonnull SharedSessionContractImplementor session);
 

@@ -1,6 +1,7 @@
 package org.hibernate.query.results.internal.jpa;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import jakarta.persistence.sql.EmbeddedMapping;
 import jakarta.persistence.sql.EntityMapping;
 import jakarta.persistence.sql.FieldMapping;
@@ -26,6 +27,7 @@ import org.hibernate.sql.results.graph.DomainResultCreationState;
 import org.hibernate.sql.results.graph.entity.EntityResult;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMetadata;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -44,9 +46,10 @@ public class EntityBuilder<T> extends AbstractMappingElementBuilder<T> implement
 	private final EntityPersister entityDescriptor;
 	private final NavigablePath rootPath;
 	private final LockMode lockMode;
-	private final FetchBuilder identifierFetchBuilder;
+	// null when the mapping has no field for the identifier, which is then read from its default column
+	private final @Nullable FetchBuilder identifierFetchBuilder;
 	private final FetchBuilderBasicValued discriminatorFetchBuilder;
-	private final Map<String,FetchBuilder> attributeFetchBuilders = new HashMap<>();
+	private final Map<AttributeMapping,FetchBuilder> attributeFetchBuilders = new HashMap<>();
 
 	public EntityBuilder(EntityMapping<T> entityMapping, SessionFactoryImplementor sessionFactory) {
 		super( entityMapping.getAlias(), entityMapping.getJavaType(), sessionFactory );
@@ -74,34 +77,35 @@ public class EntityBuilder<T> extends AbstractMappingElementBuilder<T> implement
 			final var memberMapping = entityMapping.fields()[i];
 			if ( memberMapping instanceof FieldMapping<?,?> basicMapping ) {
 				if ( !identifierFetchHandler.handleMember( basicMapping ) ) {
-					attributeFetchBuilders.put(
-							basicMapping.name(),
-							new CompleteFetchBuilderBasicPart(
-									rootPath.append( basicMapping.name() ),
-									entityDescriptor.findSubPart( basicMapping.name() )
-											.asBasicValuedModelPart(),
-									basicMapping.columnName()
-							)
-					);
-				}
-			}
-			else if ( memberMapping instanceof EmbeddedMapping<?,?> embeddedMapping ) {
-				final var attributeMapping =
-								entityDescriptor.findSubPart( embeddedMapping.name() );
-				if ( !identifierFetchHandler.handleMember( embeddedMapping ) ) {
-					if ( attributeMapping instanceof EmbeddableValuedModelPart modelPart ) {
+					for ( var attributeMapping : resolveAttributes( basicMapping.container(), basicMapping.name() ) ) {
 						attributeFetchBuilders.put(
-								embeddedMapping.name(),
-								new CompleteFetchBuilderEmbeddableValuedModelPart(
-										rootPath.append( attributeMapping.getPartName() ),
-										modelPart,
-										extractColumnNames( embeddedMapping, modelPart )
+								attributeMapping,
+								new CompleteFetchBuilderBasicPart(
+										rootPath.append( basicMapping.name() ),
+										attributeMapping.asBasicValuedModelPart(),
+										basicMapping.columnName()
 								)
 						);
 					}
-					else {
-						throw new IllegalArgumentException( "Not an embedded attribute: "
-								+ attributeMapping.getNavigableRole().getFullPath() );
+				}
+			}
+			else if ( memberMapping instanceof EmbeddedMapping<?,?> embeddedMapping ) {
+				if ( !identifierFetchHandler.handleMember( embeddedMapping ) ) {
+					for ( var attributeMapping : resolveAttributes( embeddedMapping.container(), embeddedMapping.name() ) ) {
+						if ( attributeMapping instanceof EmbeddableValuedModelPart modelPart ) {
+							attributeFetchBuilders.put(
+									attributeMapping,
+									new CompleteFetchBuilderEmbeddableValuedModelPart(
+											rootPath.append( attributeMapping.getPartName() ),
+											modelPart,
+											extractColumnNames( embeddedMapping, modelPart )
+									)
+							);
+						}
+						else {
+							throw new IllegalArgumentException( "Not an embedded attribute: "
+									+ attributeMapping.getNavigableRole().getFullPath() );
+						}
 					}
 				}
 			}
@@ -112,6 +116,29 @@ public class EntityBuilder<T> extends AbstractMappingElementBuilder<T> implement
 		}
 
 		this.identifierFetchBuilder = identifierFetchHandler.buildFetchBuilder();
+	}
+
+	/// The attributes of the entity or its subclasses with the given name which are
+	/// members of the given container type, either declared by it, inherited by it,
+	/// or declared by one of its subtypes.
+	private List<AttributeMapping> resolveAttributes(Class<?> container, String name) {
+		final List<AttributeMapping> attributeMappings = new ArrayList<>();
+		entityDescriptor.visitFetchables( fetchable -> {
+			if ( fetchable instanceof AttributeMapping attributeMapping
+					&& attributeMapping.getAttributeName().equals( name ) ) {
+				final var declaringClass =
+						attributeMapping.getDeclaringType().getJavaType().getJavaTypeClass();
+				if ( declaringClass.isAssignableFrom( container )
+						|| container.isAssignableFrom( declaringClass ) ) {
+					attributeMappings.add( attributeMapping );
+				}
+			}
+		}, null );
+		if ( attributeMappings.isEmpty() ) {
+			throw new IllegalArgumentException( "Result set mapping specified unknown attribute '"
+					+ name + "' of '" + container.getName() + "'" );
+		}
+		return attributeMappings;
 	}
 
 	private static List<String> extractColumnNames(
@@ -221,7 +248,7 @@ public class EntityBuilder<T> extends AbstractMappingElementBuilder<T> implement
 	private interface IdentifierFetchHandler {
 		boolean handleMember(FieldMapping<?,?> memberMapping);
 		boolean handleMember(EmbeddedMapping<?,?> memberMapping);
-		FetchBuilder buildFetchBuilder();
+		@Nullable FetchBuilder buildFetchBuilder();
 	}
 
 	private static class SimpleIdentifierFetchHandler implements IdentifierFetchHandler {
@@ -265,8 +292,12 @@ public class EntityBuilder<T> extends AbstractMappingElementBuilder<T> implement
 		}
 
 		@Override
-		public FetchBuilder buildFetchBuilder() {
-			if ( memberMapping instanceof FieldMapping<?,?> basicMapping ) {
+		public @Nullable FetchBuilder buildFetchBuilder() {
+			if ( memberMapping == null ) {
+				// no field for the identifier: it's read from its default column
+				return null;
+			}
+			else if ( memberMapping instanceof FieldMapping<?,?> basicMapping ) {
 				return new CompleteFetchBuilderBasicPart(
 						rootPath.append( basicMapping.name() ),
 						idMapping.asBasicValuedModelPart(),
@@ -325,7 +356,11 @@ public class EntityBuilder<T> extends AbstractMappingElementBuilder<T> implement
 		}
 
 		@Override
-		public FetchBuilder buildFetchBuilder() {
+		public @Nullable FetchBuilder buildFetchBuilder() {
+			if ( columnNames.isEmpty() ) {
+				// no field for the identifier: it's read from its default columns
+				return null;
+			}
 			return new CompleteFetchBuilderEmbeddableValuedModelPart(
 					rootPath.append( idMapping.getPartName() ),
 					idMapping,

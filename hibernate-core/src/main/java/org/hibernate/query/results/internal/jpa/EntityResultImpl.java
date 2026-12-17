@@ -1,7 +1,10 @@
 package org.hibernate.query.results.internal.jpa;
 
+import jakarta.annotation.Nullable;
 import org.hibernate.LockMode;
 import org.hibernate.annotations.NotFoundAction;
+import org.hibernate.engine.FetchTiming;
+import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.query.results.spi.FetchBuilder;
@@ -47,9 +50,9 @@ class EntityResultImpl<E> implements EntityResult<E> {
 			NavigablePath navigablePath,
 			String resultAlias,
 			LockMode lockMode,
-			FetchBuilder identifierFetchBuilder,
+			@Nullable FetchBuilder identifierFetchBuilder,
 			FetchBuilderBasicValued discriminatorFetchBuilder,
-			Map<String, FetchBuilder> attributeFetchBuilders,
+			Map<AttributeMapping, FetchBuilder> attributeFetchBuilders,
 			JdbcValuesMetadata jdbcResultsMetadata,
 			DomainResultCreationState creationState) {
 		this.entityDescriptor = entityDescriptor;
@@ -58,12 +61,12 @@ class EntityResultImpl<E> implements EntityResult<E> {
 		this.resultAlias = resultAlias;
 		creationState.getSqlAstCreationState().registerLockMode( resultAlias, lockMode );
 
-		this.identifierFetch = identifierFetchBuilder.buildFetch(
-				this,
-				navigablePath.append( entityDescriptor.getIdentifierMapping().getPartName() ),
-				jdbcResultsMetadata,
-				creationState
-		);
+		final var identifierMapping = entityDescriptor.getIdentifierMapping();
+		final var identifierPath = navigablePath.append( identifierMapping.getPartName() );
+		this.identifierFetch = identifierFetchBuilder == null
+				// no field for the identifier: read it from its default column, as for other attributes
+				? identifierMapping.generateFetch( this, identifierPath, FetchTiming.IMMEDIATE, true, null, creationState )
+				: identifierFetchBuilder.buildFetch( this, identifierPath, jdbcResultsMetadata, creationState );
 
 		this.discriminatorFetch = discriminatorFetchBuilder == null
 				? null
@@ -75,27 +78,28 @@ class EntityResultImpl<E> implements EntityResult<E> {
 				);
 
 		final ImmutableFetchList.Builder fetchCollector = new ImmutableFetchList.Builder( entityDescriptor );
-		entityDescriptor.forEachAttributeMapping( (position, attribute) -> {
-			final FetchBuilder fetchBuilder = attributeFetchBuilders.get( attribute.getAttributeName() );
+		// the fetchables include the attributes of subclasses, which a polymorphic result needs
+		entityDescriptor.visitFetchables( (Fetchable fetchable) -> {
+			final FetchBuilder fetchBuilder = attributeFetchBuilders.get( fetchable );
 			if ( fetchBuilder != null ) {
 				fetchCollector.add( fetchBuilder.buildFetch(
 						this,
-						navigablePath.append( attribute.getPartName() ),
+						navigablePath.append( fetchable.getPartName() ),
 						jdbcResultsMetadata,
 						creationState
 				) );
 			}
 			else {
-				fetchCollector.add( attribute.generateFetch(
+				fetchCollector.add( fetchable.generateFetch(
 						this,
-						navigablePath.append( attribute.getPartName() ),
-						attribute.getMappedFetchOptions().getTiming(),
+						navigablePath.append( fetchable.getPartName() ),
+						fetchable.getMappedFetchOptions().getTiming(),
 						false,
 						null,
 						creationState
 				) );
 			}
-		} );
+		}, null );
 		this.fetches = fetchCollector.build();
 	}
 

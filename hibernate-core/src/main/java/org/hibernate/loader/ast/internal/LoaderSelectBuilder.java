@@ -10,10 +10,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
+import org.hibernate.FetchMethod;
 import org.hibernate.LockOptions;
 import org.hibernate.cascade.spi.CascadingActions;
 import org.hibernate.engine.FetchStyle;
 import org.hibernate.engine.FetchTiming;
+import org.hibernate.engine.spi.FetchOptions;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SubselectFetch;
@@ -137,6 +139,21 @@ public class LoaderSelectBuilder {
 		final var builder = new LoaderSelectBuilder( factory.getSqlTranslationEngine(), target,
 				List.of( target.getIdentifierMapping() ), restrictedPart, null, 1, influencers,
 				LockOptions.NONE, parameterConsumer, new SqlAliasBaseManager() );
+		return builder.generateSelect( association );
+	}
+
+	/**
+	 * Like {@link #createSelectByUniqueKey}, but also applies the restrictions of the given association.
+	 */
+	static SelectStatement createAssociationTargetSelect(
+			ToOneAttributeMapping association,
+			ModelPart restrictedPart, LoadQueryInfluencers influencers,
+			Consumer<JdbcParameter> parameterConsumer) {
+		final var factory = influencers.getSessionFactory();
+		final var builder = new LoaderSelectBuilder( factory.getSqlTranslationEngine(),
+				association.getEntityMappingType(), null, singletonList( restrictedPart ), null, 1, influencers,
+				new LockOptions(), determineGraphTraversalState( influencers, factory.getJpaMetamodel() ), true,
+				parameterConsumer, new SqlAliasBaseManager() );
 		return builder.generateSelect( association );
 	}
 
@@ -619,8 +636,14 @@ public class LoaderSelectBuilder {
 		final List<DomainResult<?>> domainResults = new ArrayList<>( partsToSelect.size() );
 		for ( var part : partsToSelect ) {
 			final var navigablePath = rootNavigablePath.append( part.getPartName() );
+			// the element or index of a collection root has its table group already,
+			// which is subject to the restrictions of the collection
+			final var partTableGroup = sqlAstCreationState.getFromClauseAccess().findTableGroup( navigablePath );
 			final TableGroup tableGroup;
-			if ( part instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
+			if ( partTableGroup != null ) {
+				tableGroup = partTableGroup;
+			}
+			else if ( part instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
 				final var tableGroupJoin = tableGroupJoinProducer.createTableGroupJoin(
 						navigablePath,
 						rootTableGroup,
@@ -681,11 +704,6 @@ public class LoaderSelectBuilder {
 				loadQueryInfluencers,
 				creationContext
 		);
-	}
-
-	@Nonnull
-	private SqlAliasBaseGenerator getSqlAliasBaseGenerator() {
-		return sqlAliasBasGenerator;
 	}
 
 	private void applyRestriction(
@@ -772,23 +790,7 @@ public class LoaderSelectBuilder {
 		// because for table group joins the restriction is applied
 		// via PluralAttributeMappingImpl.createTableGroupJoin
 		assert tableGroup.getNavigablePath().getParent() == null;
-		pluralAttributeMapping.applyBaseRestrictions(
-				querySpec::applyPredicate,
-				tableGroup,
-				true,
-				loadQueryInfluencers.getEnabledFilters(),
-				false,
-				null,
-				astCreationState
-		);
-		pluralAttributeMapping.applyBaseManyToManyRestrictions(
-				querySpec::applyPredicate,
-				tableGroup,
-				true,
-				loadQueryInfluencers.getEnabledFilters(),
-				null,
-				astCreationState
-		);
+		pluralAttributeMapping.applyCollectionRestrictions( tableGroup, querySpec::applyPredicate, astCreationState );
 	}
 
 	private void applyFiltering(
@@ -894,7 +896,7 @@ public class LoaderSelectBuilder {
 			@Nonnull LoaderSqlAstCreationState creationState,
 			@Nonnull ImmutableFetchList.Builder fetches) {
 		return (fetchable, isKeyFetchable, isABag) -> {
-			if ( !fetchable.isSelectable() || isFetchableAuditExcluded( fetchable, loadQueryInfluencers ) ) {
+			if ( !fetchable.isSelectable() || isFetchableAuditExcluded( fetchParent, fetchable, creationState ) ) {
 				return;
 			}
 
@@ -926,12 +928,20 @@ public class LoaderSelectBuilder {
 					// There is no point in checking the fetch profile if it can't affect this fetchable
 					if ( fetchTiming != FetchTiming.IMMEDIATE || fetchable.incrementFetchDepth() ) {
 						final String fetchableRole = fetchable.getNavigableRole().getFullPath();
+						boolean joinedByProfile = false;
 						for ( String enabledFetchProfileName : loadQueryInfluencers.getEnabledFetchProfileNames() ) {
 							final var enabledFetchProfile = creationContext.getFetchProfile( enabledFetchProfileName );
 							final var profileFetch = enabledFetchProfile.getFetchByRole( fetchableRole );
 							if ( profileFetch != null ) {
 								fetchTiming = profileFetch.getTiming();
-								joined = joined || profileFetch.getMethod() == FetchStyle.JOIN;
+								joinedByProfile = joinedByProfile || profileFetch.getMethod() == FetchStyle.JOIN;
+								joined = joined || joinedByProfile;
+								if ( profileFetch.getMethod() == FetchStyle.NESTED ) {
+									// Override the mapped join, but retain a join requested by another profile.
+									joined = joinedByProfile;
+									creationState.registerFetchOptions( fetchablePath,
+											FetchOptions.of( null, null, null, FetchMethod.NESTED ) );
+								}
 								explicitFetch = shouldExplicitFetch( maximumFetchDepth, fetchable, creationState );
 							}
 						}
@@ -1000,6 +1010,11 @@ public class LoaderSelectBuilder {
 							joined = false;
 						}
 					}
+				}
+
+				// the rows of a subquery are the elements of a collection, a joined collection would repeat them
+				if ( joined && isFetchablePluralAttributeMapping && creationState.isInSubquery() ) {
+					joined = false;
 				}
 
 				if ( joined && isFetchablePluralAttributeMapping ) {

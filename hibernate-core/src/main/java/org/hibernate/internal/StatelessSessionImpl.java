@@ -1,5 +1,6 @@
 package org.hibernate.internal;
 
+import static org.hibernate.metamodel.mapping.internal.CollectionValueWalker.visitCollectionValues;
 import static org.hibernate.engine.internal.TenantIdHelper.MissingRowPolicy.ALLOW;
 
 import static org.hibernate.engine.internal.TenantIdHelper.MissingRowPolicy.THROW;
@@ -30,7 +31,9 @@ import org.hibernate.TransientObjectException;
 import org.hibernate.TypeMismatchException;
 import org.hibernate.UnresolvableObjectException;
 import org.hibernate.bytecode.enhance.spi.interceptor.EnhancementAsProxyLazinessInterceptor;
+import org.hibernate.collection.internal.StandardArraySemantics;
 import org.hibernate.collection.spi.CollectionSemantics;
+import org.hibernate.collection.spi.AbstractPersistentCollection;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.creation.internal.SharedSessionCreationOptions;
 import org.hibernate.engine.creation.internal.options.StatelessOptions;
@@ -86,6 +89,8 @@ import org.hibernate.metamodel.mapping.SingularAttributeMapping;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.spi.QueryParameterBindings;
+import org.hibernate.resource.transaction.spi.TransactionCoordinator;
+import org.hibernate.resource.transaction.spi.TransactionObserver;
 import org.hibernate.stat.spi.StatisticsImplementor;
 import org.hibernate.type.TypeHelper;
 
@@ -125,6 +130,7 @@ import static org.hibernate.loader.internal.CacheLoadHelper.initializeCollection
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.temporal.TemporalTableStrategy.NATIVE;
 
 /**
  * Concrete implementation of the {@link StatelessSession} API.
@@ -161,6 +167,7 @@ public class StatelessSessionImpl
 	@Nonnull
 	private final PersistenceContext temporaryPersistenceContext;
 	private final boolean connectionProvided;
+	private transient TransactionObserver sharedTransactionObserver;
 
 	@Nonnull
 	private final TransactionCompletionCallbacksImplementor transactionCompletionCallbacks;
@@ -193,13 +200,7 @@ public class StatelessSessionImpl
 			flushMode = FlushMode.MANUAL;
 		}
 		temporaryPersistenceContext = createPersistenceContext( this );
-		influencers = new LoadQueryInfluencers( getFactory() );
-		influencers.setBatchSize( options.getDefaultBatchFetchSize() );
-		influencers.setSubselectFetchEnabled( options.isSubselectFetchEnabled() );
-		influencers.setTemporalIdentifier( options.getTemporalIdentifier() );
-		for ( var enabledFilterOption : options.getEnabledFilterOptions() ) {
-			influencers.enableFilter( enabledFilterOption );
-		}
+		influencers = new LoadQueryInfluencers( factory, options );
 		eventListenerGroups = factory.getEventListenerGroups();
 		setUpMultitenancy( factory, influencers );
 		if ( getJdbcBatchSize() == null ) {
@@ -371,6 +372,7 @@ public class StatelessSessionImpl
 	@Override
 	public void insertMultiple(@Nonnull List<?> entities) {
 		checkOpen();
+		checkTransactionSyncStatus();
 		final Integer batchSize = getJdbcBatchSize();
 		setJdbcBatchSize( entities.size() );
 		try {
@@ -393,6 +395,7 @@ public class StatelessSessionImpl
 	@Override
 	public Object insert(@Nullable String entityName, @Nonnull Object entity) {
 		checkOpen();
+		checkTransactionSyncStatus();
 		try {
 			return doInsert( entityName, entity );
 		}
@@ -498,6 +501,10 @@ public class StatelessSessionImpl
 				}
 			}
 		}
+		if ( persister.getTemporalMapping() != null && getSessionFactoryOptions().getTemporalTableStrategy() != NATIVE
+				&& getTransactionCoordinator().isTransactionActive() ) {
+			temporaryPersistenceContext.registerInsertedKey( persister, id );
+		}
 		recreateCollections( entity, id, persister );
 		firePostInsert( entity, id, state, persister );
 		final var statistics = getStatistics();
@@ -519,12 +526,16 @@ public class StatelessSessionImpl
 			final String entityName = persister.getEntityName();
 			final var eventMonitor = getEventMonitor();
 			final var statistics = getStatistics();
-			forEachOwnedCollection( entity, id, persister,
+			forEachOwnedCollection(
+					entity,
+					id,
+					persister,
 					(descriptor, collection) -> {
 						final String role = descriptor.getRole();
 						firePreRecreate( descriptor, collection, id, entityName, entity );
 						final var event = eventMonitor.beginCollectionRecreateEvent();
 						boolean success = false;
+
 						try {
 							descriptor.recreate( collection, id, this );
 							success = true;
@@ -532,11 +543,14 @@ public class StatelessSessionImpl
 						finally {
 							eventMonitor.completeCollectionRecreateEvent( event, id, role, success, this );
 						}
+
 						if ( statistics.isStatisticsEnabled() ) {
 							statistics.recreateCollection( role );
 						}
+
 						firePostRecreate( descriptor, collection, id, entityName, entity );
-					} );
+					}
+			);
 		}
 	}
 
@@ -550,6 +564,7 @@ public class StatelessSessionImpl
 	@Override
 	public void deleteMultiple(@Nonnull List<?> entities) {
 		checkOpen();
+		checkTransactionSyncStatus();
 		final Integer batchSize = getJdbcBatchSize();
 		setJdbcBatchSize( entities.size() );
 		try {
@@ -572,6 +587,7 @@ public class StatelessSessionImpl
 	@Override
 	public void delete(@Nullable String entityName, @Nonnull Object entity) {
 		checkOpen();
+		checkTransactionSyncStatus();
 		try {
 			doDelete( entityName, entity );
 		}
@@ -653,6 +669,7 @@ public class StatelessSessionImpl
 	@Override
 	public void updateMultiple(@Nonnull List<?> entities) {
 		checkOpen();
+		checkTransactionSyncStatus();
 		final Integer batchSize = getJdbcBatchSize();
 		setJdbcBatchSize( entities.size() );
 		try {
@@ -675,6 +692,7 @@ public class StatelessSessionImpl
 	@Override
 	public void update(@Nullable String entityName, @Nonnull Object entity) {
 		checkOpen();
+		checkTransactionSyncStatus();
 		try {
 			doUpdate( entityName, entity );
 		}
@@ -823,6 +841,7 @@ public class StatelessSessionImpl
 	@Override
 	public void upsertMultiple(@Nonnull List<?> entities) {
 		checkOpen();
+		checkTransactionSyncStatus();
 		final Integer batchSize = getJdbcBatchSize();
 		setJdbcBatchSize( entities.size() );
 		try {
@@ -845,6 +864,7 @@ public class StatelessSessionImpl
 	@Override
 	public void upsert(@Nullable String entityName, @Nonnull Object entity) {
 		checkOpen();
+		checkTransactionSyncStatus();
 		try {
 			doUpsert( entityName, entity );
 		}
@@ -1153,34 +1173,41 @@ public class StatelessSessionImpl
 	protected void forEachOwnedCollection(
 			Object entity, Object key,
 			EntityPersister persister, BiConsumer<CollectionPersister, PersistentCollection<?>> action) {
-		persister.visitAttributeMappings( attribute -> {
-			if ( attribute.isPluralAttributeMapping() ) {
-				final var descriptor = attribute.asPluralAttributeMapping().getCollectionDescriptor();
-				final Object cacheKey = lockCacheItem( key, descriptor );
-				if ( !descriptor.isInverse() ) {
-					final Object value = attribute.getPropertyAccess().getPropertyValueAccessor().get(entity);
-					final PersistentCollection<?> collection;
-					if ( value instanceof PersistentCollection<?> persistentCollection ) {
-						if ( !persistentCollection.wasInitialized() ) {
-							return;
-						}
-						collection = persistentCollection;
+		visitCollectionValues( persister, entity, (attribute, value) -> {
+			final var descriptor = attribute.getCollectionDescriptor();
+			final Object cacheKey = lockCacheItem( key, descriptor );
+			if ( !descriptor.isInverse() ) {
+				final PersistentCollection<?> collection;
+				if ( value instanceof PersistentCollection<?> persistentCollection ) {
+					if ( !persistentCollection.wasInitialized() ) {
+						return;
 					}
-					else {
-						collection = wrapOrInstantiateCollection( entity, key, value, descriptor );
-					}
-					action.accept( descriptor, collection );
+					collection = persistentCollection;
 				}
-				removeCacheItem( cacheKey, descriptor );
+				else {
+					collection = wrapOrInstantiateCollection( entity, key, value, descriptor );
+				}
+				action.accept( descriptor, collection );
 			}
+			removeCacheItem( cacheKey, descriptor );
 		} );
 	}
 
 	private PersistentCollection<?> wrapOrInstantiateCollection(
 			Object entity, Object key, Object value, CollectionPersister descriptor) {
-		return value == null
-				? instantiateEmpty( key, descriptor )
-				: wrap( descriptor, value, entity );
+		if ( value == null ) {
+			if ( descriptor.isArray() ) {
+				// Initializing an empty array holder writes through the owner's property accessor.
+				// Wrap an empty array instead, without changing the entity or its component.
+				return wrap( descriptor,
+						StandardArraySemantics.INSTANCE.instantiateWithElements( 0, descriptor, List.of() ), entity );
+			}
+			final var collection = instantiateEmpty( key, descriptor );
+			collection.initializeEmptyCollection( descriptor );
+			collection.setOwner( entity );
+			return collection;
+		}
+		return wrap( descriptor, value, entity );
 	}
 
 	// Hibernate Reactive calls this
@@ -1542,16 +1569,20 @@ public class StatelessSessionImpl
 		}
 
 		// Otherwise, immediately materialize it.
-		return internalLoadGet( entityName, id, persistenceContext );
+		final Object entity = internalLoadGet( entityName, id, persistenceContext );
+		if ( entity == null && !nullable ) {
+			throw notFound( entityName, id );
+		}
+		return entity;
 	}
 
 	// For Hibernate Reactive
 	protected Object internalLoadGet(String entityName, Object id, PersistenceContext persistenceContext) {
 		// Increment/decrement the load count before/after getting the value
-		// to ensure that #get does not clear the PersistenceContext.
+		// to ensure that #find does not clear the PersistenceContext.
 		persistenceContext.beforeLoad();
 		try {
-			return get( entityName, id );
+			return find( entityName, id );
 		}
 		finally {
 			persistenceContext.afterLoad();
@@ -1613,41 +1644,52 @@ public class StatelessSessionImpl
 		}
 		else if ( association instanceof PersistentCollection<?> collection ) {
 			if ( !collection.wasInitialized() ) {
-				final var collectionDescriptor = requireCollectionPersister( collection.getRole() );
-				final Object key = collection.getKey();
-				if ( key == null ) {
-					throw new AssertionFailure( "collection entry has no loaded key" );
-				}
-				persistenceContext.addUninitializedCollection( collectionDescriptor, collection, key );
-				collection.setCurrentSession( this );
-				try {
-					final boolean foundInCache =
-							initializeCollectionFromCache( key, collectionDescriptor, collection, this );
-					if ( foundInCache ) {
-						SESSION_LOGGER.collectionFetchedFromCache();
-					}
-					else {
-						collectionDescriptor.initialize( key, this );
-						handlePotentiallyEmptyCollection( collection, persistenceContext, key, collectionDescriptor );
-						SESSION_LOGGER.collectionFetched();
-						final var statistics = getStatistics();
-						if ( statistics.isStatisticsEnabled() ) {
-							statistics.fetchCollection( collectionDescriptor.getRole() );
-						}
-					}
-				}
-				finally {
-					collection.$$_hibernate_setInstanceId( 0 );
-					collection.unsetSession( this );
-					if ( persistenceContext.isLoadFinished() ) {
-						persistenceContext.clear();
-					}
-				}
+				// a collection loads at the changeset it was created at
+				final Object changesetId =
+						collection instanceof AbstractPersistentCollection<?> persistentCollection
+								? persistentCollection.getTemporalIdentifier()
+								: null;
+				getLoadQueryInfluencers().withCapturedTemporalIdentifier( changesetId,
+						() -> fetchCollection( collection ) );
 			}
 		}
 
 		// per JPA, always just returns the argument
 		return association;
+	}
+
+	private void fetchCollection(PersistentCollection<?> collection) {
+		final var persistenceContext = getPersistenceContext();
+		final var collectionDescriptor = requireCollectionPersister( collection.getRole() );
+		final Object key = collection.getKey();
+		if ( key == null ) {
+			throw new AssertionFailure( "collection entry has no loaded key" );
+		}
+		persistenceContext.addUninitializedCollection( collectionDescriptor, collection, key );
+		collection.setCurrentSession( this );
+		try {
+			final boolean foundInCache =
+					initializeCollectionFromCache( key, collectionDescriptor, collection, this );
+			if ( foundInCache ) {
+				SESSION_LOGGER.collectionFetchedFromCache();
+			}
+			else {
+				collectionDescriptor.initialize( key, this );
+				handlePotentiallyEmptyCollection( collection, persistenceContext, key, collectionDescriptor );
+				SESSION_LOGGER.collectionFetched();
+				final var statistics = getStatistics();
+				if ( statistics.isStatisticsEnabled() ) {
+					statistics.fetchCollection( collectionDescriptor.getRole() );
+				}
+			}
+		}
+		finally {
+			collection.$$_hibernate_setInstanceId( 0 );
+			collection.unsetSession( this );
+			if ( persistenceContext.isLoadFinished() ) {
+				persistenceContext.clear();
+			}
+		}
 	}
 
 	@Override
@@ -1847,11 +1889,53 @@ public class StatelessSessionImpl
 
 	@Override
 	public void afterTransactionCompletion(boolean successful, boolean delayed) {
-		transactionCompletionCallbacks.afterTransactionCompletion( successful );
-		afterTransactionCompletionEvents( successful );
+		try {
+			if ( !successful ) {
+				// never run when the transaction did not commit, and must not
+				// be left to run when a later transaction commits
+				transactionCompletionCallbacks.clearBeforeTransactionCallbacks();
+			}
+			transactionCompletionCallbacks.afterTransactionCompletion( successful );
+			afterTransactionCompletionEvents( successful );
+		}
+		finally {
+			clearTemporalTransactionState();
+			if ( shouldAutoClose() && !isClosed() ) {
+				managedClose();
+			}
+		}
+	}
+
+	private void clearTemporalTransactionState() {
+		temporaryPersistenceContext.afterTransactionCompletion();
 		clearTransactionStartInstant();
-		if ( shouldAutoClose() && !isClosed() ) {
-			managedClose();
+	}
+
+	@Override
+	protected void addSharedSessionTransactionObserver(@Nonnull TransactionCoordinator coordinator) {
+		// The owner runs the shared completion callbacks. This session still owns its revision keys and changeset.
+		sharedTransactionObserver = new TransactionObserver() {
+			@Override
+			public void afterBegin() {
+			}
+
+			@Override
+			public void beforeCompletion() {
+			}
+
+			@Override
+			public void afterCompletion(boolean successful, boolean delayed) {
+				clearTemporalTransactionState();
+			}
+		};
+		coordinator.addObserver( sharedTransactionObserver );
+	}
+
+	@Override
+	protected void removeSharedSessionTransactionObserver(@Nonnull TransactionCoordinator coordinator) {
+		super.removeSharedSessionTransactionObserver( coordinator );
+		if ( sharedTransactionObserver != null ) {
+			coordinator.removeObserver( sharedTransactionObserver );
 		}
 	}
 

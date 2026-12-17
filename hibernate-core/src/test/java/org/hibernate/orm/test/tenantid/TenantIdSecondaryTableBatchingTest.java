@@ -13,7 +13,7 @@ import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
-import org.hibernate.annotations.DynamicInsert;
+import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.TenantId;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
@@ -88,7 +88,7 @@ class TenantIdSecondaryTableBatchingTest implements ServiceRegistryProducer {
 			Class<? extends Item> type, String tenant, boolean stateless, String initial, String changed,
 			SessionFactoryScope scope) throws Exception {
 		final var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( type );
-		// Dynamic insert selects the self-executing optional-table fallback on every dialect.
+		// Custom SQL selects the self-executing optional-table fallback on every dialect.
 		assertInstanceOf( SelfExecutingUpdateOperation.class, persister.getUpdateCoordinator().getStaticMutationOperationGroup()
 				.getOperation( type.getAnnotation( SecondaryTable.class ).name() ) );
 		final var items = new ArrayList<Item>();
@@ -199,7 +199,7 @@ class TenantIdSecondaryTableBatchingTest implements ServiceRegistryProducer {
 	@Entity(name = "BatchingPlain")
 	@Table(name = "batching_plain")
 	@SecondaryTable(name = "batching_plain_detail")
-	@DynamicInsert
+	@SQLDelete(table = "batching_plain_detail", sql = "delete from batching_plain_detail where id=?")
 	static class Plain extends Item {
 		@Column(table = "batching_plain_detail") String detail;
 		@Override String detail() { return detail; }
@@ -209,7 +209,7 @@ class TenantIdSecondaryTableBatchingTest implements ServiceRegistryProducer {
 	@Entity(name = "BatchingTenant")
 	@Table(name = "batching_tenant")
 	@SecondaryTable(name = "batching_tenant_detail")
-	@DynamicInsert
+	@SQLDelete(table = "batching_tenant_detail", sql = "delete from batching_tenant_detail where id=?")
 	static class Tenant extends Item {
 		@TenantId String tenant;
 		@Column(table = "batching_tenant_detail") String detail;

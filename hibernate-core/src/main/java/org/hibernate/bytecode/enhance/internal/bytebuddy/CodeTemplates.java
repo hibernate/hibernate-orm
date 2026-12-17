@@ -32,6 +32,7 @@ import net.bytebuddy.implementation.bytecode.member.MethodVariableAccess;
 import net.bytebuddy.jar.asm.Opcodes;
 
 import static org.hibernate.engine.internal.ManagedTypeHelper.asCompositeTracker;
+import static org.hibernate.engine.internal.ManagedTypeHelper.isCompositeTracker;
 
 class CodeTemplates {
 
@@ -334,36 +335,34 @@ class CodeTemplates {
 	static class CompositeFieldDirtyCheckingHandler {
 		@Advice.OnMethodEnter
 		static void enter(@FieldName String fieldName, @FieldValue Object field) {
-			if ( field != null ) {
+			// a value which does not track its own changes has no owner to release
+			if ( field != null && isCompositeTracker( field ) ) {
 				asCompositeTracker( field ).$$_hibernate_clearOwner( fieldName );
 			}
 		}
 
 		@Advice.OnMethodExit
 		static void exit(@Advice.This CompositeOwner self, @FieldName String fieldName, @FieldValue Object field) {
-			if ( field != null ) {
+			// a value which does not track its own changes cannot notify an owner;
+			// the persister compares such an attribute with the loaded state instead
+			if ( field != null && isCompositeTracker( field ) ) {
 				asCompositeTracker( field ).$$_hibernate_setOwner( fieldName, self );
 			}
 			self.$$_hibernate_trackChange( fieldName );
 		}
 	}
 
-	static class CompositeDirtyCheckingHandler {
+	/**
+	 * Notifies the owners that the attribute with the given name changed,
+	 * or, if the name is empty, that the whole embeddable changed.
+	 */
+	static class CallOwners {
 		@Advice.OnMethodEnter
-		static void enter(@Advice.FieldValue(EnhancerConstants.TRACKER_COMPOSITE_FIELD_NAME) CompositeOwnerTracker $$_hibernate_compositeOwners) {
-			if ( $$_hibernate_compositeOwners != null ) {
-				$$_hibernate_compositeOwners.callOwner( "" );
-			}
-		}
-	}
-
-	static class CompositeOwnerDirtyCheckingHandler {
-		@Advice.OnMethodEnter
-		static void $$_hibernate_trackChange(
+		static void $$_hibernate_callOwners(
 				@Advice.Argument(0) String name,
 				@Advice.FieldValue(EnhancerConstants.TRACKER_COMPOSITE_FIELD_NAME) CompositeOwnerTracker $$_hibernate_compositeOwners) {
 			if ( $$_hibernate_compositeOwners != null ) {
-				$$_hibernate_compositeOwners.callOwner( "." + name );
+				$$_hibernate_compositeOwners.callOwner( name.isEmpty() ? "" : "." + name );
 			}
 		}
 	}

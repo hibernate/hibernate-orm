@@ -4,7 +4,6 @@ import org.hibernate.engine.jdbc.connections.internal.DataSourceConnectionProvid
 import org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProvider;
 import org.hibernate.service.spi.ServiceRegistryAwareService;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
-import org.jspecify.annotations.NonNull;
 
 import javax.sql.DataSource;
 import java.io.PrintWriter;
@@ -14,6 +13,8 @@ import java.sql.SQLFeatureNotSupportedException;
 import java.util.Map;
 import java.util.logging.Logger;
 
+import jakarta.annotation.Nonnull;
+
 @SuppressWarnings( "unused" ) // used by DatasourceTest in this package
 public class TestDataSourceConnectionProvider
 		extends DataSourceConnectionProvider
@@ -22,7 +23,7 @@ public class TestDataSourceConnectionProvider
 	final DriverManagerConnectionProvider delegate = new DriverManagerConnectionProvider();
 
 	@Override
-	public void configure(@NonNull Map<String, Object> configuration) {
+	public void configure(@Nonnull Map<String, Object> configuration) {
 		delegate.configure( configuration );
 		setDataSource( new DataSource() {
 			PrintWriter logWriter = new PrintWriter( System.out );
@@ -75,7 +76,7 @@ public class TestDataSourceConnectionProvider
 	}
 
 	@Override
-	public void injectServices(@NonNull ServiceRegistryImplementor serviceRegistry) {
+	public void injectServices(@Nonnull ServiceRegistryImplementor serviceRegistry) {
 		delegate.injectServices( serviceRegistry );
 	}
 }

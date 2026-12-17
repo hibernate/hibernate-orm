@@ -34,7 +34,7 @@ import org.hibernate.bytecode.enhance.spi.EnhancementOptions;
  * Maven mojo for performing build-time enhancement of entity objects.
  */
 @Mojo(name = "enhance", defaultPhase = LifecyclePhase.PROCESS_CLASSES,
-		requiresDependencyResolution = ResolutionScope.COMPILE)
+		requiresDependencyResolution = ResolutionScope.COMPILE, threadSafe = true)
 public class HibernateEnhancerMojo extends AbstractMojo {
 
 	record SourceEntry(File baseDir, File classFile) {}
@@ -177,7 +177,7 @@ public class HibernateEnhancerMojo extends AbstractMojo {
 			File candidateFile = new File(baseDir, fileName);
 			if (fileName.endsWith(".class")) {
 				sourceSet.add(new SourceEntry(baseDir, candidateFile));
-				getLog().info(ADDED_FILE_TO_SOURCE_SET.formatted(candidateFile));
+				getLog().debug(ADDED_FILE_TO_SOURCE_SET.formatted(candidateFile));
 			}
 			else {
 				getLog().debug(SKIPPING_NON_CLASS_FILE.formatted(candidateFile));
@@ -252,7 +252,7 @@ public class HibernateEnhancerMojo extends AbstractMojo {
 			enhancer.discoverTypes(
 					determineClassName(baseDir, classFile),
 					Files.readAllBytes(classFile.toPath()));
-			getLog().info(SUCCESSFULLY_DISCOVERED_TYPES_FOR_CLASS_FILE.formatted(classFile));
+			getLog().debug(SUCCESSFULLY_DISCOVERED_TYPES_FOR_CLASS_FILE.formatted(classFile));
 		}
 		catch (IOException e) {
 			throw new MojoExecutionException(UNABLE_TO_DISCOVER_TYPES_FOR_CLASS_FILE.formatted(classFile), e);
@@ -299,7 +299,7 @@ public class HibernateEnhancerMojo extends AbstractMojo {
 				getLog().info(SUCCESSFULLY_ENHANCED_CLASS_FILE.formatted(classFile));
 			}
 			else {
-				getLog().info(SKIPPING_FILE.formatted(classFile));
+				getLog().debug(SKIPPING_FILE.formatted(classFile));
 			}
 		}
 		catch (EnhancementException | IOException e) {
@@ -351,9 +351,6 @@ public class HibernateEnhancerMojo extends AbstractMojo {
 	// info messages
 	static final String SUCCESSFULLY_CLEARED_FILE = "Successfully cleared the contents of file: %s";
 	static final String SUCCESSFULLY_ENHANCED_CLASS_FILE = "Successfully enhanced class file: %s";
-	static final String SKIPPING_FILE = "Skipping file: %s";
-	static final String SUCCESSFULLY_DISCOVERED_TYPES_FOR_CLASS_FILE = "Successfully discovered types for classes in file: %s";
-	static final String ADDED_FILE_TO_SOURCE_SET = "Added file to source set: %s";
 
 	// warning messages
 	static final String PROBLEM_CLEARING_FILE = "Problem clearing file for writing out enhancements [ %s ]";
@@ -373,6 +370,9 @@ public class HibernateEnhancerMojo extends AbstractMojo {
 	static final String UNEXPECTED_ERROR_WHILE_CONSTRUCTING_CLASSLOADER_DEPENDENCIES = "An unexpected error occurred while constructing the classloader. See above logs for more details.";
 
 	// debug messages
+	static final String SKIPPING_FILE = "Skipping file: %s";
+	static final String SUCCESSFULLY_DISCOVERED_TYPES_FOR_CLASS_FILE = "Successfully discovered types for classes in file: %s";
+	static final String ADDED_FILE_TO_SOURCE_SET = "Added file to source set: %s";
 	static final String TRYING_TO_CLEAR_FILE = "Trying to clear the contents of file: %s";
 	static final String AMOUNT_BYTES_WRITTEN_TO_FILE = "%s bytes were succesfully written to file: %s";
 	static final String WRITING_BYTE_CODE_TO_FILE = "Writing byte code to file: %s";

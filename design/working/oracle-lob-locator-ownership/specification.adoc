@@ -1,0 +1,361 @@
+= Oracle temporary LOB locator ownership: working specification
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-11
+Issue:: https://hibernate.atlassian.net/browse/HHH-21401[HHH-21401].
+Status:: Implemented and verified locally; awaiting CI and Steve's acceptance.
+Direction approval:: Accepted by Steve on 2026-12-11. See `proposal.adoc`.
+Specification approval:: Approved by Steve on 2026-12-11.
+Implementation approval:: Given with specification approval on 2026-12-11.
+Branch:: `oracle-lob-locator-scope`, from `main` at `6eb202e2563`.
+Proposal:: `design/working/oracle-lob-locator-ownership/proposal.adoc`. It holds
+the evidence, the path trace, and the rejected alternatives; they are not
+repeated here.
+
+== Scope
+
+In scope:
+
+* A statement-scoped LOB registration on `ResourceRegistry`, implemented by
+  `ResourceRegistryStandardImpl`.
+* Use of it by the Oracle BLOB, CLOB, and NCLOB binders for the temporary
+  locators they create.
+* A driver-owned transport in those binders when the `WrapperOptions` is not a
+  session.
+
+Out of scope:
+
+* `JdbcCoordinatorImpl.afterTransaction()` and its handling of `ON_CLOSE`.
+* `AbstractStepExecutor.executePreparableDirectly()` not releasing its statement
+  when execution fails. Locators bound there keep transaction scope.
+* Which transport a binder chooses for a value, and the 32767 limits.
+* LOBs the application creates or that `LobCreator` creates.
+* Other databases. Only the Oracle binders call the new registration.
+
+== Observable behavior
+
+B1:: A temporary locator that an Oracle binder creates for a statement Hibernate
+prepared is freed when that statement is released through the resource
+registry. It is no longer held until transaction completion.
+
+B2:: After such a statement is released, the registry reports no registered
+resources on account of the locator, in every connection release mode and with
+both resource-local and JTA transactions.
+
+B3:: With `AFTER_STATEMENT` release, the connection is released after a
+statement that bound a large non-direct LOB, as it is for any other statement.
+
+B4:: A locator bound to a statement the registry does not hold keeps
+transaction scope, exactly as today.
+
+B5:: When the `WrapperOptions` is not a session, the binder creates no locator.
+It binds a no-length stream and the driver owns the temporary LOB. Hibernate's
+own code never takes this path.
+
+B6:: SQL text, bound values, results, and the transport chosen for a session
+bind are unchanged.
+
+== API
+
+Three default methods are added to `org.hibernate.resource.jdbc.ResourceRegistry`:
+
+[source,java]
+----
+default void registerLocator(Blob blob, Statement statement) {
+	register( blob );
+}
+
+default void registerLocator(Clob clob, Statement statement) {
+	register( clob );
+}
+
+default void registerLocator(NClob nclob, Statement statement) {
+	register( nclob );
+}
+----
+
+Contract, stated in their Javadoc:
+
+* The registry takes ownership of the LOB and frees it no later than
+  `releaseResources()`.
+* An implementation may free it earlier, when the given statement is released.
+* If the statement is not registered with this registry, the call is equivalent
+  to the one-argument `register`.
+
+The defaults keep any other implementation compiling and behaving as today. No
+existing method changes signature or meaning, and no existing call is affected
+(see <<amendment1>>). `release(Blob)`, `release(Clob)`,
+and `release(NClob)` are unchanged and apply to transaction-scoped LOBs only.
+
+== Registry implementation
+
+`ResourceRegistryStandardImpl`:
+
+R1:: If the statement is registered, the LOB is stored against it. Otherwise the
+one-argument `register` is used.
+
+R2:: Storage is allocated lazily inside the existing extended state. A session
+that never binds such a LOB allocates nothing, and `release(Statement)` pays at
+most one null check.
+
+R3:: `release(Statement)` closes the statement's result sets, closes the
+statement, and then frees its LOBs, in that order.
+
+R4:: `release(ResultSet, Statement)` frees the statement's LOBs on the path
+where it drops the entry of an already-closed statement.
+
+R5:: `releaseResources()` frees every statement-scoped LOB still held, including
+those of statements whose close failed.
+
+R6:: A failure to free a LOB is logged with the existing `unableToFreeLob`
+message and does not propagate.
+
+R7:: `hasRegisteredResources()` needs no change in meaning: a statement-scoped
+LOB exists only while its statement is registered.
+
+== Binder changes
+
+For each of `OracleBlobJdbcType`, `OracleClobJdbcType`, and `OracleNClobJdbcType`,
+at the two places (indexed and named) that today bind a temporary locator:
+
+O1:: Session options: create and fill the locator as today, then call the
+`registerLocator` with the statement being bound.
+
+O2:: Other options: do not create a locator. Call `setBlob(InputStream)`,
+`setClob(Reader)`, or `setNClob(Reader)` without a length.
+
+O3:: The existing free-on-fill-failure handling is kept.
+
+O4:: The class Javadoc states that a locator is owned by the statement, and that
+without a session the driver owns the temporary LOB.
+
+O5:: If the Oracle check in T7 shows `setClob(Reader)` or `setNClob(Reader)`
+fails in a non-direct position, that type instead logs a warning and binds an
+unowned locator as today. This is recorded as an amendment before it is
+implemented.
+
+== Compatibility
+
+* Source and binary compatible for `ResourceRegistry` implementors and callers.
+* Temporary LOBs are freed earlier. Nothing in Hibernate reads a bound locator
+  after its statement is released; see the path table in the proposal.
+* Under `AFTER_STATEMENT`, a connection that was held after a large non-direct
+  LOB bind is now released. This restores the documented behavior of that mode.
+* No migration guide entry is planned. Say so if you want one.
+
+== Edge cases
+
+E1:: Batched statement: every locator added across `addBatch()` calls lives
+until the batch releases the statement.
+
+E2:: Scrolled or streamed results: the locator lives until the results are
+closed and the statement is released.
+
+E3:: `ProcedureCall` never closed: the statement and its locators stay until
+transaction completion.
+
+E4:: Statement closed without a registry release, as on the failure path of
+`AbstractStepExecutor`: its locators are freed by `releaseResources()`.
+
+E5:: Bind fails after the locator is registered: the caller's error handling
+releases the statement, which frees the locator.
+
+E6:: User statement, as in `Session.doWork()`, bound through the type API with
+the session as options: transaction scope (B4).
+
+E7:: A custom `ResourceRegistry`: transaction scope through the defaults.
+
+E8:: The same value bound to two parameters of one statement creates two
+locators; both are freed with the statement.
+
+== Tests
+
+New and changed tests carry `@Jira("https://hibernate.atlassian.net/browse/HHH-21401")`.
+No Mockito and no fake dialects. Where an existing test class fits, it is
+extended rather than a new one added.
+
+T1 Registry, portable::
+Against `ResourceRegistryStandardImpl` with real JDBC objects from the test
+database, on every database that supports `Connection.createBlob()` and
+`createClob()`:
+* a LOB registered against a registered statement is freed by
+  `release(Statement)` and the registry is then empty;
+* a LOB registered against an unregistered statement survives until
+  `releaseResources()`;
+* `releaseResources()` frees statement-scoped LOBs of unreleased statements;
+* the closed-statement path of `release(ResultSet, Statement)` frees them (R4).
+
+T2 Oracle, statement scope::
+For BLOB, CLOB, and NCLOB, with a value over the limit bound in a non-direct
+position through a real session, inside an open transaction:
+* the statement succeeds and the stored value reads back equal;
+* immediately after the statement, the session's registry has no registered
+  resources.
+Covered through a non-select query and through a stateless upsert.
+
+T3 Oracle, batch::
+A batched mutation whose LOB column has a write expression, so that the bind is
+non-direct. Several rows with large values in one batch succeed, read back
+equal, and leave the registry empty after the batch executes (E1).
+
+T4 Oracle, fetch-time use::
+A scrolled and a streamed query with a large non-direct parameter in the
+predicate, using JSON stored as BLOB so that the comparison is legal. Rows are
+correct while iterating; the registry is empty after closing (E2).
+
+T5 Oracle, release modes::
+With the testing JTA platform:
+* `AFTER_STATEMENT`: the logical connection is not physically connected after a
+  statement with a large non-direct bind (B3);
+* `ON_CLOSE`: across two JTA transactions in one session, the registry is empty
+  after each statement (B2).
+
+T6 Oracle, procedure call::
+A stored procedure with a large LOB `IN` parameter, called through
+`ProcedureCall`. The call succeeds and the registry is empty after the call is
+closed. If the procedure-parameter bind does not take the locator path, this
+test is dropped and the reason recorded.
+
+T7 Oracle, no session::
+For BLOB, CLOB, and NCLOB: on a statement obtained in `Session.doWork()`, bind a
+large value in a non-direct position with a test `WrapperOptions` that is not a
+session. A recording wrapper around the statement shows the no-length setter was
+used and no locator setter was. The statement executes and returns the expected
+result (B5, O2). The outcome decides O5.
+
+T8 Regression::
+The existing LOB, JSON, aggregate, upsert, and connection-release tests still
+pass on Oracle and H2, including `UpsertLongBlobTest`, `UpsertLongClobTest`,
+`ParameterContextTest`, `ParameterContextNativeMarkerTest`,
+`SerializableNClobProxyTest`, `OracleClobJdbcTypeTest`, the Oracle JSON
+comparison tests, and both `AggressiveReleaseTest` classes.
+
+== Verification scope
+
+Approval of this specification authorizes:
+
+* `./gradlew formatChecks` and compilation of `hibernate-core`.
+* The tests above and the T8 selection on H2.
+* The same on the local Oracle container (Oracle Free 26ai, Podman), with
+  `-Pdb=oracle`.
+* Temporary diagnostic runs with the production change reverted, to show that
+  T2 to T5 fail without it. Nothing from those runs is committed.
+
+Other Oracle versions, the legacy dialect, and other databases rely on CI.
+
+== Acceptance criteria
+
+. B1 to B6 hold, shown by T1 to T7.
+. T2, T3, and T5 fail when the production change is reverted.
+. T8 passes on H2 and local Oracle.
+. `formatChecks` passes.
+. CI passes for the Oracle jobs. Local verification does not substitute for it.
+. Steve accepts the implementation.
+
+== [[amendment1]]Amendment 1: method names
+
+Approved by Steve on 2026-12-11.
+
+The specification first named the new methods `register(Blob|Clob|NClob,
+Statement)`. As overloads of `register(ResultSet, Statement)` they made
+`register( null, statement )` ambiguous. Three calls in `hibernate-core` are
+written that way (`ModelMutationHelper`, twice, and
+`OptionalTableUpdateOperation`), and outside code could be too. The claim of
+source compatibility was therefore wrong for those names.
+
+The methods are named `registerLocator(Blob|Clob|NClob, Statement)` instead, as
+Steve directed. Their contract is unchanged. No existing call needs to change.
+
+== Resolved items
+
+. *JTA on Oracle (T5).* The testing JTA platform runs against the local Oracle
+  container. T5 is implemented in full and runs locally.
+. *`AbstractStepExecutor` failure path.* Out of scope, as approved.
+. *Migration guide.* None, as approved.
+. *O5.* Not needed. `setClob(Reader)` and `setNClob(Reader)` without a length
+  work in a non-direct position on Oracle Free 26ai (T7).
+. *T6.* Kept. Procedure parameters take the locator path; the control run
+  shows the test failing without statement scope.
+
+== Ledger
+
+=== Decisions
+
+* 2026-12-11: Direction accepted by Steve: statement scope; driver-owned stream
+  without a session; `ON_CLOSE` switch untouched.
+* 2026-12-11: Specification approved by Steve.
+* 2026-12-11: Amendment 1 approved by Steve: methods named `registerLocator`.
+
+=== Implementation
+
+Production:
+
+* `ResourceRegistry`: three `registerLocator` default methods, `@since 8.0`.
+* `ResourceRegistryStandardImpl`: statement-scoped storage in the extended
+  state; freed in `release(Statement)` after the statement is closed, on the
+  closed-statement path of `release(ResultSet, Statement)`, and in
+  `releaseResources()`.
+* `ResultsetsTrackingContainer`: `isRegistered(Statement)`.
+* `OracleBlobJdbcType`, `OracleClobJdbcType`, `OracleNClobJdbcType`: session
+  binds register the locator for the statement; other binds use a no-length
+  stream; Javadoc updated.
+
+Tests:
+
+* T1: `StatementLocatorRegistryTest` (new, portable, six tests). The locators
+  are `LobHelper` LOBs wrapped in a recording proxy, so the test does not depend
+  on `Connection.createBlob()` support. Statements and result sets are real.
+* T2, T3, T6, T7: `OracleTemporaryLobScopeTest` (new): `upsert`,
+  `mutationQuery`, `severalStatementsInOneTransaction`, `batch`,
+  `procedureCall`, `bindWithoutSession`.
+* T5: nested `OracleTemporaryLobScopeTest.AfterStatement` and `.OnClose`.
+* T4: `OracleJsonComparisonTest.largeDocumentWhileFetching`, which runs for all
+  four JSON variants; only the BLOB variant creates locators.
+
+=== Deviations
+
+* T1 uses proxied `LobHelper` LOBs instead of driver LOBs, so that it runs on
+  every database and can observe `free()` and its ordering.
+* T7 uses the session factory's own sessionless `WrapperOptions` rather than a
+  test implementation.
+* The new methods are marked `@since 8.0`, although `main` is 8.1.0-SNAPSHOT,
+  because Steve plans to backport this to 8.0 (HHH-21401 has fix version
+  "8.0 Next").
+
+=== Results
+
+All on 2026-12-11, working tree on `oracle-lob-locator-scope` over `6eb202e2563`.
+Oracle is Oracle Free 26ai in Podman, `-Pdb=oracle -Ptest.threads=1`.
+
+* `./gradlew formatChecks`: pass.
+* New tests, Oracle: `OracleTemporaryLobScopeTest` and nested classes,
+  `StatementLocatorRegistryTest`, and the four Oracle JSON comparison variants:
+  107 tests, 0 failures.
+* Control, Oracle, with `registerLocator` in `ResourceRegistryStandardImpl`
+  changed to always use transaction scope (not committed, restored afterward):
+  38 tests, 11 failures. Failing: `upsert`, `mutationQuery`,
+  `severalStatementsInOneTransaction`, `batch`, `procedureCall`,
+  `AfterStatement.connectionIsReleased`,
+  `OnClose.nothingAccumulatesOverTransactions`,
+  `OracleBlobJsonComparisonTest.largeDocumentWhileFetching`, and three of the
+  registry tests. Passing, as expected: `bindWithoutSession` and the three
+  registry tests which cover transaction scope. Acceptance criterion 2 is met.
+* Regression selection (T8 plus `resource`, `jdbc.internal`, `connections`,
+  `lob`, `procedure`, `batch`, `stream.basic`, `mapping.generated.delegate`,
+  `nationalized`, `secondarytable`, stateless upsert, aggregate binding, and
+  embeddable JSON tests):
+** H2: 806 tests, 250 skipped, 0 failures.
+** Oracle: 802 tests, 189 skipped, 0 failures.
+
+Not verified locally: other Oracle versions, the legacy dialect, other
+databases, and `bindWithoutSession` on servers before 26ai.
+
+=== Remaining
+
+* CI for other Oracle versions, the legacy dialect, and other databases.
+* Steve's acceptance of the implementation.
+* Backport to the 8.0 branch, by cherry-pick, once this is merged.
+* Whether the general `ON_CLOSE` difference between resource-local and JTA
+  completion gets its own issue (proposal, open question).

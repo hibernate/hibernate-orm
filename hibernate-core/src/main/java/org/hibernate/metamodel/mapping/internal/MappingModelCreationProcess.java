@@ -1,5 +1,6 @@
 package org.hibernate.metamodel.mapping.internal;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.util.ArrayList;
@@ -9,10 +10,10 @@ import java.util.Map;
 
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.NonTransientException;
-import org.hibernate.metamodel.model.domain.internal.EntityPersisterConcurrentMap;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationLogging.MAPPING_MODEL_CREATION_MESSAGE_LOGGER;
@@ -20,14 +21,13 @@ import static org.hibernate.metamodel.mapping.internal.MappingModelCreationLoggi
 /**
  * @author Steve Ebersole
  */
-public class MappingModelCreationProcess {
-	private final String EOL = System.lineSeparator();
+public class MappingModelCreationProcess implements AuxiliaryMappingCreationContext {
 
 	/**
 	 * Triggers creation of the mapping model
 	 */
 	public static void process(
-			EntityPersisterConcurrentMap entityPersisterMap,
+			Map<String, EntityPersister> entityPersisterMap,
 			Map<String, CollectionPersister> collectionPersisterMap,
 			RuntimeModelCreationContext creationContext) {
 		final var process = new MappingModelCreationProcess(
@@ -38,7 +38,7 @@ public class MappingModelCreationProcess {
 		process.execute();
 	}
 
-	private final EntityPersisterConcurrentMap entityPersisterMap;
+	private final Map<String, EntityPersister> entityPersisterMap;
 	private final Map<String, CollectionPersister> collectionPersisterMap;
 	private final RuntimeModelCreationContext creationContext;
 
@@ -46,7 +46,7 @@ public class MappingModelCreationProcess {
 	@Nullable private List<PostInitCallbackEntry> postInitCallbacks;
 
 	private MappingModelCreationProcess(
-			EntityPersisterConcurrentMap entityPersisterMap,
+			Map<String, EntityPersister> entityPersisterMap,
 			Map<String, CollectionPersister> collectionPersisterMap,
 			RuntimeModelCreationContext creationContext) {
 		this.entityPersisterMap = entityPersisterMap;
@@ -54,11 +54,15 @@ public class MappingModelCreationProcess {
 		this.creationContext = creationContext;
 	}
 
+	@Override
+	@Nonnull
 	public RuntimeModelCreationContext getCreationContext() {
 		return creationContext;
 	}
 
-	public EntityPersister getEntityPersister(String name) {
+	@Override
+	@Nullable
+	public EntityPersister getEntityPersister(@Nonnull String name) {
 		return entityPersisterMap.get( name );
 	}
 
@@ -78,7 +82,6 @@ public class MappingModelCreationProcess {
 
 		for ( var entityPersister : entityPersisterMap.values() ) {
 			currentlyProcessingRole = entityPersister.getEntityName();
-
 			if ( entityPersister instanceof InFlightEntityMappingType inFlightEntityMappingType ) {
 				inFlightEntityMappingType.prepareMappingModel( this );
 			}
@@ -98,23 +101,17 @@ public class MappingModelCreationProcess {
 	private void executePostInitCallbacks() {
 //		MAPPING_MODEL_CREATION_MESSAGE_LOGGER.tracef( "Starting post-init callbacks" );
 
-		Map<PostInitCallbackEntry, Exception> exceptions = new HashMap<>();
+		final Map<PostInitCallbackEntry, Exception> exceptions = new HashMap<>();
 		while ( postInitCallbacks != null && !postInitCallbacks.isEmpty() ) {
-			// cope the callback list to avoid CCME
-			final var callbacks = new ArrayList<>( postInitCallbacks );
-
-			// NOTE: this is *not* the same as the lengths between `callbacks` and `postInitCallbacks`
-			boolean anyCompleted = false;
-
-			//noinspection ForLoopReplaceableByForEach
-			for ( int i = 0; i < callbacks.size(); i++ ) {
-				final var callbackEntry = callbacks.get( i );
+			// Callbacks registered during this pass must wait until the next pass.
+			final int callbackCount = postInitCallbacks.size();
+			int remaining = 0;
+			for ( int i = 0; i < callbackCount; i++ ) {
+				final var callbackEntry = postInitCallbacks.get( i );
 				try {
-					final boolean completed = callbackEntry.process();
-					if ( completed ) {
-						anyCompleted = true;
-						postInitCallbacks.remove( callbackEntry );
+					if ( callbackEntry.process() ) {
 						exceptions.remove( callbackEntry );
+						continue;
 					}
 				}
 				catch (Exception e) {
@@ -135,26 +132,35 @@ public class MappingModelCreationProcess {
 						MAPPING_MODEL_CREATION_MESSAGE_LOGGER.debugf( format, e );
 					}
 				}
+				postInitCallbacks.set( remaining++, callbackEntry );
 			}
+			// Compact once, preserving retries ahead of callbacks appended during the pass.
+			postInitCallbacks.subList( remaining, callbackCount ).clear();
 
-			if ( !anyCompleted ) {
+			if ( remaining == callbackCount ) {
 				// none of the remaining callbacks could complete fully, this is an error
-				final var buff = new StringBuilder(
-						"PostInitCallback queue could not be processed..."
-				);
-				postInitCallbacks.forEach(
-						callbackEntry -> buff.append( EOL )
-								.append( "        - " ).append( callbackEntry )
-				);
-				buff.append( EOL );
-
-				final var illegalStateException = new IllegalStateException( buff.toString() );
+				final var illegalStateException =
+						new IllegalStateException( errorMessage( postInitCallbacks ) );
 				for ( var entry : exceptions.entrySet() ) {
 					illegalStateException.addSuppressed( entry.getValue() );
 				}
 				throw illegalStateException;
 			}
 		}
+	}
+
+	@Nonnull
+	private static String errorMessage(List<PostInitCallbackEntry> postInitCallbacks) {
+		final var message
+				= new StringBuilder( "PostInitCallback queue could not be processed..." );
+		final String EOL = System.lineSeparator();
+		for ( var callbackEntry : postInitCallbacks ) {
+			message.append( EOL )
+					.append( "        - " )
+					.append( callbackEntry );
+		}
+		message.append( EOL );
+		return message.toString();
 	}
 
 	public <T extends ModelPart> T processSubPart(
@@ -171,7 +177,8 @@ public class MappingModelCreationProcess {
 		}
 	}
 
-	public void registerInitializationCallback(String description, PostInitCallback callback) {
+	@Override
+	public void registerInitializationCallback(@Nonnull String description, @Nonnull InitializationCallback callback) {
 		if ( postInitCallbacks == null ) {
 			postInitCallbacks = new ArrayList<>();
 		}
@@ -220,8 +227,7 @@ public class MappingModelCreationProcess {
 //	}
 
 	@FunctionalInterface
-	public interface PostInitCallback {
-		boolean process();
+	public interface PostInitCallback extends InitializationCallback {
 	}
 
 	/**
@@ -232,7 +238,7 @@ public class MappingModelCreationProcess {
 		T produceSubMapping(String role, MappingModelCreationProcess creationProcess);
 	}
 
-	private record PostInitCallbackEntry(String description, PostInitCallback callback) {
+	private record PostInitCallbackEntry(String description, InitializationCallback callback) {
 		private boolean process() {
 	//		MAPPING_MODEL_CREATION_MESSAGE_LOGGER.tracef(
 	//				"Starting PostInitCallbackEntry : %s",
@@ -241,9 +247,9 @@ public class MappingModelCreationProcess {
 			return callback.process();
 		}
 
-			@Override
-			public String toString() {
-				return "PostInitCallbackEntry - " + description;
-			}
+		@Override
+		public String toString() {
+			return "PostInitCallbackEntry - " + description;
 		}
+	}
 }

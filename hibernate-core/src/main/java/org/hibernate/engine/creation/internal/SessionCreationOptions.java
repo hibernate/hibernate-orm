@@ -47,6 +47,10 @@ public interface SessionCreationOptions {
 	@Nullable
 	Interceptor resolveInterceptor(@Nonnull SessionFactoryImplementor sessionFactory);
 
+	boolean isInterceptorShared();
+
+	boolean shouldReleaseInterceptor();
+
 	@Nullable
 	StatementObserver getStatementObserver();
 
@@ -77,6 +81,15 @@ public interface SessionCreationOptions {
 
 	@Nonnull
 	List<SessionCreationOption.EnabledFilter> getEnabledFilterOptions();
+
+	/**
+	 * Creation options which are not interpreted by Hibernate itself,
+	 * but which may be used by extensions.
+	 *
+	 * @see org.hibernate.engine.spi.LoadQueryInfluencers#getCustomOption(Class)
+	 */
+	@Nonnull
+	List<Object> getCustomOptions();
 
 	/**
 	 * @return the full list of SessionEventListener if this was customized,

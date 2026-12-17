@@ -3,6 +3,8 @@ package org.hibernate.persister.collection.mutation;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
+import org.hibernate.jdbc.Expectation;
+import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping;
 
 /**
@@ -58,6 +60,24 @@ public class CollectionTableMapping implements TableMapping {
 		this.cascadeDeleteEnabled = baseMapping.cascadeDeleteEnabled;
 		this.deleteAllDetails = baseMapping.deleteAllDetails;
 		this.deleteRowDetails = baseMapping.deleteRowDetails;
+	}
+
+	/// A mapping of an auxiliary table of the given collection table, none of
+	/// whose operations expects a particular row count, since the row it reads
+	/// or writes may legitimately be absent.
+	@Nonnull
+	public static CollectionTableMapping auxiliary(@Nonnull CollectionTableMapping baseMapping, @Nonnull String tableName) {
+		return new CollectionTableMapping(
+				tableName,
+				appendSpace( baseMapping.spaces, tableName ),
+				baseMapping.isJoinTable,
+				baseMapping.isInverse,
+				new MutationDetails( MutationType.INSERT, Expectation.None.INSTANCE, null, false ),
+				new MutationDetails( MutationType.UPDATE, Expectation.None.INSTANCE, null, false ),
+				baseMapping.cascadeDeleteEnabled,
+				new MutationDetails( MutationType.DELETE, Expectation.None.INSTANCE, null, false ),
+				new MutationDetails( MutationType.DELETE, Expectation.None.INSTANCE, null, false )
+		);
 	}
 
 	@Nonnull

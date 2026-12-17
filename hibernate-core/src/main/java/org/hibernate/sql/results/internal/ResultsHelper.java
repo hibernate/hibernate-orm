@@ -16,6 +16,7 @@ import org.hibernate.sql.results.jdbc.spi.JdbcValuesMapping;
 import org.hibernate.sql.results.spi.RowReader;
 import org.hibernate.sql.results.spi.RowTransformer;
 
+import static org.hibernate.engine.internal.CacheHelper.canUseCollectionCache;
 import static org.hibernate.engine.internal.CacheHelper.usingCache;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
@@ -83,7 +84,7 @@ public class ResultsHelper {
 			boolean hasNoQueuedAdds,
 			CacheStoreMode cacheStoreMode) {
 		return hasNoQueuedAdds  // there were no queued additions
-			&& collectionDescriptor.hasCache()  // the collection role has a cache
+			&& canUseCollectionCache( session, collectionDescriptor )
 			&& isCachePutEnabled( session, cacheStoreMode )  // the effective cache mode allows puts
 			&& !hasQueuedCollectionRemove( session, collection );  // this is not a forced initialization during flush
 	}
@@ -256,7 +257,7 @@ public class ResultsHelper {
 			PersistenceContext context,
 			CollectionPersister collectionDescriptor,
 			CollectionCacheEntry entry) {
-		if ( collectionDescriptor.getElementType().isEntityType() ) {
+		if ( collectionDescriptor.isOneToMany() || collectionDescriptor.isManyToMany() ) {
 			final var entityPersister = collectionDescriptor.getElementPersister();
 			for ( Object id : entry.getState() ) {
 				if ( context.wasInsertedDuringTransaction( entityPersister, id ) ) {
@@ -273,7 +274,7 @@ public class ResultsHelper {
 			PersistentCollection<?> collection,
 			Object key,
 			SharedSessionContractImplementor session) {
-		final Object collectionOwner = context.getCollectionOwner( key, collectionDescriptor );
+		final Object collectionOwner = context.getCollectionOwner( key, collectionDescriptor, collection );
 		if ( collectionOwner == null ) {
 			// This happens when the collection key is defined by a property-ref. In this case, the collection key
 			// and the owner key would not match up. Use the key of the owner instance associated with the collection
@@ -286,7 +287,8 @@ public class ResultsHelper {
 					final Object ownerKey =
 							collectionDescriptor.getOwnerEntityPersister()
 									.getIdentifier( linkedOwner, session );
-					return context.getCollectionOwner( ownerKey, collectionDescriptor );
+					return ownerKey == null ? null : context.getEntity( session.generateEntityKey(
+							ownerKey, collectionDescriptor.getOwnerEntityPersister() ) );
 				}
 			}
 			return null;

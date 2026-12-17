@@ -36,13 +36,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Jira( "https://hibernate.atlassian.net/browse/HHH-17832" )
 public class JoinedInheritanceCircularBiDirectionalFetchTest {
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testJoinSelectCat(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			//noinspection removal
-			final Cat result = session.createQuery(
+			// the regular join of the legs repeats the cat in each row
+			final List<Cat> results = session.createQuery(
 					"select cat from Cat cat join cat.legs leg",
 					Cat.class
-			).getSingleResult();
+			).getResultList();
+			assertThat( results ).hasSize( 2 ).containsOnly( results.get( 0 ) );
+			final Cat result = results.get( 0 );
 			assertThat( result.getName() ).isEqualTo( "gatta" );
 			assertThat( result.getLegs() ).hasSize( 2 ).extracting( Leg::getCat ).containsOnly( result );
 		} );

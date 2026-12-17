@@ -21,6 +21,7 @@ import static org.hibernate.internal.util.ReflectHelper.findSetterMethod;
 import static org.hibernate.internal.util.ReflectHelper.getterMethodOrNull;
 import static org.hibernate.property.access.internal.AccessStrategyHelper.fieldOrNull;
 import static org.hibernate.property.access.internal.AccessStrategyHelper.getAccessType;
+import static org.hibernate.property.access.internal.AccessStrategyHelper.valueWriterOrNull;
 
 /**
  * A {@link PropertyAccess} based on mix of getter/setter method and/or field.
@@ -34,6 +35,7 @@ public class PropertyAccessMixedImpl implements PropertyAccess {
 	@Nullable
 	private final Setter setter;
 	private final PropertyValueAccessor propertyValueAccessor;
+	private final boolean fieldWriter;
 
 	public PropertyAccessMixedImpl(PropertyAccessorService propertyAccessorService, PropertyAccessStrategy strategy, Class<?> containerJavaType, String propertyName) {
 		this.strategy = strategy;
@@ -41,6 +43,7 @@ public class PropertyAccessMixedImpl implements PropertyAccess {
 		final var propertyAccessType = getAccessType( containerJavaType, propertyName );
 		switch ( propertyAccessType ) {
 			case FIELD: {
+				fieldWriter = true;
 				final var field = fieldOrNull( containerJavaType, propertyName );
 				if ( field == null ) {
 					throw new PropertyAccessBuildingException(
@@ -51,12 +54,14 @@ public class PropertyAccessMixedImpl implements PropertyAccess {
 				setter = fieldSetter( containerJavaType, propertyName, field );
 				propertyValueAccessor = PropertyValueAccessor.standard(
 						propertyAccessorService.hibernateAccessorFactory().valueReader( field ),
-						propertyAccessorService.hibernateAccessorFactory().valueWriter( field ),
+						valueWriterOrNull( propertyAccessorService.hibernateAccessorFactory(), field ),
+						containerJavaType,
 						propertyName
 				);
 				break;
 			}
 			case PROPERTY: {
+				fieldWriter = false;
 				final var getterMethod = getterMethodOrNull( containerJavaType, propertyName );
 				if ( getterMethod == null ) {
 					throw new PropertyAccessBuildingException(
@@ -70,6 +75,7 @@ public class PropertyAccessMixedImpl implements PropertyAccess {
 				propertyValueAccessor = PropertyValueAccessor.standard(
 						propertyAccessorService.hibernateAccessorFactory().valueReader( getterMethod ),
 						propertyAccessorService.hibernateAccessorFactory().valueWriter( setterMethod ),
+						containerJavaType,
 						propertyName
 				);
 				break;
@@ -114,6 +120,11 @@ public class PropertyAccessMixedImpl implements PropertyAccess {
 	@Nullable
 	public Setter getSetter() {
 		return setter;
+	}
+
+	@Override
+	public boolean canSetUninitializedCollection() {
+		return fieldWriter;
 	}
 
 	@Override

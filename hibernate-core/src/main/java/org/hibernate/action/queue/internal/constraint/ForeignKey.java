@@ -3,6 +3,7 @@ package org.hibernate.action.queue.internal.constraint;
 import org.hibernate.metamodel.mapping.SelectableMappings;
 
 import java.io.Serializable;
+import java.util.Set;
 
 /// Describes a foreign-key in terms needed by graph creation and scheduling.
 ///
@@ -14,6 +15,10 @@ import java.io.Serializable;
 /// @param isAssociation Whether the foreign-key is mapping an association, as opposed to secondary or hierarchy tables.
 /// @param nullable Whether the foreign-key is nullable - that is, all of its column(s) are nullable.
 /// @param deferrability Deferrability of the foreign-key in the database.  Currently not used.
+/// @param nullKeyEntityNames The entity types whose rows hold null in the key column(s), since no type sharing
+/// 	their rows writes them.
+/// @param requiredKeyEntityNames The single-table subtypes whose check constraint requires a non-null key for their
+/// 	rows, although its column(s) are nullable.
 ///
 /// @author Steve Ebersole
 public record ForeignKey(
@@ -25,6 +30,8 @@ public record ForeignKey(
 		boolean isAssociation,
 		boolean nullable,
 		Deferrability deferrability,
+		Set<String> nullKeyEntityNames,
+		Set<String> requiredKeyEntityNames,
 		String normalizedKeyTable,
 		String normalizedTargetTable) implements Constraint, Serializable {
 
@@ -37,6 +44,20 @@ public record ForeignKey(
 			boolean isAssociation,
 			boolean nullable,
 			Deferrability deferrability) {
+		this( keyTable, targetTable, keyColumns, targetColumns, targetType, isAssociation, nullable, deferrability, Set.of(), Set.of() );
+	}
+
+	public ForeignKey(
+			String keyTable,
+			String targetTable,
+			SelectableMappings keyColumns,
+			SelectableMappings targetColumns,
+			TargetType targetType,
+			boolean isAssociation,
+			boolean nullable,
+			Deferrability deferrability,
+			Set<String> nullKeyEntityNames,
+			Set<String> requiredKeyEntityNames) {
 		this(
 				keyTable,
 				targetTable,
@@ -46,6 +67,8 @@ public record ForeignKey(
 				isAssociation,
 				nullable,
 				deferrability,
+				nullKeyEntityNames,
+				requiredKeyEntityNames,
 				ConstraintModel.normalizeTableExpression( keyTable ),
 				ConstraintModel.normalizeTableExpression( targetTable )
 		);

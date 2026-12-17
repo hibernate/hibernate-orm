@@ -40,6 +40,27 @@ import static org.hibernate.SPI.Role.USE;
 @Incubating(since = "7.1", group = "dialect-locking")
 @SPI({ USE, IMPLEMENT, SUPPLY })
 public interface LockingSupport {
+	/// Whether an equal or weaker refresh request may reload using the non-locking
+	/// [LockMode#READ] after the entity has already acquired `currentLockMode`.
+	/// Retaining the row lock alone does not establish that an ordinary reload
+	/// uses the same read view as the preceding locking read.
+	///
+	/// Hibernate invokes this predicate only for a pessimistic current mode, an
+	/// equal or weaker requested mode, and normal lock scope. The request's mode
+	/// is passed unchanged: `refresh(entity)` uses [LockMode#READ], whereas an
+	/// explicit no-lock request uses [LockMode#NONE]. Both arguments are non-null.
+	/// A `true` result must preserve read visibility and conflict semantics under
+	/// the configurations supported by this profile. Hibernate separately handles
+	/// the entry's final mode, version actions, wider scope and other lock options.
+	///
+	/// The default retains a non-incrementing pessimistic reload.
+	///
+	/// @since 8.0
+	@SPI({ USE, IMPLEMENT })
+	default boolean canUsePlainReadForRefresh(LockMode currentLockMode, LockMode requestedLockMode) {
+		return false;
+	}
+
 	/// Resolves environment-specific concurrency facts without retaining or
 	/// modifying a connection. The resolved descriptor belongs to JdbcEnvironment,
 	/// not to this potentially shared dialect profile.
@@ -226,6 +247,27 @@ public interface LockingSupport {
 
 		/// The type of support for outer joins with pessimistic locking.
 		OuterJoinLockingType getOuterJoinLockingType();
+
+		/// Whether inner joins are supported with pessimistic locking.
+		default boolean supportsInnerJoins() {
+			// Most databases do support it
+			return true;
+		}
+
+		/// Whether a locking clause of a query locks the rows which a derived table
+		/// in its `from` clause reads, when the derived table limits its rows, as when
+		/// a query which fetches a collection is paginated in a derived table over its
+		/// root entity. If not, the root entities read from such a derived table are
+		/// locked by follow-on locking. Some databases reject such a locking clause,
+		/// and others accept it, but don't lock the rows. The root entities read from
+		/// a derived table which numbers its rows are always locked by follow-on
+		/// locking, since a window function prevents a locking clause.
+		///
+		/// @since 8.1
+		@Incubating(since = "8.1")
+		default boolean canLockRowsOfLimitedDerivedTable() {
+			return false;
+		}
 
 		/// Whether the Dialect supports supplying a specific lock-timeout wait
 		/// period through query options, for example `for update (of)`.

@@ -1,6 +1,8 @@
 package org.hibernate.orm.test.action.queue;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.hibernate.action.internal.EntityDeleteAction;
 import org.hibernate.action.internal.EntityInsertAction;
@@ -73,8 +75,18 @@ public class ActionQueueCheckpointTest {
 		);
 		verifyOrphanCollectionRemoval(
 				new GraphBasedActionQueue(
-						mock( ConstraintModel.class ),
-						mock( PlanningOptions.class ),
+						new ConstraintModel(
+								List.of(),
+								Map.of(),
+								List.of(),
+								Map.of(),
+								Map.of(),
+								Map.of(),
+								Set.of(),
+								Set.of(),
+								Set.of()
+						),
+						new PlanningOptions( false, false, false, false, PlanningOptions.UniqueCycleStrategy.FAIL ),
 						Map.of(),
 						false,
 						session

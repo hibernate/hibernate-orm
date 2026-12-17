@@ -16,6 +16,7 @@ import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 public class StandardSqmTranslation<T extends Statement> implements SqmTranslation<T> {
 
 	private final T sqlAst;
+	private final SqmPagination pagination;
 	private final Map<SqmParameter<?>, List<List<JdbcParameter>>> jdbcParamMap;
 	private final Map<SqmParameter<?>, MappingModelExpressible<?>> parameterMappingModelTypeMap;
 	private final SqlExpressionResolver sqlExpressionResolver;
@@ -27,11 +28,35 @@ public class StandardSqmTranslation<T extends Statement> implements SqmTranslati
 			Map<SqmParameter<?>, MappingModelExpressible<?>> parameterMappingModelTypeMap,
 			SqlExpressionResolver sqlExpressionResolver,
 			FromClauseAccess fromClauseAccess) {
+		this(
+				sqlAst,
+				jdbcParamMap,
+				parameterMappingModelTypeMap,
+				sqlExpressionResolver,
+				fromClauseAccess,
+				SqmPagination.QUERY
+		);
+	}
+
+	public StandardSqmTranslation(
+			T sqlAst,
+			Map<SqmParameter<?>, List<List<JdbcParameter>>> jdbcParamMap,
+			Map<SqmParameter<?>, MappingModelExpressible<?>> parameterMappingModelTypeMap,
+			SqlExpressionResolver sqlExpressionResolver,
+			FromClauseAccess fromClauseAccess,
+			SqmPagination pagination
+	) {
+		this.pagination = pagination;
 		this.sqlAst = sqlAst;
 		this.jdbcParamMap = jdbcParamMap;
 		this.parameterMappingModelTypeMap = parameterMappingModelTypeMap;
 		this.sqlExpressionResolver = sqlExpressionResolver;
 		this.fromClauseAccess = fromClauseAccess;
+	}
+
+	@Override
+	public SqmPagination getPagination() {
+		return pagination;
 	}
 
 	@Override

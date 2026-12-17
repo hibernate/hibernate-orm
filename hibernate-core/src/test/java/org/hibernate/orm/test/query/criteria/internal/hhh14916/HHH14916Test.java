@@ -1,10 +1,12 @@
 package org.hibernate.orm.test.query.criteria.internal.hhh14916;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
 import org.hibernate.testing.orm.junit.Jpa;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +14,6 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.ListJoin;
-import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,19 +31,21 @@ public class HHH14916Test {
 	}
 
 	@Test
-	public void testJoinOnFetchNoExceptionThrow(EntityManagerFactoryScope scope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	public void testJoinSeparateFromFetch(EntityManagerFactoryScope scope) {
 		scope.inTransaction( entityManager -> {
 
 			final CriteriaBuilder builder = entityManager.getCriteriaBuilder();
 			final CriteriaQuery<Author> query = builder.createQuery( Author.class );
 
 			final Root<Author> root = query.from( Author.class );
-			final ListJoin<Author, Book> authorBookJoin = (ListJoin) root.fetch( "books", JoinType.LEFT );
+			root.fetch( "books", JoinType.LEFT );
+			var authorBookJoin = root.<Book>joinList( "books", JoinType.LEFT );
 
 			final ListJoin<Book, Chapter> bookChapterJoin = authorBookJoin.joinList( "chapters", JoinType.LEFT );
 
-			final Predicate finalPredicate = builder.equal( bookChapterJoin.get( "name" ), "Overview of HTTP" );
-			query.where( finalPredicate );
+			query.orderBy( builder.asc( bookChapterJoin.get( "name" ) ) );
 
 			Author author = entityManager.createQuery( query ).getSingleResult();
 
@@ -50,6 +53,11 @@ public class HHH14916Test {
 			assertEquals( "HTTP Definitive guide", author.books.get( 0 ).name );
 			assertEquals( "Overview of HTTP", author.books.get( 0 ).chapters.get( 0 ).name );
 		} );
+	}
+
+	@AfterEach
+	public void cleanup(EntityManagerFactoryScope scope) {
+		scope.dropData();
 	}
 
 	public void populateData(EntityManagerFactoryScope scope) {

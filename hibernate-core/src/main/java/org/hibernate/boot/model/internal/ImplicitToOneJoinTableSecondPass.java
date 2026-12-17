@@ -115,13 +115,7 @@ public class ImplicitToOneJoinTableSecondPass implements SecondPass {
 		final var property = owner.getProperty( inferredData.getPropertyName() );
 		assert property != null;
 		// move the property from the main table to the new join table
-		owner.removeProperty( property );
-		join.addProperty( property );
-		if ( notFoundAction != null ) {
-			join.disableForeignKeyCreation();
-		}
-		for ( var joinColumn : joinColumns.getJoinColumns() ) {
-			joinColumn.setExplicitTableName( join.getTable().getName() );
-		}
+		owner.movePropertyToJoin( property, join );
+		ToOneBinder.configureJoinTable( join, joinColumns, inferredData.getAttributeMember(), notFoundAction );
 	}
 }

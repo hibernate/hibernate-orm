@@ -1,5 +1,7 @@
 package org.hibernate.dialect;
 
+import org.hibernate.dialect.encryption.internal.SQLServerKeyRotationSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -22,6 +24,9 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
 
 import org.hibernate.dialect.type.spi.StandardDdlTypes;
+import org.hibernate.dialect.type.internal.SQLServerTimeDdlType;
+import org.hibernate.dialect.type.internal.StandardTemporalPreservations;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
 
 import org.hibernate.dialect.type.spi.TypeSizingProfile;
 
@@ -131,7 +136,10 @@ import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractors;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
+import org.hibernate.type.descriptor.jdbc.OffsetDateTimeJdbcType;
+import org.hibernate.type.descriptor.jdbc.OffsetTimeJdbcType;
 import org.hibernate.type.descriptor.jdbc.TimestampUtcAsJdbcTimestampJdbcType;
 import org.hibernate.type.descriptor.jdbc.TinyIntAsSmallIntJdbcType;
 import org.hibernate.type.descriptor.jdbc.UUIDJdbcType;
@@ -139,6 +147,8 @@ import org.hibernate.type.descriptor.jdbc.spi.JdbcTypeRegistry;
 
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoField;
 import java.time.temporal.TemporalAccessor;
 import java.util.Calendar;
@@ -218,6 +228,16 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 	public CurrentTemporalSupport getCurrentTemporalSupport() {
 		return this;
 	}
+	private final CteSupport cteSupport = CteSupport.builder()
+			.placement( CteSupport.Placement.TOP_LEVEL )
+			.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
+			.mutationFeatures( CteSupport.MutationFeature.NON_QUERY )
+			.requiresRecursiveKeyword( false )
+			.build();
+	private final MutationSyntaxSupport mutationSyntaxSupport = MutationSyntaxSupport.builder()
+			.capability( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE )
+			.capability( MutationKind.DELETE, MutationSyntaxCapability.JOIN )
+			.build();
 	private final TypeSizingProfile typeSizingProfile = TypeSizingProfile.builder( super.getTypeSizingProfile() )
 			.defaultTimestampPrecision( 7 )
 			.maxTimestampPrecision( 7 )
@@ -263,7 +283,18 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 				Integer precision,
 				Integer scale,
 				Long length) {
-			return switch ( jdbcType.getDdlTypeCode() ) {
+			final JdbcType elementJdbcType = jdbcType instanceof ArrayJdbcType arrayJdbcType
+				? arrayJdbcType.getElementJdbcType()
+				: jdbcType;
+			return switch ( elementJdbcType.getDdlTypeCode() ) {
+				case TIME -> {
+					SQLServerTimeDdlType.validatePrecision( precision );
+					final Size size = super.resolveSize( jdbcType, javaType, precision, scale, length );
+					// Omission means the server default, not the JavaType's implicit zero.
+					// Keep it distinct from an explicitly requested time(0).
+					size.setPrecision( precision );
+					yield size;
+				}
 				case BLOB, CLOB, NCLOB ->
 						super.resolveSize( jdbcType, javaType, precision, scale,
 								length == null ? getTypeSizingProfile().defaultLobLength() : length );
@@ -384,6 +415,11 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 	protected void registerColumnTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
 		super.registerColumnTypes( typeContributions, serviceRegistry );
 		final var ddlTypeRegistry = typeContributions.getTypeConfiguration().getDdlTypeRegistry();
+		// Preserve subclass-supplied column/cast patterns. Only the standard TIME
+		// declaration needs our distinction between omitted and explicit precision.
+		if ( "time".equals( columnType( TIME ) ) && "time".equals( castType( TIME ) ) ) {
+			ddlTypeRegistry.addDescriptor( new SQLServerTimeDdlType( this ) );
+		}
 		ddlTypeRegistry.addDescriptor( StandardDdlTypes.simple( GEOMETRY, "geometry", this ) );
 		ddlTypeRegistry.addDescriptor( StandardDdlTypes.simple( GEOGRAPHY, "geography", this ) );
 		ddlTypeRegistry.addDescriptor( StandardDdlTypes.simple( SQLXML, "xml", this ) );
@@ -430,6 +466,84 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 	@SPI({ USE, IMPLEMENT })
 	public int getMaxIdentifierLength() {
 		return 128;
+	}
+
+	/// The greatest offset from UTC which a DATETIMEOFFSET holds, in either direction.
+	private static final ZoneOffset GREATEST_OFFSET = ZoneOffset.ofHours( 14 );
+
+	/// What has been established for SQL Server with the Microsoft JDBC Driver.
+	///
+	/// A date or a date and time is exchanged with the driver directly. The
+	/// driver moves a date in the ten days which the Julian and Gregorian
+	/// calendars leave out between them, 5 to 14 October 1582, ten days
+	/// forward as it writes it, so only dates from 15 October 1582 are
+	/// qualified. An `Instant` is stored in a DATETIMEOFFSET column, which
+	/// itself denotes an instant, by way of a [java.sql.Timestamp], which
+	/// stores the date of the Julian calendar before 15 October 1582 and
+	/// reads a stored date before then as another, so only values from 1583
+	/// are qualified.
+	///
+	/// A DATETIMEOFFSET keeps an offset to the minute only, and none beyond
+	/// fourteen hours, which the driver refuses outright. An `OffsetDateTime`
+	/// or `ZonedDateTime` stored in one therefore keeps its instant and not
+	/// its offset, and an `OffsetTime`, stored on the first day of 1900, its
+	/// time of day at UTC.
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public TemporalPreservation getTemporalPreservation(JavaType<?> javaType, JdbcType jdbcType) {
+		var preservation = StandardTemporalPreservations.directLocal(
+				javaType,
+				jdbcType,
+				StandardTemporalPreservations.GREGORIAN_START
+		);
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.directLocalTime( javaType, jdbcType );
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			preservation = StandardTemporalPreservations.instant(
+					javaType,
+					jdbcType,
+					TimestampUtcAsJdbcTimestampJdbcType.class,
+					TemporalPreservation.InstantBasis.NATIVE,
+					StandardTemporalPreservations.TIMESTAMP_READ_SAFE_START
+			);
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			final var inline = StandardTemporalPreservations.offsetOrZoned(
+					javaType,
+					jdbcType,
+					OffsetDateTimeJdbcType.class,
+					TemporalPreservation.Level.UNSUPPORTED,
+					StandardTemporalPreservations.TIMESTAMP_READ_SAFE_START
+			);
+			if ( inline != TemporalPreservation.unknown() ) {
+				// The value is written with its own offset, so its date in that offset
+				// must not pass the year 9999 either, which the driver refuses as well.
+				preservation = new TemporalPreservation(
+						inline.date(),
+						inline.time(),
+						inline.instant(),
+						inline.offset(),
+						inline.zoneId(),
+						inline.instantBasis(),
+						inline.minimum(),
+						( (Instant) inline.maximum() ).minusSeconds( GREATEST_OFFSET.getTotalSeconds() ),
+						GREATEST_OFFSET
+				);
+			}
+		}
+		if ( preservation == TemporalPreservation.unknown() ) {
+			final var time = StandardTemporalPreservations.offsetTime(
+					javaType,
+					jdbcType,
+					OffsetTimeJdbcType.class,
+					TemporalPreservation.Level.UNSUPPORTED
+			);
+			if ( time != TemporalPreservation.unknown() ) {
+				preservation = time.withGreatestOffset( GREATEST_OFFSET );
+			}
+		}
+		return preservation;
 	}
 
 	@Override
@@ -646,6 +760,12 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 	}
 
 	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public KeyRotationSupport getKeyRotationSupport() {
+		return SQLServerKeyRotationSupport.INSTANCE;
+	}
+
+	@Override
 	public SizeStrategy getSizeStrategy() {
 		return sizeStrategy;
 	}
@@ -707,6 +827,13 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 	@SPI({ USE, IMPLEMENT })
 	public String currentTimestampWithTimeZone() {
 		return "sysdatetimeoffset()";
+	}
+
+	@Override
+	public boolean isLocalDateTimeReadInTimeZoneOfCurrentTimestamp() {
+		// a datetime2 converted to a datetimeoffset is given the offset +00:00,
+		// whereas sysdatetime() is in the time zone of the server
+		return false;
 	}
 
 	@Override
@@ -792,12 +919,7 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 
 	@Override
 	public CteSupport getCteSupport() {
-		return CteSupport.builder()
-				.placement( CteSupport.Placement.TOP_LEVEL )
-				.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
-				.mutationFeatures( CteSupport.MutationFeature.NON_QUERY )
-				.requiresRecursiveKeyword( false )
-				.build();
+		return cteSupport;
 	}
 
 	@Override
@@ -1213,6 +1335,18 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 
 	@Override
 	@SPI({ USE, IMPLEMENT })
+	public String onlineIndexQuery() {
+		return "select case when serverproperty('EngineEdition') in (3,5,8) then 1 else 0 end where object_id(?) is not null";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String dropIndexCommand(String table, String name, String qualifiedName, boolean online) {
+		return "drop index " + name + " on " + table;
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
 	public String createCommand(IndexDdlRequest request) {
 		// we only create unique indexes, as opposed to unique constraints,
 		// when the column is nullable, so safe to infer unique => nullable
@@ -1231,10 +1365,10 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 							.append( " is not null" );
 				}
 			}
-			return tail.toString();
+			return request.online() ? tail.append( " with (online=on)" ).toString() : tail.toString();
 		}
 		else {
-			return "";
+			return request.online() ? " with (online=on)" : "";
 		}
 	}
 
@@ -1300,10 +1434,7 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 
 	@Override
 	public MutationSyntaxSupport getMutationSyntaxSupport() {
-		return MutationSyntaxSupport.builder()
-				.capability( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE )
-				.capability( MutationKind.DELETE, MutationSyntaxCapability.JOIN )
-				.build();
+		return mutationSyntaxSupport;
 	}
 
 	@Override

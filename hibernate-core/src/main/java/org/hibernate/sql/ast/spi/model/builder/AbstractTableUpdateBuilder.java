@@ -1,12 +1,16 @@
 package org.hibernate.sql.ast.spi.model.builder;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.function.Predicate;
 
 import org.hibernate.SPI;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.collections.CollectionHelper;
+import org.hibernate.metamodel.mapping.AttributeMapping;
+import org.hibernate.metamodel.mapping.EntityMappingType;
+import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.MutationTarget;
@@ -112,6 +116,7 @@ public abstract class AbstractTableUpdateBuilder<O extends MutationOperation>
 		else {
 			valueBindings.add( valueBinding );
 		}
+		ColumnValueBindingBuilder.addIndexBindings( valueBinding, getMutatingTable(), this::addColumnAssignment );
 	}
 
 	/** Limit assignments made through selectable mappings, including generated assignments. */
@@ -129,10 +134,81 @@ public abstract class AbstractTableUpdateBuilder<O extends MutationOperation>
 		return rowKnownToExist;
 	}
 
+	protected boolean includesColumn(SelectableMapping column) {
+		return columnInclusion == null || columnInclusion.test( column );
+	}
+
 	@Override
 	public void addColumnAssignment(SelectableMapping columnMapping, String assignment) {
-		if ( columnInclusion == null || columnInclusion.test( columnMapping ) ) {
+		if ( includesColumn( columnMapping ) ) {
 			addColumnAssignment( createValueBinding( assignment, columnMapping ) );
 		}
+	}
+
+	/// Physical state columns whose values a matched row keeps. The identifier
+	/// identifies the row even when the row has no state. A partition key mapped
+	/// as an attribute, on the other hand, also holds state.
+	protected List<String> unassignedColumns(EntityMappingType entity, List<ColumnValueBinding> assignments) {
+		final var seenColumns = new HashSet<String>();
+		final var keyDetails = getMutatingTable().getTableMapping().getKeyDetails();
+		if ( keyDetails != null ) {
+			for ( var key : keyDetails.getKeyColumns() ) {
+				seenColumns.add( key.getColumnName() );
+			}
+		}
+		for ( var assignment : assignments ) {
+			if ( assignment.isAttributeUpdatable() ) {
+				seenColumns.add( assignment.getColumnReference().getColumnExpression() );
+			}
+		}
+		final var unassigned = new ArrayList<String>();
+		final String tableName = getMutatingTable().getTableName();
+		final var persister = entity.getEntityPersister();
+		final SelectableConsumer collect = (index, selectable) -> {
+			if ( !selectable.isFormula()
+					&& tableName.equals( persister.physicalTableNameForMutation( selectable ) )
+					&& ( columnInclusion == null || columnInclusion.test( selectable ) )
+					&& seenColumns.add( selectable.getSelectionExpression() ) ) {
+				unassigned.add( selectable.getSelectionExpression() );
+			}
+		};
+		entity.forEachAttributeMapping( attribute -> forEachStateColumn( attribute, collect ) );
+		return unassigned;
+	}
+
+	private static void forEachStateColumn(AttributeMapping attribute, SelectableConsumer consumer) {
+		final var embedded = attribute.asEmbeddedAttributeMapping();
+		if ( embedded != null ) {
+			final var type = embedded.getEmbeddableTypeDescriptor();
+			final var aggregate = type.getAggregateMapping();
+			if ( aggregate != null ) {
+				// The fields inside an aggregate share a single physical column.
+				consumer.accept( 0, aggregate );
+			}
+			else {
+				type.forEachAttributeMapping( part -> forEachStateColumn( part, consumer ) );
+				if ( type.getDiscriminatorMapping() != null ) {
+					type.getDiscriminatorMapping().forEachSelectable( consumer );
+				}
+			}
+		}
+		else {
+			attribute.forEachSelectable( consumer );
+		}
+	}
+
+	/// Whether the given assignment is to a column by which the key of the row is
+	/// restricted, as a partition key column is. Such a column is not null, so its
+	/// row has data, and a statement which matches the row by its key, and inserts
+	/// it if there is no such row, cannot name the column a second time.
+	protected boolean isKeyRestrictionColumn(ColumnValueBinding valueBinding) {
+		final String column = valueBinding.getColumnReference().getColumnExpression();
+		final var keyRestrictions = getKeyRestrictionBindings();
+		for ( int i = 0; i < keyRestrictions.size(); i++ ) {
+			if ( keyRestrictions.get( i ).getColumnReference().getColumnExpression().equals( column ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

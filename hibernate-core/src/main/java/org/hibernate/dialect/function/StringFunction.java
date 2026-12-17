@@ -68,12 +68,12 @@ public class StringFunction
 				sqlAppender.appendSql( " when " );
 				sqlAppender.appendSql( enumValue.ordinal() );
 				sqlAppender.appendSql( " then " );
-				sqlAppender.appendSingleQuoteEscapedString( enumValue.name() );
+				sqlAppender.appendLiteral( enumValue.name() );
 			}
 			sqlAppender.appendSql( " end" );
 		}
 		else {
-			throw new QueryException( "Unsupported enum type passed to 'string()' function: " + argumentType );
+			throw new QueryException( "Unsupported enum type passed to 'string()' function: " + argumentType, (String) null );
 		}
 	}
 

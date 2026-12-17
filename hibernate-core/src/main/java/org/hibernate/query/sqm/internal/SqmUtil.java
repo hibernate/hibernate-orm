@@ -95,6 +95,7 @@ import org.hibernate.type.NullType;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.spi.PrimitiveJavaType;
+import org.hibernate.type.descriptor.jdbc.AggregateJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.internal.BasicTypeImpl;
 import org.hibernate.type.internal.BindingTypeHelper;
@@ -226,14 +227,13 @@ public class SqmUtil {
 			SqmPath<?> sqmPath,
 			ModelPartContainer modelPartContainer,
 			SqmToSqlAstConverter sqlAstCreationState) {
-		if ( sqlAstCreationState.getLoadQueryInfluencers().hasEnabledFilters() ) {
-			final var filteredMapping = getFilteredTargetMapping( sqmPath, modelPartContainer, sqlAstCreationState );
-			if ( filteredMapping != modelPartContainer ) {
-				return filteredMapping;
-			}
+		final var targetMapping = getRestrictedTargetMapping( sqmPath, modelPartContainer, sqlAstCreationState );
+		if ( targetMapping != modelPartContainer ) {
+			return targetMapping;
 		}
 		// We only need to do this for queries
-		if ( sqlAstCreationState.getCurrentClauseStack().getCurrent() != Clause.FROM
+		if ( ( sqlAstCreationState.getCurrentClauseStack().getCurrent() != Clause.FROM
+						|| preservesTarget( sqmPath.getLhs() ) )
 				&& modelPartContainer.getPartMappingType() != modelPartContainer
 				&& sqmPath.getLhs() instanceof SqmFrom<?, ?> ) {
 			final var modelPart =
@@ -248,11 +248,21 @@ public class SqmUtil {
 		return modelPartContainer;
 	}
 
-	private static ModelPartContainer getFilteredTargetMapping(
+	/**
+	 * A right or full join returns an associated entity to which no foreign key refers,
+	 * so the key of the entity is never read from the foreign key, not even in the
+	 * predicate of a join.
+	 */
+	private static boolean preservesTarget(@Nullable SqmPath<?> path) {
+		return path instanceof SqmJoin<?, ?> join
+			&& ( join.getSqmJoinType() == SqmJoinType.RIGHT || join.getSqmJoinType() == SqmJoinType.FULL );
+	}
+
+	private static ModelPartContainer getRestrictedTargetMapping(
 			SqmPath<?> sqmPath,
 			ModelPartContainer modelPartContainer,
 			SqmToSqlAstConverter sqlAstCreationState) {
-		if ( isAssociationAffectedByEnabledFilters( modelPartContainer, sqlAstCreationState ) ) {
+		if ( hasRestrictedTarget( modelPartContainer, sqlAstCreationState ) ) {
 			return ( (EntityAssociationMapping) modelPartContainer ).getAssociatedEntityMappingType();
 		}
 		if ( modelPartContainer instanceof EmbeddableValuedModelPart
@@ -261,7 +271,7 @@ public class SqmUtil {
 			final var parentGroup = sqlAstCreationState.getFromClauseAccess()
 					.findTableGroup( sqmPath.getLhs().getLhs().getNavigablePath() );
 			if ( parentGroup != null ) {
-				final var parentMapping = getFilteredTargetMapping(
+				final var parentMapping = getRestrictedTargetMapping(
 						sqmPath.getLhs(), parentGroup.getModelPart(), sqlAstCreationState );
 				if ( parentMapping != parentGroup.getModelPart() ) {
 					return (ModelPartContainer) parentMapping.findSubPart(
@@ -272,12 +282,34 @@ public class SqmUtil {
 		return modelPartContainer;
 	}
 
-	/** A filtered target's key must be read from the joined target, not the owner's foreign key. */
-	public static boolean isAssociationAffectedByEnabledFilters(
+	/**
+	 * Read the key from the joined target whenever session restrictions can hide that target.
+	 * An insert target or an assignment in a {@code set} clause always writes the foreign key itself.
+	 */
+	public static boolean hasRestrictedTarget(
 			ModelPart modelPart, SqmToSqlAstConverter creationState) {
-		return modelPart instanceof ToOneAttributeMapping toOne
-				&& toOne.hasFilterForLoadByKey()
-				&& toOne.isAffectedByEnabledFilters( creationState.getLoadQueryInfluencers() );
+		final var clause = creationState.getCurrentClauseStack().getCurrent();
+		if ( modelPart instanceof ToOneAttributeMapping toOne
+				&& clause != Clause.INSERT && clause != Clause.SET ) {
+			final var influencers = creationState.getLoadQueryInfluencers();
+			final var auxiliary = toOne.getAssociatedEntityMappingType().getAuxiliaryMapping();
+			return auxiliary != null && auxiliary.requiresTargetTableForKeyRead( influencers )
+				|| influencers.hasEnabledFilters() && toOne.hasFilterForLoadByKey()
+						&& toOne.isAffectedByEnabledFilters( influencers );
+		}
+		return false;
+	}
+
+	/**
+	 * Whether the foreign key of an association stands for the identifier of its target,
+	 * so that the target need not be joined. It does not when the target is joined for
+	 * every read, because the association is {@code @NotFound}, because the target has
+	 * {@code @SQLRestriction} or {@code @SoftDelete}, or because an enabled filter or a
+	 * changeset {@linkplain #hasRestrictedTarget restricts the target}.
+	 */
+	public static boolean canUseForeignKey(
+			EntityAssociationMapping association, SqmToSqlAstConverter creationState) {
+		return association.isFkOptimizationAllowed() && !hasRestrictedTarget( association, creationState );
 	}
 
 	private static boolean shouldRenderTargetSide(
@@ -635,7 +667,7 @@ public class SqmUtil {
 			else if ( !domainParamBinding.isBound() ) {
 				for ( int i = 0; i < jdbcParamsBinds.size(); i++ ) {
 					final var jdbcParams = jdbcParamsBinds.get( i );
-					parameterType.forEachJdbcType( (position, jdbcMapping) ->
+					parameterTypeForOccurrence( parameterType, jdbcParams ).forEachJdbcType( (position, jdbcMapping) ->
 							jdbcParameterBindings.addBinding( jdbcParams.get( position ),
 									new JdbcParameterBindingImpl( jdbcMapping, null ) ) );
 				}
@@ -759,14 +791,33 @@ public class SqmUtil {
 		}
 	}
 
+	private static Bindable parameterTypeForOccurrence(Bindable parameterType, JdbcParametersList jdbcParams) {
+		// A single SQM parameter can supply the foreign key in SET and the identifier in WHERE.
+		final var entityMapping = jdbcParams.size() == 0 ? null : jdbcParams.get( 0 ).getEntityMapping();
+		if ( entityMapping != null ) {
+			return entityMapping;
+		}
+		if ( jdbcParams.size() == 1 ) {
+			final var jdbcMapping = jdbcParams.get( 0 ).getExpressionType().getSingleJdbcMapping();
+			if ( jdbcMapping.getJdbcType() instanceof AggregateJdbcType aggregateJdbcType
+					&& aggregateJdbcType.getEmbeddableMappingType() != null
+					&& jdbcMapping instanceof Bindable bindable ) {
+				// The same domain parameter may also occur as an ordinary, flattened embeddable.
+				return bindable;
+			}
+		}
+		return parameterType;
+	}
+
 	private static void createValueBindings(
 			JdbcParameterBindings jdbcParameterBindings,
 			QueryParameterImplementor<?> domainParam,
 			QueryParameterBinding<?> domainParamBinding,
-			Bindable parameterType,
+			Bindable defaultParameterType,
 			JdbcParametersList jdbcParams,
 			Object bindValue,
 			SharedSessionContractImplementor session) {
+		final var parameterType = parameterTypeForOccurrence( defaultParameterType, jdbcParams );
 		if ( parameterType == null ) {
 			throw new SqlTreeCreationException( "Unable to interpret mapping-model type for Query parameter: " + domainParam );
 		}
@@ -1062,14 +1113,7 @@ public class SqmUtil {
 		if ( queryPart instanceof SqmQuerySpec<?> sqmQuerySpec ) {
 			final var selectClause = sqmQuerySpec.getSelectClause();
 			if ( selectClause.getSelections().isEmpty() ) {
-				// make sure there is at least one root
-				final var sqmRoots = sqmQuerySpec.getFromClause().getRoots();
-				if ( sqmRoots == null || sqmRoots.isEmpty() ) {
-					throw new IllegalArgumentException( "Criteria did not define any query roots" );
-				}
-				if ( sqmRoots.size() != 1 ) {
-					throw new IllegalArgumentException( "Criteria has multiple query roots" );
-				}
+				sqmQuerySpec.getImplicitSelection();
 			}
 		}
 		else if ( queryPart instanceof SqmQueryGroup<?> queryGroup ) {
@@ -1212,18 +1256,7 @@ public class SqmUtil {
 	private static void checkQueryReturnType(SqmQuerySpec<?> querySpec, Class<?> expectedResultClass) {
 		final var selections = querySpec.getSelectClause().getSelections();
 		if ( selections == null || selections.isEmpty() ) {
-			// make sure there is at least one root
-			final var sqmRoots = querySpec.getFromClause().getRoots();
-			if ( sqmRoots == null || sqmRoots.isEmpty() ) {
-				throw new IllegalArgumentException( "Criteria did not define any query roots" );
-			}
-			// if there is a single root, use that as the selection
-			if ( sqmRoots.size() == 1 ) {
-				verifySingularSelectionType( expectedResultClass, sqmRoots.get( 0 ) );
-			}
-			else {
-				throw new IllegalArgumentException( "Criteria has multiple query roots" );
-			}
+			verifySingularSelectionType( expectedResultClass, querySpec.getImplicitSelection() );
 		}
 		else if ( selections.size() == 1 ) {
 			final var sqmSelection = selections.get( 0 );

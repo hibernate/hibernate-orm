@@ -1,6 +1,11 @@
 package org.hibernate.sql.ast.spi.query;
 
+import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.analysis.AggregateFunctionChecker;
+import org.hibernate.sql.ast.spi.query.from.PluralTableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableGroup;
+import org.hibernate.sql.ast.spi.query.expression.Literal;
+import org.hibernate.sql.ast.spi.query.expression.UnparsedNumericLiteral;
 import org.hibernate.sql.ast.spi.query.predicate.Junction;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
@@ -57,5 +62,31 @@ public final class SqlAstTreeHelper {
 
 	public static boolean hasAggregateFunctions(QuerySpec querySpec) {
 		return AggregateFunctionChecker.hasAggregateFunctions( querySpec );
+	}
+
+	/**
+	 * Whether a collection fetch is reachable through ordinary or nested joins,
+	 * including joins which are not fetched and joins through embeddables.
+	 */
+	public static boolean hasFetchedPluralReachable(TableGroup group) {
+		for ( var join : group.getTableGroupJoins() ) {
+			final var joined = join.getJoinedGroup();
+			if ( joined.isFetched() && joined instanceof PluralTableGroup
+					|| hasFetchedPluralReachable( joined ) ) {
+				return true;
+			}
+		}
+		// An implicit join in an ON clause is a nested join of its parent.
+		for ( var join : group.getNestedTableGroupJoins() ) {
+			if ( hasFetchedPluralReachable( join.getJoinedGroup() ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public static boolean isNullLiteral(SqlAstNode expression) {
+		return !(expression instanceof UnparsedNumericLiteral<?>) && expression instanceof Literal literal
+			&& literal.getLiteralValue() == null;
 	}
 }

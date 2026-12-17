@@ -37,6 +37,7 @@ import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 public class XmlDocumentImpl implements XmlDocument {
 	private final Origin origin;
 	private final JaxbEntityMappingsImpl root;
+	private String sourceVersion;
 	private final DefaultsImpl defaults;
 	private final List<JaxbEntityImpl> entityMappings;
 	private final List<JaxbMappedSuperclassImpl> mappedSuperclassMappings;
@@ -77,6 +78,7 @@ public class XmlDocumentImpl implements XmlDocument {
 			Map<String, JaxbHbmNamedNativeQueryType> hibernateNamedNativeQueries) {
 		this.origin = origin;
 		this.root = root;
+		this.sourceVersion = root.getVersion();
 		this.defaults = defaults;
 		this.entityMappings = entityMappings;
 		this.mappedSuperclassMappings = mappedSuperclassMappings;
@@ -99,6 +101,11 @@ public class XmlDocumentImpl implements XmlDocument {
 	@Override
 	public Origin getOrigin() {
 		return origin;
+	}
+
+	@Override
+	public String getSourceVersion() {
+		return sourceVersion;
 	}
 
 	@Override
@@ -197,24 +204,22 @@ public class XmlDocumentImpl implements XmlDocument {
 		private final String accessorStrategy;
 		private final String catalog;
 		private final String schema;
+		private final String cascade;
 		private final boolean autoImport;
 		private final boolean impliedLaziness;
 
-		private DefaultsImpl(
-				String pckg,
-				AccessType accessType,
-				String accessorStrategy,
-				String catalog,
-				String schema,
-				Boolean autoImport,
-				Boolean impliedLaziness) {
-			this.pckg = pckg;
-			this.accessType = accessType;
-			this.accessorStrategy = accessorStrategy;
-			this.catalog = catalog;
-			this.schema = schema;
-			this.autoImport = NullnessHelper.nullif( autoImport, true );
-			this.impliedLaziness = NullnessHelper.nullif( impliedLaziness, false );
+		private DefaultsImpl(JaxbEntityMappingsImpl jaxbRoot, PersistenceUnitMetadata metadata) {
+			this.pckg = jaxbRoot.getPackage();
+			this.accessType = NullnessHelper.coalesce( jaxbRoot.getAccess(), metadata.getAccessType() );
+			this.accessorStrategy = NullnessHelper.coalesce(
+					jaxbRoot.getAttributeAccessor(),
+					metadata.getDefaultAccessStrategyName()
+			);
+			this.catalog = jaxbRoot.getCatalog();
+			this.schema = jaxbRoot.getSchema();
+			this.autoImport = NullnessHelper.nullif( jaxbRoot.isAutoImport(), true );
+			this.impliedLaziness = NullnessHelper.nullif( jaxbRoot.isDefaultLazy(), false );
+			this.cascade = jaxbRoot.getDefaultCascade();
 		}
 
 		@Override
@@ -252,22 +257,19 @@ public class XmlDocumentImpl implements XmlDocument {
 			return impliedLaziness;
 		}
 
+		@Override
+		public String getDefaultCascade() {
+			return cascade;
+		}
+
 		static DefaultsImpl consume(JaxbEntityMappingsImpl jaxbRoot, PersistenceUnitMetadata metadata) {
-			return new DefaultsImpl(
-					jaxbRoot.getPackage(),
-					NullnessHelper.coalesce( jaxbRoot.getAccess(), metadata.getAccessType() ),
-					NullnessHelper.coalesce( jaxbRoot.getAttributeAccessor(), metadata.getDefaultAccessStrategyName() ),
-					jaxbRoot.getCatalog(),
-					jaxbRoot.getSchema(),
-					jaxbRoot.isAutoImport(),
-					jaxbRoot.isDefaultLazy()
-			);
+			return new DefaultsImpl( jaxbRoot, metadata );
 		}
 	}
 
 	public static XmlDocumentImpl consume(Binding<JaxbEntityMappingsImpl> xmlBinding, PersistenceUnitMetadata metadata) {
 		final JaxbEntityMappingsImpl jaxbRoot = xmlBinding.getRoot();
-		return new XmlDocumentImpl(
+		var document = new XmlDocumentImpl(
 				xmlBinding.getOrigin(),
 				xmlBinding.getRoot(),
 				DefaultsImpl.consume( jaxbRoot, metadata ),
@@ -289,6 +291,10 @@ public class XmlDocumentImpl implements XmlDocument {
 				Collections.emptyMap(),
 				Collections.emptyMap()
 		);
+		if ( xmlBinding.getSourceVersion() != null ) {
+			document.sourceVersion = xmlBinding.getSourceVersion();
+		}
+		return document;
 	}
 
 	private static Map<String, JaxbNamedHqlQueryImpl> toNamedQueryMap(List<JaxbNamedHqlQueryImpl> namedQueries) {

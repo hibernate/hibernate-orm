@@ -1,6 +1,12 @@
 package org.hibernate.dialect;
 
+import org.hibernate.type.descriptor.jdbc.JdbcType;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
 import java.time.LocalDate;
+
+import org.hibernate.dialect.sql.ast.spi.OptionalTableUpdateOperationRequest;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTemporalSupport;
@@ -23,6 +29,8 @@ import org.hibernate.dialect.jdbc.spi.ParameterLimits;
 import org.hibernate.dialect.schema.internal.SpannerPostgreSQLIndexExporter;
 import org.hibernate.dialect.schema.internal.SpannerPostgreSQLTableExporter;
 import org.hibernate.mapping.Index;
+import org.hibernate.sql.spi.mutation.MutationOperation;
+import org.hibernate.sql.spi.mutation.jdbc.OptionalTableUpdateWithUpsertOperation;
 import org.hibernate.tool.schema.spi.Exporter;
 
 import org.hibernate.dialect.function.spi.Replacer;
@@ -71,7 +79,6 @@ import org.hibernate.dialect.function.array.SpannerPostgreSQLArrayRemoveIndexFun
 import org.hibernate.dialect.function.SpannerPostgreSQLRegexpLikeFunction;
 import org.hibernate.dialect.function.SpannerPostgreSQLTruncFunction;
 import org.hibernate.dialect.lock.PessimisticLockStyle;
-import org.hibernate.dialect.lock.internal.NoLockingSupport;
 import org.hibernate.dialect.lock.internal.LockingSupportSimple;
 import org.hibernate.dialect.lock.spi.ConnectionLockTimeoutStrategy;
 import org.hibernate.dialect.lock.spi.LockTimeoutType;
@@ -136,7 +143,6 @@ import org.hibernate.type.spi.TypeConfiguration;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetTime;
@@ -192,6 +198,11 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	public CurrentTemporalSupport getCurrentTemporalSupport() {
 		return this;
 	}
+	private final CteSupport cteSupport = CteSupport.builder( super.getCteSupport() )
+			.placement( CteSupport.Placement.TOP_LEVEL )
+			.recursiveFeatures()
+			.supportsCteHeaderColumnList( false )
+			.build();
 	private final TypeSizingProfile typeSizingProfile = TypeSizingProfile.builder( super.getTypeSizingProfile() )
 			.maxVarcharLength( 2_621_440 )
 			.maxNVarcharLength( 2_621_440 ).maxNVarcharCapacity( 2_621_440 )
@@ -214,17 +225,8 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	// This workaround that is only intended for testing, and should not be used for primary key
 	// values in production.
 	private static final String USE_INTEGER_FOR_PRIMARY_KEY = "hibernate.dialect.spanner.use_integer_for_primary_key";
-	private static final String USE_EMULATOR = "hibernate.dialect.spanner.use_emulator";
 
 	private boolean useIntegerForPrimaryKey;
-	private boolean useEmulator;
-
-	private static final LockingSupport EMULATOR_LOCKING_SUPPORT = new NoLockingSupport() {
-		@Override
-		public org.hibernate.dialect.lock.spi.TransactionConcurrencyResolver getTransactionConcurrencyResolver() {
-			return new org.hibernate.dialect.lock.internal.SpannerTransactionConcurrencyResolver( true, false );
-		}
-	};
 
 	private final LockingSupport SPANNER_LOCKING_SUPPORT = new LockingSupportSimple(
 			PessimisticLockStyle.CLAUSE,
@@ -233,6 +235,11 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 			OuterJoinLockingType.FULL,
 			ConnectionLockTimeoutStrategy.NONE
 	) {
+		@Override
+		public boolean canLockRowsOfLimitedDerivedTable() {
+			return true;
+		}
+
 		@Override
 		public org.hibernate.dialect.lock.spi.TransactionConcurrencyResolver getTransactionConcurrencyResolver() {
 			return new org.hibernate.dialect.lock.internal.SpannerTransactionConcurrencyResolver( true, true );
@@ -441,7 +448,7 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 
 	@Override
 	public LockingSupport getLockingSupport() {
-		return useEmulator ? EMULATOR_LOCKING_SUPPORT : SPANNER_LOCKING_SUPPORT;
+		return SPANNER_LOCKING_SUPPORT;
 	}
 
 	@Override
@@ -462,19 +469,25 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 		return FetchClauseSupport.NONE;
 	}
 
+	@Override
+	public KeyRotationSupport getKeyRotationSupport() {
+		// Spanner does not implement PostgreSQL's rotation and locking queries.
+		return null;
+	}
 
-
-
-
-
-
-
-
-
-
-
-
-
+	@Override
+	@SPI({ USE, IMPLEMENT, SUPPLY })
+	public MutationOperation createOptionalTableUpdateOperation(
+			OptionalTableUpdateOperationRequest request) {
+		final var optionalTableUpdate = request.update();
+		final var factory = request.sessionFactory();
+		// We now use insert ... on conflict do update for non-optional tables,
+		// which is better than using a separate update statement
+		return !optionalTableUpdate.getMutatingTable().isOptional()
+				? new SpannerPostgreSQLSqlAstTranslator<>( new SqlAstTranslationRequest.ModelMutation<>( factory, optionalTableUpdate ) )
+						.createMergeOperation( optionalTableUpdate )
+				: new OptionalTableUpdateWithUpsertOperation( optionalTableUpdate, request.versionedTarget() );
+	}
 
 	@Override
 	public LockingClauseStrategy getLockingClauseStrategy(
@@ -507,12 +520,6 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 
 		this.useIntegerForPrimaryKey = configurationService.getSetting(
 				USE_INTEGER_FOR_PRIMARY_KEY,
-				StandardConverters.BOOLEAN,
-				false
-		);
-
-		this.useEmulator = configurationService.getSetting(
-				USE_EMULATOR,
 				StandardConverters.BOOLEAN,
 				false
 		);
@@ -748,6 +755,11 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	}
 
 	@Override
+	public boolean supportsNestedCollectionFetch() {
+		return false;
+	}
+
+	@Override
 	public RowValueSupport getRowValueSupport() {
 		return RowValueSupport.builder( super.getRowValueSupport() )
 				.feature( RowValueSupport.Feature.ROW_CONSTRUCTOR, false )
@@ -769,6 +781,14 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 		return PredicateSupport.builder( super.getPredicateSupport() )
 				.noCaseInsensitiveLikeOperator()
 				.build();
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public boolean isCurrentTimestampStable() {
+		// Spanner timestamps may differ between statements in one transaction.
+		// Cache one server timestamp for all history and audit mutations.
+		return false;
 	}
 
 	@Override
@@ -815,7 +835,16 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public org.hibernate.dialect.schema.spi.SchemaCommentSupport getSchemaCommentSupport() {
-		return org.hibernate.dialect.schema.spi.SchemaCommentSupports.none();
+		return org.hibernate.dialect.schema.spi.SchemaCommentSupports.sqlComment();
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public boolean supportsOnDeleteAction(org.hibernate.annotations.OnDeleteAction action) {
+		return switch ( action ) {
+			case NO_ACTION, CASCADE, SET_NULL -> true;
+			case RESTRICT, SET_DEFAULT -> false;
+		};
 	}
 
 	@Override
@@ -916,11 +945,7 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 
 	@Override
 	public CteSupport getCteSupport() {
-		return CteSupport.builder( super.getCteSupport() )
-				.placement( CteSupport.Placement.TOP_LEVEL )
-				.recursiveFeatures()
-				.supportsCteHeaderColumnList( false )
-				.build();
+		return cteSupport;
 	}
 
 	@Override
@@ -962,6 +987,10 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	}
 
 	private @Nullable JDBCException handleConstraintViolatedException(SQLException sqlException, String message, String sql) {
+		final var concurrencyException = SpannerDialect.convertConcurrencyException( sqlException, message, sql );
+		if ( concurrencyException != null ) {
+			return concurrencyException;
+		}
 		if ( sqlException.getErrorCode() == 6 || ( message != null && isAlreadyExists( message ) ) ) {
 			return new ConstraintViolationException( message, sqlException, ConstraintViolationException.ConstraintKind.UNIQUE, null );
 		}
@@ -1012,5 +1041,12 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 
 	public boolean useIntegerForPrimaryKey() {
 		return useIntegerForPrimaryKey;
+	}
+
+	/// Nothing has been assessed for Spanner, which is a different
+	/// database with a different JDBC driver than PostgreSQL.
+	@Override
+	public TemporalPreservation getTemporalPreservation(JavaType<?> javaType, JdbcType jdbcType) {
+		return TemporalPreservation.unknown();
 	}
 }

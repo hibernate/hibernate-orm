@@ -12,8 +12,11 @@ import org.hibernate.generator.internal.TenantIdGeneration;
 import org.hibernate.id.CompositeNestedGeneratedValueGenerator;
 import org.hibernate.id.CompositeNestedGeneratedValueGenerator.GenerationPlan;
 import org.hibernate.metamodel.mapping.AttributeMapping;
+import org.hibernate.metamodel.mapping.CompositeIdentifierMapping;
 import org.hibernate.metamodel.mapping.ManagedMappingType;
+import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.TenantIdMapping;
+import org.hibernate.metamodel.mapping.VirtualModelPart;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.ComponentType;
 import org.hibernate.type.Type;
@@ -60,6 +63,23 @@ public class TenantIdMappingImpl implements TenantIdMapping {
 	@Override
 	public AttributeMapping getAttributeMapping() {
 		return tenantAttribute;
+	}
+
+	@Override
+	public @Nonnull ModelPart getTenantIdPart() {
+		if ( identifierGenerator != null ) {
+			return persister.getIdentifierMapping();
+		}
+		if ( !identifierPlans.isEmpty() ) {
+			final var identifier = (CompositeIdentifierMapping) persister.getIdentifierMapping();
+			return identifier.getPartMappingType().getAttributeMapping( identifierPlans.get( 0 ).getPropertyIndex() );
+		}
+		// With an IdClass the generator may belong to the virtual identifier
+		// mapper, but HQL paths resolve to the entity's identifier attributes.
+		final var tenant = castNonNull( tenantAttribute );
+		return castNonNull( attribute ).attribute() instanceof VirtualModelPart
+				? castNonNull( persister.findSubPart( tenant.getAttributeName(), null ) )
+				: tenant;
 	}
 
 	@Nullable

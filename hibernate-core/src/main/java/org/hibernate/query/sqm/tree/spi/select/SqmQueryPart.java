@@ -75,6 +75,26 @@ public abstract class SqmQueryPart<T> implements SqmVisitableNode, JpaQueryPart<
 
 	public abstract boolean isSimpleQueryPart();
 
+	/**
+	 * Does every instance of the root entity occur in exactly one result of this
+	 * query, when any fetched collection is disregarded? Then rows which repeat an
+	 * instance of the root differ only in the elements of fetched collections, and
+	 * so belong to the same result of the query.
+	 */
+	public abstract boolean producesOneResultPerRoot();
+
+	/**
+	 * Are the rows of this query which repeat the entities it selects a single
+	 * result of the query, whatever its result type? This is the case when the
+	 * query {@linkplain #producesOneResultPerRoot produces one result for each
+	 * instance of its root}. It is also the case when such rows can't be told
+	 * apart but for the elements of fetched collections, since the query selects
+	 * nothing but entities and state of those entities, and nothing in its from
+	 * clause multiplies its rows, but for those entities, and whatever they are
+	 * navigated from.
+	 */
+	public abstract boolean mergesRepeatedEntities();
+
 	@Override
 	public @Nonnull NodeBuilder nodeBuilder() {
 		return nodeBuilder;
@@ -185,33 +205,44 @@ public abstract class SqmQueryPart<T> implements SqmVisitableNode, JpaQueryPart<
 
 	public abstract void validateQueryStructureAndFetchOwners();
 
+	protected void appendHqlString(
+			@Nonnull SqmSortSpecification sortSpecification,
+			@Nonnull StringBuilder hql,
+			@Nonnull SqmRenderContext context) {
+		sortSpecification.appendHqlString( hql, context );
+	}
+
 	public void appendHqlString(@Nonnull StringBuilder hql, @Nonnull SqmRenderContext context) {
 		final List<SqmSortSpecification> sortSpecifications = getSortSpecifications();
 		if ( !sortSpecifications.isEmpty() ) {
 			hql.append( " order by " );
-			sortSpecifications.get( 0 ).appendHqlString( hql, context );
+			appendHqlString( sortSpecifications.get( 0 ), hql, context );
 			for ( int i = 1; i < sortSpecifications.size(); i++ ) {
 				hql.append( ", " );
-				sortSpecifications.get( i ).appendHqlString( hql, context );
+				appendHqlString( sortSpecifications.get( i ), hql, context );
 			}
+		}
 
-			final SqmExpression<? extends Number> offsetExpression = this.offsetExpression;
-			if ( offsetExpression != null ) {
-				hql.append( " offset " );
-				offsetExpression.appendHqlString( hql, context );
-				hql.append( " rows " );
-			}
-			final SqmExpression<? extends Number> fetchExpression = this.fetchExpression;
-			if ( fetchExpression != null ) {
-				hql.append( " fetch first " );
-				fetchExpression.appendHqlString( hql, context );
-				hql.append( switch ( fetchClauseType ) {
-					case ROWS_ONLY -> " rows only";
-					case ROWS_WITH_TIES -> " rows with ties";
-					case PERCENT_ONLY -> " percent rows only";
-					case PERCENT_WITH_TIES -> " percent rows with ties";
-				} );
-			}
+		appendOffsetAndFetchHqlString( hql, context );
+	}
+
+	protected void appendOffsetAndFetchHqlString(@Nonnull StringBuilder hql, @Nonnull SqmRenderContext context) {
+		final SqmExpression<? extends Number> offsetExpression = this.offsetExpression;
+		if ( offsetExpression != null ) {
+			hql.append( " offset " );
+			offsetExpression.appendHqlString( hql, context );
+			hql.append( " rows " );
+		}
+		final SqmExpression<? extends Number> fetchExpression = this.fetchExpression;
+		if ( fetchExpression != null ) {
+			hql.append( " fetch first " );
+			fetchExpression.appendHqlString( hql, context );
+			hql.append( switch ( fetchClauseType ) {
+				case ROWS_ONLY -> " rows only";
+				case ROWS_WITH_TIES -> " rows with ties";
+				case PERCENT_ONLY -> " percent rows only";
+				case PERCENT_WITH_TIES -> " percent rows with ties";
+			} );
 		}
 	}
 

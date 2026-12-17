@@ -5,6 +5,7 @@ import java.util.List;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.H2Dialect;
+import org.hibernate.dialect.HANADialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
@@ -20,6 +21,8 @@ import org.hibernate.sql.ast.spi.query.select.QueryGroup;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.exec.spi.JdbcSelect;
+
+import org.hibernate.testing.orm.junit.Jira;
 
 import org.junit.jupiter.api.Test;
 
@@ -99,6 +102,9 @@ public class SetOperationSupportTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21378")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21467")
 	void maintainedProfilesMatchTheAuditedGrammarMatrix() {
 		assertProfile( new Dialect( DatabaseVersion.make( 1 ) ) {
 		}.getSetOperationSupport(), SetOperator.values() );
@@ -129,7 +135,7 @@ public class SetOperationSupportTests {
 		assertProfile( mariaDB.getSetOperationSupport(), SetOperator.values() );
 		assertCapabilities( mariaDB.getSetOperationSupport(), UNION_IN_SUBQUERY, SIMPLE_QUERY_GROUPING );
 
-		// Oracle 21 adds the ALL forms; earlier releases spell EXCEPT as MINUS.
+		// Oracle 21 adds the ALL forms. MINUS also works after a parenthesized operand.
 		final OracleDialect oracle19 = new OracleDialect( DatabaseVersion.make( 19 ) );
 		assertProfile( oracle19.getSetOperationSupport(), UNION, UNION_ALL, INTERSECT, EXCEPT );
 		assertCapabilities( oracle19.getSetOperationSupport(), UNION_IN_SUBQUERY, SIMPLE_QUERY_GROUPING );
@@ -137,17 +143,28 @@ public class SetOperationSupportTests {
 		assertThat( render( oracle19, EXCEPT ) ).contains( "minus" );
 		final OracleDialect oracle21 = new OracleDialect( DatabaseVersion.make( 21 ) );
 		assertProfile( oracle21.getSetOperationSupport(), SetOperator.values() );
-		assertThat( oracle21.getSetOperatorSqlString( EXCEPT ) ).isEqualTo( "except" );
+		assertThat( oracle21.getSetOperatorSqlString( EXCEPT ) ).isEqualTo( "minus" );
+		assertThat( oracle21.getSetOperatorSqlString( EXCEPT_ALL ) ).isEqualTo( "minus all" );
 
 		// Transact-SQL grammar has ALL only for UNION.
 		final SQLServerDialect sqlServer = new SQLServerDialect();
 		assertProfile( sqlServer.getSetOperationSupport(), UNION, UNION_ALL, INTERSECT, EXCEPT );
 		assertCapabilities( sqlServer.getSetOperationSupport(), UNION_IN_SUBQUERY, DUPLICATE_SELECT_ITEMS );
 
+		// HANA rejects INTERSECT ALL and EXCEPT ALL with a syntax error.
+		final HANADialect hana = new HANADialect();
+		assertProfile( hana.getSetOperationSupport(), UNION, UNION_ALL, INTERSECT, EXCEPT );
+		assertCapabilities(
+				hana.getSetOperationSupport(),
+				UNION_IN_SUBQUERY,
+				DUPLICATE_SELECT_ITEMS,
+				SIMPLE_QUERY_GROUPING
+		);
+
 		// Hibernate retains its established ASE INTERSECT and UNION-subquery restrictions.
 		final SybaseASEDialect sybase = new SybaseASEDialect();
-		assertProfile( sybase.getSetOperationSupport(), UNION, UNION_ALL, EXCEPT );
-		assertCapabilities( sybase.getSetOperationSupport(), DUPLICATE_SELECT_ITEMS, SIMPLE_QUERY_GROUPING );
+		assertProfile( sybase.getSetOperationSupport(), UNION, UNION_ALL );
+		assertCapabilities( sybase.getSetOperationSupport(), DUPLICATE_SELECT_ITEMS );
 	}
 
 	@Test

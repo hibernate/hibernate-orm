@@ -146,9 +146,9 @@ public final class StandardDerivedTableRenderingSupport implements DerivedTableR
 
 	public static final DerivedTableRenderingSupport SPANNER = profile(
 			DerivedColumnAliasing.SELECT_LIST,
-			DerivedColumnAliasing.DECLARATION,
+			DerivedColumnAliasing.SELECT_LIST,
 			DerivedColumnAliasing.IDENTIFICATION_VARIABLE_ONLY,
-			ValuesTableRenderingStyle.VALUES,
+			ValuesTableRenderingStyle.SELECT_UNION,
 			false,
 			LateralPolicy.ARRAY_UNNEST,
 			LateralPolicy.ARRAY_UNNEST,

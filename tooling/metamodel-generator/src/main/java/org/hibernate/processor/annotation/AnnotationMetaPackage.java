@@ -38,7 +38,7 @@ public class AnnotationMetaPackage extends AnnotationMeta {
 		this.element = element;
 		this.context = context;
 		this.members = new HashMap<>();
-		this.importContext = new ImportContextImpl( getPackageName( context, element ) );
+		this.importContext = new ImportContextImpl( getPackageName( context, element ), context.getElementUtils() );
 	}
 
 	public static AnnotationMetaPackage create(PackageElement element, Context context) {

@@ -1,13 +1,19 @@
 package org.hibernate.internal.util.config;
 
-import java.util.HashMap;
+import java.security.KeyStore;
+import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TimeZone;
 import java.util.function.Supplier;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.Internal;
+import org.hibernate.cfg.EncryptionSettings;
+import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
@@ -15,6 +21,7 @@ import org.hibernate.service.ServiceRegistry;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.descriptor.JdbcTypeNameMapper;
 
+import static org.hibernate.cfg.JdbcSettings.JDBC_TIME_ZONE;
 import static org.hibernate.cfg.MappingSettings.PREFERRED_ARRAY_JDBC_TYPE;
 import static org.hibernate.cfg.MappingSettings.PREFERRED_BOOLEAN_JDBC_TYPE;
 import static org.hibernate.cfg.MappingSettings.PREFERRED_DURATION_JDBC_TYPE;
@@ -241,62 +248,28 @@ public final class ConfigurationHelper {
 		}
 	}
 
-	/**
-	 * Replace a property value with a starred version
-	 *
-	 * @param properties properties to check
-	 * @param key property to mask
-	 *
-	 * @return cloned and masked properties
-	 */
-	public static Properties maskOut(Properties properties, String key) {
-		final var clone = (Properties) properties.clone();
-		if ( clone.get( key ) != null ) {
-			clone.setProperty( key, "****" );
-		}
-		return clone;
-	}
+	private static final Set<String> SENSITIVE_SETTINGS = Set.of(
+			JdbcSettings.USER,
+			JdbcSettings.PASS,
+			JdbcSettings.JAKARTA_JDBC_USER,
+			JdbcSettings.JAKARTA_JDBC_PASSWORD,
+			JdbcSettings.JPA_JDBC_USER,
+			JdbcSettings.JPA_JDBC_PASSWORD,
+			EncryptionSettings.ENCRYPTION_KEY,
+			EncryptionSettings.ENCRYPTION_KEY_MANAGER,
+			EncryptionSettings.ENCRYPTION_NEXT_KEY,
+			EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD
+	);
 
 	/**
-	 * Replace property values with starred versions
-	 *
-	 * @param properties properties to check
-	 * @param keys properties to mask
-	 *
-	 * @return cloned and masked properties
+	 * Mask sensitive values in log messages and in the properties exposed by the session factory.
 	 */
-	public static Properties maskOut(Properties properties, String... keys) {
-		Properties result = properties;
-		for ( String key : keys ) {
-			if ( properties.get( key ) != null ) {
-				if ( result == properties ) {
-					result = (Properties) properties.clone();
-				}
-				result.setProperty( key, "****" );
-			}
-		}
-		return result;
-	}
-
-	/**
-	 * Replace properties by starred version
-	 *
-	 * @param properties properties to check
-	 * @param keys properties to mask
-	 *
-	 * @return cloned and masked properties
-	 */
-	public static Map<String, Object> maskOut(Map<String, Object> properties, String... keys) {
-		Map<String,Object> result = properties;
-		for ( String key : keys ) {
-			if ( properties.containsKey( key ) ) {
-				if ( result == properties ) {
-					result = new HashMap<>( properties );
-				}
-				result.put( key, "****" );
-			}
-		}
-		return result;
+	public static Object maskSensitiveSetting(Object name, Object value) {
+		// A builder provides access to the key store and its protection parameters.
+		return SENSITIVE_SETTINGS.contains( name )
+				|| EncryptionSettings.ENCRYPTION_KEY_STORE.equals( name ) && value instanceof KeyStore.Builder
+				? "****"
+				: value;
 	}
 
 	/**
@@ -396,6 +369,27 @@ public final class ConfigurationHelper {
 			return System.getProperty( systemPropertyName );
 		}
 		catch( Throwable t ) {
+			return null;
+		}
+	}
+
+	@Nullable
+	public static TimeZone getJdbcTimeZone(Map<String, Object> settings) {
+		final var jdbcTimeZoneValue = settings.get( JDBC_TIME_ZONE );
+		if ( jdbcTimeZoneValue instanceof TimeZone timeZone ) {
+			return timeZone;
+		}
+		else if ( jdbcTimeZoneValue instanceof ZoneId zoneId ) {
+			return TimeZone.getTimeZone( zoneId );
+		}
+		else if ( jdbcTimeZoneValue instanceof String string ) {
+			return TimeZone.getTimeZone( ZoneId.of( string ) );
+		}
+		else if ( jdbcTimeZoneValue != null ) {
+			throw new IllegalArgumentException( "Configuration property " + JDBC_TIME_ZONE
+												+ " value [" + jdbcTimeZoneValue + "] is not supported" );
+		}
+		else {
 			return null;
 		}
 	}

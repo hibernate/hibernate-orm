@@ -10,6 +10,7 @@ import org.hibernate.orm.test.envers.integration.query.entities.Car;
 import org.hibernate.orm.test.envers.integration.query.entities.Person;
 import org.hibernate.testing.envers.junit.EnversTest;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.Jpa;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
 import org.junit.jupiter.api.Test;
@@ -119,6 +120,7 @@ public class AssociationToOneInnerJoinQueryTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testAssociationQueryWithProjection(EntityManagerFactoryScope scope) {
 		scope.inEntityManager( em -> {
 			final var auditReader = AuditReaderFactory.get( em );
@@ -131,9 +133,11 @@ public class AssociationToOneInnerJoinQueryTest {
 
 			List<Address> list2 = auditReader.createQuery().forEntitiesAtRevision( Car.class, 2 ).traverseRelation( "owner", JoinType.INNER )
 					.addOrder( AuditEntity.property( "age" ).asc() ).traverseRelation( "address", JoinType.INNER ).addProjection( AuditEntity.selectEntity( false ) ).getResultList();
-			assertEquals( 2, list2.size(), "Unexpected number of results" );
+			// one result for each car, since the selection is not distinct
+			assertEquals( 3, list2.size(), "Unexpected number of results" );
 			assertEquals( address1.getId(), list2.get( 0 ).getId(), "Unexpected address at index 0" );
-			assertEquals( address2.getId(), list2.get( 1 ).getId(), "Unexpected address at index 1" );
+			assertEquals( address1.getId(), list2.get( 1 ).getId(), "Unexpected address at index 1" );
+			assertEquals( address2.getId(), list2.get( 2 ).getId(), "Unexpected address at index 2" );
 
 			List<Address> list3 = auditReader.createQuery().forEntitiesAtRevision( Car.class, 2 ).traverseRelation( "owner", JoinType.INNER ).traverseRelation( "address", JoinType.INNER )
 					.addProjection( AuditEntity.selectEntity( true ) ).addOrder( AuditEntity.property( "number" ).asc() ).getResultList();

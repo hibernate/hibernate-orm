@@ -29,6 +29,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Jpa(annotatedClasses = {StrTestEntity.class, InheritedRevEntity.class})
 public class Inherited {
 	private Integer id;
+	private int firstRevision;
+	private int secondRevision;
 	private long timestamp1;
 	private long timestamp2;
 	private long timestamp3;
@@ -39,7 +41,7 @@ public class Inherited {
 
 		Thread.sleep( 100 );
 
-		// Revision 1
+		// First committed revision
 		scope.inTransaction( em -> {
 			StrTestEntity te = new StrTestEntity( "x" );
 			em.persist( te );
@@ -50,13 +52,35 @@ public class Inherited {
 
 		Thread.sleep( 100 );
 
-		// Revision 2
+		// Consume a revision number without retaining a revision entity, so the
+		// assertions exercise a gap instead of depending on consecutive IDs.
+		scope.inEntityManager( em -> {
+			em.getTransaction().begin();
+			try {
+				AuditReaderFactory.get( em ).getCurrentRevision( InheritedRevEntity.class, true );
+			}
+			finally {
+				em.getTransaction().rollback();
+			}
+		} );
+
+		// Second committed revision
 		scope.inTransaction( em -> {
 			StrTestEntity te = em.find( StrTestEntity.class, id );
 			te.setStr( "y" );
 		} );
 
 		timestamp3 = System.currentTimeMillis();
+
+		// Obtain the generated IDs independently of the audit-reader APIs tested below.
+		scope.inEntityManager( em -> {
+			final var revisions = em.createQuery(
+					"select r.id from InheritedRevEntity r order by r.id", Integer.class ).getResultList();
+			assertEquals( 2, revisions.size() );
+			firstRevision = revisions.get( 0 );
+			secondRevision = revisions.get( 1 );
+			assertTrue( firstRevision < secondRevision );
+		} );
 	}
 
 	@Test
@@ -73,8 +97,8 @@ public class Inherited {
 	public void testTimestamps(EntityManagerFactoryScope scope) {
 		scope.inEntityManager( em -> {
 			final var auditReader = AuditReaderFactory.get( em );
-			assertEquals( 1, auditReader.getRevisionNumberForDate( new Date( timestamp2 ) ).intValue() );
-			assertEquals( 2, auditReader.getRevisionNumberForDate( new Date( timestamp3 ) ).intValue() );
+			assertEquals( firstRevision, auditReader.getRevisionNumberForDate( new Date( timestamp2 ) ).intValue() );
+			assertEquals( secondRevision, auditReader.getRevisionNumberForDate( new Date( timestamp3 ) ).intValue() );
 		} );
 	}
 
@@ -82,8 +106,8 @@ public class Inherited {
 	public void testDatesForRevisions(EntityManagerFactoryScope scope) {
 		scope.inEntityManager( em -> {
 			AuditReader vr = AuditReaderFactory.get( em );
-			assertEquals( 1, vr.getRevisionNumberForDate( vr.getRevisionDate( 1 ) ).intValue() );
-			assertEquals( 2, vr.getRevisionNumberForDate( vr.getRevisionDate( 2 ) ).intValue() );
+			assertEquals( firstRevision, vr.getRevisionNumberForDate( vr.getRevisionDate( firstRevision ) ).intValue() );
+			assertEquals( secondRevision, vr.getRevisionNumberForDate( vr.getRevisionDate( secondRevision ) ).intValue() );
 		} );
 	}
 
@@ -94,7 +118,7 @@ public class Inherited {
 
 			assertTrue( vr.getRevisionDate( vr.getRevisionNumberForDate( new Date( timestamp2 ) ) )
 								.getTime() <= timestamp2 );
-			assertTrue( vr.getRevisionDate( vr.getRevisionNumberForDate( new Date( timestamp2 ) ).intValue() + 1 )
+			assertTrue( vr.getRevisionDate( secondRevision )
 								.getTime() > timestamp2 );
 
 			assertTrue( vr.getRevisionDate( vr.getRevisionNumberForDate( new Date( timestamp3 ) ) )
@@ -107,11 +131,11 @@ public class Inherited {
 		scope.inEntityManager( em -> {
 			AuditReader vr = AuditReaderFactory.get( em );
 
-			long rev1Timestamp = vr.findRevision( InheritedRevEntity.class, 1 ).getTimestamp();
+			long rev1Timestamp = vr.findRevision( InheritedRevEntity.class, firstRevision ).getTimestamp();
 			assertTrue( rev1Timestamp > timestamp1 );
 			assertTrue( rev1Timestamp <= timestamp2 );
 
-			long rev2Timestamp = vr.findRevision( InheritedRevEntity.class, 2 ).getTimestamp();
+			long rev2Timestamp = vr.findRevision( InheritedRevEntity.class, secondRevision ).getTimestamp();
 			assertTrue( rev2Timestamp > timestamp2 );
 			assertTrue( rev2Timestamp <= timestamp3 );
 		} );
@@ -123,20 +147,20 @@ public class Inherited {
 			AuditReader vr = AuditReaderFactory.get( em );
 
 			Set<Number> revNumbers = new HashSet<Number>();
-			revNumbers.add( 1 );
-			revNumbers.add( 2 );
+			revNumbers.add( firstRevision );
+			revNumbers.add( secondRevision );
 
 			Map revisionMap = vr.findRevisions( InheritedRevEntity.class, revNumbers );
 			assertEquals( 2, revisionMap.size() );
-			assertEquals( vr.findRevision( InheritedRevEntity.class, 1 ), revisionMap.get( 1 ) );
-			assertEquals( vr.findRevision( InheritedRevEntity.class, 2 ), revisionMap.get( 2 ) );
+			assertEquals( vr.findRevision( InheritedRevEntity.class, firstRevision ), revisionMap.get( firstRevision ) );
+			assertEquals( vr.findRevision( InheritedRevEntity.class, secondRevision ), revisionMap.get( secondRevision ) );
 		} );
 	}
 
 	@Test
 	public void testRevisionsCounts(EntityManagerFactoryScope scope) {
 		scope.inEntityManager( em -> {
-			assertEquals( Arrays.asList( 1, 2 ), AuditReaderFactory.get( em ).getRevisions( StrTestEntity.class, id ) );
+			assertEquals( Arrays.asList( firstRevision, secondRevision ), AuditReaderFactory.get( em ).getRevisions( StrTestEntity.class, id ) );
 		} );
 	}
 
@@ -147,8 +171,8 @@ public class Inherited {
 			StrTestEntity ver2 = new StrTestEntity( "y", id );
 
 			final var auditReader = AuditReaderFactory.get( em );
-			assertEquals( ver1, auditReader.find( StrTestEntity.class, id, 1 ) );
-			assertEquals( ver2, auditReader.find( StrTestEntity.class, id, 2 ) );
+			assertEquals( ver1, auditReader.find( StrTestEntity.class, id, firstRevision ) );
+			assertEquals( ver2, auditReader.find( StrTestEntity.class, id, secondRevision ) );
 		} );
 	}
 }

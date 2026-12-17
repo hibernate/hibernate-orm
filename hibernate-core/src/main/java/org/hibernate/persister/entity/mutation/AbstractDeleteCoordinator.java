@@ -49,8 +49,8 @@ public abstract class AbstractDeleteCoordinator
 		super( entityPersister, factory );
 
 		batchKey = new BasicBatchKey( entityPersister.getEntityName() + "#DELETE" );
-		staticOperationGroup = generateOperationGroup( "", null, true, null );
-		if ( !entityPersister.isVersioned() ) {
+		staticOperationGroup = generateOperationGroup( "", null, null, true, null );
+		if ( !entityPersister.isVersioned() && !entityPersister.hasRowId() ) {
 			noVersionDeleteGroup = staticOperationGroup;
 		}
 	}
@@ -67,34 +67,61 @@ public abstract class AbstractDeleteCoordinator
 		return batchKey;
 	}
 
+	/**
+	 * @param rowLocation the location of the row, or {@code null} for a
+	 *                    statement with a parameter for each of its key columns
+	 */
 	@Nonnull
 	protected abstract MutationOperationGroup generateOperationGroup(
 			@Nullable Object rowId,
 			@Nullable Object[] loadedState,
+			@Nullable RowLocation rowLocation,
 			boolean applyVersion,
 			@Nullable SharedSessionContractImplementor session);
 
+	/**
+	 * The location of the row, as far as it is known from the given state.
+	 */
+	@Nonnull
+	protected RowLocation locateRow(
+			@Nonnull Object id,
+			@Nullable Object[] state,
+			@Nonnull SharedSessionContractImplementor session) {
+		return entityPersister().getRowLocator().locate( state, session );
+	}
+
 	@Override
 	public void delete(
-			@Nonnull Object entity,
+			@Nullable Object entity,
 			@Nonnull Object id,
 			@Nullable Object version,
 			@Nonnull SharedSessionContractImplementor session) {
 		TenantIdHelper.validateIdentifierTenant( id, entityPersister(), session );
 		final boolean isImpliedOptimisticLocking = entityPersister().optimisticLockStyle().isAllOrDirty();
 
-		final var entry = session.getPersistenceContextInternal().getEntry( entity );
+		final var entry = entity == null ? null : session.getPersistenceContextInternal().getEntry( entity );
 		final var filteredState = entry == null ? null : entry.getExtraState( FilteredAssociationState.class );
 		final Object[] originalLoadedState = entry == null ? null : entry.getLoadedState();
 		final Object[] loadedState = filteredState == null ? originalLoadedState
 				: filteredState.physicalState( originalLoadedState, entityPersister() );
 		final Object rowId = entry != null ? entry.getRowId() : null;
+		// An instance which does not belong to a persistence context has no loaded
+		// state, so its current state is all that is known of its row. A read-only
+		// instance has no loaded state either, but its current state might differ
+		// from its row. An unloaded reference to an entity whose row is located by
+		// key columns is always loaded before it is deleted.
+		final var rowLocator = entityPersister().getRowLocator();
+		final var rowLocation = entity != null && rowLocator.hasKeyRestrictions()
+				? locateRow( id, entry == null ? entityPersister().getValues( entity ) : loadedState, session )
+				: rowLocator.unknownLocation();
 
-		if ( isImpliedOptimisticLocking && loadedState != null || rowId == null && entityPersister().hasRowId() ) {
-			doDynamicDelete( entity, id, rowId, loadedState, session );
+		if ( entity != null && ( isImpliedOptimisticLocking && loadedState != null
+				|| rowId == null && entityPersister().hasRowId()
+				|| rowLocation.needsDynamicRestriction() ) ) {
+			doDynamicDelete( entity, id, rowId, loadedState, rowLocation, version, session );
 		}
 		else {
-			doStaticDelete( entity, id, rowId, loadedState, version, session );
+			doStaticDelete( entity, id, rowId, rowLocation, version, session );
 		}
 	}
 
@@ -103,9 +130,11 @@ public abstract class AbstractDeleteCoordinator
 			@Nonnull Object id,
 			@Nullable Object rowId,
 			@Nullable Object[] loadedState,
+			@Nonnull RowLocation rowLocation,
+			@Nullable Object version,
 			@Nonnull SharedSessionContractImplementor session) {
 		final var operationGroup =
-				generateOperationGroup( null, loadedState, true, session );
+				generateOperationGroup( null, loadedState, rowLocation, true, session );
 		final var mutationExecutor = executor( session, operationGroup );
 
 		for ( int i = 0; i < operationGroup.getNumberOfOperations(); i++ ) {
@@ -120,6 +149,8 @@ public abstract class AbstractDeleteCoordinator
 				id,
 				rowId,
 				loadedState,
+				rowLocation,
+				version,
 				mutationExecutor,
 				operationGroup,
 				session
@@ -145,11 +176,18 @@ public abstract class AbstractDeleteCoordinator
 			@Nonnull Object id,
 			@Nullable Object rowId,
 			@Nullable Object[] loadedState,
+			@Nonnull RowLocation rowLocation,
+			@Nullable Object version,
 			@Nonnull MutationExecutor mutationExecutor,
 			@Nonnull MutationOperationGroup operationGroup,
 			@Nonnull SharedSessionContractImplementor session) {
-		applyLocking( null, loadedState, mutationExecutor, session );
-		bindTenantRestriction( session, mutationExecutor.getJdbcValueBindings(), operationGroup );
+		applyLocking( version, loadedState, mutationExecutor, session );
+		entityPersister().getRowLocator().bindRestrictions(
+				rowLocation,
+				mutationExecutor.getJdbcValueBindings(),
+				operationGroup::getOperation,
+				session
+		);
 		applyId( id, null, mutationExecutor, operationGroup, session );
 	}
 
@@ -251,7 +289,7 @@ public abstract class AbstractDeleteCoordinator
 			@Nullable Object entity,
 			@Nonnull Object id,
 			@Nullable Object rowId,
-			@Nullable Object[] loadedState,
+			@Nonnull RowLocation rowLocation,
 			@Nullable Object version,
 			@Nonnull SharedSessionContractImplementor session) {
 		final boolean applyVersion;
@@ -266,8 +304,8 @@ public abstract class AbstractDeleteCoordinator
 		}
 
 		final var mutationExecutor = executor( session, operationGroupToUse );
-		for ( int position = 0; position < staticOperationGroup.getNumberOfOperations(); position++ ) {
-			final var mutation = staticOperationGroup.getOperation( position );
+		for ( int position = 0; position < operationGroupToUse.getNumberOfOperations(); position++ ) {
+			final var mutation = operationGroupToUse.getOperation( position );
 			if ( mutation != null ) {
 				mutationExecutor.getPreparedStatementDetails( mutation.getTableDetails().getTableName() );
 			}
@@ -276,7 +314,7 @@ public abstract class AbstractDeleteCoordinator
 		applyStaticDeleteTableDetails(
 				id,
 				rowId,
-				loadedState,
+				rowLocation,
 				version,
 				applyVersion,
 				mutationExecutor,
@@ -302,7 +340,7 @@ public abstract class AbstractDeleteCoordinator
 	protected void applyStaticDeleteTableDetails(
 			@Nonnull Object id,
 			@Nullable Object rowId,
-			@Nullable Object[] loadedState,
+			@Nonnull RowLocation rowLocation,
 			@Nullable Object version,
 			boolean applyVersion,
 			@Nonnull MutationExecutor mutationExecutor,
@@ -311,23 +349,26 @@ public abstract class AbstractDeleteCoordinator
 			applyLocking( version, null, mutationExecutor, session );
 		}
 
-		bindPartitionColumnValueBindings( loadedState, session,
-				mutationExecutor.getJdbcValueBindings() );
-
-		bindTenantRestriction( session, mutationExecutor.getJdbcValueBindings(),
-				applyVersion ? staticOperationGroup : resolveNoVersionDeleteGroup( session ) );
+		final var operationGroup = applyVersion ? staticOperationGroup : resolveNoVersionDeleteGroup( session );
+		entityPersister().getRowLocator().bindRestrictions(
+				rowLocation,
+				mutationExecutor.getJdbcValueBindings(),
+				operationGroup::getOperation,
+				session
+		);
 		applyId( id, rowId, mutationExecutor, staticOperationGroup, session );
 	}
 
 	@Nonnull
 	private MutationExecutor executor(@Nonnull SharedSessionContractImplementor session, @Nonnull MutationOperationGroup group) {
-		return mutationExecutorService.createExecutor( resolveBatchKeyAccess( false, session ), group, session );
+		return mutationExecutorService.createExecutor( resolveBatchKeyAccess( group != staticOperationGroup, session ),
+				group, session );
 	}
 
 	@Nonnull
 	protected MutationOperationGroup resolveNoVersionDeleteGroup(@Nonnull SharedSessionContractImplementor session) {
 		if ( noVersionDeleteGroup == null ) {
-			noVersionDeleteGroup = generateOperationGroup( "", null, false, session );
+			noVersionDeleteGroup = generateOperationGroup( null, null, null, false, session );
 		}
 		return noVersionDeleteGroup;
 	}
@@ -412,28 +453,6 @@ public abstract class AbstractDeleteCoordinator
 			@Nonnull RestrictedTableMutationBuilder<?, ?> tableMutationBuilder) {
 		final String tableName = tableMutationBuilder.getMutatingTable().getTableName();
 		return name -> tableName.equals( name ) ? tableMutationBuilder : null;
-	}
-
-	protected void applyPartitionKeyRestriction(@Nonnull Function<String,RestrictedTableMutationBuilder<?, ?>> resolver) {
-		final var persister = entityPersister();
-		if ( persister.hasPartitionedSelectionMapping() ) {
-			final var attributeMappings = persister.getAttributeMappings();
-			for ( int m = 0; m < attributeMappings.size(); m++ ) {
-				final var attributeMapping = attributeMappings.get( m );
-				final int jdbcTypeCount = attributeMapping.getJdbcTypeCount();
-				for ( int i = 0; i < jdbcTypeCount; i++ ) {
-					final var selectableMapping = attributeMapping.getSelectable( i );
-					if ( selectableMapping.isPartitioned() ) {
-						final String tableNameForMutation =
-								persister.physicalTableNameForMutation( selectableMapping );
-						final var tableMutationBuilder = resolver.apply( tableNameForMutation );
-						if ( tableMutationBuilder != null ) {
-							tableMutationBuilder.addKeyRestrictionLeniently( selectableMapping );
-						}
-					}
-				}
-			}
-		}
 	}
 
 	@Nonnull

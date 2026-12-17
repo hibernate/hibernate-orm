@@ -3,12 +3,15 @@ package org.hibernate.orm.test.typeoverride;
 import java.sql.Types;
 
 import org.hibernate.boot.MetadataBuilder;
+import org.hibernate.community.dialect.CUBRIDDialect;
 import org.hibernate.community.dialect.GaussDBDialect;
 import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.HANADialect;
+import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SybaseDialect;
+import org.hibernate.dialect.type.internal.OracleBlobJdbcType;
 import org.hibernate.type.descriptor.jdbc.BlobJdbcType;
 import org.hibernate.type.descriptor.jdbc.IntegerJdbcType;
 import org.hibernate.type.descriptor.jdbc.spi.JdbcTypeRegistry;
@@ -29,8 +32,8 @@ import static org.junit.Assert.assertSame;
 public class TypeOverrideTest extends BaseSessionFactoryFunctionalTest {
 
 	@Override
-	protected String[] getOrmXmlFiles() {
-		return new String[] { "org/hibernate/orm/test/typeoverride/Entity.hbm.xml" };
+	protected Class<?>[] getAnnotatedClasses() {
+		return new Class<?>[] { Entity.class };
 	}
 
 	@Override
@@ -65,9 +68,21 @@ public class TypeOverrideTest extends BaseSessionFactoryFunctionalTest {
 					jdbcTypeRegistry.getDescriptor( Types.BLOB )
 			);
 		}
+		else if ( CUBRIDDialect.class.isInstance( dialect ) ) {
+			assertSame(
+					BlobJdbcType.MATERIALIZED,
+					jdbcTypeRegistry.getDescriptor( Types.BLOB )
+			);
+		}
 		else if ( SybaseDialect.class.isInstance( dialect ) ) {
 			assertSame(
 					BlobJdbcType.PRIMITIVE_ARRAY_BINDING,
+					jdbcTypeRegistry.getDescriptor( Types.BLOB )
+			);
+		}
+		else if ( OracleDialect.class.isInstance( dialect ) ) {
+			assertSame(
+					OracleBlobJdbcType.DEFAULT,
 					jdbcTypeRegistry.getDescriptor( Types.BLOB )
 			);
 		}

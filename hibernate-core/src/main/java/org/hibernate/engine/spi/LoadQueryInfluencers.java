@@ -1,8 +1,10 @@
 package org.hibernate.engine.spi;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -13,7 +15,9 @@ import jakarta.persistence.FetchType;
 import org.hibernate.FetchMethod;
 import org.hibernate.Filter;
 import org.hibernate.Internal;
+import org.hibernate.Session;
 import org.hibernate.SessionCreationOption;
+import org.hibernate.StatelessSession;
 import org.hibernate.UnknownProfileException;
 import org.hibernate.audit.AuditLog;
 import org.hibernate.graph.GraphSemantic;
@@ -31,6 +35,7 @@ import jakarta.annotation.Nullable;
 
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.emptySet;
+import static java.util.Collections.unmodifiableList;
 import static java.util.Collections.unmodifiableSet;
 import static org.hibernate.engine.FetchStyle.SUBSELECT;
 import static org.hibernate.graph.spi.GraphHelper.appliesTo;
@@ -72,15 +77,21 @@ public class LoadQueryInfluencers implements Serializable {
 	private final EffectiveEntityGraph effectiveEntityGraph;
 
 	@Nullable
+	private List<Object> customOptions;
+
+	@Nullable
 	private Boolean readOnly;
 	@Nullable
 	private Object temporalIdentifier;
+	private boolean allChangesetsSession;
+	private transient boolean historyTables;
 
 	public LoadQueryInfluencers(@Nonnull SessionFactoryImplementor sessionFactory) {
 		this.sessionFactory = sessionFactory;
 		batchSize = sessionFactory.getSessionFactoryOptions().getDefaultBatchFetchSize();
 		subselectFetchEnabled = sessionFactory.getSessionFactoryOptions().isSubselectFetchEnabled();
 		effectiveEntityGraph = new EffectiveEntityGraph();
+		customOptions = null;
 	}
 
 	public LoadQueryInfluencers(
@@ -91,6 +102,11 @@ public class LoadQueryInfluencers implements Serializable {
 		subselectFetchEnabled = options.isSubselectFetchEnabled();
 		effectiveEntityGraph = new EffectiveEntityGraph();
 		temporalIdentifier = options.getTemporalIdentifier();
+		allChangesetsSession = temporalIdentifier == AuditLog.ALL_CHANGESETS;
+
+		final var customOptions = options.getCustomOptions();
+		this.customOptions = customOptions.isEmpty() ? null : new ArrayList<>( customOptions );
+
 		for ( var filterDefinition : sessionFactory.getAutoEnabledFilters() ) {
 			final var filter = new FilterImpl( filterDefinition );
 			if ( enabledFilters == null ) {
@@ -125,12 +141,171 @@ public class LoadQueryInfluencers implements Serializable {
 		return temporalIdentifier;
 	}
 
-	public void setTemporalIdentifier(@Nullable Object temporalIdentifier) {
-		this.temporalIdentifier = temporalIdentifier;
+	/**
+	 * The custom option of the given type which was specified when the session
+	 * was created or added later via {@link Session#addOption},
+	 * or {@link StatelessSession#addOption}, but which is not
+	 * interpreted by Hibernate itself, or
+	 * {@code null} if there is no such option. Such options may be used to
+	 * pass information to extensions, for example, to a custom
+	 * {@linkplain org.hibernate.persister.state.spi.StateManagement state
+	 * management strategy}.
+	 *
+	 * @param type The type of the option
+	 *
+	 * @since 8.0
+	 */
+	@Nullable
+	public <T> T getCustomOption(@Nonnull Class<T> type) {
+		if ( customOptions != null ) {
+			for ( var option : customOptions ) {
+				if ( type.isInstance( option ) ) {
+					return type.cast( option );
+				}
+			}
+		}
+		return null;
 	}
 
+	/**
+	 * Add a custom option, replacing any existing option of the same concrete type.
+	 *
+	 * @see #getCustomOption(Class)
+	 * @since 8.1
+	 */
+	public void addCustomOption(@Nonnull Object option) {
+		if ( customOptions == null ) {
+			customOptions = new ArrayList<>();
+		}
+		customOptions.removeIf( existing -> existing.getClass() == option.getClass() );
+		customOptions.add( option );
+	}
+
+	/**
+	 * An unmodifiable view of the custom options of this session.
+	 *
+	 * @see #getCustomOption(Class)
+	 * @since 8.1
+	 */
+	@Nonnull
+	public List<Object> getCustomOptions() {
+		return customOptions == null ? List.of() : unmodifiableList( customOptions );
+	}
+
+	/**
+	 * Set the changeset the session reads at, which also determines
+	 * whether it is an {@linkplain #isAllChangesetsSession all-changesets}
+	 * session.
+	 */
+	public void setTemporalIdentifier(@Nullable Object temporalIdentifier) {
+		this.temporalIdentifier = temporalIdentifier;
+		allChangesetsSession = temporalIdentifier == AuditLog.ALL_CHANGESETS;
+	}
+
+	/**
+	 * Perform the action reading at the given changeset, or at the
+	 * current state when it is {@code null}, without changing whether
+	 * this is an all-changesets session.
+	 */
+	public <T> T withTemporalIdentifier(@Nullable Object changesetId, @Nonnull Supplier<T> action) {
+		final var previous = temporalIdentifier;
+		temporalIdentifier = changesetId;
+		try {
+			return action.get();
+		}
+		finally {
+			temporalIdentifier = previous;
+		}
+	}
+
+	/**
+	 * Perform the action reading at the given changeset, or at the
+	 * current state when it is {@code null}, without changing whether
+	 * this is an all-changesets session.
+	 */
+	public void withTemporalIdentifier(@Nullable Object changesetId, @Nonnull Runnable action) {
+		withTemporalIdentifier( changesetId, () -> {
+			action.run();
+			return null;
+		} );
+	}
+
+	/**
+	 * Perform the action reading at the changeset captured by a proxy, a
+	 * collection, or an entity key when it was created. In an all-changesets
+	 * session, {@code null} means current state; otherwise, it means the
+	 * changeset the session reads at.
+	 */
+	public <T> T withCapturedTemporalIdentifier(@Nullable Object changesetId, @Nonnull Supplier<T> action) {
+		return changesetId != null || allChangesetsSession
+				? withTemporalIdentifier( changesetId, action )
+				: action.get();
+	}
+
+	/**
+	 * Perform the action reading at the changeset captured by a proxy, a
+	 * collection, or an entity key when it was created.
+	 *
+	 * @see #withCapturedTemporalIdentifier(Object, Supplier)
+	 */
+	public void withCapturedTemporalIdentifier(@Nullable Object changesetId, @Nonnull Runnable action) {
+		withCapturedTemporalIdentifier( changesetId, () -> {
+			action.run();
+			return null;
+		} );
+	}
+
+	/**
+	 * Perform the action reading at the given changeset, and reading the
+	 * history tables of temporal entities if {@code historyTables}.
+	 */
+	public <T> T withTemporalIdentifier(
+			@Nullable Object changesetId,
+			boolean historyTables,
+			@Nonnull Supplier<T> action) {
+		return withTemporalIdentifier( changesetId, () -> withHistoryTables( historyTables, action ) );
+	}
+
+	/**
+	 * Perform the action reading the history tables of temporal entities
+	 * in place of their current tables, if {@code historyTables}, so that
+	 * their state can be restricted to a revision given by a column,
+	 * without changing the changeset the session reads at.
+	 */
+	public <T> T withHistoryTables(boolean historyTables, @Nonnull Supplier<T> action) {
+		final boolean previous = this.historyTables;
+		this.historyTables = historyTables;
+		try {
+			return action.get();
+		}
+		finally {
+			this.historyTables = previous;
+		}
+	}
+
+	/**
+	 * Whether the history tables of temporal entities are currently read
+	 * in place of their current tables.
+	 *
+	 * @see #withHistoryTables
+	 */
+	public boolean readsHistoryTables() {
+		return historyTables;
+	}
+
+	/**
+	 * Whether the session currently reads every revision.
+	 */
 	public boolean isAllRevisions() {
 		return temporalIdentifier == AuditLog.ALL_CHANGESETS;
+	}
+
+	/**
+	 * Whether the session was opened at {@link AuditLog#ALL_CHANGESETS},
+	 * even while it loads a snapshot at one changeset.
+	 */
+	public boolean isAllChangesetsSession() {
+		return allChangesetsSession;
 	}
 
 

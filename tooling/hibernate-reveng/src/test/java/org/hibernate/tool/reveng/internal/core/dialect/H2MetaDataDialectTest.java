@@ -1,7 +1,7 @@
 package org.hibernate.tool.reveng.internal.core.dialect;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,11 +35,12 @@ public class H2MetaDataDialectTest {
 
 		ConnectionProvider connectionProvider = new ConnectionProvider() {
 			@Override
+			@Nonnull
 			public Connection getConnection() throws SQLException {
 				return DriverManager.getConnection(JDBC_URL, "sa", "");
 			}
 			@Override
-			public void closeConnection(Connection connection) throws SQLException {
+			public void closeConnection(@Nonnull Connection connection) throws SQLException {
 				connection.close();
 			}
 			@Override
@@ -47,11 +48,11 @@ public class H2MetaDataDialectTest {
 				return false;
 			}
 			@Override
-			public boolean isUnwrappableAs(@NonNull Class<?> unwrapType) {
+			public boolean isUnwrappableAs(@Nonnull Class<?> unwrapType) {
 				return false;
 			}
 			@Override
-			public <T> T unwrap(@NonNull Class<T> unwrapType) {
+			public <T> T unwrap(@Nonnull Class<T> unwrapType) {
 				return null;
 			}
 		};
@@ -138,19 +139,20 @@ public class H2MetaDataDialectTest {
 		H2MetaDataDialect freshDialect = new H2MetaDataDialect();
 		ConnectionProvider cp = new ConnectionProvider() {
 			@Override
+			@Nonnull
 			public Connection getConnection() throws SQLException {
 				return DriverManager.getConnection(JDBC_URL, "sa", "");
 			}
 			@Override
-			public void closeConnection(Connection connection) throws SQLException {
+			public void closeConnection(@Nonnull Connection connection) throws SQLException {
 				connection.close();
 			}
 			@Override
 			public boolean supportsAggressiveRelease() { return false; }
 			@Override
-			public boolean isUnwrappableAs(@NonNull Class<?> unwrapType) { return false; }
+			public boolean isUnwrappableAs(@Nonnull Class<?> unwrapType) { return false; }
 			@Override
-			public <T> T unwrap(@NonNull Class<T> unwrapType) { return null; }
+			public <T> T unwrap(@Nonnull Class<T> unwrapType) { return null; }
 		};
 		freshDialect.configure(cp);
 		// Close without having called any query method — exercises the connection==null branch

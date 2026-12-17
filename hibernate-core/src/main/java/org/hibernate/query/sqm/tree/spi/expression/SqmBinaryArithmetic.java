@@ -9,7 +9,7 @@ import org.hibernate.query.sqm.spi.SqmBindableType;
 import org.hibernate.query.sqm.tree.spi.SqmCopyContext;
 import org.hibernate.query.sqm.tree.spi.SqmRenderContext;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectableNode;
-
+import org.hibernate.type.descriptor.java.JavaType;
 
 import static org.hibernate.query.sqm.BinaryArithmeticOperator.ADD;
 import static org.hibernate.query.sqm.BinaryArithmeticOperator.SUBTRACT;
@@ -50,8 +50,8 @@ public class SqmBinaryArithmetic<T> extends AbstractSqmExpression<T> implements 
 				&& ( operator == ADD || operator == SUBTRACT ) ) {
 			return;
 		}
-		this.lhsOperand.applyInferableType( rhsExpressible );
-		this.rhsOperand.applyInferableType( lhsExpressible );
+		this.lhsOperand.applyInferableType( rhsExpressible, rhsOperand.getJavaTypeDescriptor() );
+		this.rhsOperand.applyInferableType( lhsExpressible, lhsOperand.getJavaTypeDescriptor() );
 	}
 
 	public SqmBinaryArithmetic(
@@ -133,6 +133,14 @@ public class SqmBinaryArithmetic<T> extends AbstractSqmExpression<T> implements 
 		super.internalApplyInferableType( type );
 	}
 
+	@Override
+	protected void internalApplyInferableType(@Nullable SqmBindableType<?> newType, @Nullable JavaType<?> newJavaType) {
+		rhsOperand.applyInferableType( newType, newJavaType );
+		lhsOperand.applyInferableType( newType, newJavaType );
+
+		super.internalApplyInferableType( newType, newJavaType );
+	}
+
 	@Nonnull
 	@Override
 	public String asLoggableText() {
@@ -141,11 +149,13 @@ public class SqmBinaryArithmetic<T> extends AbstractSqmExpression<T> implements 
 
 	@Override
 	public void appendHqlString(@Nonnull StringBuilder hql, @Nonnull SqmRenderContext context) {
+		hql.append( '(' );
 		lhsOperand.appendHqlString( hql, context );
 		hql.append( ' ' );
 		hql.append( operator.getOperatorSqlText() );
 		hql.append( ' ' );
 		rhsOperand.appendHqlString( hql, context );
+		hql.append( ')' );
 	}
 
 	@Override

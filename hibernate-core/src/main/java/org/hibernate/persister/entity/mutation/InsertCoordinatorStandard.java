@@ -41,6 +41,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 
 import static org.hibernate.generator.EventType.INSERT;
+import static org.hibernate.generator.values.internal.GeneratedValuesHelper.copyGeneratedValue;
 
 /**
  * Coordinates the insertion of an entity.
@@ -60,8 +61,8 @@ public class InsertCoordinatorStandard extends AbstractMutationCoordinator imple
 		super( entityPersister, factory );
 
 		batchKey =
-				entityPersister.isIdentifierAssignedByInsert() || entityPersister.hasInsertGeneratedProperties()
-						// disable batching in case of insert-generated identifier or properties
+				entityPersister.getInsertDelegate() != null || entityPersister.hasInsertGeneratedProperties()
+						// Generated values and row ids require immediate execution of the insert
 						? null
 						: new EntityInsertBatchKey( entityPersister.getEntityName() + "#INSERT" );
 
@@ -137,8 +138,16 @@ public class InsertCoordinatorStandard extends AbstractMutationCoordinator imple
 				if ( generator != null
 						&& generator.generatesOnInsert()
 						&& generator.generatedBeforeExecution( entity, session ) ) {
-					values[i] = ( (BeforeExecutionGenerator) generator ).generate( session, entity, values[i], INSERT );
-					persister.setValue( entity, i, values[i] );
+					final Object generatedValue =
+							( (BeforeExecutionGenerator) generator ).generate( session, entity, values[i], INSERT );
+					final var type = persister.getPropertyTypes()[i];
+					// keep the entity's own instance of a mutable value (an embeddable)
+					persister.setValue( entity, i,
+							type.isMutable()
+									? copyGeneratedValue( type, generatedValue, persister.getValue( entity, i ), entity, session )
+									: generatedValue );
+					// the snapshot must not share a mutable value (an embeddable) with the entity
+					values[i] = type.deepCopy( generatedValue, session.getFactory() );
 					foundStateDependentGenerator = foundStateDependentGenerator || generator.generatedOnExecution();
 				}
 			}

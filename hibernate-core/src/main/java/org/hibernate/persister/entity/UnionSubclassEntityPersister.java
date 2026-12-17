@@ -35,6 +35,7 @@ import org.hibernate.persister.filter.internal.StaticFilterAliasGenerator;
 import org.hibernate.internal.util.collections.JoinedList;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.PersistentClass;
+import org.hibernate.mapping.RootClass;
 import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.metamodel.mapping.DiscriminatorValue;
 import org.hibernate.metamodel.mapping.EntityDiscriminatorMapping;
@@ -56,7 +57,9 @@ import org.hibernate.sql.ast.spi.query.from.UnionTableReference;
 import org.hibernate.sql.ast.spi.query.from.UnknownTableReferenceException;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.type.BasicType;
+import org.hibernate.type.MappingContext;
 import org.hibernate.type.StandardBasicTypes;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
 import static java.util.Collections.addAll;
 import static java.util.Collections.unmodifiableList;
@@ -76,6 +79,8 @@ import static org.hibernate.internal.util.collections.ArrayHelper.toStringArray;
  */
 @Internal
 public class UnionSubclassEntityPersister extends AbstractEntityPersister {
+
+	private static final String SUBSELECT_ALIAS = " sub_";
 
 	// the class hierarchy structure
 	private final String subquery;
@@ -152,18 +157,18 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 		}
 		subclassSpaces = toStringArray( subclassTables );
 
-		subquery = generateSubquery( persistentClass );
+		subquery = generateSubquery( persistentClass, creationContext.getMetadata() );
 		final List<String> tableExpressions = new ArrayList<>( subclassSpaces.length * 2 );
 		addAll( tableExpressions, subclassSpaces );
 		tableExpressions.add( subquery );
 		var parentPersistentClass = persistentClass.getSuperclass();
 		while ( parentPersistentClass != null ) {
-			tableExpressions.add( generateSubquery( parentPersistentClass ) );
+			tableExpressions.add( generateSubquery( parentPersistentClass, creationContext.getMetadata() ) );
 			parentPersistentClass = parentPersistentClass.getSuperclass();
 		}
 		for ( var subclassPersistentClass : persistentClass.getSubclassClosure() ) {
 			if ( subclassPersistentClass.hasSubclasses() ) {
-				tableExpressions.add( generateSubquery( subclassPersistentClass ) );
+				tableExpressions.add( generateSubquery( subclassPersistentClass, creationContext.getMetadata() ) );
 			}
 		}
 		subclassTableExpressions = toStringArray( tableExpressions );
@@ -302,6 +307,27 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 			}
 		}
 		return tableGroup;
+	}
+
+	@Override
+	public Map<String, String> auxiliaryTableExpressions(
+			@Nonnull RootClass rootClass, @Nonnull List<String> extraColumns,
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
+		if ( !rootClass.hasSubclasses() ) {
+			return Map.of();
+		}
+		final var metadata = creationProcess.getCreationContext().getMetadata();
+		final var expressions = new HashMap<String, String>();
+		for ( var bootClass : new JoinedList<>( List.<PersistentClass>of( rootClass ),
+				unmodifiableList( rootClass.getSubclasses() ) ) ) {
+			expressions.put( determineTableName( bootClass.getTable() ),
+					determineTableName( bootClass.getAuxiliaryTable() ) );
+			if ( bootClass.hasSubclasses() ) {
+				expressions.put( creationProcess.getEntityPersister( bootClass.getEntityName() ).getTableName(),
+						generateAuxiliarySubquery( bootClass, extraColumns, metadata ) );
+			}
+		}
+		return Map.copyOf( expressions );
 	}
 
 	@Override
@@ -497,29 +523,41 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 		return new int[getPropertySpan()];
 	}
 
-	@Nonnull
-	protected String generateSubquery(@Nonnull PersistentClass model) {
-		return generateSubquery( model, null, null );
+	/**
+	 * @deprecated Use {@link #generateSubquery(PersistentClass, MappingContext)} instead
+	 */
+	@Deprecated(forRemoval = true)
+	protected @Nonnull String generateSubquery(@Nonnull PersistentClass model) {
+		return generateSubquery( model, getFactory().getRuntimeMetamodels() );
+	}
+
+	protected @Nonnull String generateSubquery(@Nonnull PersistentClass model, @Nonnull MappingContext mappingContext) {
+		return generateSubquery( model, false, List.of(), mappingContext );
 	}
 
 	/**
-	 * Generate a union subquery for the given model.
+	 * Generate a union subquery over the auxiliary tables of the given model.
 	 *
-	 * @param tableNameResolver when non-null, resolves original table names to
-	 *                          alternative names (e.g. audit table names)
 	 * @param extraSelectExpressions additional column expressions to include in
 	 *                               each SELECT of the union (e.g. REV, REVTYPE)
 	 */
-	@Nonnull
-	public String generateSubquery(
+	public @Nonnull String generateAuxiliarySubquery(
 			@Nonnull PersistentClass model,
-			@Nullable Function<String, String> tableNameResolver,
-			@Nullable List<String> extraSelectExpressions) {
+			@Nonnull List<String> extraSelectExpressions,
+			@Nonnull MappingContext mappingContext) {
+		return generateSubquery( model, true, extraSelectExpressions, mappingContext );
+	}
+
+	private @Nonnull String generateSubquery(
+			@Nonnull PersistentClass model,
+			boolean useAuxiliaryTables,
+			@Nonnull List<String> extraSelectExpressions,
+			@Nonnull MappingContext mappingContext) {
 		final var factory = getFactory();
 		final var sqlStringGenerationContext = factory.getSqlStringGenerationContext();
 		if ( !model.hasSubclasses() ) {
-			final String qualifiedName = model.getTable().getQualifiedName( sqlStringGenerationContext );
-			return tableNameResolver != null ? tableNameResolver.apply( qualifiedName ) : qualifiedName;
+			return useAuxiliaryTables ? determineTableName( model.getAuxiliaryTable() )
+					: model.getTable().getQualifiedName( sqlStringGenerationContext );
 		}
 		else {
 			final var classes =
@@ -534,8 +572,6 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 			}
 			final var dialect = factory.getJdbcServices().getDialect();
 			final var subquery = new StringBuilder().append( "(" );
-			// A non-null table name resolver means we use auxiliary-table columns for the projection
-			final boolean useAuxiliaryTables = tableNameResolver != null;
 			for ( var persistentClass : classes ) {
 				final var table = persistentClass.getTable();
 				if ( !table.isAbstractUnionTable() ) {
@@ -550,24 +586,24 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 					subquery.append( "select " );
 					for ( var column : columns ) {
 						if ( !projectionTable.containsColumn( column ) ) {
-							subquery.append( getSelectClauseNullString( column, dialect ) )
+							subquery.append( getSelectClauseNullString( column, dialect, mappingContext ) )
 									.append( " as " );
 						}
 						subquery.append( column.getQuotedName( dialect ) )
 								.append( ", " );
 					}
-					if ( extraSelectExpressions != null ) {
-						for ( var expr : extraSelectExpressions ) {
-							subquery.append( expr ).append( ", " );
-						}
+					for ( var expr : extraSelectExpressions ) {
+						subquery.append( expr ).append( ", " );
 					}
 					subquery.append( persistentClass.getSubclassId() )
 							.append( " as clazz_" );
-					final String qualifiedName = table.getQualifiedName( sqlStringGenerationContext );
-					subquery.append( " from " )
-							.append( tableNameResolver != null
-									? tableNameResolver.apply( qualifiedName )
-									: qualifiedName );
+					subquery.append( " from " ).append( useAuxiliaryTables
+							? determineTableName( projectionTable )
+							: table.getQualifiedName( sqlStringGenerationContext ) );
+					if ( table.isSubselect() ) {
+						// some databases require a derived table to have an alias
+						subquery.append( SUBSELECT_ALIAS );
+					}
 				}
 			}
 			return subquery.append( ")" ).toString();
@@ -575,13 +611,14 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 	}
 
 	@Nonnull
-	private String getSelectClauseNullString(@Nonnull Column column, @Nonnull Dialect dialect) {
+	private String getSelectClauseNullString(@Nonnull Column column, @Nonnull Dialect dialect, @Nonnull MappingContext mappingContext) {
+		final var size = column.getColumnSize( dialect, mappingContext );
 		return dialect.getSelectClauseNullString(
 				new SqlTypedMappingImpl(
-						column.getLength(),
-						column.getArrayLength(),
-						column.getPrecision(),
-						column.getScale(),
+						size.getLength(),
+						size.getArrayLength(),
+						size.getPrecision(),
+						size.getScale(),
 						column.getTemporalPrecision(),
 						column.getType()
 				),
@@ -672,10 +709,14 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 				}
 				unionSubquery.append( persister.getDiscriminatorSQLValue() )
 						.append( " as clazz_" );
-				unionSubquery.append( " from " )
-						.append( auxMapping != null
-								? auxMapping.resolveTableName( subclassTableName )
-								: subclassTableName );
+				final var resolvedTableName = auxMapping != null
+						? auxMapping.resolveTableName( subclassTableName )
+						: subclassTableName;
+				unionSubquery.append( " from " ).append( resolvedTableName );
+				if ( resolvedTableName.charAt( 0 ) == '(' ) {
+					// some databases require a derived table to have an alias
+					unionSubquery.append( SUBSELECT_ALIAS );
+				}
 			}
 		}
 		return unionSubquery.append( ")" ).toString();

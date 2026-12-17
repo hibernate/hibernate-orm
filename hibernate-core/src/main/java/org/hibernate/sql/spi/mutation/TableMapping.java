@@ -46,6 +46,15 @@ public interface TableMapping extends TableDetails {
 	boolean isIdentifierTable();
 
 	/**
+	 * Whether batched mutations should verify their affected row counts using
+	 * the mutation's {@link Expectation}. Collection mutations may affect
+	 * multiple rows, while optional entity rows may be absent.
+	 */
+	default boolean shouldCheckRowCount() {
+		return isIdentifierTable();
+	}
+
+	/**
 	 * Details for insertion into this table
 	 */
 	MutationDetails getInsertDetails();

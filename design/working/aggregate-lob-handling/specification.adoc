@@ -1,0 +1,344 @@
+= Aggregate LOB handling: working specification
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-09
+Status:: Implemented and verified locally; awaiting Steve's acceptance. See the ledger for deviations.
+Direction approval:: Accepted by Steve on 2026-12-09.
+Specification approval:: Approved by Steve on 2026-12-09 (draft 2).
+Implementation approval:: Authorized by the specification approval, with the verification scope in <<verification>>.
+Issue:: HHH-21270 (PR https://github.com/hibernate/hibernate-orm/pull/13498[13498]).
+Proposal:: `design/working/aggregate-lob-handling.adoc` (rationale, measurements, decisions).
+Follow-up:: HHH-21401, `design/working/oracle-lob-locator-ownership/proposal.adoc` (out of scope here).
+Base revision:: `996d292a6824119c00f335192f68d500c12d1487` (`nested-aggregate-binding`).
+
+== Scope
+
+Replace the large-payload transport in Oracle's UTF-8 JSON binder with delegation
+to the materialized Oracle BLOB binder, and forward the SQL parameter context to
+it.
+
+Production files changed:
+
+* `org.hibernate.type.descriptor.jdbc.OracleJsonBlobJdbcType`
+* `org.hibernate.dialect.type.internal.OracleOsonJdbcType`
+* `org.hibernate.dialect.sql.ast.internal.OracleSqlAstTranslator` (amendment 1)
+
+Affected through inheritance or registration, with no source change:
+
+* `OracleJsonJdbcType` (native JSON with OSON disabled) inherits the binder.
+* `OracleLegacyDialect` in `hibernate-community-dialects` registers
+  `OracleJsonBlobJdbcType` and so receives the same behavior.
+
+Out of scope:
+
+* The JSON-array descriptors (`OracleJsonArrayBlobJdbcType` and subclasses).
+* The common LOB helpers, `OracleJdbcTypes`, `ValueBinder`, `BasicBinder`,
+  `ParameterContext`, and every producer of the parameter context.
+* Resource-registry release behavior and non-session `WrapperOptions`.
+* Extraction, DDL, check conditions, and the Oracle translator's JSON comparison
+  rendering.
+* Other databases.
+
+== Baseline
+
+For orientation; the three states of the UTF-8 JSON binder:
+
+[cols="2,3,3"]
+|===
+|State |At most 32767 bytes |Above 32767 bytes
+|Upstream `main` |`setBytes()` |`setBytes()`. Works only as a direct column value.
+|This branch today |`setBytes()` |No-length `setBlob(InputStream)` in every position.
+|After this change |`setBytes()` |`setBytes()` when direct; registered locator otherwise.
+|===
+
+For an ordinary entity insert or update of a large JSON value, this change
+restores the JDBC call that upstream `main` makes today.
+
+== Behavior
+
+"Serialized bytes" means the UTF-8 encoding of the string returned by
+`OracleJsonBlobJdbcType.this.toString(value, getJavaType(), options)`. Byte
+length is the length of that array.
+
+=== `OracleJsonBlobJdbcType` binder
+
+B1. The binder remains a `BasicBinder` for the domain Java type, constructed with
+the JSON descriptor. `getBindValue()` and the null path are inherited unchanged.
+
+B2. Non-null indexed binding with a context serializes once and calls the
+delegate's five-argument `bind()` with the serialized bytes, the same statement,
+index, `WrapperOptions`, and context.
+
+B3. Non-null indexed binding through the four-argument protected hook behaves as
+B2 with `ParameterContext.OTHER`.
+
+B4. Non-null named callable binding serializes once and calls the delegate's
+named `bind()`.
+
+B5. The delegate is
+`OracleJdbcTypes.materializedBlob().getBinder(PrimitiveByteArrayJavaType.INSTANCE)`.
+It is not resolved from the type registry. The JSON binder holds no statement,
+session, locator, or payload.
+
+B6. Serialization uses the descriptor instance that produced the binder, so an
+aggregate occurrence is serialized with its own embeddable mapping.
+
+B7. The binder contains no size threshold and creates no stream or locator
+itself.
+
+=== `OracleOsonJdbcType` binder
+
+O1. For `String` and `Object` Java types the UTF-8 binder is returned directly,
+as today, and so follows B1 to B7.
+
+O2. For other Java types, when `useUtf8(options)` is true, indexed binding
+passes the received context to the UTF-8 binder's five-argument `bind()`. The
+four-argument hook uses `OTHER`. Named binding uses the UTF-8 binder's named
+`bind()`.
+
+O3. When `useUtf8(options)` is false, binding is unchanged:
+`setObject(..., OracleType.JSON)` with native OSON bytes. The context is ignored.
+
+O4. The existing `catch (Exception e) { throw new SQLException( e ); }` wrapping
+is unchanged and applies to exceptions from the delegated path.
+
+=== Resulting transport
+
+[cols="3,2,3"]
+|===
+|Call |Serialized bytes |JDBC call on the statement
+|Indexed, `DIRECT_COLUMN_VALUE` |Any |`setBytes(index, bytes)`
+|Indexed, `OTHER` or four-argument |At most 32767 |`setBytes(index, bytes)`
+|Indexed, `OTHER` or four-argument |Above 32767 |`setBlob(index, Blob)` with a temporary locator
+|Named callable |At most 32767 |`setBytes(name, bytes)`
+|Named callable |Above 32767 |`setBlob(name, Blob)` with a temporary locator
+|Null domain value |None |`BasicBinder.doBindNull()`, unchanged
+|===
+
+A temporary locator is created, populated, freed on population failure, and
+registered exactly as `OracleBlobJdbcType.createTemporaryBlob()` does today.
+
+=== Observable side effects
+
+S1. With JDBC bind trace logging enabled, each non-null JSON parameter produces
+two lines: the existing one from the JSON binder, and one from the delegate with
+type code `BLOB` and value `byte[n]`.
+
+S2. For large, non-direct values, temporary LOBs are owned by the session's
+resource registry and released when it is, not at the next execution or
+statement close. Accepted as decision 1 of the proposal.
+
+S3. Large, non-direct binding with a `WrapperOptions` that is not a session
+creates an unregistered locator. Accepted as a documented limit; see the
+follow-up document.
+
+== Amendment 1: cast of BLOB-stored JSON
+
+Approved by Steve on 2026-12-09 ("Fix it here").
+
+A1. `OracleSqlAstTranslator.renderCasted()` renders `to_blob(<expression>)`
+instead of `cast(<expression> as blob)` when the expression's JDBC type has DDL
+type code `BLOB` and a cast type other than `BLOB`. In practice that is JSON
+stored as BLOB: `OracleJsonBlobJdbcType`, which is also the default JSON
+descriptor on Oracle before 21. Every other expression renders as before.
+
+A2. Reason: Oracle rejects `cast(? as blob)` with ORA-22849 when the value is
+bound as a LOB. The `merge` statement used for upserts and optional
+secondary-table updates casts its source values, so a JSON-as-BLOB value above
+32767 bytes failed there, with or without the delegation. Ordinary BLOB columns
+already render `to_blob(?)` through the dialect's cast pattern.
+
+A3. `OracleLegacySqlAstTranslator` does not render `merge` and is not changed.
+
+== Compatibility
+
+* No public API or SPI signature changes. No new settings.
+* Stored bytes, JDBC type codes, DDL, extraction, and query results are
+  unchanged.
+* Compared with upstream `main`: large non-direct JSON values, which fail there
+  on Oracle, now bind through a locator. Everything else makes the same JDBC
+  call.
+* Compared with this branch today: the no-length stream is no longer used.
+* Custom subclasses of `OracleJsonBlobJdbcType` that override `getBinder()` are
+  unaffected. Subclasses that do not override it inherit the new transport.
+
+== Edge cases
+
+E1. SQL `NULL` (null domain value) and a JSON document `null` (a non-null value
+serializing to `null`) are distinct. Only the first takes the null path.
+
+E2. Byte boundaries: 32766 and 32767 bytes use `setBytes()` in every context;
+32768 uses a locator unless direct.
+
+E3. Multibyte content: the threshold is applied to bytes, not characters. The
+CLOB/NCLOB character-count rules are not used.
+
+E4. A natively numbered marker shared by a direct and a non-direct occurrence
+receives `OTHER` from the translator, in either order. The binder does not
+second-guess the context it is given.
+
+E5. Two aggregate mappings of one Java class with different member keys, bound
+through one reused parameter, each serialize with their own mapping.
+
+E6. An aggregate mapping under OSON always takes the native path (O3), even when
+the configured format mapper cannot write OSON. The UTF-8 fallback (O2) is
+reachable only for non-aggregate values.
+
+E7. Population failure of a locator: the original exception propagates, with any
+cleanup exception suppressed, as the BLOB helper already does. Under O4 it is
+wrapped in a `SQLException`.
+
+E8. Class initialization: obtaining the delegate must not introduce an
+initialization cycle between `OracleJsonBlobJdbcType`, `OracleJdbcTypes`, and the
+descriptors `OracleJdbcTypes` exposes. Whether the delegate is obtained eagerly
+or per `getBinder()` call is an implementation choice within this constraint.
+
+[[verification]]
+== Verification
+
+=== Rules
+
+* Extend existing test classes; add a new class only where noted.
+* No fake dialect. No Mockito. Oracle-specific tests use `@RequiresDialect`.
+* New and modified tests carry
+  `@Jira("https://hibernate.atlassian.net/browse/HHH-21270")`.
+* Round-trip equality does not prove context forwarding, so T1 observes the JDBC
+  call itself.
+
+=== Tests
+
+T1. *Binder transport* (new class, Oracle only). Through a real session and
+connection, prepare a real statement and wrap it in a recording
+`java.lang.reflect.Proxy` that delegates every call and records the setter used.
+Bind through the descriptors' binders and assert the table in "Resulting
+transport", for 32766, 32767, 32768, and about 1 MiB, ASCII and multibyte:
+
+* `OracleJsonBlobJdbcType`: indexed with `DIRECT_COLUMN_VALUE`, indexed with
+  `OTHER`, four-argument, and named callable.
+* `OracleOsonJdbcType` with a non-aggregate `Map` and a format mapper that cannot
+  write OSON: the same indexed cases (O2).
+* `OracleOsonJdbcType` native path: `setObject` with `OracleType.JSON`
+  regardless of context (O3).
+* Registry: after a locator bind, the session's resource registry reports
+  registered resources; after a `setBytes()` bind it does not.
+* Null value: `setNull`, no serialization (E1).
+
+This is a recording wrapper around a real Oracle statement, not a mock. It is
+needed because `StatementObserver` reports only the SQL text and batch position,
+not the JDBC setter used. Steve approved the spy for this purpose on 2026-12-09.
+
+T2. *Rendered SQL* (extend the aggregate fixture). Using
+`SessionFactoryScope.getCollectingStatementObserver()`, assert that entity
+insert and update of a JSON aggregate column render a bare marker for that
+column. A bare marker in a `values` or `set` position is what the translator
+marks `DIRECT_COLUMN_VALUE`; `ParameterContextTest` already covers that rule. This confirms the proposal's affected-statement
+analysis. If it fails, stop and return to the proposal.
+
+T3. *Aggregate round trips* (`AggregateParameterBindingTest`, and through it
+`OracleUtf8AggregateParameterBindingTest`). Persist and update ordinary and
+nested aggregates above 32767 bytes; whole-value HQL assignment; reused
+parameter in `SET` and `WHERE`; two mappings with different member keys (E4,
+E5).
+
+T4. *Comparisons* (`OracleJsonComparisonTest`, and through it
+`OracleBlobJsonComparisonTest` and the existing OSON-disabled and `jsonb`
+variants). The existing `largeDocuments` and `byteBoundaryRoundTrips` must pass
+unchanged. Add a negative comparison for a large payload.
+
+T5. *Upsert and secondary table* (existing aggregate or upsert fixture). Stateless
+upsert of a large JSON value for a new and an existing row; update through an
+optional secondary table.
+
+T6. *Regression*. The four aggregate mapping/parameter fixtures,
+`ParameterContextTest`, `ParameterContextNativeMarkerTest`, `UpsertLongBlobTest`,
+`UpsertLongClobTest`, `OracleClobJdbcTypeTest`, and
+`SerializableNClobProxyTest` pass unchanged.
+
+=== Environments
+
+[cols="2,4"]
+|===
+|Environment |Runs
+|H2 |T6 and the non-Oracle parts of T2 and T3; `formatChecks`; compilation.
+|Oracle, whatever version `./db.sh` provides through Podman |T1 to T6, plus the `OracleLegacyDialect` tests against the same server.
+|CI |Oracle 21c, other Oracle versions, and the legacy dialect on older servers. Not run locally.
+|===
+
+=== Not verified here
+
+Registry release by connection release mode, JTA versus resource-local
+completion, multi-batch retention, and binding with a non-session
+`WrapperOptions`. These belong to the follow-up document.
+
+== Acceptance criteria
+
+. B1 to B7 and O1 to O4 hold, shown by T1.
+. T2 confirms ordinary aggregate writes are direct.
+. T1 to T6 pass on the local Podman Oracle, and T3 and T6 on H2 where applicable.
+. CI passes for the Oracle jobs, including 21c and the legacy dialect. Local
+  verification does not cover those versions.
+. `./gradlew formatChecks` passes.
+. No production file outside the three named in Scope is modified.
+. The migration guide or release notes need no entry, since this branch's
+  stream transport never shipped. Confirm at completion.
+
+== Resolved items
+
+Steve's answers on 2026-12-09:
+
+. *Oracle versions.* Verify locally on whatever Oracle is available through
+  Podman. Other versions, including 21c, rely on CI.
+. *Legacy dialect.* Local runs against the current Oracle are sufficient. CI
+  covers old server versions.
+. *Jira evidence.* Not required for approval. The Atlassian MCP is unavailable
+  for now.
+. *Observing the JDBC call.* Use `StatementObserver` where it suffices (T2). It
+  does not expose setters, so T1 uses the spy.
+
+== Ledger
+
+* 2026-12-09: Direction accepted. Draft 1 written from source at the base
+  revision. No code changed; no tests run.
+* Established from source: upstream `main` binds JSON with `setBytes()` at every
+  size; PR 13498 added the stream branch. `OracleLegacyDialect` references
+  `OracleJsonBlobJdbcType`.
+* 2026-12-09: Draft 2. Environments, acceptance criteria, T1, and T2 revised per
+  Steve's answers. `CollectingStatementObserver` records SQL and batch position
+  only.
+* 2026-12-09: Implemented in `OracleJsonBlobJdbcType` and `OracleOsonJdbcType`;
+  no other production file changed. The delegate is obtained per `getBinder()`
+  call (E8).
+* Tests added to existing classes; no new test class was needed, because
+  `OracleJsonComparisonTest` and its three variants already span the four
+  descriptor configurations.
+** T1: `OracleJsonComparisonTest.binderTransport` and assertions added to
+   `namedCallableBinding`, using a recording proxy around real statements.
+** T2 and T3: `OracleUtf8AggregateParameterBindingTest`
+   (`entityMutationsRenderBareMarkers`, `largeAggregateAssignment`,
+   `largeReusedParameter`). T2 confirmed bare markers for insert and update.
+** T4: negative large comparison added to `largeDocuments`.
+** T5: `statelessUpsertLargeDocument` and `secondaryTableUpdateLargeDocument`.
+* Results, Oracle Free 26ai (`23.26.1.0.0`) through Podman, `-Pdb=oracle`:
+  267 tests, 39 skipped by dialect requirements, 0 failures, 0 errors. H2: the
+  same selection, 0 failures. `formatChecks` passes.
+* Control: with the two production files reverted, `binderTransport` and
+  `namedCallableBinding` fail (`setBlob(stream)` observed), so T1 discriminates.
+* Deviations from the specification:
+** T5 for JSON stored as BLOB failed with ORA-22849, with or without the
+   delegation. Fixed under amendment 1; the temporary `@FailureExpected`
+   markers were removed.
+** E1: the JSON-document-`null` case was not added to T1, because a top-level
+   scalar is rejected by older servers. `topLevelJsonNullSemantics` already
+   covers it on 21 and later. SQL `NULL` is asserted (`setNull`).
+** Legacy dialect: not run locally. The `oracle_legacy` profile targets an XE
+   service that the local container does not provide. Left to CI.
+** T1 map cases use clearly small and clearly large payloads rather than exact
+   byte boundaries, since the serialized size depends on the format mapper.
+   Exact boundaries are asserted for the `String` mapping.
+* 2026-12-09: Amendment 1 implemented. Rerun on Oracle Free 26ai with the
+  selection widened to all stateless upsert and secondary-table tests: 358
+  tests, 46 skipped by dialect requirements, 0 failures, 0 errors. H2: the same
+  selection, 0 failures. `formatChecks` passes.
+* Not verified: Oracle 21c and other versions (CI); trace-log side effect S1.

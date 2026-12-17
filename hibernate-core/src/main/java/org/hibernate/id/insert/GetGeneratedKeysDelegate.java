@@ -2,9 +2,9 @@ package org.hibernate.id.insert;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
+import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
 import org.hibernate.engine.jdbc.mutation.JdbcValueBindings;
 import org.hibernate.engine.jdbc.mutation.group.PreparedStatementDetails;
-import org.hibernate.engine.jdbc.spi.StatementPreparer;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.generator.EventType;
@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.function.Supplier;
 
 import static java.sql.Statement.RETURN_GENERATED_KEYS;
+import static org.hibernate.engine.jdbc.mutation.internal.ModelMutationHelper.identifiedResultsCheck;
 import static org.hibernate.generator.values.internal.GeneratedValuesHelper.getActualGeneratedModelPart;
 import static org.hibernate.generator.values.internal.GeneratedValuesHelper.getGeneratedValues;
 import static org.hibernate.internal.util.StringHelper.EMPTY_STRINGS;
@@ -94,7 +95,11 @@ public class GetGeneratedKeysDelegate extends AbstractReturningDelegate {
 		try {
 			final var preparedStatement = statementDetails.resolveStatement();
 			jdbcValueBindings.beforeStatement( statementDetails );
-			session.getJdbcCoordinator().getResultSetReturn().executeUpdate( preparedStatement, sql );
+			final int rowCount = session.getJdbcCoordinator().getResultSetReturn().executeUpdate( preparedStatement, sql );
+			if ( getTiming() == EventType.UPDATE ) {
+				identifiedResultsCheck( statementDetails, rowCount, -1, persister,
+						persister.getIdentifier( entity, session ), session.getFactory() );
+			}
 			return extractGeneratedValues( session, preparedStatement, sql,
 					() -> String.format( Locale.ROOT,
 							"Unable to extract generated key for '%s'",
@@ -109,21 +114,25 @@ public class GetGeneratedKeysDelegate extends AbstractReturningDelegate {
 	}
 
 	@Override
+	public boolean supportsInsertSelect() {
+		return dialect().supports( InsertSelectExecution.GENERATED_KEYS );
+	}
+
+	@Override
 	public GeneratedValues performGraphMutation(
 			FlushOperation operation,
 			Object entity,
 			SharedSessionContractImplementor session) {
-		var jdbcOperation = (PreparableMutationOperation) operation.getJdbcOperation();
-		var sql = jdbcOperation.getSqlString();
+		final var jdbcOperation = (PreparableMutationOperation) operation.getJdbcOperation();
+		final var sql = jdbcOperation.getSqlString();
 		session.getJdbcServices().getSqlStatementLogger().logStatement( sql );
 
-		StatementPreparer preparer = session.getJdbcCoordinator().getStatementPreparer();
-		final PreparedStatement preparedStatement = columnNames == null
+		final var preparer = session.getJdbcCoordinator().getStatementPreparer();
+		final var preparedStatement = columnNames == null
 				? preparer.prepareStatement( sql, RETURN_GENERATED_KEYS )
 				: preparer.prepareStatement( sql, columnNames );
 		try {
-
-			var valueBindings = new org.hibernate.action.queue.spi.bind.JdbcValueBindings(
+			final var valueBindings = new org.hibernate.action.queue.spi.bind.JdbcValueBindings(
 					operation.getMutatingTableDescriptor(),
 					jdbcOperation
 			);
@@ -131,11 +140,24 @@ public class GetGeneratedKeysDelegate extends AbstractReturningDelegate {
 			operation.getBindPlan().bindValues( valueBindings, operation, session );
 			valueBindings.beforeStatement( preparedStatement, session );
 
-			session.getJdbcCoordinator().getResultSetReturn().executeUpdate( preparedStatement, sql );
+			final int rowCount = session.getJdbcCoordinator().getResultSetReturn().executeUpdate( preparedStatement, sql );
+			if ( rowCount == 0 ) {
+				checkUnmatchedRow( operation, preparedStatement, sql, session );
+			}
+			else if ( getTiming() == EventType.UPDATE ) {
+				operation.checkResult( rowCount, preparedStatement, -1, sql, session.getFactory() );
+			}
 			return extractGeneratedValues( session, preparedStatement, sql,
 					() -> String.format( Locale.ROOT,
 							"Unable to extract generated key for '%s'",
 							persister.getNavigableRole().getFullPath() ) );
+		}
+		catch (SQLException e) {
+			throw session.getJdbcServices().getSqlExceptionHelper().convert(
+					e,
+					"Unable to check update outcome",
+					sql
+			);
 		}
 		finally {
 			session.getJdbcCoordinator().getLogicalConnection().getResourceRegistry().release( preparedStatement );

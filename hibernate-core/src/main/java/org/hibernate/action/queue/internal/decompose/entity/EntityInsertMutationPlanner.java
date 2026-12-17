@@ -4,6 +4,8 @@ import java.util.Collections;
 import java.util.Map;
 
 import org.hibernate.action.internal.AbstractEntityInsertAction;
+import org.hibernate.action.queue.internal.decompose.KeyLookup;
+import org.hibernate.action.queue.internal.decompose.KeyLookupStatements;
 import org.hibernate.action.queue.spi.MutationKind;
 import org.hibernate.action.queue.spi.StatementShapeKey;
 import org.hibernate.action.queue.spi.bind.GeneratedValuesCollector;
@@ -32,6 +34,7 @@ import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilderStandard;
 
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.hasValueGenerationOnExecution;
 import static org.hibernate.generator.EventType.INSERT;
+import static org.hibernate.generator.values.internal.GeneratedValuesHelper.copyGeneratedValue;
 import static org.hibernate.temporal.TemporalTableStrategy.SINGLE_TABLE;
 
 /// Shared planner for graph entity insert mutation operations.
@@ -49,6 +52,7 @@ class EntityInsertMutationPlanner {
 	private final Map<String, JdbcInsertMutation> staticJdbcInsertOperations;
 	private final Map<String, StatementShapeKey> staticStatementShapeKeys;
 	private final boolean hasOptionalMutableTables;
+	private final EntityKeyLookups keyLookups;
 
 	EntityInsertMutationPlanner(
 			EntityPersister entityPersister,
@@ -56,6 +60,7 @@ class EntityInsertMutationPlanner {
 		this.entityPersister = entityPersister;
 		this.sessionFactory = sessionFactory;
 		this.hasOptionalMutableTables = determineHasOptionalMutableTables();
+		this.keyLookups = new EntityKeyLookups( MutationKind.INSERT, sessionFactory );
 		if ( entityPersister.isDynamicInsert() ) {
 			staticInsertOperations = null;
 			staticJdbcInsertOperations = null;
@@ -97,6 +102,43 @@ class EntityInsertMutationPlanner {
 		return null;
 	}
 
+	/// Choose the statement which reads foreign keys from the rows they reference,
+	/// when the entity references rows whose keys are not in memory. The given bind
+	/// plan then binds for that statement.
+	///
+	/// @return `null` if the insert should be performed as given
+	KeyLookupStatements.Statement resolveKeyLookupInsert(
+			EntityTableDescriptor tableDescriptor,
+			TableInsert tableInsert,
+			EntityInsertBindPlan bindPlan,
+			InsertValuesAnalysis valuesAnalysis,
+			SharedSessionContractImplementor session) {
+		final var lookups = keyLookups.of( bindPlan.getTableDescriptor() );
+		return lookups.length == 0 || !canInsertFromSelect( tableDescriptor, bindPlan, session )
+				? null
+				: keyLookups.resolve(
+						lookups,
+						bindPlan,
+						tableDescriptor,
+						tableInsert,
+						staticInsertOperations != null && tableInsert == staticInsertOperations.get( tableDescriptor.name() ),
+						valuesAnalysis,
+						session
+				);
+	}
+
+	private boolean canInsertFromSelect(
+			EntityTableDescriptor tableDescriptor,
+			EntityInsertBindPlan bindPlan,
+			SharedSessionContractImplementor session) {
+		if ( bindPlan.getGeneratedValuesCollector() == null ) {
+			return KeyLookup.canInsertInBatch( session );
+		}
+		// An insert which generates values is never batched
+		final var delegate = entityPersister.getInsertDelegate();
+		return !tableDescriptor.isIdentifierTable() || delegate == null || delegate.supportsInsertSelect();
+	}
+
 	boolean[] resolveInsertability(Object[] state) {
 		return entityPersister.isDynamicInsert()
 				? getPropertiesToInsert( state )
@@ -109,13 +151,28 @@ class EntityInsertMutationPlanner {
 			Object identifier,
 			boolean hasStateDependentGenerator,
 			SharedSessionContractImplementor session) {
-		return chooseEffectiveInsertGroup(
+		return resolveInsertOperations(
 				effectiveInsertability,
 				entity,
 				identifier,
 				hasStateDependentGenerator,
-				session
+				session,
+				true
 		);
+	}
+
+	Map<String, TableInsert> resolveInsertOperations(
+			boolean[] effectiveInsertability,
+			Object entity,
+			Object id,
+			boolean hasStateDependentGenerator,
+			SharedSessionContractImplementor session,
+			boolean useGeneratedValuesDelegate) {
+		final boolean forceIdentifierBinding = entityPersister.getGenerator().generatedOnExecution() && id != null;
+		return entityPersister.isDynamicInsert() || forceIdentifierBinding || hasStateDependentGenerator
+				? generateDynamicInsertOperations(
+						effectiveInsertability, entity, session, forceIdentifierBinding, useGeneratedValuesDelegate )
+				: staticInsertOperations;
 	}
 
 	boolean preInsertInMemoryValueGeneration(Object[] values, Object entity, SharedSessionContractImplementor session) {
@@ -127,8 +184,16 @@ class EntityInsertMutationPlanner {
 				if ( generator != null
 						&& generator.generatesOnInsert()
 						&& generator.generatedBeforeExecution( entity, session ) ) {
-					values[i] = ( (BeforeExecutionGenerator) generator ).generate( session, entity, values[i], INSERT );
-					entityPersister.setValue( entity, i, values[i] );
+					final Object generatedValue =
+							( (BeforeExecutionGenerator) generator ).generate( session, entity, values[i], INSERT );
+					final var type = entityPersister.getPropertyTypes()[i];
+					// keep the entity's own instance of a mutable value (an embeddable)
+					entityPersister.setValue( entity, i,
+							type.isMutable()
+									? copyGeneratedValue( type, generatedValue, entityPersister.getValue( entity, i ), entity, session )
+									: generatedValue );
+					// the snapshot must not share a mutable value (an embeddable) with the entity
+					values[i] = type.deepCopy( generatedValue, session.getFactory() );
 					foundStateDependentGenerator = foundStateDependentGenerator || generator.generatedOnExecution();
 				}
 			}
@@ -162,18 +227,6 @@ class EntityInsertMutationPlanner {
 		);
 	}
 
-	private Map<String, TableInsert> chooseEffectiveInsertGroup(
-			boolean[] effectiveInsertability,
-			Object entity,
-			Object id,
-			boolean hasStateDependentGenerator,
-			SharedSessionContractImplementor session) {
-		final boolean forceIdentifierBinding = entityPersister.getGenerator().generatedOnExecution() && id != null;
-		return entityPersister.isDynamicInsert() || forceIdentifierBinding || hasStateDependentGenerator
-				? generateDynamicInsertOperations( effectiveInsertability, entity, session, forceIdentifierBinding )
-				: staticInsertOperations;
-	}
-
 	private boolean[] getPropertiesToInsert(Object[] fields) {
 		final boolean[] notNull = new boolean[fields.length];
 		final boolean[] insertable = entityPersister.getPropertyInsertability();
@@ -188,7 +241,7 @@ class EntityInsertMutationPlanner {
 		entityPersister.forEachMutableTableDescriptor( (tableDescriptor) -> {
 			staticOperationBuilders.put(
 					tableDescriptor.name(),
-					createTableInsertBuilder( tableDescriptor )
+					createTableInsertBuilder( tableDescriptor, true )
 			);
 		} );
 
@@ -249,11 +302,11 @@ class EntityInsertMutationPlanner {
 		return false;
 	}
 
-	private TableInsertBuilder createTableInsertBuilder(TableDescriptor tableDescriptor) {
+	private TableInsertBuilder createTableInsertBuilder(TableDescriptor tableDescriptor, boolean useGeneratedValuesDelegate) {
 		final boolean isIdentifierTable = tableDescriptor instanceof EntityTableDescriptor entityTableDescriptor
 				&& entityTableDescriptor.isIdentifierTable();
 
-		if ( isIdentifierTable ) {
+		if ( isIdentifierTable && useGeneratedValuesDelegate ) {
 			final var delegate = entityPersister.getInsertDelegate();
 			if ( delegate != null ) {
 				return (TableInsertBuilder) delegate.createTableMutationBuilder( null, sessionFactory );
@@ -262,11 +315,13 @@ class EntityInsertMutationPlanner {
 
 		final boolean isInverse = tableDescriptor instanceof EntityTableDescriptor entityTableDescriptor
 				&& entityTableDescriptor.isInverse();
+		// The descriptor still identifies the entity's root table, but this operation may bind the key itself.
 		final TableDescriptorAsTableMapping tableMapping = new TableDescriptorAsTableMapping(
 				tableDescriptor,
 				tableDescriptor.getRelativePosition(),
-				isIdentifierTable,
-				isInverse
+				isIdentifierTable && useGeneratedValuesDelegate,
+				isInverse,
+				!tableDescriptor.isOptional()
 		);
 
 		return new TableInsertBuilderStandard(
@@ -295,21 +350,16 @@ class EntityInsertMutationPlanner {
 					if ( needsValueBinding( onExecutionGenerator, dialect ) ) {
 						attributeInclusions[attribute.getStateArrayPosition()] = true;
 					}
-					handleValueGeneration( attribute, builder, onExecutionGenerator, INSERT, dialect );
+					handleValueGeneration( attribute, builder, onExecutionGenerator, dialect );
 				}
 				else if ( attributeInclusions[attribute.getStateArrayPosition()] ) {
 					attribute.forEachInsertable( builder );
 				}
-				else {
-					if ( isValueGenerated( generator ) ) {
-						if ( session != null && generator.generatedBeforeExecution( object, session ) ) {
-							attributeInclusions[attribute.getStateArrayPosition()] = true;
-							attribute.forEachInsertable( builder );
-						}
-						else if ( isValueGenerationInSql( generator, dialect ) ) {
-							handleValueGeneration( attribute, builder, (OnExecutionGenerator) generator, dialect );
-						}
-					}
+				else if ( isValueGenerated( generator )
+						&& session != null
+						&& generator.generatedBeforeExecution( object, session ) ) {
+					attributeInclusions[attribute.getStateArrayPosition()] = true;
+					attribute.forEachInsertable( builder );
 				}
 			}
 		} );
@@ -401,12 +451,13 @@ class EntityInsertMutationPlanner {
 			boolean[] insertable,
 			Object object,
 			SharedSessionContractImplementor session,
-			boolean forceIdentifierBinding) {
+			boolean forceIdentifierBinding,
+			boolean useGeneratedValuesDelegate) {
 		final Map<String, TableInsertBuilder> operationBuilders = CollectionHelper.linkedMapOfSize( entityPersister.getTableDescriptors().length );
 		entityPersister.forEachMutableTableDescriptor( (tableDescriptor) -> {
 			operationBuilders.put(
 					tableDescriptor.name(),
-					createTableInsertBuilder( tableDescriptor )
+					createTableInsertBuilder( tableDescriptor, useGeneratedValuesDelegate )
 			);
 		} );
 
@@ -452,53 +503,22 @@ class EntityInsertMutationPlanner {
 			AssigningTableMutationBuilder<?> builder,
 			OnExecutionGenerator generator,
 			Dialect dialect) {
-		handleValueGeneration( attributeMapping, builder, generator, null, dialect );
-	}
-
-	private static void handleValueGeneration(
-			AttributeMapping attributeMapping,
-			AssigningTableMutationBuilder<?> builder,
-			OnExecutionGenerator generator,
-			org.hibernate.generator.EventType eventType,
-			Dialect dialect) {
-		if ( eventType != null ) {
-			final String[] columnValues = generator.getReferencedColumnValues( dialect, eventType );
-			final boolean[] columnInclusions = generator.getColumnInclusions( dialect, eventType );
-			attributeMapping.forEachSelectable( (j, mapping) -> {
-				if ( columnInclusions == null || columnInclusions[j] ) {
-					final String columnValue =
-							columnValues != null && columnValues[j] != null
-									? columnValues[j]
-									: "?";
-					builder.addColumnAssignment( mapping, columnValue );
-				}
-			} );
-		}
-		else {
-			final boolean writePropertyValue = generator.writePropertyValue();
-			final String[] columnValues =
-					writePropertyValue
-							? null
-							: generator.getReferencedColumnValues( dialect );
-			attributeMapping.forEachSelectable( (j, mapping) -> {
-				if ( writePropertyValue ) {
-					builder.addColumnAssignment( mapping );
-				}
-				else {
-					builder.addColumnAssignment( mapping, columnValues[j] );
-				}
-			} );
-		}
+		final String[] columnValues = generator.getReferencedColumnValues( dialect, INSERT );
+		final boolean[] columnInclusions = generator.getColumnInclusions( dialect, INSERT );
+		attributeMapping.forEachSelectable( (j, mapping) -> {
+			if ( columnInclusions == null || columnInclusions[j] ) {
+				final String columnValue =
+						columnValues != null && columnValues[j] != null
+								? columnValues[j]
+								: "?";
+				builder.addColumnAssignment( mapping, columnValue );
+			}
+		} );
 	}
 
 	private static boolean isValueGenerated(Generator generator) {
 		return generator != null
 			&& generator.generatesOnInsert()
 			&& generator.generatedOnExecution();
-	}
-
-	private static boolean isValueGenerationInSql(Generator generator, Dialect dialect) {
-		assert isValueGenerated( generator );
-		return ( (OnExecutionGenerator) generator ).referenceColumnsInSql( dialect );
 	}
 }

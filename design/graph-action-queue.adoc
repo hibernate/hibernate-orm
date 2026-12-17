@@ -1,4 +1,4 @@
-:toc2:
+:toc: left
 :toclevels: 3
 :sectanchors:
 :numbered:
@@ -75,10 +75,6 @@ cycle.
 
 `org.hibernate.action.queue.internal.exec`::
 Execution of planned flush steps.
-
-`org.hibernate.action.queue.internal.audit`::
-Graph-native audit change collection and materialization of audit flush
-operations.
 
 `org.hibernate.persister.state.spi`::
 State-management contracts.  The root `StateManagement` contract describes the
@@ -261,6 +257,20 @@ operations.
 Self-executing operations should be reserved for lifecycle carriers or work that
 is not naturally batchable.
 
+The JDBC coordinator owns the active batch's lifetime. A reusable mutation
+executor must not retain a `GroupedBatch` across another executor's batch-key
+switch: that batch may already have been executed and released. HHH-21102 makes
+`MutationExecutorSingleBatched` resolve the coordinator-owned batch for statement
+access and for adding work. This is an executor ownership rule, not a new graph
+ordering or batching policy. It applies to legacy collection-history execution
+as well as any caller reusing the executor across interleaved keys.
+
+`InterleavedMutationExecutorTest` checks actual stored rows for alternating keys,
+same-key threshold/tail execution, and failure rollback. Together with
+`TemporalLegacyHistoryBatchTests`, it protects against lost current/history
+updates and duplicate open intervals. Do not infer correctness only from batch
+counts or resolver calls.
+
 == Core Concepts
 
 `FlushOperation`::
@@ -374,6 +384,13 @@ Collection contributors distinguish row-scoped and action-scoped hooks:
 
 * `contributeAdditionalInsert` is row-scoped.  Use it for one extra operation
   per inserted row, such as history-table row mirroring.
+* `contributeAdditionalDelete` augments an effective row deletion without
+  replacing the current-table operation.
+* `contributeAdditionalRemove` augments remove-all, including an unloaded
+  collection's removal.
+* `contributeAdditionalUpdate` augments one logical value or position change.
+  Its context carries the old and new row representations; intermediate temporary
+  positions used to execute a reorder are not logical history versions.
 * `contributeCollectionChange` is action-scoped.  Use it for whole-collection
   logical notifications, such as audit collection-change collection.
 * `contributeValueChange` is row-change-scoped.  Use it when a logical in-place
@@ -456,19 +473,37 @@ For graph queue support:
 * standard current-table operations still run,
 * contributors append history-table operations,
 * entity history support uses additional insert/update/delete operations,
-* collection history support uses row-scoped insertion augmentation and
-  replacement operations where needed.
+* collection history support augments insertion, row deletion, remove-all, and
+  logical value/position changes without replacing the current-table operations.
 
 History-table support is additive unless the logical operation itself must use a
 different physical current-table shape.
 Keep current-table and history-table mutation concerns distinct.
 
+HHH-21101 makes the collection history obligations explicit. Removal closes the
+old open interval; a logical value or position change closes the old interval and
+inserts its replacement. List swaps and shifts must record only the logical old
+and new positions, never temporary execution positions. Both interpreted changes
+and snapshot fallback paths must contribute this work.
+
+All old history intervals for a collection change must close before replacement
+history inserts can satisfy an open-interval restriction. The history contributor
+uses explicit execution prerequisites, not operation encounter order or ordinal
+values. Every additional history operation participates in the existing semantic
+mutation completion accounting; history failure prevents successful completion.
+Do not broaden the audit collection-change hook's lifecycle scope merely to emit
+history removal work.
+
+A bulk temporal closure is a remove-all even when implemented as SQL `UPDATE`.
+It uses the remove-all row-count expectation; row-scoped closures retain their
+per-row checks.
+
 === Audit
 
-Audit support is graph-native but transaction-oriented.
 Audit contributors collect logical entity and collection changes during flush.
-The graph audit collector merges those changes and materializes audit
-`FlushOperation` instances at transaction completion.
+Both action queues record those changes in the transaction owner's shared
+`AuditWorkQueue`, which merges them using `AuditChangeSet` and writes audit rows
+before the transaction commits.
 
 Important rules:
 
@@ -478,29 +513,25 @@ Important rules:
   participate in batching.
 * Whole-collection audit changes belong in `contributeCollectionChange`, not in
   row-level insert augmentation.
-* The collector is responsible for merging and materializing final audit work.
+* The shared work queue is responsible for merging and writing final audit work.
 
-==== Graph-Native Materialization
+==== Shared audit work
 
-The graph queue does not enqueue legacy audit work units and does not route audit
-state through the legacy `AuditWorkQueue`.
-Instead, entity and collection audit contributors emit callback-carrier
+Entity and collection audit contributors emit callback-carrier
 `FlushOperation` instances during normal decomposition.
 Those carriers run with the normal flush plan and record logical changes in the
-transaction-scoped `GraphAuditMutationCollector`.
+shared `AuditWorkQueue`.
 
-The materialization flow is:
+The recording and execution flow is:
 
 [source]
 ----
 AuditEntityMutationPlanContributor / AuditCollectionMutationPlanContributor
   -> callback carrier FlushOperation
-  -> GraphAuditMutationCollector
+  -> transaction owner's AuditWorkQueue
        -> AuditChangeSet
-       -> EntityAuditSupport / CollectionAuditSupport plans
-       -> GraphAuditMutationPlans bind plans
-       -> audit FlushOperation instances
-       -> PlanStepExecutor
+       -> EntityAuditSupport / CollectionAuditSupport
+       -> JDBC mutation executor
 ----
 
 `AuditChangeSet` is the queue-independent merged representation of audited
@@ -508,61 +539,28 @@ changes.
 It records the final logical entity or collection changes for the transaction so
 that repeated updates, delete-after-insert, and collection deltas may be folded
 before SQL is generated.
-The collector consumes the merged changes at
-`GraphBasedActionQueue.beforeTransactionCompletion()`.
+The transaction owner writes the merged changes in `beforeTransactionCommit()`,
+after ordinary completion callbacks and all participating sessions have flushed,
+but before connection release and physical commit.
+`EntityAuditSupport` and `CollectionAuditSupport` execute the audit inserts and
+validity-strategy updates through the JDBC mutation executor, preserving batching
+across collection owners.
 
-At materialization time the collector resolves the transaction changeset context
-from the session.
-For a scalar `ChangesetIdentifierSupplier`, this is just the current changeset
-identifier.
-For `ChangelogSupplier`, the session caches a full
-`ChangelogSupplier.ChangesetContext`, including:
+Audit writers obtain the changeset identifier from
+`SharedSessionContractImplementor.getCurrentChangesetIdentifier()`.
+When a changelog entity is configured, `ChangelogSupplier.generateIdentifier()`
+persists and flushes it in a shared child session, reads its identifier, and
+registers the changelog and child session directly with `AuditWorkQueue`.
+The session caches the identifier; the work queue retains the changelog and child
+session.
 
-* the changeset identifier stored in audit rows,
-* the persisted changelog entity,
-* the child session used for deferred changelog collection work.
-
-This context is captured before audit `FlushOperation` instances are created.
-The resulting audit bind plans carry the resolved changeset identifier
-explicitly.
-They should not call `getCurrentChangesetIdentifier()` during bind execution.
-That avoids the legacy inversion where resolving the id called back into the
-action queue to register changelog state.
-
-`GraphAuditMutationPlans` adapts the queue-agnostic plans exposed by
-`EntityAuditSupport` and `CollectionAuditSupport` into graph queue
-`BindPlan`/`OperationResultChecker` implementations.
-The persister-side audit support owns the reusable mutation-operation shape:
-
-* entity audit-row inserts,
-* entity transaction-end updates,
-* collection audit-row inserts,
-* collection transaction-end updates.
-
-The collector owns graph queue packaging:
-
-* choose which merged changes need which plans,
-* create one audit `FlushOperation` per row-level audit write,
-* assign stable audit operation ordinals,
-* execute the operations through `PlanStepExecutor`,
-* invoke changeset listener callbacks,
-* populate `@Changelog.ModifiedEntities`,
-* flush the changelog child session when needed.
-
-Audit operations are materialized after normal flush work has executed, so they
-generally do not need full dependency graph construction.
-There are no entity/collection cycles left to resolve in audit tables; the main
-remaining execution concern is batching compatible statements.
-Therefore graph-native audit materialization creates ordinary `FlushOperation`
-instances and executes them through `PlanStepExecutor` for grouping and JDBC
-batching, rather than feeding them back through the full graph builder/planner.
-
-Callback carriers are intentionally separate from audit writes.
-During normal flush they only collect logical audit intent.
-During before-transaction completion the collector turns the merged intent into
-actual JDBC mutations.
-This keeps audit merging transaction-scoped while still preserving graph queue
-batching for the final audit-table SQL.
+The work queue notifies entity-tracking listeners after all entity and collection
+audit writes, including the final JDBC batch, have completed.
+It then populates `@Changelog.ModifiedEntities` and flushes the changelog child
+session when that property is configured.
+The audit and history work queues clear their pending work after execution.
+The transaction owner's session reset also clears them on transaction completion,
+including rollback.
 
 == Graph Construction
 
@@ -812,6 +810,13 @@ For soft-delete, temporal, history, and audit, cover:
 * queued operations,
 * order-column/index changes,
 * remove-all and recreate paths.
+
+History collection regressions::
+`HistoryCollectionDecomposerTest` and `TemporalCollectionHistoryRepairTests`
+cover the HHH-21101 additions, dependency ordering, logical position changes,
+row/owner removal, and completion/failure behavior. Keep these alongside ordinary,
+single-table temporal, and audit controls; history coverage does not establish
+all state-management combinations.
 
 Regression tests for defaults::
 Keep a focused test proving that an unconfigured factory uses `QueueType.GRAPH`.

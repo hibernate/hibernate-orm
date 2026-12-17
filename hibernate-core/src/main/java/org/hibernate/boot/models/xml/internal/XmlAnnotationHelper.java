@@ -24,15 +24,22 @@ import org.hibernate.boot.internal.LimitedCollectionClassification;
 import org.hibernate.boot.jaxb.mapping.GenerationTiming;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbAssociationOverrideImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbAttributeOverrideImpl;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbAuditedImpl;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbAuditedTableImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbBasicMapping;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbCachingImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbCascadeTypeImpl;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbChangelogImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbCheckConstraintImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbCollectionIdImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbCollectionUserTypeImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbColumnImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbConfigurationParameterImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbConvertImpl;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbEmptyTypeImpl;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbHistoryPartitioningImpl;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbHistoryTableImpl;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbTemporalVersioningImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbCustomSqlImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbDiscriminatorColumnImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbDiscriminatorFormulaImpl;
@@ -48,6 +55,7 @@ import org.hibernate.boot.jaxb.mapping.spi.JaxbGenericIdGeneratorImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbIdClassImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbIndexImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbJoinColumnImpl;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbEntityListenerCallbackContainer;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbLifecycleCallback;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbLifecycleCallbackContainer;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbLobImpl;
@@ -65,6 +73,7 @@ import org.hibernate.boot.jaxb.mapping.spi.JaxbSynchronizedTableImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbTableGeneratorImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbTableImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbUniqueConstraintImpl;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbUpdateTimestampImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbUserTypeImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbUuidGeneratorImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbVersionImpl;
@@ -74,8 +83,10 @@ import org.hibernate.boot.models.JpaEventListenerStyle;
 import org.hibernate.boot.models.XmlAnnotations;
 import org.hibernate.boot.models.annotations.internal.AssociationOverrideJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.AssociationOverridesJpaAnnotation;
+import org.hibernate.boot.models.annotations.internal.AuditedTableAnnotation;
 import org.hibernate.boot.models.annotations.internal.AttributeOverrideJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.AttributeOverridesJpaAnnotation;
+import org.hibernate.boot.models.annotations.internal.ChangelogAnnotation;
 import org.hibernate.boot.models.annotations.internal.CheckConstraintJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.CollectionClassificationXmlAnnotation;
 import org.hibernate.boot.models.annotations.internal.CollectionIdAnnotation;
@@ -131,8 +142,12 @@ import org.hibernate.boot.models.annotations.internal.SynchronizeAnnotation;
 import org.hibernate.boot.models.annotations.internal.TableGeneratorJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.TableJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.TargetXmlAnnotation;
+import org.hibernate.boot.models.annotations.internal.HistoryPartitioningAnnotation;
+import org.hibernate.boot.models.annotations.internal.HistoryTableAnnotation;
+import org.hibernate.boot.models.annotations.internal.TemporalAnnotation;
 import org.hibernate.boot.models.annotations.internal.TemporalJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.UniqueConstraintJpaAnnotation;
+import org.hibernate.boot.models.annotations.internal.UpdateTimestampAnnotation;
 import org.hibernate.boot.models.annotations.internal.UuidGeneratorAnnotation;
 import org.hibernate.boot.models.annotations.spi.AttributeMarker;
 import org.hibernate.boot.models.annotations.spi.CustomSqlDetails;
@@ -469,28 +484,27 @@ public class XmlAnnotationHelper {
 			JaxbCascadeTypeImpl jaxbCascadeType,
 			AttributeMarker.Cascadeable cascadeable,
 			XmlDocumentContext xmlDocumentContext) {
-		if ( jaxbCascadeType == null ) {
-			return;
-		}
-
+		// the document's effective default cascade applies whether or not a <cascade/> is declared
 		final List<CascadeType> cascadeTypes = new ArrayList<>( xmlDocumentContext.getEffectiveDefaults().getDefaultCascadeTypes() );
-		if ( jaxbCascadeType.getCascadeAll() != null ) {
-			cascadeTypes.add( CascadeType.ALL );
-		}
-		if ( jaxbCascadeType.getCascadePersist() != null ) {
-			cascadeTypes.add( CascadeType.PERSIST );
-		}
-		if ( jaxbCascadeType.getCascadeMerge() != null ) {
-			cascadeTypes.add( CascadeType.MERGE );
-		}
-		if ( jaxbCascadeType.getCascadeRemove() != null ) {
-			cascadeTypes.add( CascadeType.REMOVE );
-		}
-		if ( jaxbCascadeType.getCascadeRefresh() != null ) {
-			cascadeTypes.add( CascadeType.REFRESH );
-		}
-		if ( jaxbCascadeType.getCascadeDetach() != null ) {
-			cascadeTypes.add( CascadeType.DETACH );
+		if ( jaxbCascadeType != null ) {
+			if ( jaxbCascadeType.getCascadeAll() != null ) {
+				cascadeTypes.add( CascadeType.ALL );
+			}
+			if ( jaxbCascadeType.getCascadePersist() != null ) {
+				cascadeTypes.add( CascadeType.PERSIST );
+			}
+			if ( jaxbCascadeType.getCascadeMerge() != null ) {
+				cascadeTypes.add( CascadeType.MERGE );
+			}
+			if ( jaxbCascadeType.getCascadeRemove() != null ) {
+				cascadeTypes.add( CascadeType.REMOVE );
+			}
+			if ( jaxbCascadeType.getCascadeRefresh() != null ) {
+				cascadeTypes.add( CascadeType.REFRESH );
+			}
+			if ( jaxbCascadeType.getCascadeDetach() != null ) {
+				cascadeTypes.add( CascadeType.DETACH );
+			}
 		}
 
 		if ( !cascadeTypes.isEmpty() ) {
@@ -523,6 +537,221 @@ public class XmlAnnotationHelper {
 				xmlDocumentContext.getModelBuildingContext()
 		);
 		temporalAnn.value( temporalType );
+	}
+
+	/**
+	 * Handle {@code <temporal-versioning/>} ({@link org.hibernate.annotations.Temporal}) and its
+	 * nested {@code <history-partitioning/>} / {@code <history-table/>}
+	 * ({@link org.hibernate.annotations.Temporal.HistoryPartitioning} /
+	 * {@link org.hibernate.annotations.Temporal.HistoryTable}) for both entity and collection targets.
+	 */
+	public static void applyTemporalVersioning(
+			JaxbTemporalVersioningImpl jaxbTemporal,
+			MutableAnnotationTarget target,
+			XmlDocumentContext xmlDocumentContext) {
+		if ( jaxbTemporal == null ) {
+			return;
+		}
+
+		final TemporalAnnotation temporalAnn = (TemporalAnnotation) target.applyAnnotationUsage(
+				HibernateAnnotations.TEMPORAL,
+				xmlDocumentContext.getModelBuildingContext()
+		);
+		if ( isNotEmpty( jaxbTemporal.getRowStart() ) ) {
+			temporalAnn.setRowStart( jaxbTemporal.getRowStart() );
+		}
+		if ( isNotEmpty( jaxbTemporal.getRowEnd() ) ) {
+			temporalAnn.setRowEnd( jaxbTemporal.getRowEnd() );
+		}
+		if ( jaxbTemporal.getSecondPrecision() != null ) {
+			temporalAnn.setSecondPrecision( jaxbTemporal.getSecondPrecision() );
+		}
+
+		final JaxbHistoryPartitioningImpl jaxbPartitioning = jaxbTemporal.getHistoryPartitioning();
+		if ( jaxbPartitioning != null ) {
+			final HistoryPartitioningAnnotation partitioningAnn =
+					(HistoryPartitioningAnnotation) target.applyAnnotationUsage(
+							HibernateAnnotations.TEMPORAL_HISTORY_PARTITIONING,
+							xmlDocumentContext.getModelBuildingContext()
+					);
+			if ( isNotEmpty( jaxbPartitioning.getCurrentPartition() ) ) {
+				partitioningAnn.currentPartition( jaxbPartitioning.getCurrentPartition() );
+			}
+			if ( isNotEmpty( jaxbPartitioning.getHistoryPartition() ) ) {
+				partitioningAnn.historyPartition( jaxbPartitioning.getHistoryPartition() );
+			}
+		}
+
+		final JaxbHistoryTableImpl jaxbHistoryTable = jaxbTemporal.getHistoryTable();
+		if ( jaxbHistoryTable != null ) {
+			final HistoryTableAnnotation historyTableAnn =
+					(HistoryTableAnnotation) target.applyAnnotationUsage(
+							HibernateAnnotations.TEMPORAL_HISTORY_TABLE,
+							xmlDocumentContext.getModelBuildingContext()
+					);
+			if ( isNotEmpty( jaxbHistoryTable.getName() ) ) {
+				historyTableAnn.name( jaxbHistoryTable.getName() );
+			}
+		}
+	}
+
+	/**
+	 * Handle {@code <exclude-from-temporal-versioning/>} ({@link org.hibernate.annotations.Temporal.Excluded}):
+	 * marks the attribute as excluded from the owning entity's temporal versioning.
+	 */
+	public static void applyExcludeFromTemporalVersioning(
+			JaxbEmptyTypeImpl jaxbExcludeFromTemporalVersioning,
+			MutableAnnotationTarget target,
+			XmlDocumentContext xmlDocumentContext) {
+		if ( jaxbExcludeFromTemporalVersioning == null ) {
+			return;
+		}
+
+		target.applyAnnotationUsage(
+				HibernateAnnotations.TEMPORAL_EXCLUDED,
+				xmlDocumentContext.getModelBuildingContext()
+		);
+	}
+
+	/**
+	 * Handle {@code <audited/>} ({@link org.hibernate.annotations.Audited}) and its nested
+	 * {@code <audited-table/>} ({@link org.hibernate.annotations.Audited.Table}) for both entity
+	 * and collection targets.
+	 */
+	public static void applyAudited(
+			JaxbAuditedImpl jaxbAudited,
+			MutableAnnotationTarget target,
+			XmlDocumentContext xmlDocumentContext) {
+		if ( jaxbAudited == null ) {
+			return;
+		}
+
+		target.applyAnnotationUsage(
+				HibernateAnnotations.AUDITED,
+				xmlDocumentContext.getModelBuildingContext()
+		);
+
+		final JaxbAuditedTableImpl jaxbAuditedTable = jaxbAudited.getAuditedTable();
+		if ( jaxbAuditedTable != null ) {
+			final AuditedTableAnnotation auditedTableAnn =
+					(AuditedTableAnnotation) target.applyAnnotationUsage(
+							HibernateAnnotations.AUDITED_TABLE,
+							xmlDocumentContext.getModelBuildingContext()
+					);
+			if ( isNotEmpty( jaxbAuditedTable.getName() ) ) {
+				auditedTableAnn.name( jaxbAuditedTable.getName() );
+			}
+			if ( isNotEmpty( jaxbAuditedTable.getSchema() ) ) {
+				auditedTableAnn.schema( jaxbAuditedTable.getSchema() );
+			}
+			if ( isNotEmpty( jaxbAuditedTable.getCatalog() ) ) {
+				auditedTableAnn.catalog( jaxbAuditedTable.getCatalog() );
+			}
+			if ( isNotEmpty( jaxbAuditedTable.getChangesetIdColumn() ) ) {
+				auditedTableAnn.changesetIdColumn( jaxbAuditedTable.getChangesetIdColumn() );
+			}
+			if ( isNotEmpty( jaxbAuditedTable.getModificationTypeColumn() ) ) {
+				auditedTableAnn.modificationTypeColumn( jaxbAuditedTable.getModificationTypeColumn() );
+			}
+			if ( isNotEmpty( jaxbAuditedTable.getInvalidatingChangesetIdColumn() ) ) {
+				auditedTableAnn.invalidatingChangesetIdColumn( jaxbAuditedTable.getInvalidatingChangesetIdColumn() );
+			}
+		}
+	}
+
+	/**
+	 * Handle {@code <exclude-from-auditing/>} ({@link org.hibernate.annotations.Audited.Excluded}):
+	 * marks the attribute as excluded from the owning entity's auditing.
+	 */
+	public static void applyExcludeFromAuditing(
+			JaxbEmptyTypeImpl jaxbExcludeFromAuditing,
+			MutableAnnotationTarget target,
+			XmlDocumentContext xmlDocumentContext) {
+		if ( jaxbExcludeFromAuditing == null ) {
+			return;
+		}
+
+		target.applyAnnotationUsage(
+				HibernateAnnotations.AUDITED_EXCLUDED,
+				xmlDocumentContext.getModelBuildingContext()
+		);
+	}
+
+	/**
+	 * Handle {@code <changelog/>} ({@link org.hibernate.annotations.Changelog}): marks the
+	 * entity as the changelog entity for audit logging.
+	 */
+	@SuppressWarnings("unchecked")
+	public static void applyChangelog(
+			JaxbChangelogImpl jaxbChangelog,
+			MutableAnnotationTarget target,
+			XmlDocumentContext xmlDocumentContext) {
+		if ( jaxbChangelog == null ) {
+			return;
+		}
+
+		final ChangelogAnnotation changelogAnn = (ChangelogAnnotation) target.applyAnnotationUsage(
+				HibernateAnnotations.CHANGELOG,
+				xmlDocumentContext.getModelBuildingContext()
+		);
+		if ( isNotEmpty( jaxbChangelog.getListener() ) ) {
+			final Class<?> listenerClass = resolveJavaType( jaxbChangelog.getListener(), xmlDocumentContext ).toJavaClass();
+			changelogAnn.setListener( (Class<? extends org.hibernate.audit.ChangesetListener>) listenerClass );
+		}
+	}
+
+	/**
+	 * Handle {@code <changeset-id/>} ({@link org.hibernate.annotations.Changelog.ChangesetId}):
+	 * marks the id as the changeset identifier of a {@code @Changelog} entity.
+	 */
+	public static void applyChangesetId(
+			JaxbEmptyTypeImpl jaxbChangesetId,
+			MutableAnnotationTarget target,
+			XmlDocumentContext xmlDocumentContext) {
+		if ( jaxbChangesetId == null ) {
+			return;
+		}
+
+		target.applyAnnotationUsage(
+				HibernateAnnotations.CHANGELOG_CHANGESET_ID,
+				xmlDocumentContext.getModelBuildingContext()
+		);
+	}
+
+	/**
+	 * Handle {@code <changelog-timestamp/>} ({@link org.hibernate.annotations.Changelog.Timestamp}):
+	 * marks the property as the timestamp of a {@code @Changelog} entity.
+	 */
+	public static void applyChangelogTimestamp(
+			JaxbEmptyTypeImpl jaxbChangelogTimestamp,
+			MutableAnnotationTarget target,
+			XmlDocumentContext xmlDocumentContext) {
+		if ( jaxbChangelogTimestamp == null ) {
+			return;
+		}
+
+		target.applyAnnotationUsage(
+				HibernateAnnotations.CHANGELOG_TIMESTAMP,
+				xmlDocumentContext.getModelBuildingContext()
+		);
+	}
+
+	/**
+	 * Handle {@code <changelog-modified-entities/>} ({@link org.hibernate.annotations.Changelog.ModifiedEntities}):
+	 * marks the collection as the modified-entities property of a {@code @Changelog} entity.
+	 */
+	public static void applyModifiedEntities(
+			JaxbEmptyTypeImpl jaxbModifiedEntities,
+			MutableAnnotationTarget target,
+			XmlDocumentContext xmlDocumentContext) {
+		if ( jaxbModifiedEntities == null ) {
+			return;
+		}
+
+		target.applyAnnotationUsage(
+				HibernateAnnotations.CHANGELOG_MODIFIED_ENTITIES,
+				xmlDocumentContext.getModelBuildingContext()
+		);
 	}
 
 	public static void applyLob(JaxbLobImpl jaxbLob, MutableMemberDetails memberDetails, XmlDocumentContext xmlDocumentContext) {
@@ -1532,12 +1761,7 @@ public class XmlAnnotationHelper {
 		for ( int i = 0; i < entityListenerContainer.getEntityListeners().size(); i++ ) {
 			final JaxbEntityListenerImpl jaxbEntityListener = entityListenerContainer.getEntityListeners().get( i );
 			final MutableClassDetails entityListenerClass = xmlDocumentContext.resolveJavaType( jaxbEntityListener.getClazz() );
-			applyLifecycleCallbacks(
-					jaxbEntityListener,
-					JpaEventListenerStyle.LISTENER,
-					entityListenerClass,
-					xmlDocumentContext
-			);
+			applyEntityListenerCallbacks( jaxbEntityListener, entityListenerClass, xmlDocumentContext );
 
 			// todo (7.0) : need to make sure we look up the ClassDetails later when applying listeners; the *Class* won't be correct
 			listeners[i] = entityListenerClass.toJavaClass();
@@ -1556,6 +1780,63 @@ public class XmlAnnotationHelper {
 		applyLifecycleCallback( lifecycleCallbackContainer.getPreUpdate(), callbackType, JpaAnnotations.PRE_UPDATE, classDetails, xmlDocumentContext );
 		applyLifecycleCallback( lifecycleCallbackContainer.getPostUpdate(), callbackType, JpaAnnotations.POST_UPDATE, classDetails, xmlDocumentContext );
 		applyLifecycleCallback( lifecycleCallbackContainer.getPostLoad(), callbackType, JpaAnnotations.POST_LOAD, classDetails, xmlDocumentContext );
+		applyLifecycleCallback( lifecycleCallbackContainer.getPreMerge(), callbackType, JpaAnnotations.PRE_MERGE, classDetails, xmlDocumentContext );
+		applyLifecycleCallback( lifecycleCallbackContainer.getPreInsert(), callbackType, JpaAnnotations.PRE_INSERT, classDetails, xmlDocumentContext );
+		applyLifecycleCallback( lifecycleCallbackContainer.getPostInsert(), callbackType, JpaAnnotations.POST_INSERT, classDetails, xmlDocumentContext );
+		applyLifecycleCallback( lifecycleCallbackContainer.getPreUpsert(), callbackType, JpaAnnotations.PRE_UPSERT, classDetails, xmlDocumentContext );
+		applyLifecycleCallback( lifecycleCallbackContainer.getPostUpsert(), callbackType, JpaAnnotations.POST_UPSERT, classDetails, xmlDocumentContext );
+		applyLifecycleCallback( lifecycleCallbackContainer.getPreDelete(), callbackType, JpaAnnotations.PRE_DELETE, classDetails, xmlDocumentContext );
+		applyLifecycleCallback( lifecycleCallbackContainer.getPostDelete(), callbackType, JpaAnnotations.POST_DELETE, classDetails, xmlDocumentContext );
+	}
+
+	static void applyEntityListenerCallbacks(
+			JaxbEntityListenerCallbackContainer container,
+			MutableClassDetails classDetails,
+			XmlDocumentContext xmlDocumentContext) {
+		applyListenerCallbacks( container.getPrePersist(), JpaAnnotations.PRE_PERSIST, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPostPersist(), JpaAnnotations.POST_PERSIST, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPreRemove(), JpaAnnotations.PRE_REMOVE, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPostRemove(), JpaAnnotations.POST_REMOVE, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPreUpdate(), JpaAnnotations.PRE_UPDATE, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPostUpdate(), JpaAnnotations.POST_UPDATE, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPostLoad(), JpaAnnotations.POST_LOAD, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPreMerge(), JpaAnnotations.PRE_MERGE, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPreInsert(), JpaAnnotations.PRE_INSERT, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPostInsert(), JpaAnnotations.POST_INSERT, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPreUpsert(), JpaAnnotations.PRE_UPSERT, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPostUpsert(), JpaAnnotations.POST_UPSERT, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPreDelete(), JpaAnnotations.PRE_DELETE, classDetails, xmlDocumentContext );
+		applyListenerCallbacks( container.getPostDelete(), JpaAnnotations.POST_DELETE, classDetails, xmlDocumentContext );
+	}
+
+	/// Entity listeners may overload a callback method name with different parameter
+	/// types, so every same-named method with a valid signature is annotated; the
+	/// one-per-event-and-parameter-type rule is enforced when the handler is built.
+	private static <A extends Annotation> void applyListenerCallbacks(
+			List<? extends JaxbLifecycleCallback> lifecycleCallbacks,
+			AnnotationDescriptor<A> annotationDescriptor,
+			MutableClassDetails classDetails,
+			XmlDocumentContext xmlDocumentContext) {
+		for ( var lifecycleCallback : lifecycleCallbacks ) {
+			boolean applied = false;
+			for ( MethodDetails method : classDetails.getMethods() ) {
+				if ( method.getName().equals( lifecycleCallback.getMethodName() )
+					&& LifecycleEventHandler.matchesSignature( JpaEventListenerStyle.LISTENER, method ) ) {
+					( (MutableMemberDetails) method ).applyAnnotationUsage(
+							annotationDescriptor,
+							xmlDocumentContext.getModelBuildingContext()
+					);
+					applied = true;
+				}
+			}
+			if ( !applied ) {
+				throw new AnnotationException( String.format(
+						"Lifecycle callback method not found - %s (%s)",
+						lifecycleCallback.getMethodName(),
+						classDetails.getName()
+				) );
+			}
+		}
 	}
 
 	private static <A extends Annotation> void applyLifecycleCallback(
@@ -1905,6 +2186,9 @@ public class XmlAnnotationHelper {
 			final JaxbIndexImpl jaxbIndex = jaxbIndexes.get( i );
 			index.columnList( jaxbIndex.getColumnList() );
 			applyOptionalString( jaxbIndex.getName(), index::name );
+			applyOptionalString( jaxbIndex.getType(), index::type );
+			applyOptionalString( jaxbIndex.getUsing(), index::using );
+			applyOptionalString( jaxbIndex.getOptions(), index::options );
 			if ( jaxbIndex.isUnique() != null ) {
 				index.unique( jaxbIndex.isUnique() );
 			}
@@ -1918,8 +2202,11 @@ public class XmlAnnotationHelper {
 			JaxbEntityImpl jaxbEntity,
 			MutableClassDetails classDetails,
 			XmlDocumentContext xmlDocumentContext) {
-		List<JaxbPrimaryKeyJoinColumnImpl> jaxbColumns = jaxbEntity.getPrimaryKeyJoinColumns();
-		if ( isEmpty( jaxbColumns ) ) {
+		final List<JaxbPrimaryKeyJoinColumnImpl> jaxbColumns = jaxbEntity.getPrimaryKeyJoinColumns();
+		// A <primary-key-foreign-key/> without any <primary-key-join-column/> becomes an empty container
+		//   @PrimaryKeyJoinColumns(value = {}, foreignKey = @ForeignKey(...))
+		// which JPA allows in order to specify the foreign key while defaulting the join columns.
+		if ( jaxbColumns.isEmpty() && jaxbEntity.getPrimaryKeyForeignKey() == null ) {
 			return;
 		}
 
@@ -1938,6 +2225,16 @@ public class XmlAnnotationHelper {
 			columns[i] = column;
 		}
 		columnsAnn.value( columns );
+		// the entity's <primary-key-foreign-key/> (FK from the subclass table to the superclass table)
+		// is applied to the class as
+		//   @PrimaryKeyJoinColumns(value = { ... }, foreignKey = @ForeignKey(name = ..., value = ...))
+		// There is no @PrimaryKeyForeignKey annotation, PrimaryKeyJoinColumns#foreignKey carries it instead.
+		if ( jaxbEntity.getPrimaryKeyForeignKey() != null ) {
+			columnsAnn.foreignKey( ForeignKeyProcessing.createNestedForeignKeyAnnotation(
+					jaxbEntity.getPrimaryKeyForeignKey(),
+					xmlDocumentContext
+			) );
+		}
 	}
 
 	public static void applyOnDelete(
@@ -1982,6 +2279,7 @@ public class XmlAnnotationHelper {
 			CommonAttributeProcessing.applyAccess( accessType, memberDetails, xmlDocumentContext );
 			CommonAttributeProcessing.applyAttributeAccessor( version, memberDetails, xmlDocumentContext );
 			XmlAnnotationHelper.applyTemporal( version.getTemporal(), memberDetails, xmlDocumentContext );
+			XmlAnnotationHelper.applyUpdateTimestamp( version.getUpdateTimestamp(), memberDetails, xmlDocumentContext );
 			if ( version.getColumn() != null ) {
 				final ColumnJpaAnnotation columnAnn = (ColumnJpaAnnotation) memberDetails.applyAnnotationUsage(
 						JpaAnnotations.COLUMN,
@@ -1990,6 +2288,23 @@ public class XmlAnnotationHelper {
 				columnAnn.apply( version.getColumn(), xmlDocumentContext );
 				XmlAnnotationHelper.applyColumnTransformation( version.getColumn(), memberDetails, xmlDocumentContext );
 			}
+		}
+	}
+
+	public static void applyUpdateTimestamp(
+			JaxbUpdateTimestampImpl updateTimestamp,
+			MutableMemberDetails memberDetails,
+			XmlDocumentContext xmlDocumentContext) {
+		if ( updateTimestamp == null ) {
+			return;
+		}
+
+		final UpdateTimestampAnnotation updateTimestampAnn = (UpdateTimestampAnnotation) memberDetails.applyAnnotationUsage(
+				HibernateAnnotations.UPDATE_TIMESTAMP,
+				xmlDocumentContext.getModelBuildingContext()
+		);
+		if ( updateTimestamp.getSource() != null ) {
+			updateTimestampAnn.source( updateTimestamp.getSource() );
 		}
 	}
 

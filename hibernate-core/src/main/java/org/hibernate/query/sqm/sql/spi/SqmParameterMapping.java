@@ -27,6 +27,17 @@ public interface SqmParameterMapping {
 	@Nullable
 	QueryParameterImplementor<?> getQueryParameter(SqmParameter<?> sqmParameter);
 
+	/// Record a choice of comparison key that depends on the current binding.
+	default void registerAssociationKeyAccess(AssociationKeyAccess access) {
+	}
+
+	/// Whether the unique key referenced by an association must always be
+	/// looked up by identifier, and never read from the entity bound to a
+	/// parameter, so that the translation does not depend on the binding.
+	default boolean lookupAssociationKeys() {
+		return false;
+	}
+
 	/// Register an SQM parameter produced by expanding a multi-valued binding.
 	void addExpansion(
 			QueryParameterImplementor<?> queryParameter,

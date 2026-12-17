@@ -12,6 +12,7 @@ import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTar
 import org.hibernate.audit.AuditStrategy;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.AuditMapping;
+import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.internal.OneToManyCollectionPart;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
@@ -21,6 +22,7 @@ import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilderStandard;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
+import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 
 import static org.hibernate.audit.AuditStrategy.VALIDITY;
 import static org.hibernate.sql.model.internal.MutationOperationGroupFactory.singleOperation;
@@ -65,7 +67,9 @@ public final class AuditCollectionHelper {
 		this.elementColumnIsSettable = elementColumnIsSettable;
 		this.indexIncrementer = indexIncrementer;
 		final String collectionTableName = mutationTarget.getCollectionTableMapping().getTableName();
-		this.auditTableMapping = new CollectionTableMapping(
+		// No row count is expected: the update which ends a row matches no row for a new
+		// index or element, and two rows where an earlier version left a deletion row open.
+		this.auditTableMapping = CollectionTableMapping.auxiliary(
 				mutationTarget.getCollectionTableMapping(),
 				auditMapping.resolveTableName( collectionTableName )
 		);
@@ -79,7 +83,12 @@ public final class AuditCollectionHelper {
 				sessionFactory.getChangesetCoordinator()
 						.useServerTimestamp( dialect );
 		this.currentTimestampFunctionName = useServerTransactionTimestamps
-				? dialect.getCurrentTemporalSupport().currentTimestamp()
+				? TemporalPreservationGuard.currentInstantExpression(
+						dialect,
+						changesetIdMapping.getJdbcMapping(),
+						sessionFactory.getSessionFactoryOptions().isTemporalPreservationEnabled(),
+						"the changeset of " + collectionTableName
+				)
 				: null;
 	}
 
@@ -90,6 +99,25 @@ public final class AuditCollectionHelper {
 
 	boolean useServerTransactionTimestamps() {
 		return useServerTransactionTimestamps;
+	}
+
+	/**
+	 * An indexed element collection identifies a slot by owner and index/key,
+	 * independently of the value stored in that slot.
+	 */
+	static boolean isIndexedElementCollection(PluralAttributeMapping attributeMapping) {
+		final var indexDescriptor = attributeMapping.getIndexDescriptor();
+		if ( indexDescriptor == null
+				|| attributeMapping.getIndexMetadata().getIndexPropertyName() != null
+				|| attributeMapping.getCollectionDescriptor().getElementType().isAssociationType() ) {
+			return false;
+		}
+		for ( int i = 0; i < indexDescriptor.getJdbcTypeCount(); i++ ) {
+			if ( indexDescriptor.getSelectable( i ).isFormula() ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	@Nullable
@@ -183,7 +211,7 @@ public final class AuditCollectionHelper {
 			updateBuilder.addValueColumn( "?", transactionEndMapping );
 		}
 
-		// WHERE: same identity columns as the INSERT (key + index/identifier + element)
+		// Indexed element collections match the slot; other collections also match the element.
 		attributeMapping.getKeyDescriptor()
 				.getKeyPart()
 				.forEachSelectable( (index, selectable) -> updateBuilder.addKeyRestrictionBinding( selectable ) );
@@ -205,7 +233,7 @@ public final class AuditCollectionHelper {
 					.getIdentifierMapping()
 					.forEachSelectable( (index, selectable) -> updateBuilder.addKeyRestrictionBinding( selectable ) );
 		}
-		else {
+		else if ( !isIndexedElementCollection( attributeMapping ) ) {
 			elementDescriptor.forEachSelectable( (index, selectable) -> updateBuilder.addKeyRestrictionBinding( selectable ) );
 		}
 

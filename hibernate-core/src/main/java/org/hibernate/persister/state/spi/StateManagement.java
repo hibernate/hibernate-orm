@@ -8,7 +8,6 @@ import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.metamodel.mapping.AuxiliaryMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
-import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.state.internal.AuditStateManagement;
 import org.hibernate.persister.state.internal.HistoryStateManagement;
@@ -58,11 +57,10 @@ public interface StateManagement {
 	/// behavior is exposed separately through
 	/// [org.hibernate.metamodel.mapping.LegacyAuxiliaryMutationSupport].
 	@Nullable
-	@org.hibernate.Internal
 	AuxiliaryMapping createAuxiliaryMapping(
 			@Nonnull EntityPersister persister,
 			@Nonnull RootClass bootDescriptor,
-			@Nonnull MappingModelCreationProcess creationProcess);
+			@Nonnull AuxiliaryMappingCreationContext creationContext);
 
 	/// Creates the auxiliary collection mapping required by this
 	/// state-management strategy, or `null` when the collection does not need
@@ -72,11 +70,36 @@ public interface StateManagement {
 	/// behavior is exposed separately through
 	/// [org.hibernate.metamodel.mapping.LegacyAuxiliaryMutationSupport].
 	@Nullable
-	@org.hibernate.Internal
 	AuxiliaryMapping createAuxiliaryMapping(
 			@Nonnull PluralAttributeMapping pluralAttributeMapping,
 			@Nonnull Collection bootDescriptor,
-			@Nonnull MappingModelCreationProcess creationProcess);
+			@Nonnull AuxiliaryMappingCreationContext creationContext);
+
+	/// Contributes the restrictions by which an `UPDATE` or `DELETE` locates
+	/// the row of an instance of the given entity, in addition to the identifier
+	/// of the instance. The restrictions are applied by both action queues to
+	/// every statement which updates or deletes the row.
+	///
+	/// A state management strategy which keeps more than one row for a given
+	/// identifier in a table of the entity should contribute the restrictions
+	/// which distinguish the current row of an instance. A strategy which
+	/// maintains rows of an auxiliary table, such as a history table or an
+	/// audit log table, should contribute the restrictions which distinguish
+	/// the row it updates there.
+	///
+	/// This method is called after the mapping model of the entity is created.
+	///
+	/// @param persister the entity, which might be a subclass of the entity
+	///                  to which this strategy was assigned
+	/// @param restrictions collects the restrictions
+	///
+	/// @see org.hibernate.persister.entity.mutation.RowLocator
+	///
+	/// @since 8.0
+	default void contributeRowRestrictions(
+			@Nonnull EntityPersister persister,
+			@Nonnull RowRestrictionCollector restrictions) {
+	}
 
 	/// Provides the graph action-queue integration for this state-management
 	/// strategy.

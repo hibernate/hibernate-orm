@@ -1,6 +1,6 @@
 services:
   mysql:
-    image: ${MYSQL_IMAGE:-docker.io/library/mysql:26.7@sha256:66aec17cd21a956029b83f083b813073859e8355dc1a00e55df6ba02f0e32345}
+    image: ${MYSQL_IMAGE:-docker.io/library/mysql:26.10@sha256:93c94e990e630c23f5ad4858b2c0484db7679c931b5cde924783c0cdc312223e}
     container_name: mysql
     environment:
       MYSQL_USER: hibernate_orm_test

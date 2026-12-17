@@ -3,7 +3,6 @@ package org.hibernate.action.queue.spi;
 import org.hibernate.HibernateException;
 import org.hibernate.Incubating;
 import org.hibernate.PropertyValueException;
-import org.hibernate.Session;
 import org.hibernate.action.internal.BulkOperationCleanupAction;
 import org.hibernate.action.internal.EntityDeleteAction;
 import org.hibernate.action.internal.EntityIdentityInsertAction;
@@ -195,16 +194,6 @@ public interface ActionQueue extends TransactionCompletionCallbacks {
 
 	/// Execute actions before transaction completion.
 	void beforeTransactionCompletion();
-
-	/// Record the changelog context generated while binding legacy audit mutations.
-	///
-	/// @apiNote This hook exists for [org.hibernate.engine.spi.ActionQueueLegacy], whose audit work queue
-	/// receives changelog context as a side effect of resolving the current changeset id. The graph
-	/// queue resolves changelog context directly from the session and ignores this callback.
-	///
-	/// @param changelog The changelog entity instance
-	/// @param changesetSession The child session used to persist the changelog entity
-	void setAuditChangesetContext(Object changelog, Session changesetSession);
 
 	/// Execute actions after transaction completion.
 	///

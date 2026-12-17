@@ -7,7 +7,8 @@ import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.TemporalMapping;
-import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
+import org.hibernate.persister.state.spi.RowRestrictionCollector;
 import org.hibernate.metamodel.mapping.internal.TemporalMappingImpl;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.collection.mutation.UpdateRowsCoordinator;
@@ -29,6 +30,7 @@ import org.hibernate.persister.entity.mutation.UpdateCoordinatorTemporal;
 import org.hibernate.persister.state.spi.StateManagementGraphIntegration;
 import org.hibernate.temporal.TemporalTableStrategy;
 
+import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getTableIdentifierExpression;
 
 /**
@@ -58,6 +60,14 @@ public final class TemporalStateManagement extends AbstractStateManagement {
 	};
 
 	private TemporalStateManagement() {
+	}
+
+	@Override
+	public void contributeRowRestrictions(
+			@Nonnull EntityPersister persister,
+			@Nonnull RowRestrictionCollector restrictions) {
+		// the current row of an instance is the row whose period of validity has not ended
+		restrictions.addNullRestriction( castNonNull( persister.getTemporalMapping() ).getEndingColumnMapping() );
 	}
 
 
@@ -121,7 +131,7 @@ public final class TemporalStateManagement extends AbstractStateManagement {
 	public TemporalMapping createAuxiliaryMapping(
 			@Nonnull EntityPersister persister,
 			@Nonnull RootClass rootClass,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		final var temporalTable = rootClass.getAuxiliaryTable();
 		final String tableName = temporalTable == null
 				? persister.getIdentifierTableName()
@@ -135,7 +145,7 @@ public final class TemporalStateManagement extends AbstractStateManagement {
 	public TemporalMapping createAuxiliaryMapping(
 			@Nonnull PluralAttributeMapping pluralAttributeMapping,
 			@Nonnull Collection bootDescriptor,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		final var temporalTable = bootDescriptor.getAuxiliaryTable();
 		final String tableName = temporalTable == null
 				? pluralAttributeMapping.getSeparateCollectionTable()

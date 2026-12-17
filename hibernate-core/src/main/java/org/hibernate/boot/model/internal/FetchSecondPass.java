@@ -2,8 +2,11 @@ package org.hibernate.boot.model.internal;
 
 import java.util.Map;
 
+import jakarta.persistence.FetchType;
+
 import org.hibernate.AnnotationException;
 import org.hibernate.MappingException;
+import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.FetchProfileOverride;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.boot.spi.SecondPass;
@@ -41,6 +44,14 @@ public class FetchSecondPass implements SecondPass {
 			throw new AnnotationException(
 					"Property '" + qualify( propertyHolder.getPath(), propertyName )
 							+ "' refers to an unknown fetch profile named '" + profileName + "'"
+			);
+		}
+
+		if ( fetch.fetch() == FetchType.LAZY && fetch.mode() == FetchMode.NESTED ) {
+			throw new AnnotationException(
+					"Property '" + qualify( propertyHolder.getPath(), propertyName )
+							+ "' has a '@FetchProfileOverride' with 'fetch=LAZY' and 'mode=NESTED'"
+							+ " (nested fetching is eager by nature)"
 			);
 		}
 

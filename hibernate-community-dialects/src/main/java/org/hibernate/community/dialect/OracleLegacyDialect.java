@@ -1,5 +1,7 @@
 package org.hibernate.community.dialect;
 
+import org.hibernate.dialect.temporal.spi.DelegatingTemporalTableSupport;
+import org.hibernate.dialect.temporal.spi.TemporalTableSupport;
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
 
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
@@ -57,6 +59,7 @@ import org.hibernate.dialect.rowid.spi.RowIdSupport;
 import org.hibernate.dialect.rowid.spi.RowIdSupports;
 import org.hibernate.dialect.schema.spi.ExistenceCheckPlacement;
 import org.hibernate.dialect.sql.ast.spi.DmlTargetColumnQualifierSupport;
+import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
 import org.hibernate.dialect.jdbc.spi.OracleServerConfiguration;
 import org.hibernate.dialect.jdbc.spi.ParameterLimits;
 import org.hibernate.dialect.temptable.spi.TemporaryTableStrategies;
@@ -616,6 +619,12 @@ public class OracleLegacyDialect extends Dialect implements CurrentTemporalSuppo
 			case CLOB:
 				// Oracle doesn't like casting to clob
 				return "to_clob(?1)";
+			case NCLOB:
+				// Oracle doesn't like casting to nclob
+				return "to_nclob(?1)";
+			case BLOB:
+				// Oracle doesn't like casting to blob
+				return "to_blob(?1)";
 			case DATE:
 				if ( from == CastType.STRING ) {
 					return "to_date(?1,'YYYY-MM-DD')";
@@ -915,6 +924,17 @@ public class OracleLegacyDialect extends Dialect implements CurrentTemporalSuppo
 
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
+	public TemporalTableSupport getTemporalTableSupport() {
+		return new DelegatingTemporalTableSupport( super.getTemporalTableSupport() ) {
+			@Override
+			public JdbcType getInstantAuditKeyJdbcType(JdbcType preferredType) {
+				return OracleJdbcTypes.instantAuditKeyType( preferredType, getTimeZoneSupport() );
+			}
+		};
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
 	public TimeZoneSupport getTimeZoneSupport() {
 		return getVersion().isSameOrAfter( 9 ) ? TimeZoneSupport.NATIVE : TimeZoneSupport.NONE;
 	}
@@ -1040,6 +1060,13 @@ public class OracleLegacyDialect extends Dialect implements CurrentTemporalSuppo
 		super.contributeTypes( typeContributions, serviceRegistry );
 
 		typeContributions.contributeJdbcType( OracleJdbcTypes.booleanType() );
+		// Values exceeding the maximum VARCHAR2 bind size must be bound as LOB
+		typeContributions.contributeJdbcType( OracleJdbcTypes.clob() );
+		typeContributions.contributeJdbcType( OracleJdbcTypes.nclob() );
+		final var lobJdbcTypeRegistry = typeContributions.getTypeConfiguration().getJdbcTypeRegistry();
+		lobJdbcTypeRegistry.addDescriptor( SqlTypes.MATERIALIZED_CLOB, OracleJdbcTypes.materializedClob() );
+		lobJdbcTypeRegistry.addDescriptor( SqlTypes.MATERIALIZED_NCLOB, OracleJdbcTypes.materializedNClob() );
+		lobJdbcTypeRegistry.addDescriptor( SqlTypes.MATERIALIZED_BLOB, OracleJdbcTypes.materializedBlob() );
 		typeContributions.contributeJdbcType( OracleJdbcTypes.xml() );
 		if ( OracleJdbcTypes.isDriverUsable( serviceRegistry ) ) {
 			typeContributions.contributeJdbcType( OracleJdbcTypes.driverStruct( serviceRegistry ) );
@@ -1057,9 +1084,9 @@ public class OracleLegacyDialect extends Dialect implements CurrentTemporalSuppo
 					false
 			);
 
-			BlobJdbcType descriptor = preferLong ?
+			JdbcType descriptor = preferLong ?
 					BlobJdbcType.PRIMITIVE_ARRAY_BINDING :
-					BlobJdbcType.DEFAULT;
+					OracleJdbcTypes.blob();
 
 			typeContributions.contributeJdbcType( descriptor );
 
@@ -1175,6 +1202,12 @@ public class OracleLegacyDialect extends Dialect implements CurrentTemporalSuppo
 			schemaDropSupport = new SchemaDropSupport( List.of(), ConstraintDropMode.IMPLICIT, " cascade constraints" );
 		}
 		return schemaDropSupport;
+	}
+
+	@Override
+	public boolean supports(InsertSelectExecution execution) {
+		// The Oracle driver appends a RETURNING clause, which Oracle rejects on INSERT ... SELECT.
+		return execution != InsertSelectExecution.GENERATED_KEYS && super.supports( execution );
 	}
 
 	@Override

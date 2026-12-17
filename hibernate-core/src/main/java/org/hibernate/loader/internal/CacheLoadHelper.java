@@ -16,16 +16,21 @@ import org.hibernate.cache.spi.entry.StandardCacheEntryImpl;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.EntityKey;
+import org.hibernate.engine.spi.ManagedEntity;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.engine.spi.Status;
 import org.hibernate.event.spi.LoadEventListener;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.property.access.spi.PropertyValueAccessor;
 import org.hibernate.type.Type;
 import org.hibernate.type.TypeHelper;
 
+import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
+import static org.hibernate.engine.internal.CacheHelper.canUseCollectionCache;
 import static org.hibernate.engine.internal.CacheHelper.fromSharedCache;
 import static org.hibernate.engine.internal.CacheHelper.readingFromCache;
+import static org.hibernate.engine.internal.CacheHelper.readsHistory;
 import static org.hibernate.engine.internal.CacheHelper.usingCache;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asPersistentAttributeInterceptable;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isManagedEntity;
@@ -136,7 +141,8 @@ public class CacheLoadHelper {
 				source.getCacheMode().isGetEnabled()
 						&& lockMode.lessThan( LockMode.READ )
 						&& !persister.hasSqlRestrictedAssociations()
-						&& !persister.isAffectedByEnabledFiltersForCache( source.getLoadQueryInfluencers() );
+						&& !persister.isAffectedByEnabledFiltersForCache( source.getLoadQueryInfluencers() )
+						&& !readsHistory( source, persister );
 		if ( useCache ) {
 			final Object cacheEntry = readingFromCache(
 					persister,
@@ -230,6 +236,10 @@ public class CacheLoadHelper {
 		}
 		else {
 			makeEntityCircularReferenceSafe( referenceCacheEntry, session, entity, entityKey );
+			if ( session.isStateless() ) {
+				final var persister = referenceCacheEntry.getSubclassPersister();
+				session.runEntityLifecycleCallback( () -> persister.getEntityCallbacks().postLoad( entity ) );
+			}
 			return entity;
 		}
 	}
@@ -289,7 +299,7 @@ public class CacheLoadHelper {
 			}
 		}
 		else {
-			entity = subclassPersister.instantiate( entityId, source );
+			entity = source.instantiate( subclassPersister, entityId );
 		}
 
 		if ( isPersistentAttributeInterceptable( entity ) ) {
@@ -344,14 +354,31 @@ public class CacheLoadHelper {
 				source.getInterceptor(),
 				source
 		);
+		boolean deferredSnapshot = false;
 		if ( standardCacheEntry.isDeepCopyNeeded() ) {
-			TypeHelper.deepCopy(
-					values,
-					types,
-					subclassPersister.getPropertyUpdateability(),
-					values,
-					source
-			);
+			if ( persistenceContext.hasLoadContext() && persistenceContext.getLoadContexts().hasLoadingEmbeddables() ) {
+				final var updateability = subclassPersister.getPropertyUpdateability();
+				for ( int i = 0; i < values.length; i++ ) {
+					if ( updateability[i] && values[i] != UNFETCHED_PROPERTY && values[i] != PropertyValueAccessor.UNKNOWN ) {
+						if ( types[i].hasDeferredCollectionAssignments( values[i], source ) ) {
+							values[i] = types[i].deepCopyForLoad( values[i], source );
+							deferredSnapshot = true;
+						}
+						else {
+							values[i] = types[i].deepCopy( values[i], source.getFactory() );
+						}
+					}
+				}
+			}
+			else {
+				TypeHelper.deepCopy(
+						values,
+						types,
+						subclassPersister.getPropertyUpdateability(),
+						values,
+						source
+				);
+			}
 		}
 		final Object version = getVersion( values, subclassPersister );
 		final var entityEntry = persistenceContext.addEntry(
@@ -368,7 +395,23 @@ public class CacheLoadHelper {
 		holder.setEntityEntry( entityEntry );
 		subclassPersister.afterInitialize( entity, source );
 		entityEntry.postLoad( entity );
+		if ( deferredSnapshot && entity instanceof ManagedEntity managedEntity ) {
+			persistenceContext.getLoadContexts().registerCollectionSnapshot(
+					() -> managedEntity.$$_hibernate_setUseTracker( false )
+			);
+		}
 		persistenceContext.initializeNonLazyCollections();
+		if ( source.isStateless() && persister.isInstance( entity ) ) {
+			final var loadContexts = persistenceContext.hasLoadContext() ? persistenceContext.getLoadContexts() : null;
+			if ( loadContexts != null && loadContexts.hasDeferredCollectionAssignments() && !loadContexts.isLoadingFinished() ) {
+				loadContexts.registerCachedPostLoad(
+						() -> source.runEntityLifecycleCallback( () -> subclassPersister.getEntityCallbacks().postLoad( entity ) )
+				);
+			}
+			else {
+				source.runEntityLifecycleCallback( () -> subclassPersister.getEntityCallbacks().postLoad( entity ) );
+			}
+		}
 
 		return entity;
 	}
@@ -389,7 +432,7 @@ public class CacheLoadHelper {
 			@Nonnull CollectionPersister persister,
 			@Nonnull PersistentCollection<?> collection,
 			@Nonnull SharedSessionContractImplementor source) {
-		if ( source.getCacheMode().isGetEnabled() ) {
+		if ( source.getCacheMode().isGetEnabled() && canUseCollectionCache( source, persister ) ) {
 			return usingCache( persister, cache -> {
 				final Object cachedEntry = getFromSharedCache( key, persister, source, cache );
 				if ( cachedEntry == null ) {

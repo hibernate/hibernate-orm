@@ -7,7 +7,9 @@ import java.util.Locale;
 import java.util.Objects;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.AssertionFailure;
+import org.hibernate.Incubating;
 import org.hibernate.Internal;
 import org.hibernate.MappingException;
 import org.hibernate.boot.Metadata;
@@ -20,6 +22,7 @@ import org.hibernate.dialect.aggregate.internal.AggregateCastTypeSizingSupport;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.loader.internal.AliasConstantsHelper;
 import org.hibernate.internal.util.QuotingHelper;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.sql.Template;
 import org.hibernate.tool.schema.extract.spi.ColumnTypeInformation;
@@ -32,6 +35,8 @@ import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.MappingContext;
 import org.hibernate.type.spi.TypeConfiguration;
 
+import static java.lang.Math.ceil;
+import static java.lang.Math.log;
 import static java.util.Collections.unmodifiableList;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.internal.util.StringHelper.lastIndexOfLetter;
@@ -48,6 +53,8 @@ import static org.hibernate.type.descriptor.java.JavaTypeHelper.isTemporal;
 public sealed class Column
 		implements Selectable, Serializable, Cloneable, ColumnTypeInformation
 		permits AggregateColumn {
+
+	private static final double LOG_BASE2OF10 = log( 10 ) / log( 2 );
 
 	private Long length;
 	private Integer precision;
@@ -73,6 +80,8 @@ public sealed class Column
 	private String assignmentExpression;
 	private String customWrite;
 	private String customRead;
+	private ColumnValueTransformer valueTransformer;
+	private Column indexColumn;
 	private Size columnSize;
 	private String collation;
 	private java.util.List<CheckConstraint> checkConstraints = new ArrayList<>();
@@ -393,12 +402,12 @@ public sealed class Column
 	}
 
 	@Override
-	public String getTypeName() {
+	public @Nullable String getTypeName() {
 		return sqlTypeName;
 	}
 
 	@Override
-	public Boolean getNullable() {
+	public @Nonnull Boolean getNullable() {
 		return nullable;
 	}
 
@@ -440,11 +449,18 @@ public sealed class Column
 		if ( type instanceof ComponentType componentType ) {
 			type = getTypeForComponentValue( mappingContext, componentType, getTypeIndex() );
 		}
-		if ( type instanceof BasicType<?> basicType
-				&& isTemporal( basicType.getExpressibleJavaType() ) ) {
-			precisionToUse = getTemporalPrecision();
-			lengthToUse = null;
-			scaleToUse = null;
+		if ( type instanceof BasicType<?> basicType ) {
+			if ( isTemporal( basicType.getExpressibleJavaType() ) ) {
+				precisionToUse = getTemporalPrecision();
+				lengthToUse = null;
+				scaleToUse = null;
+			}
+			else if ( basicType.getJdbcType().isFloat() && precisionToUse != null ) {
+				// if the user explicitly specifies the precision, we need to convert it:
+				// convert from base 10 (as specified in @Column) to base 2 (as specified by SQL)
+				// using the magic of high school math: log_2(10^n) = n*log_2(10) = n*ln(10)/ln(2)
+				precisionToUse = (int) ceil( precisionToUse * LOG_BASE2OF10 );
+			}
 		}
 		if ( type == null ) {
 			throw new AssertionFailure( "no typing information available to determine column size" );
@@ -611,8 +627,7 @@ public sealed class Column
 	public String getTemplate(Dialect dialect, TypeConfiguration typeConfiguration) {
 		return safeInterning(
 				hasCustomRead()
-					// see note in renderTransformerReadFragment wrt access to SessionFactory
-					? Template.renderTransformerReadFragment( customRead, getQuotedName( dialect ) )
+					? Template.renderTransformerReadFragment( customRead, dialect, getQuotedName( dialect ) )
 					: Template.TEMPLATE + '.' + getQuotedName( dialect )
 		);
 	}
@@ -731,6 +746,36 @@ public sealed class Column
 		return customRead;
 	}
 
+	/// The transformation applied whenever this column is read or written
+	///
+	/// @since 8.1
+	@Override
+	@Incubating(since = "8.1")
+	public ColumnValueTransformer getValueTransformer() {
+		return valueTransformer;
+	}
+
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	public void setValueTransformer(ColumnValueTransformer valueTransformer) {
+		this.valueTransformer = valueTransformer;
+	}
+
+	/// The column of the same table holding an
+	/// [index][ColumnValueTransformer.Index] of the values of this column
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	public @Nullable Column getIndexColumn() {
+		return indexColumn;
+	}
+
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	public void setIndexColumn(Column indexColumn) {
+		this.indexColumn = indexColumn;
+	}
+
 	public void setResolvedCustomRead(String customRead) {
 		assert customRead == null || ! isEmpty( customRead.trim() );
 		this.customRead = safeInterning( customRead );
@@ -767,6 +812,7 @@ public sealed class Column
 		assignmentExpression = source.assignmentExpression;
 		customRead = source.customRead;
 		customWrite = source.customWrite;
+		valueTransformer = source.valueTransformer;
 		options = source.options;
 
 		if ( source.getSqlType() != null ) {
@@ -807,6 +853,7 @@ public sealed class Column
 		copy.assignmentExpression = assignmentExpression;
 		copy.customRead = customRead;
 		copy.customWrite = customWrite;
+		copy.valueTransformer = valueTransformer;
 //		copy.specializedTypeDeclaration = specializedTypeDeclaration;
 		copy.columnSize = columnSize;
 		copy.options = options;

@@ -85,6 +85,8 @@ public class TransactionCompletionCallbacksImpl implements TransactionCompletion
 
 	@Override
 	public void clearBeforeTransactionCallbacks(){
-		beforeTransactionProcesses.clear();
+		if ( beforeTransactionProcesses != null ) {
+			beforeTransactionProcesses.clear();
+		}
 	}
 }

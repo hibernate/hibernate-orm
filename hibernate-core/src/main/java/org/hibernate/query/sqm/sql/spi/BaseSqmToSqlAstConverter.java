@@ -7,11 +7,14 @@ import jakarta.annotation.Nullable;
 import org.hibernate.AssertionFailure;
 import org.hibernate.FetchMethod;
 import org.hibernate.HibernateException;
+import org.hibernate.QueryException;
 import org.hibernate.Internal;
 import org.hibernate.LockMode;
 import org.hibernate.SPI;
 import org.hibernate.boot.spi.SessionFactoryOptions;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.HSQLDialect;
 import org.hibernate.dialect.function.TimestampaddFunction;
 import org.hibernate.dialect.function.TimestampdiffFunction;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
@@ -88,6 +91,7 @@ import org.hibernate.persister.entity.EntityNameUse;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.SortDirection;
+import org.hibernate.query.TupleTransformer;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.common.TemporalUnit;
 import org.hibernate.query.criteria.JpaCteCriteriaAttribute;
@@ -106,12 +110,14 @@ import org.hibernate.query.sqm.spi.SqmExpressible;
 import org.hibernate.query.sqm.spi.SqmPathSource;
 import org.hibernate.query.sqm.spi.SqmQuerySource;
 import org.hibernate.query.sqm.UnaryArithmeticOperator;
+import org.hibernate.query.sqm.function.AbstractSqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.AbstractSqmSelfRenderingFunctionDescriptor;
 import org.hibernate.query.sqm.function.SelfRenderingAggregateFunctionSqlAstExpression;
 import org.hibernate.query.sqm.function.SelfRenderingFunctionSqlAstExpression;
 import org.hibernate.query.sqm.function.SelfRenderingSqmFunction;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
-import org.hibernate.query.sqm.internal.SqmPathVisitor;
+import org.hibernate.query.sqm.internal.CollectionFetchPaginationHelper;
+import org.hibernate.query.sqm.internal.SqmCollectionFetchValidator;
 import org.hibernate.query.sqm.produce.function.internal.PatternRenderer;
 import org.hibernate.query.sqm.spi.BaseSemanticQueryWalker;
 import org.hibernate.query.sqm.spi.SqmCreationHelper;
@@ -120,14 +126,17 @@ import org.hibernate.query.sqm.sql.internal.AdditionalInsertValues;
 import org.hibernate.query.sqm.sql.internal.AsWrappedExpression;
 import org.hibernate.query.sqm.sql.internal.BasicValuedPathInterpretation;
 import org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer;
+import org.hibernate.query.sqm.sql.internal.ResultRowIdentifierQueryTransformer;
 import org.hibernate.query.sqm.sql.internal.DiscriminatedAssociationPathInterpretation;
 import org.hibernate.query.sqm.sql.internal.DiscriminatorPathInterpretation;
 import org.hibernate.sql.ast.spi.result.DomainResultProducer;
 import org.hibernate.query.sqm.sql.internal.EmbeddableValuedExpression;
 import org.hibernate.query.sqm.sql.internal.EmbeddableValuedPathInterpretation;
 import org.hibernate.query.sqm.sql.internal.EntityValuedPathInterpretation;
+import org.hibernate.query.sqm.sql.internal.ForeignKeyAssignment;
 import org.hibernate.query.sqm.sql.internal.NonAggregatedCompositeValuedPathInterpretation;
 import org.hibernate.query.sqm.sql.internal.PluralValuedSimplePathInterpretation;
+import org.hibernate.query.sqm.sql.internal.QueryGroupResultRowIdentifier;
 import org.hibernate.query.sqm.sql.internal.SqlAstProcessingStateImpl;
 import org.hibernate.query.sqm.sql.internal.SqlAstQueryNodeProcessingStateImpl;
 import org.hibernate.query.sqm.sql.internal.SqlAstQueryPartProcessingStateImpl;
@@ -145,7 +154,6 @@ import org.hibernate.query.sqm.tree.spi.cte.SqmCteStatement;
 import org.hibernate.query.sqm.tree.spi.cte.SqmCteTable;
 import org.hibernate.query.sqm.tree.spi.cte.SqmCteTableColumn;
 import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
-import org.hibernate.query.sqm.tree.spi.domain.AbstractSqmPluralJoin;
 import org.hibernate.query.sqm.tree.spi.domain.AbstractSqmSpecificPluralPartPath;
 import org.hibernate.query.sqm.tree.spi.domain.NonAggregatedCompositeSimplePath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmAnyValuedSimplePath;
@@ -265,9 +273,11 @@ import org.hibernate.query.sqm.tree.spi.update.SqmSetClause;
 import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.dialect.sql.ast.spi.SyntheticTableGroupDescriptor;
 import org.hibernate.dialect.sql.ast.spi.SyntheticTableGroupSupport;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
 import org.hibernate.query.sqm.tuple.internal.AnonymousTupleEntityValuedModelPart;
 import org.hibernate.query.sqm.tuple.internal.AnonymousTupleTableGroupProducer;
 import org.hibernate.query.sqm.tuple.internal.AnonymousTupleType;
+import org.hibernate.spi.EntityIdentifierNavigablePath;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
@@ -284,6 +294,7 @@ import org.hibernate.sql.ast.spi.creation.SqlAstQueryNodeProcessingState;
 import org.hibernate.sql.ast.spi.creation.SqlAstQueryPartProcessingState;
 import org.hibernate.sql.ast.spi.creation.SqlExpressionResolver;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
+import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.ast.spi.query.cte.CteColumn;
 import org.hibernate.sql.ast.spi.query.cte.CteContainer;
@@ -320,6 +331,7 @@ import org.hibernate.sql.ast.spi.query.expression.Overflow;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.expression.QueryTransformer;
 import org.hibernate.sql.ast.spi.query.expression.SelfRenderingExpression;
+import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpression;
 import org.hibernate.sql.ast.spi.query.expression.SqlSelectionExpression;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer;
@@ -357,6 +369,7 @@ import org.hibernate.sql.ast.spi.query.predicate.LikePredicate;
 import org.hibernate.sql.ast.spi.query.predicate.NegatedPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
+import org.hibernate.sql.ast.spi.query.predicate.PredicateCollector;
 import org.hibernate.sql.ast.spi.query.predicate.SelfRenderingPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.ThruthnessPredicate;
 import org.hibernate.sql.ast.spi.query.select.QueryGroup;
@@ -368,6 +381,7 @@ import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.ast.spi.query.update.Assignable;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
+import org.hibernate.sql.exec.internal.EntityKeyJdbcParameter;
 import org.hibernate.sql.exec.internal.JdbcParameterImpl;
 import org.hibernate.sql.exec.internal.JdbcParametersImpl;
 import org.hibernate.sql.exec.internal.SqlTypedMappingJdbcParameter;
@@ -391,22 +405,32 @@ import org.hibernate.type.BottomType;
 import org.hibernate.type.JavaObjectType;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
+import org.hibernate.type.descriptor.java.EnumJavaType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.JavaTypeHelper;
 import org.hibernate.type.descriptor.jdbc.AggregateJdbcType;
 import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcTypeIndicators;
+import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 import org.hibernate.type.internal.BasicTypeImpl;
 import org.hibernate.type.spi.TypeConfiguration;
 import org.hibernate.usertype.UserVersionType;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.OffsetTime;
+import java.time.ZonedDateTime;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -427,11 +451,13 @@ import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
 import static org.hibernate.boot.model.internal.AuditHelper.isFetchableAuditExcluded;
 import static org.hibernate.boot.model.process.internal.InferredBasicValueResolver.resolveSqlTypeIndicators;
+import static org.hibernate.dialect.sql.ast.spi.SetOperationSupport.Capability.UNION_IN_SUBQUERY;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
-import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.OFFSET;
 import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import static org.hibernate.internal.util.StringHelper.unquote;
 import static org.hibernate.metamodel.mapping.EntityDiscriminatorMapping.DISCRIMINATOR_ROLE_NAME;
+import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.buildColumnReferenceExpression;
 import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
 import static org.hibernate.query.common.TemporalUnit.EPOCH;
 import static org.hibernate.query.common.TemporalUnit.NANOSECOND;
@@ -444,8 +470,12 @@ import static org.hibernate.query.sqm.BinaryArithmeticOperator.SUBTRACT;
 import static org.hibernate.query.sqm.UnaryArithmeticOperator.UNARY_MINUS;
 import static org.hibernate.query.sqm.internal.SqmMappingModelHelper.resolveExplicitTreatTarget;
 import static org.hibernate.query.sqm.internal.SqmMappingModelHelper.resolveMappingModelExpressible;
+import static org.hibernate.query.sqm.internal.SqmUtil.canUseForeignKey;
+import static org.hibernate.query.sqm.internal.SqmUtil.hasRestrictedTarget;
 import static org.hibernate.query.sqm.internal.SqmUtil.isFkOptimizationAllowed;
+import static org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer.canNumberQueryRows;
 import static org.hibernate.query.sqm.sql.spi.AggregateColumnAssignmentHandler.forEntityDescriptor;
+import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.hasFetchedPluralReachable;
 import static org.hibernate.sql.ast.internal.TableGroupJoinHelper.determineJoinForPredicateApply;
 import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.combinePredicates;
 import static org.hibernate.type.spi.TypeConfiguration.getSqlTemporalType;
@@ -469,6 +499,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 //	private static final Logger LOG = Logger.getLogger( BaseSqmToSqlAstConverter.class );
 
+	/// The alias of the path of a join which fetches a collection, when an entity
+	/// graph or fetch profile fetches the collection, and there is no fetch join.
+	private static final String COLLECTION_FETCH_ALIAS = "{fetch}";
+
 	private final SqlAstCreationContext creationContext;
 	private final boolean jpaQueryComplianceEnabled;
 	private final SqmStatement<?> statement;
@@ -487,7 +521,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private final EntityGraphTraversalState entityGraphTraversalState;
 
 	private int fetchDepth;
+	private int subqueryDepth;
 	private String currentBagRole;
+	private TableGroup currentBagTableGroup;
 	private boolean resolvingCircularFetch;
 	private boolean deduplicateSelectionItems;
 	private ForeignKeyDescriptor.Nature currentlyResolvingForeignKeySide;
@@ -501,6 +537,30 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	 */
 	private Map<String, String> cteNameMapping;
 	private boolean containsCollectionFetches;
+	private boolean paginationInDerivedTable;
+	private final Set<TableGroup> profileCollectionFetches = new HashSet<>();
+	private final boolean preserveQueryRows;
+	private final boolean rootIdentifiesQueryRows;
+	/**
+	 * Whether the rows of the query must be identified, so that the rows which
+	 * fetched collections add to one of them are merged into one result, or null
+	 * if not yet determined.
+	 *
+	 * @see #identifiesFetchedRows(SqmSelectStatement)
+	 */
+	private @Nullable Boolean identifyFetchedRows;
+	/**
+	 * Whether an entity graph or fetch profile fetches a collection which the
+	 * query also joins, through a join of its own. Every row of the query then
+	 * occurs once for each element of the collection.
+	 */
+	private boolean fetchesJoinedCollection;
+	/// The implicit joins of collections. An implicit join is a join of the rows
+	/// of a query, but it is not an element of the from clause of the query, and
+	/// so only the translation of the query reveals that it multiplies the rows.
+	///
+	/// @see #implicitJoinsOfRows()
+	private final List<PluralTableGroup> implicitCollectionJoins = new ArrayList<>();
 	private boolean trackSelectionsForGroup;
 	private SyntheticTableGroupDescriptor syntheticTableGroupDescriptor;
 
@@ -556,6 +616,13 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		this.deduplicateSelectionItems = request.deduplicateSelectionItems();
 
 		if ( statement instanceof SqmSelectStatement<?> selectStatement ) {
+			preserveQueryRows = shouldPreserveQueryRows( selectStatement, request );
+			// A root which occurs once already identifies its result, so the rows which
+			// a collection of the root introduces are merged without numbering them. A
+			// scrollable result has only the numbering to tell where a result ends.
+			rootIdentifiesQueryRows = preserveQueryRows
+					&& !request.queryOptions().isScrollExecution()
+					&& selectStatement.producesOneResultPerRoot();
 			// NOTE: note the difference here between `JpaSelection#getSelectionItems`
 			//		and `SqmSelectClause#getSelections`.
 			//
@@ -585,6 +652,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		else {
 			this.domainResults = null;
+			preserveQueryRows = false;
+			rootIdentifiesQueryRows = false;
 			this.entityGraphTraversalState = null;
 		}
 
@@ -600,6 +669,205 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				parameterMapping.getParameterResolutions()
 						.getJpaCriteriaParamResolutions();
 		this.domainModel = creationContext.getMappingMetamodel();
+	}
+
+	private boolean shouldPreserveQueryRows(
+			SqmSelectStatement<?> selectStatement, SqmTranslationRequest<?> request) {
+		if ( !request.loadQueryInfluencers().hasEnabledFetchProfiles() ) {
+			return false;
+		}
+		// Explicit collection fetches retain their existing result and pagination semantics.
+		return !selectStatement.containsCollectionFetches()
+				&& canNumberQueryRows( creationContext.getSessionFactory() )
+				&& !returnsEntities(
+						selectStatement,
+						request.resultType(),
+						request.queryOptions().getTupleTransformer(),
+						creationContext.getMappingMetamodel()
+				);
+	}
+
+	/**
+	 * Whether the given query returns a list of entities, from which duplicate
+	 * instances are removed, rather than arrays, tuples, or other objects.
+	 */
+	private static boolean returnsEntities(
+			@Nonnull SqmSelectStatement<?> selectStatement,
+			@Nullable Class<?> resultType,
+			@Nullable TupleTransformer<?> tupleTransformer,
+			@Nonnull MappingMetamodelImplementor metamodel) {
+		final var selections = selectStatement.getQueryPart().getFirstQuerySpec().getSelectClause().getSelections();
+		final var selectedType = selections.size() == 1
+				? selections.get( 0 ).getSelectableNode().getJavaTypeIfKnown()
+				: null;
+		return selectedType != null && metamodel.findEntityDescriptor( selectedType ) != null
+			&& tupleTransformer == null
+			&& ( resultType == null || resultType == Object.class
+					|| metamodel.findEntityDescriptor( resultType ) != null );
+	}
+
+	/**
+	 * Whether the rows of the given query must be identified, so that the rows
+	 * which fetched collections add to one row of the query are merged into one
+	 * result. A fetch join never changes the number of results of a query, and
+	 * unless the entities it selects identify its rows, only an identifier of the
+	 * row tells which rows a fetch join added to it.
+	 * <p>
+	 * The rows are identified in one of two ways:
+	 * <ul>
+	 * <li>by the identifiers of the elements of the from clause which make up a
+	 *     row, which the query then selects, or
+	 * <li>by {@linkplain #numbersRowsInDerivedTable numbering them in a derived
+	 *     table} which holds the query without its fetched collections, when the
+	 *     query is paginated in the derived table, or when the identifiers don't
+	 *     identify its rows.
+	 * </ul>
+	 * <p>
+	 * A query which is paginated in a derived table by a database which cannot
+	 * number its rows selects the identifiers in the derived table, in place of
+	 * a row number.
+	 * <p>
+	 * The identifiers don't identify the rows of a query which:
+	 * <ul>
+	 * <li>has a root or join which is a subquery, a CTE, or a set-returning
+	 *     function, and so has no identifier,
+	 * <li>joins, without fetching it, a collection which has a collection table
+	 *     with no key that identifies its rows, that is, a bag with neither a
+	 *     collection id nor a unique key on its element, which may hold an
+	 *     element more than once, or a collection whose index or element has a
+	 *     column of a type which cannot be compared, or
+	 * <li>groups its rows, or selects an aggregate or window function, whose
+	 *     value the rows which a fetched collection adds would change.
+	 * </ul>
+	 * <p>
+	 * A database which cannot number the rows of a query, since it has neither
+	 * window functions nor a row number function, rejects such a query with a
+	 * {@link QueryException}. A {@code distinct} query is never rejected, since
+	 * its results are its distinct selections, which are found in memory, and
+	 * so its rows are neither numbered nor identified. When it groups its rows,
+	 * or selects an aggregate or window function, it is held in a derived table,
+	 * without its fetched collections, which are joined outside.
+	 *
+	 * @see SqmQueryPart#mergesRepeatedEntities()
+	 * @see ResultRowIdentifierQueryTransformer
+	 */
+	public static boolean identifiesFetchedRows(@Nonnull SqmSelectStatement<?> selectStatement) {
+		final var queryPart = unwrapQueryPart( selectStatement.getQueryPart() );
+		final var querySpec = queryPart.getFirstQuerySpec();
+		return queryPart == querySpec
+			&& !querySpec.selectsElementsAsRows()
+			&& !querySpec.mergesRepeatedEntities();
+	}
+
+	private static SqmQueryPart<?> unwrapQueryPart(SqmQueryPart<?> queryPart) {
+		while ( queryPart instanceof SqmQueryGroup<?> group && group.getQueryParts().size() == 1 ) {
+			queryPart = group.getQueryParts().get( 0 );
+		}
+		return queryPart;
+	}
+
+	private boolean isWrappedResultQuerySpec(SqmQueryPart<?> queryPart) {
+		return statement instanceof SqmSelectStatement<?> selectStatement
+				&& !selectStatement.usesDistinct()
+				&& unwrapQueryPart( selectStatement.getQueryPart() ) == queryPart;
+	}
+
+	/**
+	 * Whether the rows of the given query, which {@linkplain #identifiesFetchedRows
+	 * must be identified}, are numbered in a derived table which holds the query
+	 * without its fetched collections, and which then also applies its pagination.
+	 * Values computed from several rows, by an aggregate or window function, are
+	 * computed in the derived table, so that the rows which fetched collections
+	 * add do not change them. This requires a database which can number the rows
+	 * of a query.
+	 */
+	public static boolean numbersRowsInDerivedTable(
+			@Nonnull SqmSelectStatement<?> selectStatement,
+			@Nonnull SessionFactoryImplementor factory) {
+		// the results of a distinct query are its distinct selections, and not
+		// its rows, so numbering the rows would paginate the wrong thing
+		return !selectStatement.usesDistinct() && canNumberQueryRows( factory );
+	}
+
+	/**
+	 * Whether the rows of the given query, which {@linkplain #identifiesFetchedRows
+	 * must be identified}, may be paginated in a derived table which holds the
+	 * query without its fetched collections. The rows of the derived table are
+	 * either {@linkplain #numbersRowsInDerivedTable numbered}, or else the derived
+	 * table holds the identifiers of the elements which make up each row. When
+	 * those identifiers don't identify the rows, a database which cannot number
+	 * them rejects the query, whether it is paginated or not.
+	 */
+	public static boolean paginatesRowsInDerivedTable(@Nonnull SqmSelectStatement<?> selectStatement) {
+		// the results of a distinct query are its distinct selections, and not
+		// its rows, so they are found, and then paginated, in memory
+		return !selectStatement.usesDistinct();
+	}
+
+	/// Why the identifiers of the elements which make up a row of a query which
+	/// fetches a collection don't identify the row, or `null` if they do.
+	private static @Nullable String unidentifiedRowsReason(
+			@Nullable ResultRowIdentifierQueryTransformer rowIdentifiers,
+			boolean computesAcrossRows) {
+		if ( rowIdentifiers == null ) {
+			return "joins an element which is neither an entity nor an element of a collection";
+		}
+		else if ( rowIdentifiers.getUnidentifiedRowsReason() != null ) {
+			return rowIdentifiers.getUnidentifiedRowsReason();
+		}
+		else if ( computesAcrossRows ) {
+			// the rows which the fetch adds would be grouped or aggregated
+			return "groups its rows, or computes an aggregate or window function";
+		}
+		else {
+			return null;
+		}
+	}
+
+	/**
+	 * Whether the query fetches a collection, and its rows must be identified so
+	 * that the rows which the fetch adds to one of them are merged into one result.
+	 */
+	private boolean identifiesFetchedRows() {
+		if ( !containsCollectionFetches || !( statement instanceof SqmSelectStatement<?> selectStatement ) ) {
+			return false;
+		}
+		if ( identifyFetchedRows == null ) {
+			identifyFetchedRows = identifiesFetchedRows( selectStatement );
+		}
+		return identifyFetchedRows;
+	}
+
+	/// The implicit joins of collections which are joins of the rows of the query,
+	/// when the query also fetches a collection, or else an empty list.
+	///
+	/// A collection is fetched by a join of its own, and never by an implicit
+	/// join, which might not have every element of the collection. So the rows of
+	/// the query must be identified, even when the query itself does not reveal
+	/// that a join multiplies its rows. Then each row of the implicit join is a
+	/// result, just as for an explicit join of the collection, and the rows which
+	/// the fetch adds to it are merged into it. This is so whether the fetched
+	/// collection is the implicitly joined collection, or any other collection.
+	///
+	/// The caller handles a `distinct` query separately: its results are its
+	/// distinct selections, and so its rows are not identified.
+	private List<PluralTableGroup> implicitJoinsOfRows() {
+		if ( !containsCollectionFetches
+				|| implicitCollectionJoins.isEmpty()
+				|| !( statement instanceof SqmSelectStatement<?> selectStatement )
+				|| !( unwrapQueryPart( selectStatement.getQueryPart() ) instanceof SqmQuerySpec<?> ) ) {
+			return emptyList();
+		}
+		final var fromClauseIndex = getFromClauseIndex();
+		final List<PluralTableGroup> implicitJoins = new ArrayList<>();
+		for ( var implicitJoin : implicitCollectionJoins ) {
+			final var path = implicitJoin.getNavigablePath();
+			// an implicit join in a subquery is not a join of the rows of the query
+			if ( fromClauseIndex.findTableGroupOnCurrentFromClause( path ) == implicitJoin ) {
+				implicitJoins.add( implicitJoin );
+			}
+		}
+		return implicitJoins;
 	}
 
 	private SessionFactoryImplementor getSessionFactory() {
@@ -803,11 +1071,6 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		return loadQueryInfluencers;
 	}
 
-	@Override
-	public boolean applyOnlyLoadByKeyFilters() {
-		return false;
-	}
-
 	public FromClauseIndex getFromClauseIndex() {
 		return (FromClauseIndex) getFromClauseAccess();
 	}
@@ -837,13 +1100,39 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		//noinspection unchecked
 		final T statement = (T) visitWithRequiredResult( sqmStatement );
 		pruneTableGroupJoins();
+		final var pagination = pagination();
+		if ( pagination == SqmPagination.MEMORY ) {
+			// Only the query plan may apply this page. In particular, a declined
+			// rewrite must not leave a limit on the rows of the collection joins.
+			final var queryPart = ((SelectStatement) statement).getQueryPart();
+			queryPart.setOffsetClauseExpression( null );
+			queryPart.setFetchClauseExpression( null, FetchClauseType.ROWS_ONLY );
+		}
 		return new StandardSqmTranslation<>(
 				statement,
 				getJdbcParamsBySqmParam(),
 				sqmParameterMappingModelTypes,
 				lastPoppedProcessingState.getSqlExpressionResolver(),
-				getFromClauseAccess()
+				getFromClauseAccess(),
+				pagination
 		);
+	}
+
+	private SqmPagination pagination() {
+		if ( !( statement instanceof SqmSelectStatement<?> select )
+				|| queryOptions.peekOriginalLimit().isEmpty()
+						&& select.getOffset() == null && select.getFetch() == null ) {
+			return SqmPagination.NONE;
+		}
+		else if ( paginationInDerivedTable ) {
+			return SqmPagination.DERIVED_TABLE;
+		}
+		else if ( containsCollectionFetches || queryOptions.isLimitInMemoryEnabled() == TRUE ) {
+			return SqmPagination.MEMORY;
+		}
+		else {
+			return SqmPagination.QUERY;
+		}
 	}
 
 
@@ -912,12 +1201,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					getMappingMetamodel()
 							.findEntityDescriptor( sqmStatement.getTarget().getEntityName() );
 			if ( !persister.isVersioned() ) {
-				throw new SemanticException( "Increment option specified for update of non-versioned entity" );
+				throw new SemanticException( "Increment option specified for update of non-versioned entity", (String) null );
 			}
 
 			final var versionType = persister.getVersionType();
 			if ( versionType instanceof UserVersionType ) {
-				throw new SemanticException( "User-defined version types not supported for increment option" );
+				throw new SemanticException( "User-defined version types not supported for increment option", (String) null );
 			}
 
 			currentClauseStack.push( Clause.SET );
@@ -997,6 +1286,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				assignedPathInterpretation =
 						(PathInterpretation<?>)
 								visitWithRequiredResult( sqmAssignment.getTargetPath() );
+				ForeignKeyAssignment.verifyAssignable( sqmAssignment.getTargetPath(),
+						assignedPathInterpretation.getExpressionType(), getFromClauseIndex() );
 			}
 			finally {
 				currentClauseStack.pop();
@@ -1203,11 +1494,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						r -> new SqmAliasedNodePositionTracker(
 								r,
 								selectQueryPart.getFirstQuerySpec()
-						),
-						getCurrentClauseStack()::getCurrent
+						)
 				)
 		);
-		currentClauseStack.push( Clause.INSERT );
 		final InsertSelectStatement insertStatement;
 		final AdditionalInsertValues additionalInsertValues;
 		try {
@@ -1237,12 +1526,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			);
 
 			if ( hasJoins( rootTableGroup ) ) {
-				throw new SemanticException( "Not expecting multiple table references for an SQM INSERT-SELECT" );
+				throw new SemanticException( "Not expecting multiple table references for an SQM INSERT-SELECT", (String) null );
 			}
 		}
 		finally {
 			popProcessingStateStack();
-			currentClauseStack.pop();
 		}
 
 		insertStatement.setSourceSelectStatement(
@@ -1307,8 +1595,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		pushProcessingState(
 				new SqlAstProcessingStateImpl(
 						null,
-						this,
-						getCurrentClauseStack()::getCurrent
+						this
 				)
 		);
 
@@ -1426,18 +1713,24 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			versionAttributeName = null;
 			needsVersionInsert = false;
 		}
-		// Go through all target paths and remember if the target paths contain the version or id attributes
-		for ( int i = 0; i < targetPaths.size(); i++ ) {
-			final var path = targetPaths.get( i );
-			final String localName = path.getNavigablePath().getLocalName();
-			if ( localName.equals( identifierPropertyName ) ) {
-				identifierGenerator = null;
+		currentClauseStack.push( Clause.INSERT );
+		try {
+			// Go through all target paths and remember if the target paths contain the version or id attributes
+			for ( int i = 0; i < targetPaths.size(); i++ ) {
+				final var path = targetPaths.get( i );
+				final String localName = path.getNavigablePath().getLocalName();
+				if ( localName.equals( identifierPropertyName ) ) {
+					identifierGenerator = null;
+				}
+				else if ( localName.equals( versionAttributeName ) ) {
+					needsVersionInsert = false;
+				}
+				final var assignable = (Assignable) visitWithRequiredResult( path );
+				targetColumnReferenceConsumer.accept( assignable, assignable.getColumnReferences() );
 			}
-			else if ( localName.equals( versionAttributeName ) ) {
-				needsVersionInsert = false;
-			}
-			final var assignable = (Assignable) visitWithRequiredResult( path );
-			targetColumnReferenceConsumer.accept( assignable, assignable.getColumnReferences() );
+		}
+		finally {
+			currentClauseStack.pop();
 		}
 		if ( needsVersionInsert ) {
 			final var versionPath = BasicValuedPathInterpretation.from(
@@ -1556,7 +1849,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		final var newCteContainer = visitCteContainer( statement ); // sets the current cteContainer
 		final var oldSqmStatement = currentSqmStatement;
 		currentSqmStatement = statement;
-		final var queryPart = visitQueryPart( statement.getQueryPart() );
+		final var sqmQueryPart = statement.getQueryPart();
+		final var queryPart = transformCollectionFetches( sqmQueryPart, visitQueryPart( sqmQueryPart ) );
 		try {
 			return new SelectStatement( newCteContainer, queryPart,
 					queryPart.isRoot() ? domainResults : emptyList() );
@@ -1772,7 +2066,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 			name = baseName + "_" + i;
 		}
-		throw new InterpretationException(
+		throw new InterpretationException( null,
 				String.format(
 						"Couldn't generate CTE name for base name [%s] after %d tries",
 						baseName,
@@ -1889,7 +2183,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 		final var originalTrackedFetchSelectionsForGroup = trackedFetchSelectionsForGroup;
 		final var orderByClause = queryGroup.getOrderByClause();
-		if ( orderByClause != null && orderByClause.hasPositionalSortItem() ) {
+		if ( orderByClause != null && !queryGroup.isOrderByInherited() && orderByClause.hasPositionalSortItem() ) {
 			trackSelectionsForGroup = true;
 			// Find the order by elements which refer to attributes of the selections
 			// and register the navigable paths so that a list of SqlSelection is tracked for the fetch
@@ -1899,18 +2193,18 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					final var navigablePath = nodeRef.getNavigablePath();
 					if ( navigablePath != null ) {
 						if ( trackedFetchSelectionsForGroup == null ) {
-							trackedFetchSelectionsForGroup = new HashMap<>();
+							// keep tracking the selections of an enclosing query group
+							trackedFetchSelectionsForGroup = new HashMap<>( originalTrackedFetchSelectionsForGroup );
 						}
-						trackedFetchSelectionsForGroup.put( navigablePath,
+						trackedFetchSelectionsForGroup.putIfAbsent( navigablePath,
 								new AbstractMap.SimpleEntry<>( nodeRef.getPosition() - 1, new ArrayList<>() ) );
 					}
 				}
 			}
 
-			this.trackedFetchSelectionsForGroup =
-					trackedFetchSelectionsForGroup == null
-							? emptyMap()
-							: trackedFetchSelectionsForGroup;
+			if ( trackedFetchSelectionsForGroup != null ) {
+				this.trackedFetchSelectionsForGroup = trackedFetchSelectionsForGroup;
+			}
 		}
 
 		final var processingState = new SqlAstQueryPartProcessingStateImpl(
@@ -1939,17 +2233,26 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 							lastPoppedProcessingState.getSqlExpressionResolver()
 			);
 
+			if ( queryGroup.isOrderByInherited() ) {
+				group.setOrderByInherited( true );
+				newQueryParts.get( 0 ).visitSortSpecifications( group::addSortSpecification );
+			}
 			visitOrderByOffsetAndFetch( queryGroup, group );
+			if ( canPushPaginationDown( queryGroup, group ) ) {
+				// The fetch joins can only be moved out of the operands once every
+				// one of them has been built, see transformCollectionFetches()
+				applyPushedDownOffsetAndFetch( queryGroup, group );
+			}
 
 			trackSelectionsForGroup = false;
-			trackedFetchSelectionsForGroup = originalTrackedFetchSelectionsForGroup;
+			trackedFetchSelectionsForGroup = emptyMap();
 			for ( int i = 1; i < size; i++ ) {
 				newQueryParts.add( visitQueryPart( queryParts.get( i ) ) );
 			}
-
 			return group;
 		}
 		finally {
+			trackedFetchSelectionsForGroup = originalTrackedFetchSelectionsForGroup;
 			popProcessingStateStack();
 			sqmQueryPartStack.pop();
 			lastPoppedFromClauseIndex = firstQueryPartIndex;
@@ -2102,6 +2405,24 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		return finalQuerySpec;
 	}
 
+	private void registerQueryTransformer(CollectionFetchPaginationQueryTransformer transformer) {
+		registerQueryTransformer( (container, querySpec, converter) -> {
+			final var prepared = transformer.prepare( querySpec );
+			if ( prepared == null ) {
+				if ( transformer.isRequired() || !querySpec.isRoot() ) {
+					throw new QueryException(
+							"Cannot preserve query result rows while fetching collections for this query shape"
+					);
+				}
+				return querySpec;
+			}
+			final boolean paginated = querySpec.isRoot() && querySpec.hasOffsetOrFetchClause();
+			final var transformed = prepared.transform( container, querySpec, converter );
+			paginationInDerivedTable |= paginated;
+			return transformed;
+		} );
+	}
+
 	private boolean trackAliasedNodePositions(SqmQuerySpec<?> sqmQuerySpec) {
 		return trackSelectionsForGroup
 			|| sqmQuerySpec.getOrderByClause() != null && sqmQuerySpec.getOrderByClause().hasPositionalSortItem()
@@ -2125,7 +2446,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	protected void visitOrderByOffsetAndFetch(SqmQueryPart<?> sqmQueryPart, QueryPart sqlQueryPart) {
-		if ( sqmQueryPart.getOrderByClause() != null ) {
+		if ( sqmQueryPart.getOrderByClause() != null
+				&& !( sqmQueryPart instanceof SqmQueryGroup<?> group && group.isOrderByInherited() ) ) {
 			currentClauseStack.push( Clause.ORDER );
 			inferrableTypeAccessStack.push( () -> null );
 			try {
@@ -2142,7 +2464,86 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 		}
 
-		if ( sqlQueryPart.isRoot() && queryOptions.isLimitInMemoryEnabled() == TRUE ) {
+		if ( !sqlQueryPart.isRoot() && ( containsCollectionFetches || queryOptions.isLimitInMemoryEnabled() == TRUE )
+				&& statement instanceof SqmSelectStatement<?> select
+				&& sqmQueryPart == CollectionFetchPaginationHelper.nestedPage( select.getQueryPart() ) ) {
+			// SqmResultPage applies this page together with the outer page.
+			return;
+		}
+
+		if ( sqlQueryPart.isRoot() && sqlQueryPart == sqlQueryPart.getFirstQuerySpec()
+				&& needsResultRowIdentifier( sqlQueryPart.getFirstQuerySpec() ) ) {
+			if ( canPushPaginationDown( sqmQueryPart, sqlQueryPart.getFirstQuerySpec() ) ) {
+				applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+			}
+			registerQueryTransformer( new CollectionFetchPaginationQueryTransformer( profileCollectionFetches ) );
+		}
+		else if ( ( sqlQueryPart.isRoot() || isWrappedResultQuerySpec( sqmQueryPart ) )
+				&& sqlQueryPart == sqlQueryPart.getFirstQuerySpec()
+				&& currentClauseStack.isEmpty()
+				&& ( identifiesFetchedRows() || !implicitJoinsOfRows().isEmpty() ) ) {
+			final var selectStatement = (SqmSelectStatement<?>) statement;
+			// The results of a distinct query are its distinct selections, which are
+			// found in memory as the query is read in full, and then paginated, and
+			// so its rows are neither numbered nor identified
+			final var querySpec = selectStatement.getQueryPart().getFirstQuerySpec();
+			if ( selectStatement.usesDistinct() ) {
+				if ( querySpec.computesAcrossRows() ) {
+					// A value computed across rows is computed in a derived table, with the
+					// fetched collections joined outside, so that the rows which they add
+					// don't change it. The rows of the derived table are distinct, and so
+					// are neither numbered nor paginated there.
+					registerQueryTransformer( CollectionFetchPaginationQueryTransformer.forDistinctRows() );
+				}
+			}
+			else {
+				final var rowIdentifiers =
+						ResultRowIdentifierQueryTransformer.create(
+								querySpec.getFromElementsOfRows(),
+								implicitJoinsOfRows(),
+								getFromClauseAccess(),
+								creationContext.getMappingMetamodel()
+						);
+				final String unidentifiedRows =
+						unidentifiedRowsReason( rowIdentifiers, querySpec.computesAcrossRows() );
+				final boolean paginatedInDerivedTable =
+						canPushPaginationDown( sqmQueryPart, sqlQueryPart.getFirstQuerySpec() );
+				if ( numbersRowsInDerivedTable( selectStatement, creationContext.getSessionFactory() )
+						&& ( paginatedInDerivedTable || unidentifiedRows != null ) ) {
+					// The rows of the query are numbered in a derived table, with the fetched
+					// collections joined outside, so that the rows which they add to a row of
+					// the query are merged into one result. This is required when the query
+					// is paginated in the derived table, or when the identifiers of the
+					// elements which make up a row don't identify it, or when a value is
+					// computed across rows, which the rows a fetch adds would change.
+					if ( paginatedInDerivedTable ) {
+						applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+					}
+					registerQueryTransformer( new CollectionFetchPaginationQueryTransformer( true ) );
+				}
+				else if ( unidentifiedRows != null ) {
+					throw new QueryException(
+							"Query fetches a collection, but the rows of the query cannot be identified,"
+									+ " since it " + unidentifiedRows + ", and the database"
+									+ " cannot number the rows of a query"
+					);
+				}
+				else if ( paginatedInDerivedTable ) {
+					// Otherwise, the identifiers of the elements which make up a row identify
+					// it, and the derived table which paginates the query holds them in place
+					// of a row number
+					applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+					registerQueryTransformer( new CollectionFetchPaginationQueryTransformer( rowIdentifiers ) );
+				}
+				else {
+					// Without a derived table the query selects the identifiers directly.
+					registerQueryTransformer(
+							queryOptions.isScrollExecution() ? rowIdentifiers::identifyRowsForScroll : rowIdentifiers
+					);
+				}
+			}
+		}
+		else if ( sqlQueryPart.isRoot() && queryOptions.isLimitInMemoryEnabled() == TRUE ) {
 			// Suppress SQL-level pagination for the top-level query so the runtime
 			// can apply the requested slice in memory instead.
 		}
@@ -2153,17 +2554,158 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				&& canPushPaginationDown( sqmQueryPart, sqlQuerySpec ) ) {
 			// Push the offset/fetch into a derived table over the root entity, leaving
 			// the plural fetch joins on an outer query. See CollectionFetchPaginationQueryTransformer.
-			applyOffsetAndFetch( sqmQueryPart, sqlQueryPart );
-			if ( sqlQueryPart.getOffsetClauseExpression() == null
-					&& sqlQueryPart.getFetchClauseExpression() == null ) {
-				applyQueryOptionsOffsetAndFetch( sqlQueryPart );
-			}
+			applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
 			registerQueryTransformer(
-					new CollectionFetchPaginationQueryTransformer( queryOptions.isScrollExecution() )
+					new CollectionFetchPaginationQueryTransformer(
+							// A collection which the query joins is fetched once for each
+							// row of that join, so that only the rows of one result of the
+							// query may contribute its elements
+							fetchesJoinedCollection && sqlQuerySpec.isRoot()
+									&& canNumberQueryRows( creationContext.getSessionFactory() )
+					)
 			);
 		}
-		// else: strip the root offset/fetch (the in-memory fallback in
-		// SelectionQueryImpl slices the parent list after execution).
+
+		// The query plan can only paginate the results of the outermost query in memory.
+		if ( containsCollectionFetches && !sqlQueryPart.isRoot()
+				&& !sqlQueryPart.hasOffsetOrFetchClause()
+				&& ( sqmQueryPart.getOffsetExpression() != null || sqmQueryPart.getFetchExpression() != null ) ) {
+			throw new QueryException(
+					"Query fetches a collection, but the 'limit' or 'offset' of a parenthesized query"
+							+ " nested within it cannot be applied to its results"
+			);
+		}
+	}
+
+	/**
+	 * Apply the offset and fetch which a derived table over the root entity is
+	 * limited by. As in the SQL translator, a limit set via the query options
+	 * replaces both the offset and the fetch clause of the root query.
+	 */
+	private void applyPushedDownOffsetAndFetch(
+			@Nonnull SqmQueryPart<?> sqmQueryPart,
+			@Nonnull QueryPart sqlQueryPart) {
+		final var limit = queryOptions.peekOriginalLimit();
+		if ( sqlQueryPart.isRoot() && limit != null && !limit.isEmpty() ) {
+			applyQueryOptionsOffsetAndFetch( sqlQueryPart );
+		}
+		else {
+			applyOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+		}
+	}
+
+	/**
+	 * Decide how the rows of a set operation whose operands fetch collections are
+	 * made into its results, since a fetch join never changes their number.
+	 * <ul>
+	 * <li>When the rows which repeat an entity are {@linkplain
+	 *     SqmQueryGroup#mergesRepeatedEntities merged into one result}, as they are
+	 *     for a set operation which removes duplicates, nothing identifies a row.
+	 *     The set operation is moved into a derived table only to paginate it.
+	 * <li>A {@code union all} whose every operand returns an entity just once
+	 *     returns the entity once for each such operand, and so its results are
+	 *     {@linkplain SqmQueryGroup#mergesRepeatedEntitiesOfEachOperand identified
+	 *     by their operands}. If it is paginated by the database, its rows are
+	 *     numbered in the derived table instead.
+	 * <li>Any other set operation which retains duplicates might return an entity
+	 *     any number of times, and so its rows are numbered in a derived table,
+	 *     with the fetched collections joined outside it. If that isn't possible,
+	 *     the query is rejected, since its results can't be told apart.
+	 * </ul>
+	 *
+	 * @see CollectionFetchPaginationQueryTransformer#prepare(QueryGroup)
+	 * @see QueryGroupResultRowIdentifier
+	 */
+	@Nonnull
+	private QueryPart transformCollectionFetches(@Nonnull SqmQueryPart<?> sqmQueryPart, @Nonnull QueryPart queryPart) {
+		if ( !( sqmQueryPart instanceof SqmQueryGroup<?> sqmQueryGroup )
+				|| !( queryPart instanceof QueryGroup queryGroup )
+				|| !queryGroup.isRoot()
+				|| !containsCollectionFetches
+				|| !firstOperandFetchesCollection( sqmQueryGroup, queryGroup.getFirstQuerySpec().getFromClause() ) ) {
+			return queryPart;
+		}
+		// A limit is only pushed down to such a set operation to be applied in a
+		// derived table. If it is not, the query plan paginates the results in memory.
+		final boolean paginated = queryGroup.hasOffsetOrFetchClause();
+		// An implicit join of a collection is a join of the rows of its operand, and
+		// each of its rows is a result, so that the operand might return an entity
+		// any number of times, even though the query itself does not reveal it
+		final boolean implicitJoinsOfRows = hasImplicitJoinOfRows( queryGroup );
+		// The results of a set operation which removes duplicates are never told apart
+		final boolean merged = !sqmQueryGroup.retainsDuplicates()
+				|| !implicitJoinsOfRows && sqmQueryGroup.mergesRepeatedEntities();
+		final boolean identifiedByOperand = !merged && !implicitJoinsOfRows
+				&& sqmQueryGroup.mergesRepeatedEntitiesOfEachOperand();
+		final String unnumberedRows = merged ? null : unnumberedRowsReason( sqmQueryGroup );
+		final boolean numbered = !merged && unnumberedRows == null && ( paginated || !identifiedByOperand );
+		if ( numbered || merged && paginated ) {
+			final var transformer = CollectionFetchPaginationQueryTransformer.forQueryGroup( numbered );
+			final var prepared = transformer.prepare( queryGroup );
+			if ( prepared != null ) {
+				paginationInDerivedTable = paginated;
+				return prepared.apply( this );
+			}
+		}
+		if ( identifiedByOperand ) {
+			QueryGroupResultRowIdentifier.identifyRows(
+					sqmQueryGroup,
+					queryGroup,
+					getTypeConfiguration().getBasicTypeForJavaType( Integer.class )
+			);
+		}
+		else if ( !merged ) {
+			throw new QueryException(
+					"Query fetches a collection, but the rows of the set operation cannot be identified, "
+							+ ( unnumberedRows != null
+									? unnumberedRows
+									: "since its fetched collections cannot be joined to a derived table"
+											+ " which numbers the rows of its operands" )
+			);
+		}
+		return queryGroup;
+	}
+
+	/// Whether a root of the first operand of the given set operation fetches a
+	/// collection. The root of an operand with a limit of its own is a derived
+	/// table over its entity, to which the fetched collections are joined.
+	private static boolean firstOperandFetchesCollection(
+			@Nonnull SqmQueryGroup<?> sqmQueryGroup,
+			@Nonnull FromClause fromClause) {
+		final var firstOperand = sqmQueryGroup.getFirstQuerySpec();
+		return sqmQueryGroup.getQueryParts().size() > 1
+			&& ( firstOperand.getFetchExpression() != null || firstOperand.getOffsetExpression() != null )
+				? hasPluralFetch( fromClause )
+				: hasPluralFetchOnSomeRoot( fromClause );
+	}
+
+	/// Whether an operand of the given set operation has an [implicit join of a
+	/// collection][#implicitJoinsOfRows] which is a join of its rows, and not a
+	/// join of a subquery.
+	private boolean hasImplicitJoinOfRows(@Nonnull QueryGroup queryGroup) {
+		return !implicitCollectionJoins.isEmpty()
+			&& queryGroup.queryQuerySpecs( operand -> operand.getFromClause().queryTableGroups(
+					tableGroup -> tableGroup instanceof PluralTableGroup pluralTableGroup
+							&& implicitCollectionJoins.contains( pluralTableGroup ) ? TRUE : null
+			) ) != null;
+	}
+
+	/**
+	 * Why the rows of the given set operation, which fetches a collection, can't
+	 * be numbered in a derived table, with the fetched collections joined outside
+	 * it, or {@code null} if they can.
+	 */
+	private @Nullable String unnumberedRowsReason(@Nonnull SqmQueryGroup<?> queryGroup) {
+		if ( !canNumberQueryRows( creationContext.getSessionFactory() ) ) {
+			return "and the database cannot number the rows of a query";
+		}
+		else if ( !getDialect().getSetOperationSupport().supports( UNION_IN_SUBQUERY ) ) {
+			return "and the database does not support a set operation in a subquery";
+		}
+		else {
+			final String reason = CollectionFetchPaginationHelper.getUnsupportedOperandsReason( queryGroup );
+			return reason == null ? null : "since " + reason;
+		}
 	}
 
 	private void applyOffsetAndFetch(SqmQueryPart<?> sqmQueryPart, QueryPart sqlQueryPart) {
@@ -2185,160 +2727,123 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		inferrableTypeAccessStack.pop();
 	}
 
-	private boolean canPushPaginationDown(SqmQueryPart<?> sqmQueryPart, QuerySpec sqlQuerySpec) {
-		if ( queryOptions.isLimitInMemoryEnabled() == TRUE ) {
+	private boolean needsResultRowIdentifier(@Nonnull QuerySpec sqlQuerySpec) {
+		return preserveQueryRows
+			&& !profileCollectionFetches.isEmpty()
+			&& !( rootIdentifiesQueryRows && isEveryProfileCollectionFetchedOnRoot( sqlQuerySpec ) );
+	}
+
+	/**
+	 * Whether every collection fetched by a fetch profile belongs to the root of
+	 * the given query. A collection of an associated entity is shared by every
+	 * root with that entity, and then only the rows of one result of the query
+	 * may contribute its elements, which requires that the rows are numbered.
+	 */
+	private boolean isEveryProfileCollectionFetchedOnRoot(@Nonnull QuerySpec sqlQuerySpec) {
+		final var roots = sqlQuerySpec.getFromClause().getRoots();
+		if ( roots.size() != 1 ) {
 			return false;
 		}
-		else if ( !getDialect().getSubquerySupport().supports( OFFSET ) ) {
+		final var rootPath = roots.get( 0 ).getNavigablePath();
+		final var fromClauseIndex = getFromClauseIndex();
+		for ( var collectionTableGroup : profileCollectionFetches ) {
+			var ownerPath = collectionTableGroup.getNavigablePath().getParent();
+			while ( ownerPath != null && !ownerPath.equals( rootPath ) ) {
+				// An embeddable belongs to the entity which holds it
+				final var ownerTableGroup = fromClauseIndex.findTableGroup( ownerPath );
+				if ( ownerTableGroup == null || !ownerTableGroup.isVirtual() ) {
+					return false;
+				}
+				ownerPath = ownerPath.getParent();
+			}
+			if ( ownerPath == null ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private boolean canPushPaginationDown(SqmQueryPart<?> sqmQueryPart, QuerySpec sqlQuerySpec) {
+		// At least one root must contribute a plural fetched join, otherwise the
+		// limit semantics are unaffected and the rewrite is pointless. Secondary
+		// tables and joined-inheritance subtype tables come along inside the inner
+		// derived table; their columns get absorbed into the column-list and outer
+		// references rewritten.
+		final var fromClause = sqlQuerySpec.getFromClause();
+		// When the rows of the query are identified, they are numbered in the derived
+		// table, or else every root is an entity whose identifier the derived table
+		// holds. Either way, the derived table holds every root of the query, whether
+		// the root is an entity, a subquery, a CTE, or a set-returning function.
+		// Otherwise, the root contributing the collection fetch must be an entity,
+		// whose primary table columns the derived table exposes. Other roots stay
+		// inside the derived table, which projects any of their columns that the
+		// outer query needs.
+		return ( sqlQuerySpec.isRoot() && identifiesFetchedRows()
+						? hasPluralFetch( fromClause )
+						: hasPluralFetchOnSomeRoot( fromClause ) )
+			&& isPaginatedInDerivedTable( sqmQueryPart, sqlQuerySpec.isRoot() );
+	}
+
+	/**
+	 * Whether the pagination of the given query is applied in a derived table
+	 * over its roots, if the query turns out to fetch a collection.
+	 */
+	private boolean isPaginatedInDerivedTable(@Nonnull SqmQueryPart<?> sqmQueryPart, boolean root) {
+		// The limit of an operand of a set operation is never applied in memory
+		if ( root && queryOptions.isLimitInMemoryEnabled() == TRUE
+				|| !CollectionFetchPaginationHelper.isEligibleForDerivedTable( sqmQueryPart, getDialect() ) ) {
 			return false;
+		}
+		else if ( root && identifiesFetchedRows()
+				&& !paginatesRowsInDerivedTable( (SqmSelectStatement<?>) statement ) ) {
+			// The results of the query are its distinct selections, which the caller
+			// finds in memory, and so the caller also paginates the query in memory
+			return false;
+		}
+		else if ( sqmQueryPart.getFetchExpression() != null || sqmQueryPart.getOffsetExpression() != null ) {
+			return true;
 		}
 		else {
-			// Every root must be an entity (so the rewrite knows how to project its
-			// primary-table columns). At least one root must contribute a plural
-			// fetched join, otherwise the limit semantics are unaffected and the
-			// rewrite is pointless. Secondary tables and joined-inheritance subtype
-			// tables come along inside the inner derived table; their columns get
-			// absorbed into the column-list and outer references rewritten.
-			if ( !hasPluralFetchOnSomeRoot( sqlQuerySpec.getFromClause() ) ) {
-				return false;
-			}
-			else if ( isPercentFetch( sqmQueryPart ) && !canRenderPercentFetchInSubquery() ) {
-				// "fetch first N percent rows" pushed into the inner derived table
-				// requires either native PERCENT support in a subquery (e.g. H2,
-				// Oracle, SQL Server) or window-function-based emulation
-				// (PostgreSQL/MySQL/etc. wrap the inner with row_number+count).
-				// Dialects with neither (HSQLDB) bail back to the in-memory
-				// fallback rather than emit unsupported SQL.
-				return false;
-			}
-			else if ( ordersByPluralFetchBeforeOwner( (SqmQuerySpec<?>) sqmQueryPart ) ) {
-				// When a query orders by a collection element before the owner,
-				// pushing the owner table into a paginated subquery is not safe,
-				// because the pagination ordering depends on the collection element.
-				// This is arguably silly, but let's play safe here and disable the transformation in this case.
-				return false;
-			}
-			else if ( sqmQueryPart.getFetchExpression() != null
-					|| sqmQueryPart.getOffsetExpression() != null ) {
-				return true;
-			}
-			else {
-				final var limit = queryOptions.peekOriginalLimit();
-				return limit != null && !limit.isEmpty();
-			}
+			// Query options limit the whole query, never an operand of a set operation.
+			return root && !queryOptions.peekOriginalLimit().isEmpty();
 		}
 	}
 
-	private static boolean isPercentFetch(SqmQueryPart<?> sqmQueryPart) {
-		final var fetchClauseType = sqmQueryPart.getFetchClauseType();
-		return fetchClauseType == FetchClauseType.PERCENT_ONLY
-			|| fetchClauseType == FetchClauseType.PERCENT_WITH_TIES;
+	private boolean canPushPaginationDown(
+			@Nonnull SqmQueryGroup<?> sqmQueryGroup,
+			@Nonnull QueryGroup sqlQueryGroup
+	) {
+		if ( !sqlQueryGroup.isRoot()
+				|| !containsCollectionFetches
+				|| !currentClauseStack.isEmpty()
+				|| queryOptions.isLimitInMemoryEnabled() == TRUE
+				|| !CollectionFetchPaginationHelper.isEligibleForDerivedTable( sqmQueryGroup, getDialect() )
+				|| !hasPluralFetchOnSomeRoot( sqlQueryGroup.getFirstQuerySpec().getFromClause() ) ) {
+			return false;
+		}
+		return sqmQueryGroup.getFetchExpression() != null
+			|| sqmQueryGroup.getOffsetExpression() != null
+			|| !queryOptions.peekOriginalLimit().isEmpty();
 	}
 
-	private boolean canRenderPercentFetchInSubquery() {
-		final var dialect = getDialect();
-		return dialect.getFetchClauseSupport().supports( FetchClauseType.PERCENT_ONLY )
-			|| dialect.getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS );
+	private static boolean hasPluralFetch(FromClause fromClause) {
+		for ( var root : fromClause.getRoots() ) {
+			if ( hasFetchedPluralReachable( root ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean hasPluralFetchOnSomeRoot(FromClause fromClause) {
 		for ( var root : fromClause.getRoots() ) {
-			if ( !( root.getModelPart() instanceof EntityMappingType ) ) {
-				return false;
-			}
-			else if ( hasFetchedPluralReachable( root ) ) {
-				return true;
+			if ( hasFetchedPluralReachable( root ) ) {
+				// This is also the primary root chosen by the transformer.
+				return root.getModelPart() instanceof EntityMappingType;
 			}
 		}
 		return false;
 	}
-
-	private static Set<SqmPath<?>> collectNonPluralPaths(SqmFromClause fromClause) {
-		final var nonPluralPaths = new HashSet<SqmPath<?>>();
-		for ( var root : fromClause.getRoots() ) {
-			collectPaths( root, nonPluralPaths, true );
-		}
-		return nonPluralPaths;
-	}
-
-	private static void collectPaths(SqmFrom<?, ?> from, HashSet<SqmPath<?>> paths, boolean nonPluralFetchOnly) {
-		paths.add( from );
-		for ( var sqmJoin : from.getSqmJoins() ) {
-			if ( nonPluralFetchOnly
-					&& sqmJoin instanceof SqmAttributeJoin<?,?> attributeJoin
-					&& attributeJoin.isFetched() ) {
-				if ( !(sqmJoin instanceof AbstractSqmPluralJoin<?, ?, ?>) ) {
-					collectPaths( sqmJoin, paths, true );
-				}
-			}
-			else {
-				collectPaths( sqmJoin, paths, false );
-			}
-		}
-		for ( var sqmTreat : from.getSqmTreats() ) {
-			collectPaths( sqmTreat, paths, nonPluralFetchOnly );
-		}
-	}
-
-	public static boolean ordersByPluralFetchBeforeOwner(SqmQuerySpec<?> sqmQuerySpec) {
-		final var allowedPaths = collectNonPluralPaths( sqmQuerySpec.getFromClause() );
-		final var referencedPaths = new ArrayList<SqmPath<?>>();
-		final var pathVisitor = new SqmPathVisitor( referencedPaths::add );
-		boolean referencesPluralFetch = false;
-		for ( var sortSpecification : sqmQuerySpec.getSortSpecifications() ) {
-			referencedPaths.clear();
-			final SqmExpression<?> sortExpression = sortSpecification.getSortExpression();
-			if ( sortExpression instanceof SqmAliasedNodeRef aliasedNodeRef ) {
-				final var sqmSelection =
-						sqmQuerySpec.getSelectClause().getSelections().get( aliasedNodeRef.getPosition() - 1 );
-				sqmSelection.accept( pathVisitor );
-			}
-			else {
-				sortExpression.accept( pathVisitor );
-			}
-			for ( SqmPath<?> referencedPath : referencedPaths ) {
-				if ( isPluralFetchPath( referencedPath, allowedPaths ) ) {
-					referencesPluralFetch = true;
-					break;
-				}
-				else {
-					if ( referencesPluralFetch ) {
-						return true;
-					}
-				}
-			}
-		}
-		return referencesPluralFetch;
-	}
-
-	private static boolean isPluralFetchPath(SqmPath<?> referencedPath, Set<SqmPath<?>> allowedPaths) {
-		if ( referencedPath instanceof SqmFrom<?,?> ) {
-			return !allowedPaths.contains( referencedPath );
-		}
-		else {
-			assert referencedPath.getLhs() != null;
-			return !allowedPaths.contains( referencedPath.getLhs() );
-		}
-	}
-
-	/**
-	 * True when a fetched plural join is reachable from {@code group} either
-	 * directly or through a chain of fetched singular joins. The transformer's
-	 * move pass mirrors this walk.
-	 */
-	private static boolean hasFetchedPluralReachable(TableGroup group) {
-		for ( var join : group.getTableGroupJoins() ) {
-			final var joined = join.getJoinedGroup();
-			if ( joined.isFetched() ) {
-				if ( joined instanceof PluralTableGroup
-						|| hasFetchedPluralReachable( joined ) ) {
-					return true;
-				}
-			}
-		}
-		return false;
-	}
-
 
 	private void applyQueryOptionsOffsetAndFetch(QueryPart sqlQueryPart) {
 		final var limit = queryOptions.peekOriginalLimit();
@@ -2364,14 +2869,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	@Override
 	public SelectClause visitSelectClause(SqmSelectClause selectClause) {
+		final var previousRootPathsForLockingCollector = rootPathsForLockingCollector;
 		currentClauseStack.push( Clause.SELECT );
 		try {
 			final var querySpec = currentQuerySpec();
 			final var sqlSelectClause = querySpec.getSelectClause();
-			if ( sqmQueryPartStack.depth() == 1 && currentClauseStack.depth() == 1 ) {
-				// these 2 conditions combined *should* indicate we have the
-				// root query-spec of a top-level select statement
+			if ( contributesToTopLevelSelectClause() ) {
+				// Include every arm of a top-level set query, but not nested subqueries.
 				rootPathsForLockingCollector = querySpec::applyRootPathForLocking;
+			}
+			else {
+				rootPathsForLockingCollector = null;
 			}
 			if ( selectClause.getSelections().isEmpty() ) {
 				final var implicitSelection =
@@ -2383,12 +2891,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				for ( int i = 0; i < selections.size(); i++ ) {
 					visitSelection( i, selections.get( i ) );
 				}
-				sqlSelectClause.makeDistinct( selectClause.isDistinct() );
 			}
+			sqlSelectClause.makeDistinct( selectClause.isDistinct() );
 			return sqlSelectClause;
 		}
 		finally {
-			rootPathsForLockingCollector = null;
+			rootPathsForLockingCollector = previousRootPathsForLockingCollector;
 			currentClauseStack.pop();
 		}
 	}
@@ -2437,6 +2945,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		else if ( selectableNode instanceof SqmDynamicInstantiation<?> dynamicInstantiation ) {
 			collectRootPathsForLocking( dynamicInstantiation );
 		}
+		else if ( selectableNode instanceof SqmJpaCompoundSelection<?> compoundSelection ) {
+			compoundSelection.getSelectionItems().forEach( this::collectRootPathsForLocking );
+		}
 	}
 
 	private void collectRootPathsForLocking(SqmPath<?> selectedPath) {
@@ -2444,7 +2955,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		// Typically this comes from paths rooted in a CTE.
 		// Regardless, without a path we cannot evaluate.
 		if ( selectedPath != null ) {
-			if ( selectedPath.getNodeType() instanceof EntityTypeImpl ) {
+			if ( selectedPath instanceof SqmTreatedPath<?, ?> treatedPath ) {
+				// A treatment shares the underlying entity's table group and initializer path.
+				collectRootPathsForLocking( treatedPath.getWrappedPath() );
+			}
+			else if ( selectedPath.getNodeType() instanceof EntityTypeImpl ) {
 				rootPathsForLockingCollector.accept( selectedPath.getNavigablePath() );
 			}
 			else {
@@ -2477,31 +2992,28 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private void callResultProducers(List<Map.Entry<String, DomainResultProducer<?>>> resultProducers) {
 		final boolean needsDomainResults = domainResults != null && contributesToTopLevelSelectClause();
 		final boolean collectDomainResults = collectDomainResults( needsDomainResults );
-		resultProducers.forEach(
-				entry -> {
-					// this currentSqlSelectionCollector().next() is meant solely for resolving
-					// literal reference to a selection-item in the order-by or group-by clause.
-					// in the case of `DynamicInstantiation`, that ordering should ignore that
-					// level here. Visiting the dynamic-instantiation will manage this for its
-					// arguments
-					final var domainResultProducer = entry.getValue();
-					if ( !( domainResultProducer instanceof DynamicInstantiation<?> ) ) {
-						currentSqlSelectionCollector().next();
-					}
+		resultProducers.forEach( (entry) -> {
+			// this currentSqlSelectionCollector().next() is meant solely for resolving
+			// literal reference to a selection-item in the order-by or group-by clause.
+			// in the case of `DynamicInstantiation`, that ordering should ignore that
+			// level here. Visiting the dynamic-instantiation will manage this for its
+			// arguments
+			final var domainResultProducer = entry.getValue();
+			if ( !( domainResultProducer instanceof DynamicInstantiation<?> ) ) {
+				currentSqlSelectionCollector().next();
+			}
 
-					if ( collectDomainResults ) {
-						domainResults.add( domainResultProducer.createDomainResult( entry.getKey(), this ) );
-					}
-					else if ( needsDomainResults ) {
-						// We just create domain results for the purpose of creating selections
-						// This is necessary for top-level query specs within query groups to avoid cycles
-						domainResultProducer.createDomainResult( entry.getKey(), this );
-					}
-					else {
-						domainResultProducer.applySqlSelections( this );
-					}
+			if ( needsDomainResults ) {
+				final var result = domainResultProducer.createDomainResult( entry.getKey(), this );
+				currentQuerySpec().applyDomainResultForLocking( result );
+				if ( collectDomainResults ) {
+					domainResults.add( result );
 				}
-		);
+			}
+			else {
+				domainResultProducer.applySqlSelections( this );
+			}
+		} );
 	}
 
 	private boolean collectDomainResults(boolean needsDomainResults) {
@@ -2829,27 +3341,16 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		final var currentQuerySpec = currentQuerySpec();
 		final var sessionFactory = getSessionFactory();
 		final TableGroup tableGroup;
-		if ( sqmRoot.containsOnlyInnerJoins() ) {
-			// If we have just inner joins against a correlated root, we can render the joins as references
-			// If we correlate a join, we have to create a special SqmRoot shell called SqmCorrelatedRootJoin.
-			// The only purpose of that is to serve as SqmRoot, which is needed for the FROM clause.
-			// It will always contain just a single correlated join though, which is what is actually correlated
-			final SqmFrom<?, ?> from;
-			if ( sqmRoot instanceof SqmCorrelatedRootJoin<?> ) {
-				final var sqmJoins = sqmRoot.getSqmJoins();
-				assert sqmJoins.size() == 1
-					&& sqmJoins.get( 0 ).isCorrelated();
-				from = sqmJoins.get( 0 );
-			}
-			else {
-				from = sqmRoot;
-			}
-			final var parentTableGroup = fromClauseIndex.findTableGroup(
-					from.getCorrelationParent().getNavigablePath()
-			);
-			if ( parentTableGroup == null ) {
-				throw new InterpretationException( "Access to from node '" + from.getCorrelationParent() + "' is not possible in from-clause subqueries, unless the 'lateral' keyword is used for the subquery!" );
-			}
+		final SqmFrom<?, ?> from = sqmRoot instanceof SqmCorrelatedRootJoin<?> rootJoin
+				? rootJoin.getCorrelatedJoin()
+				: sqmRoot;
+		final var parentTableGroup = fromClauseIndex.findTableGroup( from.getCorrelationParent().getNavigablePath() );
+		if ( parentTableGroup == null ) {
+			throw new InterpretationException( null, "Access to from node '" + from.getCorrelationParent() + "' is not possible in from-clause subqueries, unless the 'lateral' keyword is used for the subquery!" );
+		}
+		if ( sqmRoot.containsOnlyInnerJoins() || !( from.getNodeType() instanceof EntityDomainType<?> entityType ) ) {
+			// Inner joins can become roots with their predicates in WHERE. A correlation
+			// to a derived row or other non-entity value has no entity root of its own.
 			final var sqlAliasBase = sqlAliasBaseManager.createSqlAliasBase( parentTableGroup.getGroupAlias() );
 			if ( parentTableGroup instanceof PluralTableGroup pluralTableGroup ) {
 				final var correlatedPluralTableGroup = new CorrelatedPluralTableGroup(
@@ -2902,40 +3403,21 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						sessionFactory
 				);
 			}
-
-			fromClauseIndex.register( from, tableGroup );
-			registerPluralTableGroupParts( tableGroup );
-			// Note that we do not need to register the correlated table group to the from clause
-			// because that is never "rendered" in the subquery anyway.
-			// Any table group joins added to the correlated table group are added to the query spec
-			// as roots anyway, so nothing to worry about
-
-//			LOG.tracef( "Resolved SqmRoot [%s] to correlated TableGroup [%s]", sqmRoot, tableGroup );
-			if ( from instanceof SqmRoot<?> correlatedRoot ) {
-				consumeJoins( correlatedRoot, fromClauseIndex, tableGroup );
-			}
-			else {
-				consumeExplicitJoins( from, tableGroup );
-			}
-			return;
 		}
 		else {
-			final var entityDescriptor = resolveEntityPersister( sqmRoot.getModel() );
-			final var parentTableGroup = fromClauseIndex.findTableGroup(
-					sqmRoot.getCorrelationParent().getNavigablePath()
-			);
+			final var entityDescriptor = resolveEntityPersister( entityType );
 			// If we have non-inner joins against a correlated root, we must render the root with a correlation predicate
 			tableGroup = entityDescriptor.createRootTableGroup(
 					true,
-					sqmRoot.getNavigablePath(),
-					sqmRoot.getExplicitAlias(),
+					from.getNavigablePath(),
+					from.getExplicitAlias(),
 					null,
 					() -> predicate -> {},
 					this
 			);
 			final var identifierMapping = entityDescriptor.getIdentifierMapping();
 			final var navigablePath =
-					sqmRoot.getNavigablePath()
+					from.getNavigablePath()
 							.append( identifierMapping.getNavigableRole().getNavigableName() );
 			final int jdbcTypeCount = identifierMapping.getJdbcTypeCount();
 			if ( jdbcTypeCount == 1 ) {
@@ -2988,14 +3470,16 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						)
 				);
 			}
+			currentQuerySpec.getFromClause().addRoot( tableGroup );
 		}
-
-//		LOG.tracef( "Resolved SqmRoot [%s] to new TableGroup [%s]", sqmRoot, tableGroup );
-
-		fromClauseIndex.register( sqmRoot, tableGroup );
-		currentQuerySpec.getFromClause().addRoot( tableGroup );
-
-		consumeJoins( sqmRoot, fromClauseIndex, tableGroup );
+		fromClauseIndex.register( from, tableGroup );
+		registerPluralTableGroupParts( tableGroup );
+		if ( from instanceof SqmRoot<?> correlatedRoot ) {
+			consumeJoins( correlatedRoot, fromClauseIndex, tableGroup );
+		}
+		else {
+			consumeExplicitJoins( from, tableGroup );
+		}
 	}
 
 	protected void consumeFromClauseRoot(SqmRoot<?> sqmRoot) {
@@ -3060,24 +3544,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		else {
 			final EntityPersister entityDescriptor = resolveEntityPersister( sqmRoot.getModel() );
-			tableGroup = entityDescriptor.createRootTableGroup(
-					true,
-					sqmRoot.getNavigablePath(),
-					sqmRoot.getExplicitAlias(),
-					null,
-					() -> predicate -> additionalRestrictions = combinePredicates( additionalRestrictions, predicate ),
-					this
-			);
-
-			entityDescriptor.applyBaseRestrictions(
-					currentQueryNodeProcessingState::applyPredicate,
-					tableGroup,
-					true,
-					getLoadQueryInfluencers().getEnabledFilters(),
-					false,
-					null,
-					this
-			);
+			tableGroup = createEntityRoot( entityDescriptor, sqmRoot,
+					predicate -> additionalRestrictions = combinePredicates( additionalRestrictions, predicate ),
+					currentQueryNodeProcessingState::applyPredicate );
 		}
 
 //		LOG.tracef( "Resolved SqmRoot [%s] to new TableGroup [%s]", sqmRoot, tableGroup );
@@ -3136,12 +3605,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			String explicitAlias,
 			boolean canUseInnerJoins) {
 		final var sqlAliasBase = getSqlAliasBaseGenerator().createSqlAliasBase(
-				explicitAlias == null ? cteName : explicitAlias
+				explicitAlias == null ? unquote( cteName, getDialect() ) : explicitAlias
 		);
 		final String identifierVariable = sqlAliasBase.generateNewAlias();
 		final var cteStatement = cteContainer.getCteStatement( cteName );
 		if ( cteStatement == null ) {
-			throw new InterpretationException( "Could not find CTE for name '" + cteName + "'!" );
+			throw new InterpretationException( null, "Could not find CTE for name '" + cteName + "'!" );
 		}
 		final var cteQueryPart = ( (SelectStatement) cteStatement.getCteDefinition() ).getQueryPart();
 		// If the query part of the CTE is one which we are currently processing, then this is a recursive CTE
@@ -3158,7 +3627,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		);
 	}
 
-	private void consumeJoins(SqmRoot<?> sqmRoot, FromClauseIndex fromClauseIndex, TableGroup tableGroup) {
+	protected void consumeJoins(SqmRoot<?> sqmRoot, FromClauseIndex fromClauseIndex, TableGroup tableGroup) {
 		if ( sqmRoot.getOrderedJoins() == null ) {
 			consumeExplicitJoins( sqmRoot, tableGroup );
 		}
@@ -3179,11 +3648,6 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private static TableGroup getOwnerTableGroup(FromClauseIndex fromClauseIndex, TableGroup tableGroup, SqmJoin<?, ?> join) {
 		if ( join.getLhs() == null ) {
 			return tableGroup;
-		}
-		else if ( join.getLhs() instanceof SqmCorrelation<?, ?> correlation ) {
-			return fromClauseIndex.findTableGroup(
-					correlation.getCorrelatedRoot().getNavigablePath()
-			);
 		}
 		else {
 			return fromClauseIndex.findTableGroup( join.getLhs().getNavigablePath() );
@@ -3485,13 +3949,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 //		if ( LOG.isTraceEnabled() ) {
 //			LOG.tracef( "Visiting explicit joins for '%s'", sqmFrom.getNavigablePath() );
 //		}
-		sqmFrom.visitSqmJoins(
-				sqmJoin -> {
-					final TableGroup actualTableGroup = getActualTableGroup( lhsTableGroup, sqmJoin );
-					registerPathAttributeEntityNameUsage( sqmJoin, actualTableGroup );
-					consumeExplicitJoin( sqmJoin, actualTableGroup, actualTableGroup, true );
-				}
-		);
+		for ( var sqmJoin : sqmFrom.getDeclaredJoins() ) {
+			final TableGroup actualTableGroup = getActualTableGroup( lhsTableGroup, sqmJoin );
+			registerPathAttributeEntityNameUsage( sqmJoin, actualTableGroup );
+			consumeExplicitJoin( sqmJoin, actualTableGroup, actualTableGroup, true );
+		}
 		final var sqmTreats = sqmFrom.getSqmTreats();
 		if ( !sqmTreats.isEmpty() ) {
 			final var queryPartProcessingState = getSqlAstQueryPartProcessingState();
@@ -3540,7 +4002,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return consumePluralPartJoin( pluralPartJoin, ownerTableGroup, transitive );
 		}
 		else {
-			throw new InterpretationException( "Could not resolve SqmJoin [" + sqmJoin.getNavigablePath() + "] to TableGroupJoin" );
+			throw new InterpretationException( null, "Could not resolve SqmJoin [" + sqmJoin.getNavigablePath() + "] to TableGroupJoin" );
 		}
 	}
 
@@ -3633,20 +4095,48 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 		if ( pathSource instanceof PluralPersistentAttribute ) {
 			assert modelPart instanceof PluralAttributeMapping;
-			if ( sqmJoin.isFetched() ) {
+			// a fetch join in a subquery fetches nothing, it's just a join,
+			// so only a fetch join in the from clause of the query itself,
+			// or of an operand of the query, fetches a collection
+			if ( sqmJoin.isFetched() && currentClauseStack.depth() == 1 ) {
 				containsCollectionFetches = true;
 			}
 		}
 		else {
 			// Since this is an explicit join, we force the initialization of a possible lazy table group
 			// to retain the cardinality, but only if this is a non-trivial attribute join.
-			// Left or inner singular attribute joins without a predicate can be safely optimized away
-			if ( hasPredicate || sqmJoinType != SqmJoinType.INNER && sqmJoinType != SqmJoinType.LEFT ) {
+			// An entity key exported by a derived table may be null or refer to a missing
+			// row, so an explicit inner join must still filter it even if only its key is read.
+			if ( hasPredicate
+					|| sqmJoinType == SqmJoinType.INNER && modelPart instanceof AnonymousTupleEntityValuedModelPart
+					|| sqmJoinType != SqmJoinType.INNER && sqmJoinType != SqmJoinType.LEFT ) {
 				joinedTableGroup.getPrimaryTableReference();
 			}
 		}
 
-		lhsTableGroup.addTableGroupJoin( joinedTableGroupJoin );
+		final boolean correlatedPathJoin = sqmJoin.getLhs().isCorrelated() && !sqmJoin.findRoot().isCorrelated();
+		final boolean crossJoin = correlatedPathJoin && sqmJoinType == SqmJoinType.INNER
+				&& canMoveCorrelationToWhere( sqmJoin );
+		if ( crossJoin ) {
+			lhsTableGroup.addTableGroupJoin( new TableGroupJoin( sqmJoinNavigablePath, SqlAstJoinType.CROSS, joinedTableGroup ) );
+		}
+		else {
+			lhsTableGroup.addTableGroupJoin( joinedTableGroupJoin );
+		}
+
+		if ( correlatedPathJoin && !crossJoin && getDialect() instanceof HSQLDialect ) {
+			// HSQLDB 2.7.4 evaluates this subquery only once if its only outer reference is in ON.
+			// Keep the foreign-key predicate in ON and expose the dependency in WHERE as well.
+			joinedTableGroup.getPrimaryTableReference();
+			final var foreignKeyPredicate = joinedTableGroupJoin.getPredicate();
+			if ( foreignKeyPredicate != null ) {
+				final var alwaysTrue = new CaseSearchedExpression( getBooleanType() );
+				final var trueLiteral = new QueryLiteral<>( true, getBooleanType() );
+				alwaysTrue.when( foreignKeyPredicate, trueLiteral );
+				alwaysTrue.otherwise( trueLiteral );
+				additionalRestrictions = combinePredicates( additionalRestrictions, new BooleanExpressionPredicate( alwaysTrue ) );
+			}
+		}
 
 		registerSqmFromTableGroup( sqmJoin, joinedTableGroup );
 		registerPluralTableGroupParts( joinedTableGroup );
@@ -3687,7 +4177,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					joinedTableGroup,
 					modelPart,
 					joinedTableGroupJoin,
-					sqmJoinType
+					sqmJoinType,
+					lhsTableGroup instanceof CorrelatedTableGroup
 			);
 		}
 		else {
@@ -3706,10 +4197,34 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 		}
 
+		if ( crossJoin ) {
+			// Initializing a to-one join produces its foreign-key predicate.
+			joinedTableGroup.getPrimaryTableReference();
+			additionalRestrictions = combinePredicates( additionalRestrictions, joinedTableGroupJoin.getPredicate() );
+		}
+
 		if ( transitive ) {
 			consumeExplicitJoins( sqmJoin, joinedTableGroup );
 		}
 		return joinedTableGroup;
+	}
+
+	private static boolean canMoveCorrelationToWhere(SqmAttributeJoin<?, ?> join) {
+		// A later RIGHT or FULL join can supply a null row for this whole join chain.
+		// In that case its correlation must stay in ON.
+		final var orderedJoins = join.findRoot().getOrderedJoins();
+		if ( orderedJoins != null ) {
+			for ( int i = orderedJoins.size() - 1; i >= 0; i-- ) {
+				final var following = orderedJoins.get( i );
+				if ( following == join ) {
+					return true;
+				}
+				if ( following.getSqmJoinType() == SqmJoinType.RIGHT || following.getSqmJoinType() == SqmJoinType.FULL ) {
+					break;
+				}
+			}
+		}
+		return false;
 	}
 
 	private TableGroupJoin getJoinForPredicate(
@@ -3722,7 +4237,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			TableGroup joinedTableGroup,
 			ModelPart modelPart,
 			TableGroupJoin joinedTableGroupJoin,
-			SqmJoinType sqmJoinType) {
+			SqmJoinType sqmJoinType,
+			boolean correlatedOwner) {
 		if ( sqmJoin.isFetched() ) {
 			QUERY_MESSAGE_LOGGER.debugf( "Join fetch [%s] is restricted", sqmJoinNavigablePath );
 		}
@@ -3754,6 +4270,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			// we can safely enforce the treat restriction as an equivalent query predicate.
 			additionalRestrictions = combinePredicates( additionalRestrictions, predicate );
 		}
+		// The join became a root of the subquery, see applyJoinRestriction()
+		else if ( correlatedOwner
+				&& ( joinForPredicate == joinedTableGroupJoin
+						|| !joinForPredicate.getJoinedGroup().isInitialized() ) ) {
+			additionalRestrictions = combinePredicates( additionalRestrictions, predicate );
+		}
 		// If translating the join predicate didn't initialize the table group,
 		// we can safely apply it on the collection table group instead
 		else if ( joinForPredicate.getJoinedGroup().isInitialized() ) {
@@ -3775,21 +4297,44 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				|| sqmJoin.getNodeType() instanceof AnyMappingDomainType<?> );
 	}
 
+	/**
+	 * Apply a restriction to the given join of the given table group.
+	 * <p>
+	 * A join of a correlated table group is added to the subquery as a root, and
+	 * the predicate it has at that point is consumed, so that a predicate applied
+	 * to the join afterwards would be lost. Such a join is always an inner join,
+	 * so the subquery is restricted instead.
+	 */
+	private void applyJoinRestriction(TableGroup lhsTableGroup, TableGroupJoin tableGroupJoin, Predicate predicate) {
+		if ( lhsTableGroup instanceof CorrelatedTableGroup ) {
+			additionalRestrictions = combinePredicates( additionalRestrictions, predicate );
+		}
+		else {
+			tableGroupJoin.applyPredicate( predicate );
+		}
+	}
+
+	private TableGroup createEntityRoot(
+			EntityPersister descriptor, SqmFrom<?, ?> from,
+			Consumer<Predicate> additional, Consumer<Predicate> restrictions) {
+		final var tableGroup = descriptor.createRootTableGroup(
+				true, from.getNavigablePath(), from.getExplicitAlias(), null,
+				() -> additional, this );
+		descriptor.applyBaseRestrictions( restrictions, tableGroup,
+				true, getLoadQueryInfluencers().getEnabledFilters(), false, null, this );
+		return tableGroup;
+	}
+
 	private TableGroup consumeCrossJoin(SqmCrossJoin<?, ?> sqmJoin, TableGroup lhsTableGroup, boolean transitive) {
-		final var tableGroup =
-				resolveEntityPersister( sqmJoin.getReferencedPathSource() )
-						.createRootTableGroup(
-								true,
-								sqmJoin.getNavigablePath(),
-								sqmJoin.getExplicitAlias(),
-								null,
-								() -> predicate -> additionalRestrictions = combinePredicates( additionalRestrictions, predicate ),
-								this
-						);
+		// A later outer join may preserve rows even when this operand has no match.
+		final var restrictions = new PredicateCollector();
+		final var tableGroup = createEntityRoot( resolveEntityPersister( sqmJoin.getReferencedPathSource() ),
+				sqmJoin, restrictions, restrictions );
 		final var tableGroupJoin = new TableGroupJoin(
 				sqmJoin.getNavigablePath(),
-				SqlAstJoinType.CROSS,
-				tableGroup
+				restrictions.getPredicate() == null ? SqlAstJoinType.CROSS : SqlAstJoinType.INNER,
+				tableGroup,
+				restrictions.getPredicate()
 		);
 		lhsTableGroup.addTableGroupJoin( tableGroupJoin );
 		registerSqmFromTableGroup( sqmJoin, tableGroup );
@@ -3824,10 +4369,16 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				correspondingSqlJoinType,
 				tableGroup
 		);
+		// The auxiliary mapping applies its restriction to the join itself, so apply it
+		// before the join is registered, see applyJoinRestriction()
+		final var auxiliaryMapping = entityDescriptor.getAuxiliaryMapping();
+		if ( auxiliaryMapping != null ) {
+			auxiliaryMapping.applyPredicate( tableGroupJoin, getSqlAliasBaseGenerator(), loadQueryInfluencers );
+		}
 		lhsTableGroup.addTableGroupJoin( tableGroupJoin );
 
 		entityDescriptor.applyBaseRestrictions(
-				tableGroupJoin::applyPredicate,
+				predicate -> applyJoinRestriction( lhsTableGroup, tableGroupJoin, predicate ),
 				tableGroup,
 				true,
 				loadQueryInfluencers.getEnabledFilters(),
@@ -3836,22 +4387,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				this
 		);
 
-		final var auxiliaryMapping = entityDescriptor.getAuxiliaryMapping();
-		if ( auxiliaryMapping != null ) {
-			auxiliaryMapping.applyPredicate( tableGroupJoin, loadQueryInfluencers );
-		}
-
 		final var joinPredicate = sqmJoin.getJoinPredicate();
 		if ( joinPredicate != null ) {
 			final var oldJoin = currentlyProcessingJoin;
 			currentlyProcessingJoin = sqmJoin;
-			tableGroupJoin.applyPredicate( visitNestedTopLevelPredicate( joinPredicate ) );
+			applyJoinRestriction( lhsTableGroup, tableGroupJoin, visitNestedTopLevelPredicate( joinPredicate ) );
 			currentlyProcessingJoin = oldJoin;
 		}
 		else if ( correspondingSqlJoinType != SqlAstJoinType.CROSS ) {
 			// TODO: should probably be a SyntaxException
 			throw new SemanticException( "Entity join did not specify a join condition [" + sqmJoin + "]"
-					+ " (specify a join condition with 'on' or use 'cross join')" );
+					+ " (specify a join condition with 'on' or use 'cross join')", (String) null );
 		}
 
 		if ( transitive ) {
@@ -3906,7 +4452,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		if ( sqmJoin.getJoinPredicate() != null ) {
 			final var oldJoin = currentlyProcessingJoin;
 			currentlyProcessingJoin = sqmJoin;
-			tableGroupJoin.applyPredicate( visitNestedTopLevelPredicate( sqmJoin.getJoinPredicate() ) );
+			applyJoinRestriction( parentTableGroup, tableGroupJoin,
+					visitNestedTopLevelPredicate( sqmJoin.getJoinPredicate() ) );
 			currentlyProcessingJoin = oldJoin;
 		}
 
@@ -3941,7 +4488,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		if ( joinPredicate != null ) {
 			final var oldJoin = currentlyProcessingJoin;
 			currentlyProcessingJoin = sqmJoin;
-			tableGroupJoin.applyPredicate( visitNestedTopLevelPredicate( joinPredicate ) );
+			applyJoinRestriction( parentTableGroup, tableGroupJoin, visitNestedTopLevelPredicate( joinPredicate ) );
 			currentlyProcessingJoin = oldJoin;
 		}
 
@@ -3973,7 +4520,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		if ( sqmJoin.getJoinPredicate() != null ) {
 			final var oldJoin = currentlyProcessingJoin;
 			currentlyProcessingJoin = sqmJoin;
-			tableGroupJoin.applyPredicate( visitNestedTopLevelPredicate( sqmJoin.getJoinPredicate() ) );
+			applyJoinRestriction( parentTableGroup, tableGroupJoin,
+					visitNestedTopLevelPredicate( sqmJoin.getJoinPredicate() ) );
 			currentlyProcessingJoin = oldJoin;
 		}
 
@@ -4048,7 +4596,35 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				}
 			}
 		}
-		return supplier.get();
+		final var result = supplier.get();
+		validateImplicitCollectionJoins( sqmPath, fromClauseIndex );
+		return result;
+	}
+
+	private void validateImplicitCollectionJoins(SqmPath<?> path, FromClauseIndex fromClauseIndex) {
+		if ( !containsCollectionFetches ) {
+			return;
+		}
+		final var fetch = SqmCollectionFetchValidator.findCollectionFetch( path );
+		if ( fetch == null
+				|| fromClauseIndex.findTableGroupOnCurrentFromClause( fetch.getNavigablePath() ) == null ) {
+			// A join in a subquery does not discard rows of an outer collection fetch.
+			return;
+		}
+		for ( var current = path; current != null && !( current instanceof SqmFrom<?, ?> ); current = current.getLhs() ) {
+			final var tableGroup = fromClauseIndex.findTableGroup( current.getNavigablePath() );
+			final var lhs = current.getLhs();
+			if ( tableGroup != null && tableGroup.isInitialized() && !tableGroup.isVirtual() && lhs != null ) {
+				final var parent = getActualTableGroup(
+						fromClauseIndex.findTableGroup( lhs.getNavigablePath() ),
+						current
+				);
+				final var join = parent == null ? null : parent.findTableGroupJoin( tableGroup );
+				if ( join != null && join.getJoinType() == SqlAstJoinType.INNER ) {
+					SqmCollectionFetchValidator.validatePath( current, "an implicit inner join" );
+				}
+			}
+		}
 	}
 
 	private TableGroup prepareReusablePath(
@@ -4230,23 +4806,25 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				queryNodeProcessingState.getFromClause().addRoot( tableGroup );
 			}
 			else {
-				final boolean mappedByOrNotFoundToOne = isMappedByOrNotFoundToOne( joinProducer );
+				final boolean mayLackTarget = mayLackTarget( joinProducer );
 				final var compatibleLeftJoin =
-						mappedByOrNotFoundToOne
+						mayLackTarget
 								? parentTableGroup.findCompatibleJoin( joinProducer, SqlAstJoinType.LEFT )
 								: null;
-				final var sqlAstJoinType = mappedByOrNotFoundToOne ? SqlAstJoinType.LEFT : null;
+				final var sqlAstJoinType = mayLackTarget ? SqlAstJoinType.LEFT : null;
 				final var compatibleTableGroup =
 						compatibleLeftJoin != null
 								? compatibleLeftJoin.getJoinedGroup()
-								: parentTableGroup.findCompatibleJoinedGroup( joinProducer, SqlAstJoinType.INNER );
+								: joinProducer instanceof PluralAttributeMapping
+										? null
+										: parentTableGroup.findCompatibleJoinedGroup( joinProducer, SqlAstJoinType.INNER );
 				if ( compatibleTableGroup == null ) {
 					final var tableGroupJoin = joinProducer.createTableGroupJoin(
 							joinedPath.getNavigablePath(),
 							parentTableGroup,
 							null,
 							null,
-							allowLeftJoins ? sqlAstJoinType : null,
+							allowLeftJoins && parentTableGroup.canUseLeftJoins() ? sqlAstJoinType : null,
 							false,
 							false,
 							this
@@ -4260,6 +4838,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						parentTableGroup.addTableGroupJoin( tableGroupJoin );
 					}
 					tableGroup = tableGroupJoin.getJoinedGroup();
+					if ( tableGroup instanceof PluralTableGroup pluralTableGroup ) {
+						implicitCollectionJoins.add( pluralTableGroup );
+					}
 				}
 				else {
 					tableGroup = compatibleTableGroup;
@@ -4282,11 +4863,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		return tableGroup;
 	}
 
-	private boolean isMappedByOrNotFoundToOne(TableGroupJoinProducer joinProducer) {
+	/**
+	 * Whether a to-one may have a foreign key with no visible target row, so that
+	 * a null check on the association needs a left join to the target table.
+	 */
+	private boolean mayLackTarget(TableGroupJoinProducer joinProducer) {
 		if ( joinProducer instanceof ToOneAttributeMapping toOne ) {
-			return toOne.hasNotFoundAction()
+			return toOne.hasNotFoundAction() || toOne.hasWhereRestrictions()
 				// ToOne( mappedBy = "..." ) always has a referenced property name and is the target side
-				|| toOne.getReferencedPropertyName() != null && toOne.getSideNature() == ForeignKeyDescriptor.Nature.TARGET;
+				|| toOne.getReferencedPropertyName() != null && toOne.getSideNature() == ForeignKeyDescriptor.Nature.TARGET
+				// A target hidden by a changeset or load-by-key filter is treated like a missing target
+				|| hasRestrictedTarget( toOne, this );
 		}
 		return false;
 	}
@@ -4322,6 +4909,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 	}
 
+	/// The path of the join which fetches a collection with the given path, when
+	/// an entity graph or fetch profile fetches the collection. Like a fetch join,
+	/// the join has a path of its own. The path of the collection is the path of
+	/// an implicit join of the collection, which is a join of the rows of the query.
+	private static NavigablePath collectionFetchPath(NavigablePath collectionPath) {
+		return collectionPath.getRealParent().append( collectionPath.getLocalName(), COLLECTION_FETCH_ALIAS );
+	}
+
 	@Override
 	public @Nullable SqlAstJoinType getCurrentlyProcessingJoinType() {
 		return currentlyProcessingJoin == null
@@ -4342,7 +4937,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return visitTableGroup( resolved, sqmRoot );
 		}
 
-		throw new InterpretationException( "SqmRoot not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmRoot not yet resolved to TableGroup" );
 	}
 
 	@Override
@@ -4353,7 +4948,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return visitTableGroup( resolved, sqmRoot );
 		}
 
-		throw new InterpretationException( "SqmDerivedRoot not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmDerivedRoot not yet resolved to TableGroup" );
 	}
 
 	@Override
@@ -4364,7 +4959,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return visitTableGroup( resolved, sqmRoot );
 		}
 
-		throw new InterpretationException( "SqmFunctionRoot not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmFunctionRoot not yet resolved to TableGroup" );
 	}
 
 	@Override
@@ -4375,7 +4970,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return visitTableGroup( resolved, sqmRoot );
 		}
 
-		throw new InterpretationException( "SqmCteRoot not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmCteRoot not yet resolved to TableGroup" );
 	}
 
 	@Override
@@ -4386,7 +4981,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return visitTableGroup( existing, sqmJoin );
 		}
 
-		throw new InterpretationException( "SqmAttributeJoin not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmAttributeJoin not yet resolved to TableGroup" );
 	}
 
 	@Override
@@ -4397,7 +4992,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return visitTableGroup( existing, sqmJoin );
 		}
 
-		throw new InterpretationException( "SqmDerivedJoin not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmDerivedJoin not yet resolved to TableGroup" );
 	}
 
 	@Override
@@ -4408,7 +5003,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return visitTableGroup( existing, sqmJoin );
 		}
 
-		throw new InterpretationException( "SqmFunctionJoin not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmFunctionJoin not yet resolved to TableGroup" );
 	}
 
 	@Override
@@ -4419,7 +5014,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return visitTableGroup( existing, sqmJoin );
 		}
 
-		throw new InterpretationException( "SqmCteJoin not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmCteJoin not yet resolved to TableGroup" );
 	}
 
 	@Override
@@ -4430,7 +5025,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return visitTableGroup( existing, sqmJoin );
 		}
 
-		throw new InterpretationException( "SqmCrossJoin not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmCrossJoin not yet resolved to TableGroup" );
 	}
 
 	@Override
@@ -4441,7 +5036,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return visitTableGroup( existing, sqmJoin );
 		}
 
-		throw new InterpretationException( "SqmPluralPartJoin not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmPluralPartJoin not yet resolved to TableGroup" );
 	}
 
 	@Override
@@ -4452,7 +5047,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return visitTableGroup( existing, sqmJoin );
 		}
 
-		throw new InterpretationException( "SqmEntityJoin not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmEntityJoin not yet resolved to TableGroup" );
 	}
 
 	private Expression visitTableGroup(TableGroup tableGroup, SqmPath<?> path) {
@@ -4514,11 +5109,13 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				tableGroupToUse = null;
 			}
 			else if ( inferredEntityMapping instanceof ToOneAttributeMapping toOneAttributeMapping ) {
-				// If the inferred mapping is a to-one association,
-				// we use the FK target part, which must be located on the entity mapping
-				final ModelPart targetPart = toOneAttributeMapping.getForeignKeyDescriptor().getPart(
-						toOneAttributeMapping.getSideNature().inverse()
-				);
+				// An inverse association is rendered using the associated entity's identifier,
+				// so the compared expression must use that identifier as well.
+				// For an owning association, we can use the FK target part, which may be a unique key.
+				final ModelPart targetPart =
+						toOneAttributeMapping.getSideNature() == ForeignKeyDescriptor.Nature.TARGET
+								? toOneAttributeMapping.getAssociatedEntityMappingType().getIdentifierMapping()
+								: toOneAttributeMapping.getForeignKeyDescriptor().getTargetPart();
 				if ( entityValuedModelPart.getPartMappingType() == toOneAttributeMapping.getPartMappingType() ) {
 					resultModelPart = targetPart;
 				}
@@ -4602,9 +5199,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				tableGroupToUse = null;
 			}
 			else if ( inferredEntityMapping instanceof EntityMappingType entityMappingType ) {
-				// Render the identifier mapping if the inferred mapping is an EntityMappingType
-				resultModelPart = entityMappingType.getIdentifierMapping();
-				interpretationModelPart = inferredEntityMapping;
+				if ( entityValuedModelPart instanceof ManyToManyCollectionPart manyToManyPart
+						&& manyToManyPart.isReferenceToPrimaryKey()
+						&& ( !( path instanceof SqmJoin<?, ?> ) || isFkOptimizationAllowed( path, manyToManyPart ) ) ) {
+					// The foreign key in the join table is the identifier of the element
+					resultModelPart = manyToManyPart.getForeignKeyDescriptor().getKeyPart();
+				}
+				else {
+					// Render the identifier mapping if the inferred mapping is an EntityMappingType
+					resultModelPart = entityMappingType.getIdentifierMapping();
+				}
+				interpretationModelPart = entityValuedModelPart;
 				tableGroupToUse = null;
 			}
 			else {
@@ -4686,7 +5291,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					throw new SemanticException(
 							"The derived SqmFrom" + ( (AnonymousTupleType<?>) path.getReferencedPathSource() ).getComponentNames() + " can not be used in a context where the expression needs to " +
 									"be expanded to identifying parts, because a derived model part does not have identifying parts. " +
-									"Replace uses of the root with paths instead e.g. `derivedRoot.get(\"alias1\")` or `derivedRoot.alias1`"
+									"Replace uses of the root with paths instead e.g. `derivedRoot.get(\"alias1\")` or `derivedRoot.alias1`", (String) null
 					);
 				}
 			}
@@ -4702,7 +5307,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				throw new SemanticException(
 						"The SqmFrom node [" + path + "] can not be used in a context where the expression needs to " +
 								"be expanded to identifying parts, because the model part [" + actualModelPart +
-								"] does not have identifying parts."
+								"] does not have identifying parts.", (String) null
 				);
 			}
 		}
@@ -4715,14 +5320,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	@Override
 	public Expression visitBasicValuedPath(SqmBasicValuedSimplePath<?> sqmPath) {
-		final var path = prepareReusablePath(
-				sqmPath,
-				() -> BasicValuedPathInterpretation.from(
+		final var foreignKey = ForeignKeyAssignment.resolve( sqmPath, this );
+		final BasicValuedPathInterpretation<?> path = foreignKey != null
+				? BasicValuedPathInterpretation.from( sqmPath, foreignKey, this )
+				: prepareReusablePath(
 						sqmPath,
-						this,
-						jpaQueryComplianceEnabled
-				)
-		);
+						() -> BasicValuedPathInterpretation.from(
+								sqmPath,
+								this,
+								jpaQueryComplianceEnabled
+						)
+				);
 		Expression result = path;
 		if ( isDuration( sqmPath.getNodeType() ) ) {
 
@@ -4807,6 +5415,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	@Override
 	public Expression visitEmbeddableValuedPath(SqmEmbeddedValuedSimplePath<?> sqmPath) {
+		final var foreignKey = ForeignKeyAssignment.resolve( sqmPath, this );
+		if ( foreignKey != null ) {
+			return EmbeddableValuedPathInterpretation.from( sqmPath, foreignKey, this );
+		}
 		return withTreatRestriction(
 				prepareReusablePath(
 						sqmPath,
@@ -4844,10 +5456,64 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	@Override
 	public Expression visitEntityValuedPath(SqmEntityValuedSimplePath<?> sqmPath) {
+		final var inferredMapping = getInferredValueMapping();
+		final var foreignKey = inferredMapping == null ? ForeignKeyAssignment.resolve( sqmPath, this ) : null;
+		if ( foreignKey != null ) {
+			return EntityValuedPathInterpretation.from( sqmPath, foreignKey, this );
+		}
+		final var fromClauseIndex = getFromClauseIndex();
+		if ( inferredMapping instanceof EntityMappingType
+				&& resolveMappingModelExpressible( sqmPath, getMappingMetamodel(), fromClauseIndex::findTableGroup )
+						instanceof ToOneAttributeMapping toOne
+				&& toOne.getSideNature() == ForeignKeyDescriptor.Nature.KEY
+				&& !toOne.isReferenceToPrimaryKey() ) {
+			final var owner = prepareReusablePath( fromClauseIndex, sqmPath, group -> {} );
+			return withTreatRestriction( associationIdentifier( sqmPath.getNavigablePath(), owner, toOne ), sqmPath );
+		}
 		return withTreatRestriction(
-				prepareReusablePath( sqmPath, () -> EntityValuedPathInterpretation.from( sqmPath, getInferredValueMapping(), this ) ),
+				prepareReusablePath(
+						sqmPath,
+						fromClauseIndexStack.getCurrent(),
+						() -> EntityValuedPathInterpretation.from( sqmPath, inferredMapping, this ),
+						isGroupedOrSortedToOne( sqmPath, fromClauseIndex )
+				),
 				sqmPath
 		);
+	}
+
+	/// Grouping or sorting by a to-one must not lose rows, so the target of the
+	/// association may only be left joined, or not joined at all.
+	private boolean isGroupedOrSortedToOne(SqmEntityValuedSimplePath<?> sqmPath, FromClauseIndex fromClauseIndex) {
+		final var currentClause = getCurrentClauseStack().getCurrent();
+		return ( currentClause == Clause.GROUP || currentClause == Clause.ORDER )
+			&& resolveMappingModelExpressible( sqmPath, getMappingMetamodel(), fromClauseIndex::findTableGroup )
+					instanceof ToOneAttributeMapping toOne
+			&& toOne.getSideNature() == ForeignKeyDescriptor.Nature.KEY;
+	}
+
+	/// Resolve the identifier using the unique key stored on the owner. Keep the lookup in the
+	/// expression so it can also be used in an ON clause or copied into a collection-table delete.
+	private Expression associationIdentifier(NavigablePath path, TableGroup owner, ToOneAttributeMapping toOne) {
+		final var join = toOne.createTableGroupJoin( path, owner, null, null, SqlAstJoinType.INNER, false, true, this );
+		final var target = join.getJoinedGroup();
+		target.getPrimaryTableReference(); // initialize the join predicate and association restrictions
+		final var entity = toOne.getAssociatedEntityMappingType();
+		final var identifier = selectKey( entity.getIdentifierMapping(), target, join.getPredicate() );
+		return new EntityValuedPathInterpretation<>( identifier, path, target, entity );
+	}
+
+	private Expression selectKey(ValuedModelPart key, TableGroup target, Predicate predicate) {
+		final List<Expression> scalars = new ArrayList<>( key.getJdbcTypeCount() );
+		key.forEachSelectable( (index, column) -> {
+			final var query = new QuerySpec( false );
+			query.getFromClause().addRoot( target );
+			query.applyPredicate( predicate );
+			final var table = target.resolveTableReference( column.getContainingTableExpression() );
+			query.getSelectClause().addSqlSelection( new SqlSelectionImpl(
+					getSqlExpressionResolver().resolveSqlExpression( table, column ) ) );
+			scalars.add( new SelectStatement( query ) );
+		} );
+		return key.asBasicValuedModelPart() == null ? new SqlTuple( scalars, key ) : scalars.get( 0 );
 	}
 
 	@Override
@@ -4976,7 +5642,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 //			LOG.tracef( "SqmCorrelation [%s] resolved to existing TableGroup [%s]", correlation, resolved );
 			return visitTableGroup( resolved, correlation );
 		}
-		throw new InterpretationException( "SqmCorrelation not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmCorrelation not yet resolved to TableGroup" );
 	}
 
 	@Override
@@ -4987,7 +5653,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 //			LOG.tracef( "SqmTreatedPath [%s] resolved to existing TableGroup [%s]", sqmTreatedPath, resolved );
 			return visitTableGroup( resolved, sqmTreatedPath );
 		}
-		throw new InterpretationException( "SqmTreatedPath not yet resolved to TableGroup" );
+		throw new InterpretationException( null, "SqmTreatedPath not yet resolved to TableGroup" );
 	}
 
 
@@ -5019,28 +5685,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				)
 		);
 		try {
-			final var tableGroup = pluralAttributeMapping.createRootTableGroup(
-					true,
-					navigablePath,
-					null,
-					null,
-					() -> subQuerySpec::applyPredicate,
-					this
-			);
-
-			pluralAttributeMapping.applyBaseRestrictions(
-					subQuerySpec::applyPredicate,
-					tableGroup,
-					true,
-					getLoadQueryInfluencers().getEnabledFilters(),
-					false,
-					null,
-					this
-			);
-
-			getFromClauseAccess().registerTableGroup( navigablePath, tableGroup );
-			registerPluralTableGroupParts( tableGroup );
-			subQuerySpec.getFromClause().addRoot( tableGroup );
+			createCollectionSubQueryRoot( pluralAttributeMapping, parentTableGroup,
+					navigablePath, subQuerySpec );
 
 			final var functionDescriptor = resolveFunction( "count" );
 			final var integerType =
@@ -5056,16 +5702,25 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			);
 			subQuerySpec.getSelectClause()
 					.addSqlSelection( new SqlSelectionImpl( expression ) );
-
-			subQuerySpec.applyPredicate(
-					pluralAttributeMapping.getKeyDescriptor()
-							.generateJoinPredicate( parentTableGroup, tableGroup, this )
-			);
 		}
 		finally {
 			popProcessingStateStack();
 		}
 		return new SelectStatement( subQuerySpec );
+	}
+
+	/// Build the correlated collection root with the same restrictions as an association join.
+	private TableGroup createCollectionSubQueryRoot(
+			PluralAttributeMapping collection,
+			TableGroup ownerTableGroup,
+			NavigablePath path,
+			QuerySpec subQuery) {
+		final var tableGroup = collection.createSubqueryRootTableGroup( path, subQuery::applyPredicate, this );
+		getFromClauseAccess().registerTableGroup( path, tableGroup );
+		registerPluralTableGroupParts( tableGroup );
+		subQuery.getFromClause().addRoot( tableGroup );
+		subQuery.applyPredicate( collection.getKeyDescriptor().generateJoinPredicate( ownerTableGroup, tableGroup, this ) );
+		return tableGroup;
 	}
 
 	@Override
@@ -5155,6 +5810,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		prepareReusablePath( pluralPartPath.getLhs(), () -> null );
 
 		final var parentFromClauseAccess = getFromClauseAccess();
+		final var ownerTableGroup = parentFromClauseAccess.getTableGroup(
+				pluralPartPath.getPluralDomainPath().getNavigablePath().getParent() );
 		final var pluralAttributeMapping =
 				(PluralAttributeMapping)
 						determineValueMapping( pluralPartPath.getPluralDomainPath() );
@@ -5171,28 +5828,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				)
 		);
 		try {
-			final var tableGroup = pluralAttributeMapping.createRootTableGroup(
-					true,
-					pluralPartPath.getNavigablePath(),
-					null,
-					null,
-					() -> subQuerySpec::applyPredicate,
-					this
-			);
-
-			pluralAttributeMapping.applyBaseRestrictions(
-					subQuerySpec::applyPredicate,
-					tableGroup,
-					true,
-					getLoadQueryInfluencers().getEnabledFilters(),
-					false,
-					null,
-					this
-			);
-
-			getFromClauseAccess().registerTableGroup( pluralPartPath.getNavigablePath(), tableGroup );
-			registerPluralTableGroupParts( tableGroup );
-			subQuerySpec.getFromClause().addRoot( tableGroup );
+			final var tableGroup = createCollectionSubQueryRoot( pluralAttributeMapping, ownerTableGroup,
+					pluralPartPath.getNavigablePath(), subQuerySpec );
 
 			final var functionDescriptor = resolveFunction( function );
 			final var collectionPart = index
@@ -5244,15 +5881,6 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			);
 			subQuerySpec.getSelectClause()
 					.addSqlSelection( new SqlSelectionImpl( expression ) );
-
-			final var parent = pluralPartPath.getPluralDomainPath().getNavigablePath().getParent();
-			subQuerySpec.applyPredicate(
-					pluralAttributeMapping.getKeyDescriptor().generateJoinPredicate(
-							parentFromClauseAccess.findTableGroup( parent ),
-							tableGroup,
-							this
-					)
-			);
 		}
 		finally {
 			popProcessingStateStack();
@@ -5276,6 +5904,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				(PluralAttributeMapping)
 						determineValueMapping( pluralPartPath.getPluralDomainPath() );
 		final var parentFromClauseAccess = getFromClauseAccess();
+		final var ownerTableGroup = parentFromClauseAccess.getTableGroup(
+				pluralPartPath.getPluralDomainPath().getNavigablePath().getParent() );
 		final var parentTableGroup = parentFromClauseAccess.findTableGroup(
 				pluralPartPath.getNavigablePath().getParent()
 		);
@@ -5295,14 +5925,16 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		final int jdbcTypeCount = modelPart.getJdbcTypeCount();
 		final String pathName = functionName + ( index ? "_index" : "_element" );
-		final String identifierVariable =
-				parentTableGroup.getPrimaryTableReference().getIdentificationVariable()
-						+ "_" + pathName;
-		final var queryPath =
-				new NavigablePath( parentTableGroup.getNavigablePath(),
-						pathName, identifierVariable );
+		// The path of the plural part is specific to the collection and to the function,
+		// so each collection of the parent gets a lateral join of its own
+		final var queryPath = pluralPartPath.getNavigablePath().append( pathName );
 		TableGroup lateralTableGroup = parentFromClauseAccess.findTableGroup( queryPath );
 		if ( lateralTableGroup == null ) {
+			final String identifierVariable =
+					getSqlAliasBaseGenerator()
+							.createSqlAliasBase( pluralAttributeMapping.getSqlAliasStem() )
+							.generateNewAlias()
+							+ "_" + pathName;
 			final var subQuerySpec = new QuerySpec( false );
 			pushProcessingState(
 					new SqlAstQueryPartProcessingStateImpl(
@@ -5314,28 +5946,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					)
 			);
 			try {
-				final var tableGroup = pluralAttributeMapping.createRootTableGroup(
-						true,
-						pluralPartPath.getNavigablePath(),
-						null,
-						null,
-						() -> subQuerySpec::applyPredicate,
-						this
-				);
-
-				pluralAttributeMapping.applyBaseRestrictions(
-						subQuerySpec::applyPredicate,
-						tableGroup,
-						true,
-						getLoadQueryInfluencers().getEnabledFilters(),
-						false,
-						null,
-						this
-				);
-
-				getFromClauseAccess().registerTableGroup( pluralPartPath.getNavigablePath(), tableGroup );
-				registerPluralTableGroupParts( tableGroup );
-				subQuerySpec.getFromClause().addRoot( tableGroup );
+				final var tableGroup = createCollectionSubQueryRoot( pluralAttributeMapping, ownerTableGroup,
+						pluralPartPath.getNavigablePath(), subQuerySpec );
 
 				final List<String> columnNames = new ArrayList<>( jdbcTypeCount );
 				final List<ColumnReference> resultColumnReferences = new ArrayList<>( jdbcTypeCount );
@@ -5422,15 +6034,6 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 							)
 					);
 				}
-				subQuerySpec.applyPredicate(
-						pluralAttributeMapping.getKeyDescriptor().generateJoinPredicate(
-								parentFromClauseAccess.findTableGroup(
-										pluralPartPath.getPluralDomainPath().getNavigablePath().getParent()
-								),
-								tableGroup,
-								this
-						)
-				);
 				lateralTableGroup = new QueryPartTableGroup(
 						queryPath,
 						null,
@@ -5499,6 +6102,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		final var tableReference =
 				(QueryPartTableReference)
 						lateralTableGroup.getPrimaryTableReference();
+		final String identifierVariable = tableReference.getIdentificationVariable();
 		if ( jdbcTypeCount == 1 ) {
 			final var sqlSelections =
 					tableReference.getQueryPart().getFirstQuerySpec()
@@ -5589,6 +6193,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					tableGroup instanceof PluralTableGroup pluralTableGroup
 							? pluralTableGroup.getElementTableGroup()
 							: tableGroup;
+			if ( elementTableGroup == null ) {
+				// The element of a basic collection is stored in the collection table,
+				// so its column is never shared between subclasses
+				return expression;
+			}
 			final var persister = (EntityPersister) elementTableGroup.getModelPart().getPartMappingType();
 			// Only need a case expression around the basic valued path for the parent treat expression
 			// if the column of the basic valued path is shared between subclasses
@@ -5631,75 +6240,75 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		Predicate predicate = null;
 		for ( var entry : conjunctTreatUsages.entrySet() ) {
-			final var tableGroup = entry.getKey();
-			final var modelPart = tableGroup.getModelPart();
-
-			final Set<String> typeNames;
-			final EntityMappingType entityMapping;
-			final EmbeddableMappingType embeddableMapping;
-			if ( modelPart instanceof PluralAttributeMapping pluralAttributeMapping ) {
-				entityMapping = (EntityMappingType) pluralAttributeMapping.getElementDescriptor().getPartMappingType();
-				embeddableMapping = null;
-			}
-			else if ( modelPart instanceof EntityValuedModelPart entityValuedModelPart ) {
-				entityMapping = entityValuedModelPart.getEntityMappingType();
-				embeddableMapping = null;
-			}
-			else if ( modelPart instanceof EmbeddableValuedModelPart embeddableValuedModelPart ) {
-				embeddableMapping = embeddableValuedModelPart.getEmbeddableTypeDescriptor();
-				entityMapping = null;
-			}
-			else {
-				throw new IllegalStateException( "Unrecognized model part for treated table group: " + tableGroup );
-			}
-
-			final DiscriminatorPathInterpretation<?> typeExpression;
-			final var usage = entry.getValue();
-			if ( entityMapping != null ) {
-				typeNames = determineEntityNamesForTreatTypeRestriction( entityMapping, usage );
-				if ( typeNames.isEmpty() ) {
-					continue;
-				}
-				typeExpression = new DiscriminatorPathInterpretation<>(
-						tableGroup.getNavigablePath().append( DISCRIMINATOR_ROLE_NAME ),
-						entityMapping,
-						tableGroup,
-						this
-				);
-				registerTypeUsage( tableGroup );
-			}
-			else {
-				assert embeddableMapping != null;
-				typeNames = determineEmbeddableNamesForTreatTypeRestriction( embeddableMapping, usage );
-				if ( typeNames.isEmpty() ) {
-					continue;
-				}
-				typeExpression = new DiscriminatorPathInterpretation<>(
-						tableGroup.getNavigablePath().append( DISCRIMINATOR_ROLE_NAME ),
-						embeddableMapping.getDiscriminatorMapping(),
-						tableGroup,
-						this
-				);
-			}
-
-			// We need to check if this is a treated left or full join, which case we should
-			// allow null discriminator values to maintain correct semantics
-			final var join = getParentTableGroupJoin( tableGroup );
-			final boolean allowNulls = join != null
-					&& ( join.getJoinType() == SqlAstJoinType.LEFT
-							|| join.getJoinType() == SqlAstJoinType.FULL );
 			predicate = combinePredicates(
 					predicate,
-					createTreatTypeRestriction(
-							typeExpression,
-							typeNames,
-							allowNulls,
-							entityMapping != null
-					)
+					consumeConjunctTreatTypeRestriction( entry.getKey(), entry.getValue() )
+			);
+		}
+		return predicate;
+	}
+
+	private Predicate consumeConjunctTreatTypeRestriction(TableGroup tableGroup, Map<String, EntityNameUse> usage) {
+		final var modelPart = tableGroup.getModelPart();
+		final Set<String> typeNames;
+		final EntityMappingType entityMapping;
+		final EmbeddableMappingType embeddableMapping;
+		if ( modelPart instanceof PluralAttributeMapping pluralAttributeMapping ) {
+			entityMapping = (EntityMappingType) pluralAttributeMapping.getElementDescriptor().getPartMappingType();
+			embeddableMapping = null;
+		}
+		else if ( modelPart instanceof EntityValuedModelPart entityValuedModelPart ) {
+			entityMapping = entityValuedModelPart.getEntityMappingType();
+			embeddableMapping = null;
+		}
+		else if ( modelPart instanceof EmbeddableValuedModelPart embeddableValuedModelPart ) {
+			embeddableMapping = embeddableValuedModelPart.getEmbeddableTypeDescriptor();
+			entityMapping = null;
+		}
+		else {
+			throw new IllegalStateException( "Unrecognized model part for treated table group: " + tableGroup );
+		}
+
+		final DiscriminatorPathInterpretation<?> typeExpression;
+		if ( entityMapping != null ) {
+			typeNames = determineEntityNamesForTreatTypeRestriction( entityMapping, usage );
+			if ( typeNames.isEmpty() ) {
+				return null;
+			}
+			typeExpression = new DiscriminatorPathInterpretation<>(
+					tableGroup.getNavigablePath().append( DISCRIMINATOR_ROLE_NAME ),
+					entityMapping,
+					tableGroup,
+					this
+			);
+			registerTypeUsage( tableGroup );
+		}
+		else {
+			assert embeddableMapping != null;
+			typeNames = determineEmbeddableNamesForTreatTypeRestriction( embeddableMapping, usage );
+			if ( typeNames.isEmpty() ) {
+				return null;
+			}
+			typeExpression = new DiscriminatorPathInterpretation<>(
+					tableGroup.getNavigablePath().append( DISCRIMINATOR_ROLE_NAME ),
+					embeddableMapping.getDiscriminatorMapping(),
+					tableGroup,
+					this
 			);
 		}
 
-		return predicate;
+		// We need to check if this is a treated left or full join, which case we should
+		// allow null discriminator values to maintain correct semantics
+		final var join = getParentTableGroupJoin( tableGroup );
+		final boolean allowNulls = join != null
+				&& ( join.getJoinType() == SqlAstJoinType.LEFT
+						|| join.getJoinType() == SqlAstJoinType.FULL );
+		return createTreatTypeRestriction(
+				typeExpression,
+				typeNames,
+				allowNulls,
+				entityMapping != null
+		);
 	}
 
 	private TableGroupJoin getParentTableGroupJoin(TableGroup tableGroup) {
@@ -6016,11 +6625,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 			else {
 				final var nodeType = (BasicSqmPathSource<?>) literal.getNodeType();
-				return new QueryLiteral<>(
-						literal.getLiteralValue(),
-						getTypeConfiguration().getBasicTypeRegistry()
-								.getRegisteredType( nodeType.getPathType().getTypeName() )
-				);
+				final BasicType<?> basicType;
+				if ( nodeType == null ) {
+					assert literal.getJavaType().isEnum();
+					//noinspection unchecked,rawtypes
+					basicType = createEnumType( (Class<Enum>) literal.getJavaType() );
+				}
+				else {
+					basicType = getTypeConfiguration().getBasicTypeRegistry()
+							.getRegisteredType( nodeType.getPathType().getTypeName() );
+				}
+				return new QueryLiteral<>( literal.getLiteralValue(), basicType );
 			}
 		}
 	}
@@ -6171,7 +6786,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 							value.getClass(),
 							valueConverter.getDomainJavaType().getJavaTypeClass().getName(),
 							valueConverter.getRelationalJavaType().getJavaTypeClass().getName()
-					)
+					), (String) null
 			);
 		}
 	}
@@ -6346,6 +6961,16 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			final var mappingModelExpressible =
 					resolveMappingModelExpressible( sqmExpression, domainModel,
 							fromClauseIndex::findTableGroup );
+			if ( sqmExpression instanceof SqmJoin<?, ?> sqmJoin ) {
+				final var modelPart = mappingModelExpressible instanceof PluralAttributeMapping pluralAttributeMapping
+						? pluralAttributeMapping.getElementDescriptor()
+						: mappingModelExpressible;
+				if ( modelPart instanceof ManyToManyCollectionPart collectionPart
+						&& !isFkOptimizationAllowed( sqmJoin, collectionPart ) ) {
+					// Both operands must use the identifier when the join semantics rule out the collection FK.
+					return collectionPart.getAssociatedEntityMappingType();
+				}
+			}
 			if ( mappingModelExpressible != null ) {
 				return mappingModelExpressible;
 			}
@@ -6501,9 +7126,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			(SqmParameter<?> sqmParameter, @Nullable BindableType<?> paramType, boolean bindingTypeExplicit) {
 		if ( paramType == null ) {
 			final var inferredValueMapping = getInferredValueMapping();
-			return inferredValueMapping != null
-					? resolveInferredValueMappingForParameter( inferredValueMapping )
-					: basicType( Object.class ); // Default to the Object type
+			if ( inferredValueMapping != null ) {
+				return resolveInferredValueMappingForParameter( inferredValueMapping );
+			}
+			// Handle plain enum java type specially
+			return sqmParameter.getJavaTypeDescriptor() instanceof EnumJavaType<?> enumJavaType
+					? createEnumType( enumJavaType.getJavaTypeClass() )
+					// Default to the Object type
+					: basicType( Object.class );
 		}
 		else if ( paramType instanceof MappingModelExpressible<?> paramModelType ) {
 			final var inferredValueMapping = getInferredValueMapping();
@@ -6546,6 +7176,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		final var paramSqmType = creationContext.resolveExpressible( paramType );
 		if ( paramSqmType instanceof SqmPath<?> sqmPath ) {
 			final var modelPart = determineValueMapping( sqmPath );
+			if ( modelPart instanceof EmbeddableValuedModelPart embeddedPart ) {
+				final var inferredValueMapping = getInferredValueMapping();
+				if ( inferredValueMapping instanceof EmbeddableValuedModelPart inferredPart
+						&& inferredPart.getJavaType().getJavaTypeClass() == embeddedPart.getJavaType().getJavaTypeClass() ) {
+					// An anticipated path is shared; the current occurrence may use another representation.
+					return inferredPart;
+				}
+			}
 			if ( modelPart instanceof PluralAttributeMapping pluralAttributeMapping ) {
 				return resolveInferredValueMappingForParameter( pluralAttributeMapping.getElementDescriptor() );
 			}
@@ -6636,29 +7274,43 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			BiConsumer<Integer,JdbcParameter> jdbcParameterConsumer) {
 		sqmParameterMappingModelTypes.put( expression, valueMapping );
 		final var jdbcParams = jdbcParamsBySqmParam.get( expression );
-		final int parameterId = jdbcParams == null
-				? jdbcParameters.getJdbcParameters().size()
-				: castNonNull( jdbcParams.get( 0 ).get( 0 ).getParameterId() );
-		final var bindable = bindable( valueMapping );
-		if ( bindable instanceof SelectableMappings selectableMappings ) {
+		final var entityKey = entityParameterKey( valueMapping );
+		if ( entityKey != null ) {
+			final int parameterId = entityParameterId( valueMapping, jdbcParams );
+			entityKey.forEachSelectable( (index, selectable) -> jdbcParameterConsumer.accept( index,
+					new EntityKeyJdbcParameter( selectable, parameterId + index, valueMapping ) ) );
+			return;
+		}
+		final var aggregateMapping = valueMapping instanceof EmbeddableValuedModelPart embedded
+				? embedded.getEmbeddableTypeDescriptor().getAggregateMapping()
+				: null;
+		final int parameterId = valueMapping instanceof EmbeddableValuedModelPart
+				? embeddableParameterId( aggregateMapping == null ? valueMapping : aggregateMapping.getJdbcMapping(), jdbcParams )
+				: jdbcParams == null
+						? jdbcParameters.getJdbcParameters().size()
+						: castNonNull( jdbcParams.get( 0 ).get( 0 ).getParameterId() );
+		if ( aggregateMapping != null ) {
+			jdbcParameterConsumer.accept( 0, new SqlTypedMappingJdbcParameter( aggregateMapping, parameterId ) );
+		}
+		else if ( valueMapping instanceof SelectableMappings selectableMappings ) {
 			selectableMappings.forEachSelectable(
 					(index, selectableMapping)
 							-> jdbcParameterConsumer.accept( index,
 									new SqlTypedMappingJdbcParameter( selectableMapping, parameterId + index ) )
 			);
 		}
-		else if ( bindable instanceof SelectableMapping selectableMapping ) {
+		else if ( valueMapping instanceof SelectableMapping selectableMapping ) {
 			jdbcParameterConsumer.accept( 0,
 					new SqlTypedMappingJdbcParameter( selectableMapping, parameterId ) );
 		}
 		else {
-			final var sqlTypedMapping = sqlTypedMapping( expression, bindable );
+			final var sqlTypedMapping = sqlTypedMapping( expression, valueMapping );
 			if ( sqlTypedMapping == null ) {
-				if ( bindable == null ) {
+				if ( valueMapping == null ) {
 					throw new ConversionException(
 							"Could not determine neither the SqlTypedMapping nor the Bindable value for SqmParameter: " + expression );
 				}
-				bindable.forEachJdbcType(
+				valueMapping.forEachJdbcType(
 						(index, jdbcMapping) -> jdbcParameterConsumer.accept(
 								index,
 								new JdbcParameterImpl( jdbcMapping, parameterId + index )
@@ -6670,6 +7322,37 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						new SqlTypedMappingJdbcParameter( sqlTypedMapping, parameterId ) );
 			}
 		}
+	}
+
+	private int embeddableParameterId(JdbcMappingContainer mapping, List<List<JdbcParameter>> occurrences) {
+		if ( occurrences != null ) {
+			for ( var occurrence : occurrences ) {
+				if ( occurrence.size() == mapping.getJdbcTypeCount() ) {
+					int i = 0;
+					while ( i < occurrence.size()
+							&& occurrence.get( i ).getExpressionType().getSingleJdbcMapping() == mapping.getJdbcMapping( i ) ) {
+						i++;
+					}
+					if ( i == occurrence.size() ) {
+						return castNonNull( occurrence.get( 0 ).getParameterId() );
+					}
+				}
+			}
+		}
+		return jdbcParameters.getJdbcParameters().size();
+	}
+
+	// Dialects with numbered parameter markers may reuse a marker only for the same key.
+	private int entityParameterId(MappingModelExpressible<?> mapping, List<List<JdbcParameter>> occurrences) {
+		if ( occurrences != null ) {
+			for ( var occurrence : occurrences ) {
+				final var parameter = occurrence.get( 0 );
+				if ( parameter.getEntityMapping() == mapping ) {
+					return castNonNull( parameter.getParameterId() );
+				}
+			}
+		}
+		return jdbcParameters.getJdbcParameters().size();
 	}
 
 	private SqlTypedMapping sqlTypedMapping(SqmParameter<?> expression, Bindable bindable) {
@@ -6728,7 +7411,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 	}
 
-	private static Bindable bindable(MappingModelExpressible<?> valueMapping) {
+	private static @Nullable ValuedModelPart entityParameterKey(MappingModelExpressible<?> valueMapping) {
 		if ( valueMapping instanceof EntityAssociationMapping mapping ) {
 			return mapping.getForeignKeyDescriptor().getPart( mapping.getSideNature() );
 		}
@@ -6736,7 +7419,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return entityMappingType.getIdentifierMapping();
 		}
 		else {
-			return valueMapping;
+			return null;
 		}
 	}
 
@@ -7018,7 +7701,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		if ( temporalTypeToLeft != null && durationToRight ) {
 			if ( adjustmentScale != null || negativeAdjustment ) {
 				//we can't distribute a scale over a date/timestamp
-				throw new SemanticException( "Scalar multiplication of temporal value" );
+				throw new SemanticException( "Scalar multiplication of temporal value", (String) null );
 			}
 		}
 
@@ -7202,7 +7885,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					negativeAdjustment = negate;
 				}
 			default:
-				throw new SemanticException( "Illegal operator for a duration " + operator );
+				throw new SemanticException( "Illegal operator for a duration " + operator, (String) null );
 		}
 	}
 
@@ -7215,7 +7898,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		// operator expressions with two dates or
 		// timestamps are ill-formed
 		if ( operator != SUBTRACT ) {
-			throw new SemanticException( "Illegal operator for temporal type: " + operator );
+			throw new SemanticException( "Illegal operator for temporal type: " + operator, (String) null );
 		}
 
 		// a difference between two dates or two
@@ -7831,9 +8514,37 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		return new GroupedPredicate( (Predicate) visitWithRequiredResult( predicate.getSubPredicate() ) );
 	}
 
+	/// Translate a junction while preserving the entity-name usages needed for table retention
+	/// and treat/type restrictions.
+	///
+	/// Conjuncts share the current usage context because all of their restrictions apply together.
+	///
+	/// For a disjunction, collect each branch's usages independently, analyze them without
+	/// modifying the snapshots, and then apply branch restrictions and propagate the usage
+	/// summary. Table retention requires the union of entity usages, even when a branch has
+	/// no usages. Restriction propagation additionally requires the corresponding restriction
+	/// kind in every branch. Complete, identical usage maps allow restrictions to be factored
+	/// out; otherwise each branch receives its own complete restriction.
+	///
+	/// Usages from the surrounding context are excluded from branch analysis and merged back
+	/// after the disjunction's summary has been computed, so surrounding conjuncts retain
+	/// their restrictions regardless of visitation order.
 	@Override
 	public Junction visitJunctionPredicate(SqmJunctionPredicate predicate) {
 		final var subpredicates = predicate.getPredicates();
+		if ( subpredicates.isEmpty() ) {
+			final boolean conjunction = predicate.getOperator() == BooleanOperator.AND;
+			final var junction = new Junction(
+					conjunction ? Junction.Nature.CONJUNCTION : Junction.Nature.DISJUNCTION,
+					getBooleanType()
+			);
+			junction.add( new BooleanExpressionPredicate( new QueryLiteral<>( conjunction, getBooleanType() ) ) );
+			return junction;
+		}
+
+		// The AND path is simple - visit all child predicates and collect their
+		// SQL AST forms into a SQL AST CONJUNCTION
+
 		if ( predicate.getOperator() == BooleanOperator.AND ) {
 			final List<Predicate> predicates = new ArrayList<>( subpredicates.size() );
 			for ( var subpredicate : subpredicates ) {
@@ -7841,252 +8552,231 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 			return new Junction( Junction.Nature.CONJUNCTION, predicates, getBooleanType() );
 		}
+
+		// The OR path builds a SQL AST DISJUNCTION.  It is more complicated because, unlike the AND
+		// case, a restriction defined in one OR branch does not necessarily apply to the whole predicate.
+		//
+		// Consider (pseudo) -
+		//		from Animal where (is Human AND shoeSize = 15) AND name = 'Steve'
+		//
+		// Here, the "is Human" restriction can safely be applied across the entire predicate.  The
+		// restriction on `name` would still need to satisfy the restriction on being Human.
+		//
+		// Versus -
+		//      from Animal where (is Human AND shoeSize = 15) OR name = 'Steve'
+		//
+		// Here, it cannot be safely applied across the entire predicate.  The restriction on `name`
+		// needs to be evaluated independent of the restriction on being Human.
+
 		final var disjunction = new Junction(
 				Junction.Nature.DISJUNCTION,
 				new ArrayList<>( subpredicates.size() ),
 				getBooleanType()
 		);
-		final Map<TableGroup, Map<String, EntityNameUse>> previousTableGroupEntityNameUses =
-				new IdentityHashMap<>( tableGroupEntityNameUses );
-		Map<TableGroup, Map<String, EntityNameUse>>[] disjunctEntityNameUsesArray = null;
-		Map<TableGroup, Map<String, EntityNameUse>> entityNameUsesToPropagate = null;
-		List<TableGroup> treatedTableGroups = null;
-		List<TableGroup> filteredTableGroups = null;
-		for ( int i = 0; i < subpredicates.size(); i++ ) {
+		final var parentUsages = captureEntityNameUses();
+		boolean completed = false;
+		try {
+			// Collection: clearing only the outer map gives each branch independent inner maps.
+			// Keep empty snapshots too: an unrestricted branch affects restriction propagation.
+			final var branchUsages = new EntityNameUsageSnapshot[subpredicates.size()];
+			for ( int i = 0; i < subpredicates.size(); i++ ) {
+				tableGroupEntityNameUses.clear();
+				disjunction.add( (Predicate) visitWithRequiredResult( subpredicates.get( i ) ) );
+				branchUsages[i] = captureEntityNameUses();
+			}
+
+			// Analysis: preserve the snapshots for generating each branch's full restriction.
+			final var analysis = analyzeDisjunctionEntityNameUses( branchUsages );
+			// Application: attach restrictions before merging the summary and parent usages.
+			// Restriction generation may register additional usages. Keep those in the outgoing context.
 			tableGroupEntityNameUses.clear();
-			disjunction.add( (Predicate) visitWithRequiredResult( subpredicates.get( i ) ) );
-			if ( !tableGroupEntityNameUses.isEmpty() ) {
-				if ( disjunctEntityNameUsesArray == null ) {
-					disjunctEntityNameUsesArray = new Map[subpredicates.size()];
-					entityNameUsesToPropagate = new IdentityHashMap<>( previousTableGroupEntityNameUses );
+			if ( analysis != null ) {
+				for ( int i = 0; i < branchUsages.length; i++ ) {
+					final var branch = branchUsages[i];
+					Predicate restriction = null;
+					for ( int j = 0; j < branch.groups.length; j++ ) {
+						final var group = branch.groups[j];
+						final var groupAnalysis = analysis.get( group );
+						if ( groupAnalysis.inScope && !groupAnalysis.canFactorRestrictions( branchUsages.length ) ) {
+							restriction = combinePredicates(
+									restriction,
+									consumeConjunctTreatTypeRestriction( group, branch.usages[j] )
+							);
+						}
+					}
+					disjunction.getPredicates().set(
+							i,
+							combinePredicates( restriction, disjunction.getPredicates().get( i ) )
+					);
 				}
-				if ( i == 0 ) {
-					// Collect the table groups for which filters are registered
-					for ( var entry : tableGroupEntityNameUses.entrySet() ) {
-						final var value = entry.getValue();
-						if ( value.containsValue( EntityNameUse.TREAT )
-							|| value.containsValue( EntityNameUse.OPTIONAL_TREAT ) ) {
-							if ( treatedTableGroups == null ) {
-								treatedTableGroups = new ArrayList<>( 1 );
-							}
-							treatedTableGroups.add( entry.getKey() );
-						}
-						if ( value.containsValue( EntityNameUse.FILTER ) ) {
-							if ( filteredTableGroups == null ) {
-								filteredTableGroups = new ArrayList<>( 1 );
-							}
-							filteredTableGroups.add( entry.getKey() );
-						}
+				analysis.forEach( (group, usages) -> {
+					if ( !usages.propagatedUses.isEmpty() ) {
+						mergeEntityNameUses( group, usages.propagatedUses );
 					}
-				}
-				// Create a copy of the filtered table groups from which we remove
-				final List<TableGroup> missingTableGroupFilters =
-						filteredTableGroups == null || i == 0
-								? emptyList()
-								: new ArrayList<>( filteredTableGroups );
-				final List<TableGroup> missingTableGroupTreats =
-						treatedTableGroups == null || i == 0
-								? emptyList()
-								: new ArrayList<>( treatedTableGroups );
-				// Compute the entity name uses to propagate to the parent context
-				// If every disjunct contains a FILTER, we can merge the filters
-				// If every disjunct contains a TREAT, we can merge the treats
-				// Otherwise, we downgrade the entity name uses to expression uses
-				final var iterator = tableGroupEntityNameUses.entrySet().iterator();
-				while ( iterator.hasNext() ) {
-					final var entry = iterator.next();
-					final var tableGroup = entry.getKey();
-					final var entityNameUses =
-							entityNameUsesToPropagate.computeIfAbsent( tableGroup, k -> new HashMap<>() );
-					final boolean downgradeTreatUses;
-					final boolean downgradeFilterUses;
-					if ( getFromClauseAccess().findTableGroup( tableGroup.getNavigablePath() ) == null ) {
-						// Always preserver name uses for table groups not found in the current from clause index
-						previousTableGroupEntityNameUses.put( tableGroup, entry.getValue() );
-						// Remove from the current junction context since no more processing is required
-						if ( treatedTableGroups != null ) {
-							treatedTableGroups.remove( tableGroup );
-						}
-						if ( filteredTableGroups != null ) {
-							filteredTableGroups.remove( tableGroup );
-						}
-						iterator.remove();
-						continue;
-					}
-					else if ( i == 0 ) {
-						// Never downgrade treat or filter uses of the first disjunct
-						downgradeTreatUses = false;
-						downgradeFilterUses = false;
-					}
-					else {
-						// If the table group is not part of the missingTableGroupTreats, we must downgrade treat uses
-						downgradeTreatUses = !missingTableGroupTreats.contains( tableGroup );
-						// If the table group is not part of the missingTableGroupFilters, we must downgrade filter uses
-						downgradeFilterUses = !missingTableGroupFilters.contains( tableGroup );
-					}
-					for ( var useEntry : entry.getValue().entrySet() ) {
-						final var useKind = useEntry.getValue().getKind();
-						final var currentUseKind = entityNameUses.get( useEntry.getKey() );
-						final EntityNameUse unionEntityNameUse;
-						if ( useKind == EntityNameUse.UseKind.TREAT ) {
-							if ( downgradeTreatUses ) {
-								unionEntityNameUse = EntityNameUse.EXPRESSION;
-							}
-							else {
-								unionEntityNameUse = useEntry.getValue();
-								missingTableGroupTreats.remove( tableGroup );
-							}
-						}
-						else if ( useKind == EntityNameUse.UseKind.FILTER ) {
-							if ( downgradeFilterUses ) {
-								unionEntityNameUse = EntityNameUse.EXPRESSION;
-							}
-							else {
-								unionEntityNameUse = useEntry.getValue();
-								missingTableGroupFilters.remove( tableGroup );
-							}
-						}
-						else {
-							unionEntityNameUse = useEntry.getValue();
-						}
-						entityNameUses.put( useEntry.getKey(),
-								currentUseKind == null
-										? unionEntityNameUse
-										: unionEntityNameUse.stronger( currentUseKind ) );
-					}
-				}
-				// Downgrade entity name uses for table groups that haven't been filtered in this disjunct
-				for ( var missingTableGroupTreat : missingTableGroupTreats ) {
-					treatedTableGroups.remove( missingTableGroupTreat );
-					final var entityNameUses = entityNameUsesToPropagate.get( missingTableGroupTreat );
-					for ( var entry : entityNameUses.entrySet() ) {
-						if ( entry.getValue().getKind() == EntityNameUse.UseKind.TREAT ) {
-							entry.setValue( EntityNameUse.EXPRESSION );
-						}
-					}
-				}
-				for ( var missingTableGroupFilter : missingTableGroupFilters ) {
-					filteredTableGroups.remove( missingTableGroupFilter );
-					final var entityNameUses = entityNameUsesToPropagate.get( missingTableGroupFilter );
-					for ( var entry : entityNameUses.entrySet() ) {
-						if ( entry.getValue() == EntityNameUse.FILTER ) {
-							entry.setValue( EntityNameUse.EXPRESSION );
-						}
-					}
-				}
-				disjunctEntityNameUsesArray[i] = new IdentityHashMap<>( tableGroupEntityNameUses );
+				} );
 			}
-			else {
-				if ( treatedTableGroups != null ) {
-					treatedTableGroups = null;
-					for ( var entityNameUses : entityNameUsesToPropagate.values() ) {
-						for ( var entry : entityNameUses.entrySet() ) {
-							if ( entry.getValue().getKind() == EntityNameUse.UseKind.TREAT ) {
-								entry.setValue( EntityNameUse.EXPRESSION );
-							}
-						}
-					}
-				}
-				if ( filteredTableGroups != null ) {
-					filteredTableGroups = null;
-					for ( var entityNameUses : entityNameUsesToPropagate.values() ) {
-						for ( var entry : entityNameUses.entrySet() ) {
-							if ( entry.getValue() == EntityNameUse.FILTER ) {
-								entry.setValue( EntityNameUse.EXPRESSION );
-							}
-						}
-					}
-				}
+			// Merge after branch-local downgrades, so restrictions from surrounding conjuncts survive.
+			// Merge into the outgoing maps instead of mutating the captured parent maps.
+			for ( int i = 0; i < parentUsages.groups.length; i++ ) {
+				mergeEntityNameUses( parentUsages.groups[i], parentUsages.usages[i] );
 			}
-		}
-		if ( disjunctEntityNameUsesArray == null ) {
-			tableGroupEntityNameUses.putAll( previousTableGroupEntityNameUses );
+			completed = true;
 			return disjunction;
 		}
-
-		if ( !tableGroupEntityNameUses.isEmpty() ) {
-			// Build the intersection of the conjunct treat usages,
-			// so that we can push that up and infer during pruning, which entity subclasses can be omitted
-			final var iterator = tableGroupEntityNameUses.entrySet().iterator();
-			while ( iterator.hasNext() ) {
-				final var entry = iterator.next();
-				final Map<String, EntityNameUse> intersected = new HashMap<>( entry.getValue() );
-				entry.setValue( intersected );
-				boolean remove = false;
-				for ( var conjunctTreatUsages : disjunctEntityNameUsesArray ) {
-					final Map<String, EntityNameUse> entityNames;
-					if ( conjunctTreatUsages == null
-							|| ( entityNames = conjunctTreatUsages.get( entry.getKey() ) ) == null ) {
-						remove = true;
-						break;
-					}
-					// Intersect the two sets and transfer the common elements to the intersection
-					final var intersectedIter = intersected.entrySet().iterator();
-					while ( intersectedIter.hasNext() ) {
-						final var intersectedEntry = intersectedIter.next();
-						final var intersectedUseKind = intersectedEntry.getValue();
-						final var useKind = entityNames.get( intersectedEntry.getKey() );
-						if ( useKind == null ) {
-							intersectedIter.remove();
-						}
-						else {
-							// Possibly downgrade a FILTER use to EXPRESSION if one of the disjunctions does not use FILTER
-							intersectedEntry.setValue( intersectedUseKind.weaker( useKind ) );
-						}
-					}
-					if ( intersected.isEmpty() ) {
-						remove = true;
-						break;
-					}
-					entityNames.keySet().removeAll( intersected.keySet() );
-					if ( entityNames.isEmpty() ) {
-						conjunctTreatUsages.remove( entry.getKey() );
-					}
-				}
-
-				if ( remove ) {
-					entityNameUsesToPropagate.remove( entry.getKey() );
-					iterator.remove();
+		finally {
+			if ( !completed ) {
+				// Restore usage bookkeeping if translation or restriction generation fails.
+				tableGroupEntityNameUses.clear();
+				for ( int i = 0; i < parentUsages.groups.length; i++ ) {
+					tableGroupEntityNameUses.put( parentUsages.groups[i], parentUsages.usages[i] );
 				}
 			}
 		}
-		else {
-			// If there's no baseline to construct the intersection from don't propagate
-			entityNameUsesToPropagate.clear();
-		}
+	}
 
-		// Prepend the treat type usages to the respective conjuncts
-		for ( int i = 0; i < disjunctEntityNameUsesArray.length; i++ ) {
-			final var conjunctTreatUsages = disjunctEntityNameUsesArray[i];
-			if ( conjunctTreatUsages != null && !conjunctTreatUsages.isEmpty() ) {
-				disjunction.getPredicates().set(
-						i,
-						combinePredicates(
-								consumeConjunctTreatTypeRestrictions( conjunctTreatUsages ),
-								disjunction.getPredicates().get( i )
-						)
-				);
+	/// Capture group and inner-map references without copying the entity-name maps.
+	/// The caller clears the outer workspace before further translation; the captured inner
+	/// maps must remain read-only through analysis and restriction generation.
+	private EntityNameUsageSnapshot captureEntityNameUses() {
+		if ( tableGroupEntityNameUses.isEmpty() ) {
+			return EntityNameUsageSnapshot.EMPTY;
+		}
+		final var snapshot = new EntityNameUsageSnapshot( tableGroupEntityNameUses.size() );
+		final int[] index = { 0 };
+		tableGroupEntityNameUses.forEach( (group, usages) -> {
+			snapshot.groups[index[0]] = group;
+			snapshot.usages[index[0]++] = usages;
+		} );
+		return snapshot;
+	}
+
+	/// Build independent summaries keyed by table-group identity, leaving branch snapshots intact.
+	/// Return null when no branch has usages, avoiding an analysis-map allocation in that case.
+	private Map<TableGroup, DisjunctionEntityNameUses> analyzeDisjunctionEntityNameUses(
+			EntityNameUsageSnapshot[] branches) {
+		Map<TableGroup, DisjunctionEntityNameUses> analysis = null;
+		for ( var branch : branches ) {
+			if ( branch.groups.length != 0 && analysis == null ) {
+				// One identity index per disjunction; distinct groups may describe the same entity.
+				analysis = new IdentityHashMap<>( branch.groups.length );
 			}
-		}
-
-		// Restore the parent context entity name uses state
-		tableGroupEntityNameUses.clear();
-		tableGroupEntityNameUses.putAll( previousTableGroupEntityNameUses );
-		// Propagate the union of the entity name uses upwards
-		for ( var entry : entityNameUsesToPropagate.entrySet() ) {
-			final var entityNameUses =
-					tableGroupEntityNameUses.putIfAbsent( entry.getKey(), entry.getValue() );
-			if ( entityNameUses != null && entityNameUses != entry.getValue() ) {
-				for ( var useEntry : entry.getValue().entrySet() ) {
-					final var currentEntityNameUse = entityNameUses.get( useEntry.getKey() );
-					final var value = currentEntityNameUse == null
-							? useEntry.getValue()
-							: useEntry.getValue().stronger( currentEntityNameUse );
-					entityNameUses.put( useEntry.getKey(), value );
+			for ( int i = 0; i < branch.groups.length; i++ ) {
+				final var group = branch.groups[i];
+				var groupAnalysis = analysis.get( group );
+				if ( groupAnalysis == null ) {
+					groupAnalysis = new DisjunctionEntityNameUses(
+							getFromClauseAccess().findTableGroup( group.getNavigablePath() ) != null,
+							group.getModelPart() instanceof EmbeddableValuedModelPart,
+							branch.usages[i]
+					);
+					analysis.put( group, groupAnalysis );
 				}
+				groupAnalysis.addBranch( branch.usages[i] );
 			}
 		}
-		return disjunction;
+		if ( analysis != null ) {
+			for ( var groupAnalysis : analysis.values() ) {
+				groupAnalysis.finish( branches.length );
+			}
+		}
+		return analysis;
+	}
+
+	/// Merge into the outgoing context, adopting the supplied map when no target exists.
+	/// When a target exists, only that target is modified; captured source maps stay intact.
+	private void mergeEntityNameUses(TableGroup group, Map<String, EntityNameUse> usages) {
+		final var target = tableGroupEntityNameUses.putIfAbsent( group, usages );
+		if ( target != null && target != usages ) {
+			usages.forEach( (name, use) -> target.merge( name, use, BaseSqmToSqlAstConverter::strongerEntityNameUse ) );
+		}
+	}
+
+	/// A required treat restriction must survive an optional use, irrespective of visitation order.
+	private static EntityNameUse strongerEntityNameUse(EntityNameUse first, EntityNameUse second) {
+		if ( first.getKind() == EntityNameUse.UseKind.TREAT && second.getKind() == EntityNameUse.UseKind.TREAT ) {
+			if ( first == EntityNameUse.TREAT || second == EntityNameUse.TREAT ) {
+				return EntityNameUse.TREAT;
+			}
+			if ( first == EntityNameUse.OPTIONAL_TREAT || second == EntityNameUse.OPTIONAL_TREAT ) {
+				return EntityNameUse.OPTIONAL_TREAT;
+			}
+		}
+		return first.stronger( second );
+	}
+
+	/// Compact snapshot with corresponding group and usage-map references at each array index.
+	/// Inner maps are owned by the captured context and are not copied or mutated during analysis.
+	private static final class EntityNameUsageSnapshot {
+		private static final EntityNameUsageSnapshot EMPTY = new EntityNameUsageSnapshot( 0 );
+
+		private final TableGroup[] groups;
+		private final Map<String, EntityNameUse>[] usages;
+
+		@SuppressWarnings("unchecked")
+		private EntityNameUsageSnapshot(int size) {
+			groups = new TableGroup[size];
+			usages = new Map[size];
+		}
+	}
+
+	/// Summary for one table group: the union retains required tables, while branch counts
+	/// determine whether treat/filter usages may remain restrictions outside the disjunction.
+	private static final class DisjunctionEntityNameUses {
+		private final boolean inScope;
+		private final boolean embeddable;
+		private final Map<String, EntityNameUse> firstBranchUses;
+		private final Map<String, EntityNameUse> propagatedUses;
+		private boolean identicalBranchUses = true;
+		private int branchCount;
+		private int treatBranchCount;
+		private int filterBranchCount;
+
+		private DisjunctionEntityNameUses(
+				boolean inScope,
+				boolean embeddable,
+				Map<String, EntityNameUse> firstBranchUses) {
+			this.inScope = inScope;
+			this.embeddable = embeddable;
+			this.firstBranchUses = firstBranchUses;
+			propagatedUses = new HashMap<>( firstBranchUses.size() );
+		}
+
+		private void addBranch(Map<String, EntityNameUse> uses) {
+			branchCount++;
+			identicalBranchUses &= firstBranchUses.equals( uses );
+			if ( uses.containsValue( EntityNameUse.TREAT ) || uses.containsValue( EntityNameUse.OPTIONAL_TREAT ) ) {
+				treatBranchCount++;
+			}
+			if ( uses.containsValue( EntityNameUse.FILTER ) ) {
+				filterBranchCount++;
+			}
+			uses.forEach( (name, use) -> propagatedUses.merge( name, use, BaseSqmToSqlAstConverter::strongerEntityNameUse ) );
+		}
+
+		private void finish(int totalBranches) {
+			if ( inScope ) {
+				// Embeddable usages do not drive table pruning, and their restriction consumer
+				// interprets every subtype name as a restriction, even for EXPRESSION usages.
+				if ( embeddable && !canFactorRestrictions( totalBranches ) ) {
+					propagatedUses.clear();
+					return;
+				}
+				// A missing restriction kind in any branch prevents global restriction by that kind.
+				// Retain the entity names as expressions so tables used by another branch are not pruned.
+				propagatedUses.replaceAll( (name, use) -> switch ( use.getKind() ) {
+					case TREAT -> treatBranchCount == totalBranches ? use : EntityNameUse.EXPRESSION;
+					case FILTER -> filterBranchCount == totalBranches ? use : EntityNameUse.EXPRESSION;
+					default -> use;
+				} );
+			}
+		}
+
+		/// Conservatively factor only identical complete maps present in every branch.
+		/// A partial intersection of subtype names does not establish a common restriction:
+		/// subtracting it could change the alternatives allowed by an individual branch.
+		private boolean canFactorRestrictions(int totalBranches) {
+			return branchCount == totalBranches && identicalBranchUses;
+		}
 	}
 
 	@Override
@@ -8109,6 +8799,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 
 		final var parentFromClauseAccess = getFromClauseAccess();
+		final var ownerTableGroup = parentFromClauseAccess.getTableGroup(
+				pluralPath.getNavigablePath().getParent() );
 		final var subQuerySpec = new QuerySpec( false );
 		pushProcessingState(
 				new SqlAstQueryPartProcessingStateImpl(
@@ -8120,42 +8812,27 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				)
 		);
 		try {
-			final var tableGroup = pluralAttributeMapping.createRootTableGroup(
-					true,
-					pluralPath.getNavigablePath(),
-					null,
-					null,
-					() -> subQuerySpec::applyPredicate,
-					this
-			);
+			final var tableGroup = createCollectionSubQueryRoot( pluralAttributeMapping, ownerTableGroup,
+					pluralPath.getNavigablePath(), subQuerySpec );
 
-			pluralAttributeMapping.applyBaseRestrictions(
-					subQuerySpec::applyPredicate,
-					tableGroup,
-					true,
-					getLoadQueryInfluencers().getEnabledFilters(),
-					false,
-					null,
-					this
-			);
-
-			getFromClauseAccess().registerTableGroup( pluralPath.getNavigablePath(), tableGroup );
-			registerPluralTableGroupParts( tableGroup );
-			subQuerySpec.getFromClause().addRoot( tableGroup );
-
-			pluralAttributeMapping.getElementDescriptor().getInclusionCheckPart().applySqlSelections(
-					pluralPath.getNavigablePath(),
-					tableGroup,
-					this
-			);
-
-			subQuerySpec.applyPredicate(
-					pluralAttributeMapping.getKeyDescriptor().generateJoinPredicate(
-							parentFromClauseAccess.findTableGroup( pluralPath.getNavigablePath().getParent() ),
-							tableGroup,
-							this
-					)
-			);
+			final var elementDescriptor = pluralAttributeMapping.getElementDescriptor();
+			if ( predicate.getLeftHandExpression() instanceof SqmParameter<?>
+					&& elementDescriptor instanceof EntityAssociationMapping association
+					&& !association.isReferenceToPrimaryKey() ) {
+				// An entity parameter is compared by its identifier, which is not what the join table holds
+				association.getAssociatedEntityMappingType().getIdentifierMapping().applySqlSelections(
+						pluralPath.getNavigablePath().append( elementDescriptor.getPartName() ),
+						( (PluralTableGroup) tableGroup ).getElementTableGroup(),
+						this
+				);
+			}
+			else {
+				elementDescriptor.getInclusionCheckPart().applySqlSelections(
+						pluralPath.getNavigablePath(),
+						tableGroup,
+						this
+				);
+			}
 			final var subQuerySpecSelectClause = subQuerySpec.getSelectClause();
 			subQuerySpec.applyPredicate(
 					new ComparisonPredicate(
@@ -8207,39 +8884,314 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	@Override
 	public Predicate visitComparisonPredicate(SqmComparisonPredicate predicate) {
 		final var fromClauseIndex = fromClauseIndexStack.getCurrent();
-		inferrableTypeAccessStack.push( () -> determineValueMapping( predicate.getRightHandExpression(), fromClauseIndex ) );
-
+		final var leftInstant = instantOfTemporalInTwoColumns(
+				predicate.getLeftHandExpression(),
+				predicate.getRightHandExpression()
+		);
+		final var rightInstant = instantOfTemporalInTwoColumns(
+				predicate.getRightHandExpression(),
+				predicate.getLeftHandExpression()
+		);
+		// a literal compared with the instant of such a date-time is a literal for that instant
+		final var left = rightInstant != predicate.getRightHandExpression()
+				? asLiteralOfInstant( leftInstant, rightInstant )
+				: leftInstant;
+		final var right = leftInstant != predicate.getLeftHandExpression()
+				? asLiteralOfInstant( rightInstant, leftInstant )
+				: rightInstant;
+		final var operator = predicate.getEffectiveOperator();
+		if ( ( left instanceof SqmEntityValuedSimplePath<?> && right instanceof SqmParameter<?> )
+				|| ( right instanceof SqmEntityValuedSimplePath<?> && left instanceof SqmParameter<?> ) ) {
+			final var association = foreignKeyForComparison( List.of( left, right ) );
+			if ( association != null ) {
+				return new ComparisonPredicate( comparisonKey( left, association ), operator,
+						comparisonKey( right, association ), getBooleanType() );
+			}
+		}
 		final Expression lhs;
-		try {
-			lhs = (Expression) visitWithRequiredResult( predicate.getLeftHandExpression() );
-		}
-		finally {
-			inferrableTypeAccessStack.pop();
-		}
-
-		inferrableTypeAccessStack.push( () -> determineValueMapping( predicate.getLeftHandExpression(), fromClauseIndex ) );
-
 		final Expression rhs;
-		try {
-			rhs = (Expression) visitWithRequiredResult( predicate.getRightHandExpression() );
+		if ( ( left instanceof SqmParameter<?> || left instanceof SqmSubQuery<?> )
+				&& right instanceof SqmPath<?> rightPath
+				&& rightPath.getExpressible() instanceof EntityDomainType<?> ) {
+			// Interpret the path first so its selected comparison key determines both the
+			// rendered columns and entity-parameter extraction, or the selection of the subquery.
+			rhs = interpretComparisonOperand( right, () -> determineRequiredMapping( left, fromClauseIndex ) );
+			lhs = interpretComparisonOperand( left, () -> determineComparisonMapping( rhs, right, fromClauseIndex ) );
 		}
-		finally {
-			inferrableTypeAccessStack.pop();
+		else {
+			lhs = interpretComparisonOperand( left, () -> determineRequiredMapping( right, fromClauseIndex ) );
+			rhs = interpretComparisonOperand( right, () -> determineComparisonMapping( right, lhs, left, fromClauseIndex ) );
 		}
 
-		final var sqmOperator =
-				predicate.isNegated()
-						? predicate.getSqmOperator().negated()
-						: predicate.getSqmOperator();
 		// Avoid rendering predicate-valued expressions as scalar boolean comparisons.
-		final Predicate booleanExpressionPredicate = toBooleanExpressionPredicate( lhs, sqmOperator, rhs );
+		final Predicate booleanExpressionPredicate = toBooleanExpressionPredicate( lhs, operator, rhs );
 		if ( booleanExpressionPredicate != null ) {
 			return booleanExpressionPredicate;
 		}
 		else {
-			handleTypeComparison( lhs, rhs, sqmOperator == ComparisonOperator.EQUAL );
-			return new ComparisonPredicate( lhs, sqmOperator, rhs, getBooleanType() );
+			handleTypeComparison( lhs, rhs, operator == ComparisonOperator.EQUAL );
+			final Expression[] operands = asCurrentInstants( lhs, rhs );
+			checkInstantsAreComparable( operands );
+			return new ComparisonPredicate( operands[0], operator, operands[1], getBooleanType() );
 		}
+	}
+
+	/// A date-time stored as its instant in one column and its offset or zone
+	/// in a second is compared with a value occupying a single column, such
+	/// as a literal, by its instant. Compared with a value which also has
+	/// two parts, such as a parameter, it is left as it is.
+	private SqmExpression<?> instantOfTemporalInTwoColumns(SqmExpression<?> operand, SqmExpression<?> other) {
+		if ( SqmExpressionHelper.isCompositeTemporal( operand ) && !SqmExpressionHelper.isCompositeTemporal( other ) ) {
+			final Integer length = operand.getTupleLength();
+			final Integer otherLength = other.getTupleLength();
+			if ( length != null && otherLength != null && length.intValue() != otherLength.intValue() ) {
+				final var actual = SqmExpressionHelper.getActualExpression( operand );
+				if ( operand.getJavaTypeDescriptor() != null
+						&& operand.getJavaTypeDescriptor().getJavaTypeClass() == OffsetTime.class
+						&& creationContext.getSessionFactory().getSessionFactoryOptions().isTemporalPreservationEnabled() ) {
+					// its first column holds a time of day at UTC, in a column type which
+					// differs by database and which need not compare as a time with an offset
+					throw new SemanticException(
+							"Cannot compare '" + ( (SqmPath<?>) operand ).getNavigablePath().getFullPath()
+							+ "' with a value occupying a single column: with '"
+							+ MappingSettings.TEMPORAL_PRESERVATION + "' enabled it is stored as its time at UTC"
+							+ " and its offset in two columns; compare it with a parameter instead"
+					);
+				}
+				return actual;
+			}
+		}
+		return operand;
+	}
+
+	/// With temporal preservation enabled, a literal for an `Instant`,
+	/// `OffsetDateTime` or `ZonedDateTime` which is compared with the instant
+	/// of a date-time stored in two columns is replaced by a literal for its
+	/// instant, of the type of the column which holds that instant, so that it
+	/// is rendered the way that column needs. Anything else is left as it is.
+	private SqmExpression<?> asLiteralOfInstant(SqmExpression<?> operand, SqmExpression<?> instantPath) {
+		if ( operand instanceof SqmLiteral<?> literal
+				&& instantPath.getJavaTypeDescriptor() != null
+				&& instantPath.getJavaTypeDescriptor().getJavaTypeClass() == Instant.class
+				&& instantPath.getExpressible() != null
+				&& creationContext.getSessionFactory().getSessionFactoryOptions().isTemporalPreservationEnabled() ) {
+			final Instant instant = TemporalPreservationGuard
+					.instantOf( literal.getLiteralValue() );
+			if ( instant != null ) {
+				//noinspection unchecked
+				return new SqmLiteral<>(
+						instant,
+						(SqmBindableType<Instant>) instantPath.getExpressible(),
+						literal.nodeBuilder()
+				);
+			}
+		}
+		return operand;
+	}
+
+	/// As [#instantOfTemporalInTwoColumns(SqmExpression, SqmExpression)], for
+	/// the operands of a predicate which has more than two, such as `between`
+	/// and `in`. Where any of them occupies a single column, every date-time
+	/// stored in two columns stands for its instant.
+	private List<SqmExpression<?>> instantsOfTemporalsInTwoColumns(List<? extends SqmExpression<?>> operands) {
+		SqmExpression<?> single = null;
+		boolean anyInTwoColumns = false;
+		for ( var operand : operands ) {
+			if ( SqmExpressionHelper.isCompositeTemporal( operand ) ) {
+				anyInTwoColumns = true;
+			}
+			else if ( single == null && Integer.valueOf( 1 ).equals( operand.getTupleLength() ) ) {
+				single = operand;
+			}
+		}
+		if ( !anyInTwoColumns || single == null ) {
+			return new ArrayList<>( operands );
+		}
+		final List<SqmExpression<?>> result = new ArrayList<>( operands.size() );
+		for ( var operand : operands ) {
+			if ( operand instanceof SqmParameter<?> ) {
+				// A parameter compared with a date-time stored in two columns stands
+				// for both of them, and cannot stand for the instant alone.
+				throw new SemanticException(
+						"Cannot compare a date-time stored in two columns with parameters and with values"
+						+ " occupying a single column, such as literals, in the same predicate;"
+						+ " use parameters for all of them, or for none"
+				);
+			}
+			result.add( instantOfTemporalInTwoColumns( operand, single ) );
+		}
+		// a literal compared with the instant of such a date-time is a literal for that instant
+		for ( int i = 0; i < result.size(); i++ ) {
+			if ( result.get( i ) != operands.get( i ) ) {
+				final var instantPath = result.get( i );
+				result.replaceAll( operand -> asLiteralOfInstant( operand, instantPath ) );
+				break;
+			}
+		}
+		return result;
+	}
+
+	/// A parameter may be compared by the referenced key if every association in the
+	/// predicate exposes that same key and its target does not need to be joined.
+	private @Nullable ToOneAttributeMapping foreignKeyForComparison(
+			List<? extends SqmExpression<?>> operands) {
+		ToOneAttributeMapping association = null;
+		boolean hasParameter = false;
+		for ( var operand : operands ) {
+			if ( operand instanceof SqmParameter<?> ) {
+				hasParameter = true;
+			}
+			else if ( operand instanceof SqmEntityValuedSimplePath<?> path ) {
+				final var toOne = comparisonAssociation( path );
+				if ( toOne == null ) {
+					return null;
+				}
+				if ( association != null && association.getForeignKeyDescriptor().getTargetPart()
+						!= toOne.getForeignKeyDescriptor().getTargetPart() ) {
+					return null;
+				}
+				association = toOne;
+			}
+			else if ( !( operand instanceof SqmLiteral<?> ) ) {
+				return null;
+			}
+		}
+		return hasParameter ? association : null;
+	}
+
+	private @Nullable ToOneAttributeMapping comparisonAssociation(SqmEntityValuedSimplePath<?> path) {
+		final var mapping = resolveMappingModelExpressible( path, getMappingMetamodel(),
+				getFromClauseIndex()::findTableGroup );
+		return mapping instanceof ToOneAttributeMapping toOne && !toOne.isReferenceToPrimaryKey()
+				&& canUseForeignKey( toOne, this ) ? toOne : null;
+	}
+
+	private Expression comparisonKey(SqmExpression<?> operand, ToOneAttributeMapping association) {
+		if ( operand instanceof SqmParameter<?> ) {
+			final var parameter = getSqmParameter( operand );
+			final var queryParameter = parameterMapping.getQueryParameter( parameter );
+			final var binding = domainParameterBindings.getBinding( queryParameter );
+			if ( parameterMapping.lookupAssociationKeys() ) {
+				// the translation is independent of the binding
+				return parameterKey( parameter, association, false );
+			}
+			final var targetKey = association.getForeignKeyDescriptor().getTargetPart();
+			final boolean available = AssociationKeyAccess.isAvailable( binding.getBindValue(), targetKey );
+			parameterMapping.registerAssociationKeyAccess( new AssociationKeyAccess( queryParameter, targetKey, available ) );
+			return parameterKey( parameter, association, available );
+		}
+		return interpretComparisonOperand( operand, () -> association );
+	}
+
+	private Expression parameterKey(SqmParameter<?> parameter, ToOneAttributeMapping association, boolean available) {
+		if ( available ) {
+			return consumeSqmParameter( parameter, association, (i, p) -> {} );
+		}
+		final var identifier = consumeSqmParameter( parameter, association.getAssociatedEntityMappingType(), (i, p) -> {} );
+		return lookupKeyByIdentifier( association, identifier );
+	}
+
+	private Expression lookupKeyByIdentifier(ToOneAttributeMapping association, Expression identifier) {
+		final var entity = association.getAssociatedEntityMappingType();
+		final var restrictions = new PredicateCollector();
+		final var target = entity.createRootTableGroup( true, new NavigablePath( entity.getEntityName() ),
+				null, null, () -> restrictions, this );
+		final var id = buildColumnReferenceExpression( target, entity.getIdentifierMapping(),
+				getSqlExpressionResolver(), getCreationContext().getSessionFactory() );
+		restrictions.accept( new ComparisonPredicate( id, ComparisonOperator.EQUAL, identifier, getBooleanType() ) );
+		return selectKey( association.getForeignKeyDescriptor().getTargetPart(), target, restrictions.getPredicate() );
+	}
+
+	private Expression interpretComparisonOperand(
+			SqmExpression<?> operand,
+			Supplier<MappingModelExpressible<?>> inferredMapping) {
+		inferrableTypeAccessStack.push( inferredMapping );
+		try {
+			return (Expression) visitWithRequiredResult( operand );
+		}
+		finally {
+			inferrableTypeAccessStack.pop();
+		}
+	}
+
+	/// The mapping from which an operand compared with the given operand is inferred.
+	/// An entity-valued path is rendered as a primary key or as a foreign key, and the
+	/// other operand must be rendered with the same key, or bound to it if it is a parameter.
+	private MappingModelExpressible<?> determineComparisonMapping(
+			Expression interpretation,
+			SqmExpression<?> operand,
+			FromClauseIndex fromClauseIndex) {
+		return interpretation instanceof EntityValuedPathInterpretation<?> entityPath
+				? entityPath.getParameterInferenceMapping()
+				: determineValueMapping( operand, fromClauseIndex );
+	}
+
+	/// The mapping from which the given operand is inferred, when it is compared with
+	/// an operand which was already interpreted. A parameter, and an entity which may be
+	/// compared by any of its keys, takes the key with which the other operand was rendered.
+	/// Two associations are each rendered according to the mapping of the other.
+	private MappingModelExpressible<?> determineComparisonMapping(
+			SqmExpression<?> operand,
+			Expression otherInterpretation,
+			SqmExpression<?> other,
+			FromClauseIndex fromClauseIndex) {
+		return operand instanceof SqmParameter<?>
+			|| isComparedByAnyKey( operand, fromClauseIndex )
+			|| isComparedByAnyKey( other, fromClauseIndex )
+				? determineComparisonMapping( otherInterpretation, other, fromClauseIndex )
+				: determineValueMapping( other, fromClauseIndex );
+	}
+
+	/// The mapping which the given operand of a comparison requires of the other operand,
+	/// if that operand is interpreted first, or `null` if it requires none. When a common
+	/// foreign key is available, [#comparisonKey] handles entity parameters. Otherwise,
+	/// a parameter with an identifier requires that identifier. A root, subquery selection,
+	/// or entity literal may be compared by any of its keys.
+	private MappingModelExpressible<?> determineRequiredMapping(SqmExpression<?> operand, FromClauseIndex fromClauseIndex) {
+		return isComparedByAnyKey( operand, fromClauseIndex ) ? null : determineValueMapping( operand, fromClauseIndex );
+	}
+
+	/// The mapping which the given operands of a comparison require of the other operand:
+	/// that of the first operand to require one. Without a common foreign key, an entity
+	/// parameter requiring the identifier takes precedence.
+	private MappingModelExpressible<?> determineRequiredMapping(
+			List<? extends SqmExpression<?>> operands,
+			FromClauseIndex fromClauseIndex) {
+		MappingModelExpressible<?> required = null;
+		MappingModelExpressible<?> identifier = null;
+		for ( var operand : operands ) {
+			final var mapping = determineValueMapping( operand, fromClauseIndex );
+			if ( mapping != null ) {
+				if ( !( mapping instanceof EntityValuedModelPart || mapping instanceof PluralAttributeMapping ) ) {
+					// not a comparison of entities
+					return required == null ? mapping : required;
+				}
+				else if ( isComparedByAnyKey( operand, fromClauseIndex ) ) {
+					continue;
+				}
+				else if ( operand instanceof SqmParameter<?> ) {
+					identifier = mapping;
+				}
+				else if ( required == null ) {
+					required = mapping;
+				}
+			}
+		}
+		return identifier == null ? required : identifier;
+	}
+
+	private boolean isComparedByAnyKey(SqmExpression<?> operand, FromClauseIndex fromClauseIndex) {
+		if ( operand instanceof SqmParameter<?> parameter && parameter.isEntityWithoutIdentifier() ) {
+			return true;
+		}
+		// a join of an association which cannot be compared by its foreign key has the mapping of its entity too
+		return ( operand instanceof SqmFrom<?, ?> && !( operand instanceof SqmAttributeJoin<?, ?> )
+					|| operand instanceof SqmSubQuery<?>
+					|| operand instanceof SqmAny<?>
+					|| operand instanceof SqmEvery<?>
+					// the value of a literal is at hand, along with every key of the entity
+					|| operand instanceof SqmLiteral<?> )
+			&& determineValueMapping( operand, fromClauseIndex ) instanceof EntityMappingType;
 	}
 
 	private Predicate toBooleanExpressionPredicate(Expression lhs, ComparisonOperator operator, Expression rhs) {
@@ -8440,55 +9392,75 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	@Override
 	public BetweenPredicate visitBetweenPredicate(SqmBetweenPredicate predicate) {
+		// a date-time stored in two columns is compared with bounds occupying a single column by its instant
+		final var operands = instantsOfTemporalsInTwoColumns( List.of(
+				predicate.getExpression(),
+				predicate.getLowerBound(),
+				predicate.getUpperBound()
+		) );
+		final SqmExpression<?> sqmExpression = operands.get( 0 );
+		final SqmExpression<?> sqmLowerBound = operands.get( 1 );
+		final SqmExpression<?> sqmUpperBound = operands.get( 2 );
+		final var association = foreignKeyForComparison( operands );
+		if ( association != null ) {
+			return new BetweenPredicate( comparisonKey( sqmExpression, association ),
+					comparisonKey( sqmLowerBound, association ),
+					comparisonKey( sqmUpperBound, association ),
+					predicate.isNegated(), getBooleanType() );
+		}
 		final var fromClauseIndex = fromClauseIndexStack.getCurrent();
+		final var parameterMapping = operands.stream().anyMatch( SqmParameter.class::isInstance )
+				? determineRequiredMapping( operands, fromClauseIndex )
+				: null;
+		final var entityParameterMapping = parameterMapping instanceof EntityMappingType ? parameterMapping : null;
 		final Expression expression;
 		final Expression lowerBound;
 		final Expression upperBound;
 
 		inferrableTypeAccessStack.push(
-				() -> coalesceSuppliedValues(
-						() -> determineValueMapping( predicate.getLowerBound(), fromClauseIndex ),
-						() -> determineValueMapping( predicate.getUpperBound(), fromClauseIndex )
-				)
+				() -> entityParameterMapping != null ? entityParameterMapping
+						: determineRequiredMapping( List.of( sqmLowerBound, sqmUpperBound ), fromClauseIndex )
 		);
 
 		try {
-			expression = (Expression) visitWithRequiredResult( predicate.getExpression() );
+			expression = (Expression) visitWithRequiredResult( sqmExpression );
 		}
 		finally {
 			inferrableTypeAccessStack.pop();
 		}
 
 		inferrableTypeAccessStack.push(
-				() -> coalesceSuppliedValues(
-						() -> determineValueMapping( predicate.getExpression(), fromClauseIndex ),
-						() -> determineValueMapping( predicate.getUpperBound(), fromClauseIndex )
+				() -> entityParameterMapping != null ? entityParameterMapping : coalesceSuppliedValues(
+						() -> determineComparisonMapping( sqmLowerBound, expression, sqmExpression, fromClauseIndex ),
+						() -> determineValueMapping( sqmUpperBound, fromClauseIndex )
 				)
 		);
 		try {
-			lowerBound = (Expression) visitWithRequiredResult( predicate.getLowerBound() );
+			lowerBound = (Expression) visitWithRequiredResult( sqmLowerBound );
 		}
 		finally {
 			inferrableTypeAccessStack.pop();
 		}
 
 		inferrableTypeAccessStack.push(
-				() -> coalesceSuppliedValues(
-						() -> determineValueMapping( predicate.getExpression(), fromClauseIndex ),
-						() -> determineValueMapping( predicate.getLowerBound(), fromClauseIndex )
+				() -> entityParameterMapping != null ? entityParameterMapping : coalesceSuppliedValues(
+						() -> determineComparisonMapping( sqmUpperBound, expression, sqmExpression, fromClauseIndex ),
+						() -> determineValueMapping( sqmLowerBound, fromClauseIndex )
 				)
 		);
 		try {
-			upperBound = (Expression) visitWithRequiredResult( predicate.getUpperBound() );
+			upperBound = (Expression) visitWithRequiredResult( sqmUpperBound );
 		}
 		finally {
 			inferrableTypeAccessStack.pop();
 		}
 
+		final Expression[] compared = asCurrentInstants( expression, lowerBound, upperBound );
+		checkInstantsAreComparable( compared );
 		return new BetweenPredicate(
-				expression,
-				lowerBound,
-				upperBound,
+				compared[0],
+				compared[1],
+				compared[2],
 				predicate.isNegated(),
 				getBooleanType()
 		);
@@ -8549,39 +9521,91 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		);
 	}
 
+	private @Nullable ToOneAttributeMapping foreignKeyForInList(SqmInListPredicate<?> predicate) {
+		final var test = predicate.getTestExpression();
+		final var elements = predicate.getListExpressions();
+		if ( test instanceof SqmEntityValuedSimplePath<?> path ) {
+			return elements.stream().anyMatch( SqmParameter.class::isInstance ) ? comparisonAssociation( path ) : null;
+		}
+		if ( !( test instanceof SqmParameter<?> || test instanceof SqmLiteral<?> ) ) {
+			return null;
+		}
+		final List<SqmExpression<?>> operands = new ArrayList<>( elements.size() + 1 );
+		operands.add( test );
+		for ( var element : elements ) {
+			if ( !( element instanceof SqmSubQuery<?> ) ) {
+				operands.add( element );
+			}
+		}
+		return foreignKeyForComparison( operands );
+	}
+
+	private Expression inListComparisonKey(SqmExpression<?> element, ToOneAttributeMapping association) {
+		if ( element instanceof SqmParameter<?> || element instanceof SqmLiteral<?> ) {
+			return comparisonKey( element, association );
+		}
+		final var entity = association.getAssociatedEntityMappingType();
+		// The first selection alone does not determine the key for every branch of a set operation.
+		final var required = element instanceof SqmSubQuery<?> subQuery && !subQuery.getQueryPart().isSimpleQueryPart()
+				? entity : determineRequiredMapping( element, getFromClauseIndex() );
+		if ( required == null
+				|| required instanceof ToOneAttributeMapping toOne
+						&& canUseForeignKey( toOne, this )
+						&& toOne.getForeignKeyDescriptor().getTargetPart() == association.getForeignKeyDescriptor().getTargetPart() ) {
+			return comparisonKey( element, association );
+		}
+		// The element exposes a different key. Resolve the referenced key on that side
+		// of the comparison so the owner can still be searched by its foreign key.
+		return lookupKeyByIdentifier( association, interpretComparisonOperand( element, () -> entity ) );
+	}
+
 	@Override
 	public Predicate visitInListPredicate(SqmInListPredicate<?> predicate) {
 		final var listExpressions = predicate.getListExpressions();
-		// special case: if there is just a single "value" element and it is a parameter
-		//		and the binding for that parameter is multi-valued we need special
-		//		handling for "expansion"
-		if ( listExpressions.size() == 1
-				&& listExpressions.get( 0 ) instanceof SqmParameter<?> sqmParameter ) {
-			if ( sqmParameter.allowMultiValuedBinding() ) {
-				final var specialCase = processInListWithSingleParameter( predicate, sqmParameter );
-				if ( specialCase != null ) {
-					handleTypeComparison( specialCase );
-					return specialCase;
-				}
+		final var association = foreignKeyForInList( predicate );
+		if ( listExpressions.size() == 1 && listExpressions.get( 0 ) instanceof SqmParameter<?> single
+				&& single.allowMultiValuedBinding() ) {
+			final var parameter = getSqmParameter( single );
+			final var queryParameter = parameterMapping.getQueryParameter( parameter );
+			final var binding = domainParameterBindings.getBinding( queryParameter );
+			if ( binding.isMultiValued() ) {
+				return finishInListPredicate(
+						processInSingleParameter( predicate, parameter, queryParameter, binding, association ),
+						association != null );
 			}
+		}
+
+		if ( association != null ) {
+			final var inList = new InListPredicate( comparisonKey( predicate.getTestExpression(), association ),
+					predicate.isNegated(), getBooleanType() );
+			for ( var expression : listExpressions ) {
+				inList.addExpression( inListComparisonKey( expression, association ) );
+			}
+			return finishInListPredicate( inList, true );
 		}
 
 		// otherwise - no special case...
 		final var fromClauseIndex = fromClauseIndexStack.getCurrent();
-		inferrableTypeAccessStack.push(
-				() -> {
-					for ( var listExpression : listExpressions ) {
-						final var mapping = determineValueMapping( listExpression, fromClauseIndex );
-						if ( mapping != null ) {
-							return mapping;
-						}
-					}
-					return null;
+		// a date-time stored in two columns is compared with values occupying a single column by its instant
+		final List<SqmExpression<?>> inOperands = new ArrayList<>( listExpressions.size() + 1 );
+		inOperands.add( predicate.getTestExpression() );
+		inOperands.addAll( listExpressions );
+		final var operands = instantsOfTemporalsInTwoColumns( inOperands );
+		final SqmExpression<?> sqmTestExpression = operands.get( 0 );
+		final List<SqmExpression<?>> sqmListExpressions = operands.subList( 1, operands.size() );
+		inferrableTypeAccessStack.push( () -> {
+			if ( sqmTestExpression instanceof SqmParameter<?> parameter
+					&& !isComparedByAnyKey( parameter, fromClauseIndex ) ) {
+				final var mapping = determineValueMapping( sqmTestExpression, fromClauseIndex );
+				if ( mapping instanceof EntityMappingType ) {
+					return mapping;
 				}
-		);
+			}
+			return determineRequiredMapping( sqmListExpressions, fromClauseIndex );
+		} );
 		final Expression testExpression;
 		try {
-			testExpression = (Expression) visitWithRequiredResult( predicate.getTestExpression() );
+			testExpression = (Expression) visitWithRequiredResult( sqmTestExpression );
 		}
 		finally {
 			inferrableTypeAccessStack.pop();
@@ -8589,18 +9613,371 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 		final var inPredicate = new InListPredicate( testExpression, predicate.isNegated(), getBooleanType() );
 
-		inferrableTypeAccessStack.push( () -> determineValueMapping( predicate.getTestExpression(), fromClauseIndex ) );
+		inferrableTypeAccessStack.push(
+				() -> determineComparisonMapping( testExpression, sqmTestExpression, fromClauseIndex ) );
 
 		try {
-			for ( var expression : listExpressions ) {
+			for ( var expression : sqmListExpressions ) {
 				inPredicate.addExpression( (Expression) visitWithRequiredResult( expression ) );
 			}
 		}
 		finally {
 			inferrableTypeAccessStack.pop();
 		}
+		return finishInListPredicate( inPredicate, false );
+	}
+
+	private Predicate finishInListPredicate(InListPredicate inPredicate, boolean comparingForeignKeys) {
 		handleTypeComparison( inPredicate );
+		final List<Expression> compared = new ArrayList<>( inPredicate.getListExpressions() );
+		compared.add( inPredicate.getTestExpression() );
+		checkInstantsAreComparable( compared.toArray( new Expression[0] ) );
+		final var elements = inPredicate.getListExpressions();
+		// A leading scalar subquery may parse as IN (subquery), changing null semantics.
+		// Lists with a lookup among ordinary parameters also cannot use the dialect's
+		// usual splitting and padding for lists of JDBC parameters.
+		if ( comparingForeignKeys ? elements.stream().anyMatch( BaseSqmToSqlAstConverter::isKeySubquery )
+				: !elements.isEmpty() && elements.get( 0 ) instanceof EntityValuedPathInterpretation<?> path
+						&& isKeySubquery( path.getSqlExpression() ) ) {
+			final var operator = inPredicate.isNegated() ? ComparisonOperator.NOT_EQUAL : ComparisonOperator.EQUAL;
+			final var junction = new Junction( inPredicate.isNegated() ? Junction.Nature.CONJUNCTION : Junction.Nature.DISJUNCTION,
+					getBooleanType() );
+			for ( var element : elements ) {
+				junction.add( new ComparisonPredicate( inPredicate.getTestExpression(), operator, element, getBooleanType() ) );
+			}
+			return junction;
+		}
 		return inPredicate;
+	}
+
+	private static boolean isKeySubquery(Expression expression) {
+		return ( expression instanceof SqlTuple tuple ? tuple.getExpressions().get( 0 ) : expression ) instanceof SelectStatement;
+	}
+
+	/// The operands in which [#asCurrentInstants] replaced `current_timestamp`
+	/// or `local datetime` by the current instant. Such an operand denotes an
+	/// instant, although its type may still be that of a date and time
+	/// without a time zone.
+	private final Set<Expression> currentInstants = Collections.newSetFromMap( new IdentityHashMap<>() );
+
+	/// With temporal preservation enabled, `current_timestamp` and
+	/// `local datetime` compared with an instant stand for the current
+	/// instant, in the form which the column holding that instant needs.
+	/// What the database itself returns for them is in the time zone of its
+	/// session, or of the server, and would be compared with the stored
+	/// value as if it were at UTC wherever the column holds the date and
+	/// time at UTC.
+	private Expression[] asCurrentInstants(Expression... operands) {
+		if ( !creationContext.getSessionFactory().getSessionFactoryOptions().isTemporalPreservationEnabled() ) {
+			return operands;
+		}
+		JdbcMapping instant = null;
+		for ( var operand : operands ) {
+			final var jdbcMapping = singleJdbcMapping( operand );
+			if ( jdbcMapping != null && instantBasis( jdbcMapping ) != null ) {
+				instant = jdbcMapping;
+				break;
+			}
+		}
+		if ( instant != null ) {
+			for ( int i = 0; i < operands.length; i++ ) {
+				final var replaced = asCurrentInstant( operands[i], instant );
+				if ( replaced != operands[i] ) {
+					// what is computed from the current instant keeps the type it had
+					currentInstants.add( replaced );
+					operands[i] = replaced;
+				}
+			}
+		}
+		return operands;
+	}
+
+	/// Replace `current_timestamp` and `local datetime`, also as what a date
+	/// and time is computed from, by the current instant.
+	@SuppressWarnings({"rawtypes", "unchecked"})
+	private Expression asCurrentInstant(Expression expression, JdbcMapping instant) {
+		if ( expression instanceof SelfRenderingFunctionSqlAstExpression<?> function ) {
+			if ( isFunctionRegisteredAs( function, "current_timestamp", "local_datetime" ) ) {
+				return new SelfRenderingSqlFragmentExpression(
+						TemporalPreservationGuard.currentInstantExpression(
+								getDialect(),
+								instant,
+								true,
+								"the result of the function '" + function.getFunctionName() + "'"
+						),
+						instant
+				);
+			}
+			// not an aggregate or a window function, which have more than their arguments
+			if ( function.getClass() == SelfRenderingFunctionSqlAstExpression.class ) {
+				final var arguments = function.getArguments();
+				final List<SqlAstNode> replaced = new ArrayList<>( arguments.size() );
+				boolean changed = false;
+				for ( var argument : arguments ) {
+					if ( argument instanceof Expression argumentExpression ) {
+						final var replacement = asCurrentInstant( argumentExpression, instant );
+						changed = changed || replacement != argumentExpression;
+						replaced.add( replacement );
+					}
+					else {
+						replaced.add( argument );
+					}
+				}
+				if ( changed ) {
+					return new SelfRenderingFunctionSqlAstExpression(
+							function.getFunctionName(),
+							function.getFunctionRenderer(),
+							replaced,
+							function.getType(),
+							function.getExpressible()
+					);
+				}
+			}
+		}
+		else if ( expression instanceof BinaryArithmeticExpression arithmetic ) {
+			final var left = asCurrentInstant( arithmetic.getLeftHandOperand(), instant );
+			final var right = asCurrentInstant( arithmetic.getRightHandOperand(), instant );
+			if ( left != arithmetic.getLeftHandOperand() || right != arithmetic.getRightHandOperand() ) {
+				return new BinaryArithmeticExpression( left, arithmetic.getOperator(), right, arithmetic.getExpressionType() );
+			}
+		}
+		return expression;
+	}
+
+	private static @Nullable JdbcMapping singleJdbcMapping(Expression operand) {
+		// only a single value; a tuple type cannot even say how many it has
+		final var type = operand.getExpressionType();
+		if ( type instanceof JdbcMapping mapping ) {
+			return mapping;
+		}
+		else if ( type instanceof BasicValuedMapping basicValued ) {
+			return basicValued.getJdbcMapping();
+		}
+		else {
+			return null;
+		}
+	}
+
+	/// How the instant of an `Instant`, `OffsetDateTime` or `ZonedDateTime`
+	/// is held, or `null` for anything else.
+	private @Nullable TemporalPreservation.InstantBasis instantBasis(JdbcMapping jdbcMapping) {
+		final var javaClass = jdbcMapping.getJdbcJavaType().getJavaTypeClass();
+		if ( javaClass != Instant.class && javaClass != OffsetDateTime.class && javaClass != ZonedDateTime.class ) {
+			return null;
+		}
+		return TemporalPreservationGuard.preservation(
+				getDialect(),
+				jdbcMapping.getJdbcJavaType(),
+				jdbcMapping.getJdbcType()
+		).instantBasis();
+	}
+
+	/// Whether the function is one which the Dialect registered under any of
+	/// the given names, which it may have done under a name of its own.
+	private boolean isFunctionRegisteredAs(SelfRenderingFunctionSqlAstExpression<?> function, String... registeredAs) {
+		final var registry = creationContext.getSessionFactory().getQueryEngine().getSqmFunctionRegistry();
+		for ( String key : registeredAs ) {
+			final var descriptor = registry.findFunctionDescriptor( key );
+			final String name = descriptor instanceof AbstractSqmFunctionDescriptor named
+					? named.getName()
+					: key;
+			if ( name.equals( function.getFunctionName() ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/// Whether the expression is, or computes with, the current date or
+	/// time of the database without a time zone.
+	private boolean hasCurrentDateOrTimeWithoutZone(SqlAstNode expression) {
+		if ( expression instanceof SelfRenderingFunctionSqlAstExpression<?> function ) {
+			if ( isFunctionRegisteredAs(
+					function,
+					"current_timestamp", "current_date", "current_time", "local_datetime", "local_date", "local_time"
+			) ) {
+				return true;
+			}
+			for ( var argument : function.getArguments() ) {
+				if ( hasCurrentDateOrTimeWithoutZone( argument ) ) {
+					return true;
+				}
+			}
+			return false;
+		}
+		else if ( expression instanceof BinaryArithmeticExpression arithmetic ) {
+			return hasCurrentDateOrTimeWithoutZone( arithmetic.getLeftHandOperand() )
+				|| hasCurrentDateOrTimeWithoutZone( arithmetic.getRightHandOperand() );
+		}
+		else {
+			return false;
+		}
+	}
+
+	/// With temporal preservation enabled, reject a comparison which is known
+	/// to give a result depending on the time zone of the database session,
+	/// or of the server:
+	///
+	/// - between an instant held as its date and time at UTC, in a column
+	///   which knows of no time zone, and an instant held in a column which
+	///   itself denotes one, or produced by an expression of such a type,
+	///   since the database would read the first in the time zone of its
+	///   session;
+	/// - between a value held at UTC and the current date or time of the
+	///   database, which is in the time zone of its session, where
+	///   [#asCurrentInstants] has not replaced it: the current date, the
+	///   current time, and anything computed from them. The same is rejected
+	///   where the database reads a date and time without a time zone as
+	///   being at UTC although its current timestamp is not;
+	/// - between an instant and a `LocalDate`, `LocalDateTime` or `LocalTime`,
+	///   which denotes no instant. A database whose column itself denotes an
+	///   instant would read the date or time in the time zone of its
+	///   session. One whose column holds the date and time at UTC would not,
+	///   but the same query must not mean something else there.
+	///
+	/// The elements of tuples, and what a subquery selects, are checked in
+	/// pairs.
+	private void checkInstantsAreComparable(Expression... operands) {
+		if ( !creationContext.getSessionFactory().getSessionFactoryOptions().isTemporalPreservationEnabled() ) {
+			return;
+		}
+		checkInstantBases( List.of( operands ) );
+	}
+
+	private void checkInstantBases(List<? extends Expression> operands) {
+		// tuples and subqueries are compared element by element
+		final List<List<Expression>> rows = new ArrayList<>( operands.size() );
+		int size = 1;
+		for ( var operand : operands ) {
+			for ( var row : comparedRows( operand ) ) {
+				rows.add( row );
+				size = Math.max( size, row.size() );
+			}
+		}
+		for ( int i = 0; i < size; i++ ) {
+			final List<Expression> elements = new ArrayList<>( rows.size() );
+			for ( var row : rows ) {
+				if ( row.size() == size ) {
+					elements.add( row.get( i ) );
+				}
+			}
+			checkInstantBasesOfValues( elements );
+		}
+	}
+
+	/// What is compared of an operand, as rows of single values: the
+	/// elements of a tuple, also of a tuple within it, what each branch of
+	/// a subquery selects, or else the operand itself.
+	private static List<List<Expression>> comparedRows(Expression operand) {
+		final SelectStatement subquery;
+		if ( operand instanceof Any any ) {
+			subquery = any.getSubquery();
+		}
+		else if ( operand instanceof Every every ) {
+			subquery = every.getSubquery();
+		}
+		else if ( operand instanceof SelectStatement statement ) {
+			subquery = statement;
+		}
+		else {
+			final List<Expression> row = new ArrayList<>();
+			addComparedValues( operand, row );
+			return List.of( row );
+		}
+		// a union, intersection or difference selects from each of its branches
+		final List<List<Expression>> rows = new ArrayList<>();
+		subquery.getQueryPart().visitQuerySpecs( querySpec -> {
+			final List<Expression> row = new ArrayList<>();
+			for ( var selection : querySpec.getSelectClause().getSqlSelections() ) {
+				addComparedValues( selection.getExpression(), row );
+			}
+			rows.add( row );
+		} );
+		return rows;
+	}
+
+	private static void addComparedValues(Expression expression, List<Expression> values) {
+		final var tuple = SqlTupleContainer.getSqlTuple( expression );
+		if ( tuple == null
+				|| tuple.getExpressions().size() == 1 && tuple.getExpressions().get( 0 ) == expression ) {
+			values.add( expression );
+		}
+		else {
+			for ( var element : tuple.getExpressions() ) {
+				addComparedValues( element, values );
+			}
+		}
+	}
+
+	private void checkInstantBasesOfValues(List<? extends Expression> operands) {
+		TemporalPreservation.InstantBasis first = null;
+		boolean anyAtUtc = false;
+		boolean anyInstant = false;
+		boolean anyCurrentWithoutZone = false;
+		boolean anyWithoutZone = false;
+		for ( var operand : operands ) {
+			if ( hasCurrentDateOrTimeWithoutZone( operand ) ) {
+				anyCurrentWithoutZone = true;
+				continue;
+			}
+			final var jdbcMapping = singleJdbcMapping( operand );
+			if ( jdbcMapping == null ) {
+				continue;
+			}
+			if ( jdbcMapping.getJdbcJavaType().getJavaTypeClass() == OffsetTime.class ) {
+				// held as its time at UTC unless the column has a time zone
+				anyAtUtc = anyAtUtc || jdbcMapping.getJdbcType().getDefaultSqlTypeCode() != SqlTypes.TIME_WITH_TIMEZONE;
+				continue;
+			}
+			final var basis = instantBasis( jdbcMapping );
+			if ( basis == null ) {
+				anyWithoutZone = anyWithoutZone
+						|| isWithoutZone( jdbcMapping ) && !currentInstants.contains( operand );
+				continue;
+			}
+			anyInstant = true;
+			anyAtUtc = anyAtUtc
+					|| basis == TemporalPreservation.InstantBasis.UTC_CONVENTION;
+			if ( first == null ) {
+				first = basis;
+			}
+			else if ( first != basis ) {
+				throw new SemanticException(
+						"Cannot compare an instant stored as its date and time at UTC with an instant of a type"
+						+ " which has a time zone: with '" + MappingSettings.TEMPORAL_PRESERVATION
+						+ "' enabled the first is stored in a column which knows of no time zone, and the database"
+						+ " would compare the two in the time zone of its session; compare with a parameter or a"
+						+ " literal instead"
+				);
+			}
+		}
+		if ( anyInstant && anyWithoutZone ) {
+			throw new SemanticException(
+					"Cannot compare an instant with a date or time which has no time zone: with '"
+					+ MappingSettings.TEMPORAL_PRESERVATION
+					+ "' enabled the result would depend on the time zone in which the database reads the"
+					+ " date or time; compare with an instant, with a date and time which has an offset,"
+					+ " or with a parameter, instead"
+			);
+		}
+		if ( anyCurrentWithoutZone
+				&& ( anyAtUtc
+					|| anyInstant && !getDialect().getCurrentTemporalSupport()
+							.isLocalDateTimeReadInTimeZoneOfCurrentTimestamp() ) ) {
+			throw new SemanticException(
+					"Cannot compare a value stored at UTC with the current date or time of the database, which is"
+					+ " in the time zone of its session: with '" + MappingSettings.TEMPORAL_PRESERVATION
+					+ "' enabled the result would depend on that time zone; compare with 'instant' or"
+					+ " 'offset datetime', or with a parameter, instead"
+			);
+		}
+	}
+
+	/// Whether the value is a `LocalDate`, `LocalDateTime` or `LocalTime`,
+	/// which denotes no instant.
+	private static boolean isWithoutZone(JdbcMapping jdbcMapping) {
+		final var javaClass = jdbcMapping.getJdbcJavaType().getJavaTypeClass();
+		return javaClass == LocalDate.class || javaClass == LocalDateTime.class || javaClass == LocalTime.class;
 	}
 
 	private void handleTypeComparison(InListPredicate inPredicate) {
@@ -8624,53 +10001,23 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 	}
 
-	private InListPredicate processInListWithSingleParameter(
-			SqmInListPredicate<?> sqmPredicate,
-			SqmParameter<?> sqmParameter) {
-		assert sqmParameter.allowMultiValuedBinding();
-		return sqmParameter instanceof JpaCriteriaParameter<?> parameter
-				? processInSingleCriteriaParameter( sqmPredicate, parameter )
-				: processInSingleHqlParameter( sqmPredicate, sqmParameter );
-
-	}
-
-	private InListPredicate processInSingleHqlParameter(SqmInListPredicate<?> sqmPredicate, SqmParameter<?> sqmParameter) {
-		final var domainParam = parameterMapping.getQueryParameter( sqmParameter );
-		final var domainParamBinding = domainParameterBindings.getBinding( domainParam );
-		// triggers normal processing
-		return domainParamBinding.isMultiValued()
-				? processInSingleParameter( sqmPredicate, sqmParameter, domainParam, domainParamBinding )
-				: null;
-	}
-
-	private InListPredicate processInSingleCriteriaParameter(
-			SqmInListPredicate<?> sqmPredicate,
-			JpaCriteriaParameter<?> jpaCriteriaParameter) {
-		assert jpaCriteriaParameter.allowsMultiValuedBinding();
-		final var sqmWrapper = jpaCriteriaParamResolutions.get( jpaCriteriaParameter );
-		final var domainParam = parameterMapping.getQueryParameter( sqmWrapper );
-		final var domainParamBinding = domainParameterBindings.getBinding( domainParam );
-		return domainParamBinding.isMultiValued()
-				? processInSingleParameter( sqmPredicate, sqmWrapper, domainParam, domainParamBinding )
-				: null;
-	}
-
 	private InListPredicate processInSingleParameter(
 			SqmInListPredicate<?> sqmPredicate,
 			SqmParameter<?> sqmParameter,
 			QueryParameterImplementor<?> domainParam,
-			QueryParameterBinding<?> domainParamBinding) {
-		final var iterator = domainParamBinding.getBindValues().iterator();
-
+			QueryParameterBinding<?> domainParamBinding,
+			@Nullable ToOneAttributeMapping association) {
+		final var fromClauseIndex = fromClauseIndexStack.getCurrent();
+		final var testExpression = association != null ? comparisonKey( sqmPredicate.getTestExpression(), association )
+				: interpretComparisonOperand( sqmPredicate.getTestExpression(),
+						() -> determineValueMapping( sqmParameter, fromClauseIndex ) );
 		final var inListPredicate = new InListPredicate(
-				(Expression) visitWithRequiredResult( sqmPredicate.getTestExpression() ),
+				testExpression,
 				sqmPredicate.isNegated(),
 				getBooleanType()
 		);
 
-		final var fromClauseIndex = fromClauseIndexStack.getCurrent();
-
-		if ( !iterator.hasNext() ) {
+		if ( domainParamBinding.getBindValues().isEmpty() ) {
 			final var expressible =
 					determineValueMapping( sqmPredicate.getTestExpression(), fromClauseIndex );
 			domainParamBinding.setType( (MappingModelExpressible) expressible );
@@ -8678,18 +10025,23 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 
 		inferrableTypeAccessStack.push(
-				() -> determineValueMapping( sqmPredicate.getTestExpression(), fromClauseIndex )
-		);
+				() -> determineComparisonMapping( testExpression, sqmPredicate.getTestExpression(), fromClauseIndex ) );
 
 		try {
-			inListPredicate.addExpression( consumeSingleSqmParameter( sqmParameter ) );
-			iterator.next();
-			while ( iterator.hasNext() ) {
-				iterator.next();
-				// for each bind value create an "expansion"
-				final var sqmParamToConsume = sqmParameter.copy();
-				parameterMapping.addExpansion( domainParam, sqmParameter, sqmParamToConsume );
-				inListPredicate.addExpression( consumeSingleSqmParameter( sqmParamToConsume ) );
+			for ( var value : domainParamBinding.getBindValues() ) {
+				final SqmParameter<?> element;
+				if ( inListPredicate.getListExpressions().isEmpty() ) {
+					element = sqmParameter;
+				}
+				else {
+					element = sqmParameter.copy();
+					parameterMapping.addExpansion( domainParam, sqmParameter, element );
+				}
+				// Expanded lists are translated for each execution. A single list can contain
+				// both ordinary entities and proxies whose unique key must be looked up.
+				inListPredicate.addExpression( association == null ? consumeSingleSqmParameter( element )
+						: parameterKey( element, association,
+								AssociationKeyAccess.isAvailable( value, association.getForeignKeyDescriptor().getTargetPart() ) ) );
 			}
 			return inListPredicate;
 		}
@@ -8702,12 +10054,45 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	public InSubQueryPredicate visitInSubQueryPredicate(SqmInSubQueryPredicate<?> predicate) {
 		final var testExpression = predicate.getTestExpression();
 		final var subQueryExpression = predicate.getSubQueryExpression();
-		return new InSubQueryPredicate(
-				visitWithInferredType( testExpression, subQueryExpression ),
-				visitWithInferredType( subQueryExpression, testExpression ),
+		final Integer selected = subQueryExpression.getTupleLength();
+		if ( SqmExpressionHelper.isCompositeTemporal( testExpression )
+				&& selected != null
+				&& !selected.equals( testExpression.getTupleLength() ) ) {
+			throw new SemanticException(
+					"Cannot compare '" + ( (SqmPath<?>) testExpression ).getNavigablePath().getFullPath()
+					+ "' with the result of a subquery: it is stored in two columns, and the subquery"
+					+ " selects " + selected + "; select a value stored the same way, or compare by a predicate"
+					+ " in the subquery instead"
+			);
+		}
+		final var fromClauseIndex = fromClauseIndexStack.getCurrent();
+		final var sqlTestExpression = interpretComparisonOperand( testExpression,
+				() -> determineRequiredMapping( subQueryExpression, fromClauseIndex ) );
+		final var inSubQueryPredicate = new InSubQueryPredicate(
+				sqlTestExpression,
+				(SelectStatement) visitWithInferredType(
+						subQueryExpression,
+						() -> {
+							final var testMapping = determineValueMapping( testExpression, fromClauseIndex );
+							final var entityMapping = testMapping instanceof PluralAttributeMapping pluralAttributeMapping
+									? pluralAttributeMapping.getElementDescriptor()
+									: testMapping;
+							// Preserve PK association inference so a UK-based subquery selection
+							// cannot fall back to rendering its own foreign key.
+							if ( entityMapping instanceof EntityAssociationMapping associationMapping
+									&& associationMapping.isReferenceToPrimaryKey() ) {
+								return testMapping;
+							}
+							return sqlTestExpression instanceof EntityValuedPathInterpretation<?> entityPath
+									? entityPath.getParameterInferenceMapping()
+									: testMapping;
+						}
+				),
 				predicate.isNegated(),
 				getBooleanType()
 		);
+		checkInstantsAreComparable( inSubQueryPredicate.getTestExpression(), inSubQueryPredicate.getSubQuery() );
+		return inSubQueryPredicate;
 	}
 
 	private BasicType<Boolean> getBooleanType() {
@@ -8784,10 +10169,31 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	@Override
 	public Object visitAsWrapperExpression(AsWrapperSqmExpression<?> sqmExpression) {
+		final BasicType<?> basicType;
+		final BasicType<?> nodeType = sqmExpression.getNodeType();
+		if ( nodeType == null ) {
+			assert sqmExpression.getJavaType().isEnum();
+			//noinspection unchecked,rawtypes
+			basicType = createEnumType( (Class<Enum>) sqmExpression.getJavaType() );
+		}
+		else {
+			basicType = nodeType;
+		}
 		return new AsWrappedExpression<>(
 				(Expression) visitWithRequiredResult( sqmExpression.getExpression() ),
-				sqmExpression.getNodeType()
+				basicType
 		);
+	}
+
+	private <E extends Enum<E>> BasicType<E> createEnumType(Class<E> enumClass) {
+		final var enumJavaType = new EnumJavaType<>( enumClass );
+		final var indicators = getTypeConfiguration().getCurrentBaseSqlTypeIndicators();
+		final var jdbcType =
+				// we don't know whether to map the enum as ORDINAL or STRING,
+				// so just accept the default from the TypeConfiguration, which
+				// is usually ORDINAL (the default according to JPA)
+				enumJavaType.getRecommendedJdbcType( indicators );
+		return getTypeConfiguration().getBasicTypeRegistry().resolve( enumJavaType, jdbcType );
 	}
 
 	@Override
@@ -8805,22 +10211,39 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		return createFetch( fetchParent, identifierMapping, false );
 	}
 
+	private Map.Entry<Integer, List<SqlSelection>> trackedFetchSelections(NavigablePath path) {
+		if ( trackedFetchSelectionsForGroup.isEmpty() ) {
+			return null;
+		}
+		final var tracked = trackedFetchSelectionsForGroup.get( path );
+		return tracked == null
+			&& path instanceof EntityIdentifierNavigablePath identifierPath
+			&& identifierPath.getIdentifierAttributeName() != null
+				// an 'order by' item refers to the identifier by the name of its attribute
+				? trackedFetchSelectionsForGroup.get(
+						identifierPath.getParent().append( identifierPath.getIdentifierAttributeName() ) )
+				: tracked;
+	}
+
+	private static int selectionCount(List<SqlSelection> selections) {
+		return selections == null ? 0 : selections.size();
+	}
+
 	private Fetch createFetch(FetchParent fetchParent, Fetchable fetchable, Boolean isKeyFetchable) {
-		if ( !fetchable.isSelectable() || isFetchableAuditExcluded( fetchable, loadQueryInfluencers ) ) {
+		if ( !fetchable.isSelectable() || isFetchableAuditExcluded( fetchParent, fetchable, this ) ) {
 			return null;
 		}
 		final var resolvedNavigablePath = fetchParent.resolveNavigablePath( fetchable );
-		final var sqlSelectionsToTrack = trackedFetchSelectionsForGroup.get( resolvedNavigablePath );
+		final var sqlSelectionsToTrack = trackedFetchSelections( resolvedNavigablePath );
 		final int sqlSelectionStartIndexForFetch =
 				sqlSelectionsToTrack == null
 						? -1
-						: currentSqlSelectionCollector()
-								.getSelections( sqlSelectionsToTrack.getKey() )
-								.size();
+						: selectionCount( currentSqlSelectionCollector().getSelections( sqlSelectionsToTrack.getKey() ) );
 
 		final String alias;
 		FetchTiming fetchTiming = fetchable.getMappedFetchOptions().getTiming();
 		boolean joined = false;
+		boolean profileFetchApplied = false;
 
 		final Integer maxDepth = getCreationContext().getMaximumFetchDepth();
 		final var fromClauseIndex = getFromClauseIndex();
@@ -8856,15 +10279,15 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 		}
 		else {
-			fetchablePath = resolvedNavigablePath;
 			// there was not an explicit fetch in the SQM
 			alias = null;
+			FetchOptions fetchOptions = null;
 
 			if ( !( fetchable instanceof CollectionPart ) ) {
 				if ( entityGraphTraversalState != null ) {
 					traversalResult = entityGraphTraversalState.traverse( fetchParent, fetchable, isKeyFetchable );
 					final var fetchStrategy = traversalResult.getFetchStrategy();
-					registerFetchOptions( fetchablePath, traversalResult.getFetchOptions() );
+					fetchOptions = traversalResult.getFetchOptions();
 					if ( fetchStrategy != null ) {
 						fetchTiming = fetchStrategy.getFetchTiming();
 						joined = fetchStrategy.isJoined();
@@ -8883,11 +10306,15 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 									getCreationContext().getFetchProfile( enabledFetchProfileName );
 							final var profileFetch = enabledFetchProfile.getFetchByRole( fetchableRole );
 							if ( profileFetch != null ) {
+								profileFetchApplied = true;
 								fetchTiming = profileFetch.getTiming();
-								joined = joined || profileFetch.getMethod() == FetchStyle.JOIN;
+								joined = fetchTiming == FetchTiming.IMMEDIATE
+										&& ( joined || profileFetch.getMethod() == FetchStyle.JOIN );
 								if ( profileFetch.getMethod() == FetchStyle.SUBSELECT ) {
-									registerFetchOptions( fetchablePath,
-											FetchOptions.of( null, null, null, FetchMethod.BY_SUBQUERY ) );
+									fetchOptions = FetchOptions.of( null, null, null, FetchMethod.BY_SUBQUERY );
+								}
+								else if ( profileFetch.getMethod() == FetchStyle.NESTED ) {
+									fetchOptions = FetchOptions.of( null, null, null, FetchMethod.NESTED );
 								}
 								if ( shouldExplicitFetch( maxDepth, fetchable ) ) {
 									explicitFetch = true;
@@ -8915,7 +10342,29 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				joined = false;
 			}
 
+			// the rows of a subquery are the elements of a collection, a joined collection would repeat them
+			if ( joined && subqueryDepth > 0 && fetchable instanceof PluralAttributeMapping ) {
+				joined = false;
+			}
+
+			if ( joined && fetchable instanceof PluralAttributeMapping ) {
+				// A collection is fetched by a join of its own, just as if by a fetch join,
+				// and so the join has a path of its own. An implicit join of the collection
+				// has the path of the collection, and is a join of the rows of the query,
+				// which might not have every element of the collection.
+				fetchablePath = collectionFetchPath( resolvedNavigablePath );
+			}
+			else {
+				fetchablePath = resolvedNavigablePath;
+			}
+			if ( fetchOptions != null ) {
+				registerFetchOptions( fetchablePath, fetchOptions );
+			}
+
 			if ( joined && fetchable instanceof TableGroupJoinProducer joinProducer ) {
+				final boolean profileCollectionFetch = profileFetchApplied
+						&& fetchable.asAttributeMapping() != null
+						&& fetchable.asAttributeMapping().asPluralAttributeMapping() != null;
 				joinedTableGroup = fromClauseIndex.resolveTableGroup(
 						fetchablePath,
 						np -> {
@@ -8926,10 +10375,16 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 									lhs.findCompatibleJoinedGroup( joinProducer,
 											joinProducer.getDefaultSqlAstJoinType( lhs ) );
 							final var queryPart = getCurrentSqmQueryPart();
-							if ( compatibleTableGroup == null
+							if ( compatibleTableGroup == null || profileCollectionFetch && preserveQueryRows
+									// A join of a collection which is not a fetch cannot be reused for fetching,
+									// since its rows are rows of the query, and it might not have every element
+									|| joinProducer instanceof PluralAttributeMapping && !compatibleTableGroup.isFetched()
 									// If the compatible table group is used in the where clause it cannot be reused for fetching
 									|| ( queryPart != null && queryPart.getFirstQuerySpec()
 											.whereClauseContains( compatibleTableGroup.getNavigablePath(), this ) ) ) {
+								if ( compatibleTableGroup != null && joinProducer instanceof PluralAttributeMapping ) {
+									fetchesJoinedCollection = true;
+								}
 								final var tableGroupJoin = joinProducer.createTableGroupJoin(
 										fetchablePath,
 										lhs,
@@ -8962,6 +10417,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 							return tableGroup;
 						}
 				);
+				if ( profileCollectionFetch ) {
+					profileCollectionFetches.add( joinedTableGroup );
+				}
 			}
 		}
 
@@ -8982,8 +10440,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 			if ( sqlSelectionsToTrack != null ) {
 				final var selections = currentSqlSelectionCollector().getSelections( sqlSelectionsToTrack.getKey() );
-				sqlSelectionsToTrack.getValue()
-						.addAll( selections.subList( sqlSelectionStartIndexForFetch, selections.size() ) );
+				if ( selections != null ) {
+					sqlSelectionsToTrack.getValue()
+							.addAll( selections.subList( sqlSelectionStartIndexForFetch, selections.size() ) );
+				}
 			}
 
 			if ( fetch != null && fetch.getTiming() == FetchTiming.IMMEDIATE ) {
@@ -9020,13 +10480,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 										.getCollectionClassification();
 						if ( collectionClassification == CollectionClassification.BAG ) {
 							final var navigableRole = fetchable.getNavigableRole();
-							if ( currentBagRole != null ) {
+							final var bagTableGroup = fromClauseIndex.getTableGroup( fetchablePath );
+							// An entity selected more than once fetches its bag just once,
+							// from the same join, so only a different join is a second bag
+							if ( currentBagRole != null && currentBagTableGroup != bagTableGroup ) {
 								throw new MultipleBagFetchException(
 										Arrays.asList( currentBagRole,
 												navigableRole.getNavigableName() )
 								);
 							}
 							currentBagRole = navigableRole.getNavigableName();
+							currentBagTableGroup = bagTableGroup;
 						}
 					}
 				}
@@ -9051,6 +10515,30 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		final R result = action.apply( fetchParent );
 		processingState.setNestingFetchParent( nestingFetchParent );
 		return result;
+	}
+
+	@Override
+	public <R> R withSubquery(QuerySpec subquery, Supplier<R> action) {
+		pushProcessingState( new SqlAstQueryPartProcessingStateImpl(
+				subquery,
+				getCurrentProcessingState(),
+				this,
+				currentClauseStack::getCurrent,
+				true
+		) );
+		subqueryDepth++;
+		try {
+			return action.get();
+		}
+		finally {
+			subqueryDepth--;
+			popProcessingStateStack();
+		}
+	}
+
+	@Override
+	public boolean isInSubquery() {
+		return subqueryDepth > 0;
 	}
 
 	@Override

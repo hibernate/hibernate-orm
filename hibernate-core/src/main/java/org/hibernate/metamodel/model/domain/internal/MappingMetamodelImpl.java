@@ -1,7 +1,10 @@
 package org.hibernate.metamodel.model.domain.internal;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -11,6 +14,7 @@ import java.util.function.Function;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+
 import org.hibernate.EntityNameResolver;
 import org.hibernate.HibernateException;
 import org.hibernate.UnknownEntityTypeException;
@@ -87,18 +91,23 @@ public class MappingMetamodelImpl
 
 	private final JpaMetamodelImpl jpaMetamodel;
 
-	private final Map<Class<?>, String> entityProxyInterfaceMap = new ConcurrentHashMap<>();
+	private final Map<Class<?>, String> entityProxyInterfaceMap = new HashMap<>();
 
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	// RuntimeModel
 
-	private final EntityPersisterConcurrentMap entityPersisterMap = new EntityPersisterConcurrentMap();
-	private final Map<String, CollectionPersister> collectionPersisterMap = new ConcurrentHashMap<>();
-	private final Map<String, Set<String>> collectionRolesByEntityParticipant = new ConcurrentHashMap<>();
+	// Populated during single-threaded bootstrap, then only read after factory publication.
+	private final Map<String, EntityPersister> entityPersisterMap = new HashMap<>();
+	private EntityPersister[] entityPersisters = new EntityPersister[0];
+	private String[] entityNames = new String[0];
+	private final Map<String, CollectionPersister> collectionPersisterMap = new HashMap<>();
+	private final Map<String, Set<String>> collectionRolesByEntityParticipant = new HashMap<>();
 
-	private final Map<NavigableRole, EmbeddableValuedModelPart> embeddableValuedModelPart = new ConcurrentHashMap<>();
+	private final Map<NavigableRole, EmbeddableValuedModelPart> embeddableValuedModelPart = new HashMap<>();
 
 	private ConstraintModel constraintModel;
+
+	private boolean hasColumnValueTransformers;
 
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	// DomainMetamodel
@@ -137,6 +146,7 @@ public class MappingMetamodelImpl
 
 	public void finishInitialization(RuntimeModelCreationContext context) {
 		final var bootModel = context.getBootModel();
+		hasColumnValueTransformers = hasColumnValueTransformers( bootModel );
 		bootModel.visitRegisteredComponents( Component::prepareForMappingModel );
 		bootModel.getMappedSuperclassMappingsCopy()
 				.forEach( MappedSuperclass::prepareForMappingModel );
@@ -153,6 +163,21 @@ public class MappingMetamodelImpl
 				persisterFactory,
 				context
 		);
+
+		final List<EntityPersister> list = new ArrayList<>();
+		final List<String> result = new ArrayList<>();
+		for ( var entry : entityPersisterMap.entrySet() ) {
+			// skip the extra entries registered under the class name
+			final var entityPersister = entry.getValue();
+			final String entityName = entityPersister.getEntityName();
+			if ( entry.getKey().equals( entityName ) ) {
+				list.add( entityPersister );
+				result.add( entityName );
+			}
+		}
+		entityPersisters = list.toArray( EntityPersister[]::new );
+		entityNames = result.toArray( String[]::new );
+
 		processBootCollections(
 				bootModel.getCollectionBindings(),
 				cache,
@@ -172,9 +197,11 @@ public class MappingMetamodelImpl
 		//      - build table mappings after the mapping model is ready and before the constraint model
 		//		- collecting insert and update generated attributes
 		//		- building insert and update generation delegates
-		for ( var persister : entityPersisterMap.values() ) {
+		for ( var persister : entityPersisters ) {
 			persister.initializeCacheRestrictions( bootModel );
-			persister.postInstantiate( bootModel.getEntityBinding( persister.getEntityName() ) );
+			final var binding = bootModel.getEntityBinding( persister.getEntityName() );
+			assert binding != null;
+			persister.postInstantiate( binding );
 			registerEntityNameResolvers( persister, entityNameResolvers );
 		}
 
@@ -191,12 +218,12 @@ public class MappingMetamodelImpl
 		// Build tableDescriptors for all persisters BEFORE prepareLoaders()
 		// This is necessary because subclass persisters may reference their root persister's
 		// tableDescriptors (e.g., JoinedSubclassEntityPersister.getIdentifierTableDescriptor)
-		for ( var persister : entityPersisterMap.values() ) {
+		for ( var persister : entityPersisters ) {
 			persister.buildTableDescriptorsEarly();
 		}
 
 		// Now that all tableDescriptors exist, we can safely build loaders and decomposers
-		for ( var persister : entityPersisterMap.values() ) {
+		for ( var persister : entityPersisters ) {
 			persister.prepareLoaders();
 		}
 
@@ -214,6 +241,22 @@ public class MappingMetamodelImpl
 				bootModel.getNamedEntityGraphs().values(),
 				context
 		);
+	}
+
+	private static boolean hasColumnValueTransformers(MetadataImplementor bootModel) {
+		for ( var table : bootModel.collectTableMappings() ) {
+			for ( var column : table.getColumns() ) {
+				if ( column.getValueTransformer() != null ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	@Override
+	public boolean hasColumnValueTransformers() {
+		return hasColumnValueTransformers;
 	}
 
 	private void registerEmbeddableMappingType(MetadataImplementor bootModel) {
@@ -320,6 +363,7 @@ public class MappingMetamodelImpl
 
 	@Override
 	@Deprecated(forRemoval = true)
+	@Nonnull
 	public TypeConfiguration getTypeConfiguration() {
 		return jpaMetamodel.getTypeConfiguration();
 	}
@@ -335,14 +379,15 @@ public class MappingMetamodelImpl
 	}
 
 	@Override
-	public void forEachEntityDescriptor(Consumer<EntityPersister> action) {
-		for ( var value : entityPersisterMap.values() ) {
+	public void forEachEntityDescriptor(@Nonnull Consumer<EntityPersister> action) {
+		for ( var value : entityPersisters ) {
 			action.accept( value );
 		}
 	}
 
 	@Override
-	public EntityPersister getEntityDescriptor(String entityName) {
+	@Nonnull
+	public EntityPersister getEntityDescriptor(@Nonnull String entityName) {
 		final var entityPersister = entityPersisterMap.get( entityName );
 		if ( entityPersister == null ) {
 			throw new UnknownEntityTypeException( entityName );
@@ -351,12 +396,14 @@ public class MappingMetamodelImpl
 	}
 
 	@Override
-	public EntityPersister getEntityDescriptor(NavigableRole name) {
+	@Nonnull
+	public EntityPersister getEntityDescriptor(@Nonnull NavigableRole name) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public EmbeddableValuedModelPart getEmbeddableValuedModelPart(NavigableRole role){
+	@Nonnull
+	public EmbeddableValuedModelPart getEmbeddableValuedModelPart(@Nonnull NavigableRole role){
 		final var embeddableMappingType = embeddableValuedModelPart.get( role );
 		if ( embeddableMappingType == null ) {
 			throw new IllegalArgumentException( "Unable to locate EmbeddableValuedModelPart: " + role );
@@ -365,22 +412,25 @@ public class MappingMetamodelImpl
 	}
 
 	@Override
-	public EntityPersister findEntityDescriptor(String entityName) {
+	@Nullable
+	public EntityPersister findEntityDescriptor(@Nonnull String entityName) {
 		return entityPersisterMap.get( entityName );
 	}
 
 	@Override
-	public EntityPersister findEntityDescriptor(Class<?> entityJavaType) {
+	@Nullable
+	public EntityPersister findEntityDescriptor(@Nonnull Class<?> entityJavaType) {
 		return findEntityDescriptor( entityJavaType.getName() );
 	}
 
 	@Override
-	public boolean isEntityClass(Class<?> entityJavaType) {
+	public boolean isEntityClass(@Nonnull Class<?> entityJavaType) {
 		return entityPersisterMap.containsKey( entityJavaType.getName() );
 	}
 
 	@Override
-	public EntityPersister getEntityDescriptor(Class<?> entityJavaType) {
+	@Nonnull
+	public EntityPersister getEntityDescriptor(@Nonnull Class<?> entityJavaType) {
 		return getEntityPersister( entityJavaType );
 	}
 
@@ -497,6 +547,7 @@ public class MappingMetamodelImpl
 		return jpaMetamodel.findEmbeddableType( cls );
 	}
 
+	@Nonnull
 	public ConstraintModel getConstraintModel() {
 		return constraintModel;
 	}
@@ -532,18 +583,20 @@ public class MappingMetamodelImpl
 	}
 
 	@Override
-	public String getImportedName(String name) {
+	@Nonnull
+	public String getImportedName(@Nonnull String name) {
 		final String qualifiedName = jpaMetamodel.qualifyImportableName( name );
 		return qualifiedName == null ? name : qualifiedName;
 	}
 
 	@Override
-	public void forEachCollectionDescriptor(Consumer<CollectionPersister> action) {
+	public void forEachCollectionDescriptor(@Nonnull Consumer<CollectionPersister> action) {
 		collectionPersisterMap.values().forEach( action );
 	}
 
 	@Override
-	public CollectionPersister getCollectionDescriptor(String role) {
+	@Nonnull
+	public CollectionPersister getCollectionDescriptor(@Nonnull String role) {
 		final var collectionPersister = collectionPersisterMap.get( role );
 		if ( collectionPersister == null ) {
 			throw new IllegalArgumentException( "Unable to locate persister: " + role );
@@ -552,24 +605,28 @@ public class MappingMetamodelImpl
 	}
 
 	@Override
-	public CollectionPersister getCollectionDescriptor(NavigableRole role) {
+	@Nonnull
+	public CollectionPersister getCollectionDescriptor(@Nonnull NavigableRole role) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public CollectionPersister findCollectionDescriptor(NavigableRole role) {
+	@Nullable
+	public CollectionPersister findCollectionDescriptor(@Nonnull NavigableRole role) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public CollectionPersister findCollectionDescriptor(String role) {
+	@Nullable
+	public CollectionPersister findCollectionDescriptor(@Nonnull String role) {
 		return collectionPersisterMap.get( role );
 	}
 
 	@Override
+	@Nullable
 	public MappingModelExpressible<?> resolveMappingExpressible(
-			SqmExpressible<?> sqmExpressible,
-			Function<NavigablePath, TableGroup> tableGroupLocator) {
+			@Nullable SqmExpressible<?> sqmExpressible,
+			@Nonnull Function<NavigablePath, TableGroup> tableGroupLocator) {
 		if ( sqmExpressible instanceof SqmPath<?> sqmPath ) {
 			if ( sqmPath.getResolvedModel().getPathType()
 					instanceof MappingModelExpressible<?> mappingExpressible ) {
@@ -642,21 +699,25 @@ public class MappingMetamodelImpl
 	}
 
 	@Override
-	public Set<String> getCollectionRolesByEntityParticipant(String entityName) {
+	@Nullable
+	public Set<String> getCollectionRolesByEntityParticipant(@Nonnull String entityName) {
 		return collectionRolesByEntityParticipant.get( entityName );
 	}
 
 	@Override
+	@Nonnull
 	public java.util.Collection<EntityNameResolver> getEntityNameResolvers() {
 		return entityNameResolvers;
 	}
 
 	@Override
+	@Nonnull
 	public String[] getAllEntityNames() {
-		return entityPersisterMap.keys();
+		return entityNames;
 	}
 
 	@Override
+	@Nonnull
 	public String[] getAllCollectionRoles() {
 		return toStringArray( collectionPersisterMap.keySet() );
 	}

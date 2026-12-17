@@ -2,6 +2,7 @@ package org.hibernate.metamodel.mapping.internal;
 
 import jakarta.annotation.Nonnull;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -44,6 +45,7 @@ import org.hibernate.sql.results.graph.embeddable.internal.AggregateEmbeddableFe
 import org.hibernate.sql.results.graph.embeddable.internal.AggregateEmbeddableResultImpl;
 import org.hibernate.sql.results.graph.embeddable.internal.EmbeddableFetchImpl;
 import org.hibernate.sql.results.graph.embeddable.internal.EmbeddableResultImpl;
+import org.hibernate.sql.results.graph.embeddable.internal.EmbeddableSnapshotResult;
 
 import jakarta.annotation.Nullable;
 
@@ -222,6 +224,58 @@ public class EmbeddedAttributeMapping
 				resultVariable,
 				creationState
 		);
+	}
+
+	@Override
+	public <T> DomainResult<T> createSnapshotDomainResult(
+			NavigablePath navigablePath,
+			TableGroup parentTableGroup,
+			String resultVariable,
+			DomainResultCreationState creationState) {
+		if ( embeddableMappingType.shouldSelectAggregateMapping() ) {
+			return createDomainResult( navigablePath, parentTableGroup, resultVariable, creationState );
+		}
+		// Register the table group of the embeddable, like EmbeddableResultImpl does, since
+		// nested results, such as the key of an association to an entity with an embedded id
+		// or a nested polymorphic embeddable, look it up by its navigable path
+		final var sqlAstCreationState = creationState.getSqlAstCreationState();
+		final var tableGroup = sqlAstCreationState.getFromClauseAccess().resolveTableGroup(
+				navigablePath,
+				np -> {
+					final var tableGroupJoin = createTableGroupJoin(
+							np,
+							parentTableGroup,
+							resultVariable,
+							null,
+							SqlAstJoinType.INNER,
+							true,
+							false,
+							sqlAstCreationState
+					);
+					parentTableGroup.addTableGroupJoin( tableGroupJoin );
+					return tableGroupJoin.getJoinedGroup();
+				}
+		);
+		final List<DomainResult<?>> attributeResults =
+				new ArrayList<>( embeddableMappingType.getNumberOfAttributeMappings() );
+		embeddableMappingType.forEachAttributeMapping( attributeMapping -> attributeResults.add(
+				attributeMapping.createSnapshotDomainResult(
+						navigablePath.append( attributeMapping.getAttributeName() ),
+						tableGroup,
+						null,
+						creationState
+				)
+		) );
+		final var discriminatorMapping = embeddableMappingType.getDiscriminatorMapping();
+		final DomainResult<Class<?>> discriminatorResult = discriminatorMapping == null ? null
+				: discriminatorMapping.createDomainResult(
+						navigablePath.append( discriminatorMapping.getPartName() ),
+						tableGroup,
+						null,
+						creationState
+				);
+		//noinspection unchecked
+		return (DomainResult<T>) new EmbeddableSnapshotResult( attributeResults, discriminatorResult, embeddableMappingType );
 	}
 
 	@Override

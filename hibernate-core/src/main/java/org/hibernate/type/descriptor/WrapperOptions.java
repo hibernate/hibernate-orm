@@ -115,6 +115,19 @@ public interface WrapperOptions {
 	}
 
 	/**
+	 * Whether temporal preservation is enabled.
+	 * <p>
+	 * Unlike {@link #getSessionFactory()}, this may be asked while the
+	 * session factory is still being built.
+	 *
+	 * @since 8.1
+	 * @see org.hibernate.cfg.MappingSettings#TEMPORAL_PRESERVATION
+	 */
+	default boolean isTemporalPreservationEnabled() {
+		return getSessionFactory().getSessionFactoryOptions().isTemporalPreservationEnabled();
+	}
+
+	/**
 	 * Obtain the {@link TypeConfiguration}.
 	 *
 	 * @since 7.0

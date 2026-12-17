@@ -14,12 +14,15 @@ import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.results.graph.AssemblerCreationState;
 import org.hibernate.sql.results.graph.DomainResult;
 import org.hibernate.sql.results.graph.DomainResultAssembler;
+import org.hibernate.sql.results.graph.DomainResultGraphNode;
 import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Initializer;
 import org.hibernate.sql.results.graph.InitializerParent;
 import org.hibernate.sql.results.graph.InitializerProducer;
 import org.hibernate.sql.results.graph.collection.internal.AbstractImmediateCollectionInitializer;
+import org.hibernate.sql.results.graph.collection.internal.EagerCollectionFetch;
 import org.hibernate.sql.results.graph.instantiation.DynamicInstantiationResult;
+import org.hibernate.sql.results.graph.instantiation.internal.DynamicInstantiationResultImpl;
 import org.hibernate.sql.results.internal.InitializersList;
 import org.hibernate.sql.results.internal.NavigablePathMapToInitializer;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
@@ -28,6 +31,8 @@ import org.hibernate.sql.results.jdbc.spi.JdbcValuesMappingResolution;
 
 import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_INT_ARRAY;
 import static org.hibernate.internal.util.collections.CollectionHelper.arrayList;
+import static org.hibernate.metamodel.CollectionClassification.BAG;
+import static org.hibernate.metamodel.CollectionClassification.ID_BAG;
 import static org.hibernate.sql.results.internal.ResultsLogger.RESULTS_MESSAGE_LOGGER;
 
 /**
@@ -61,8 +66,21 @@ public class StandardJdbcValuesMapping implements JdbcValuesMapping {
 		}
 		final int rowSize = maxPosition + 1;
 		final var valueIndexesToCache = new BitSet( rowSize );
+		for ( int resultRowIdentifierPosition : getResultRowIdentifierPositions() ) {
+			valueIndexesToCache.set( resultRowIdentifierPosition );
+		}
 		for ( var domainResult : domainResults ) {
 			domainResult.collectValueIndexesToCache( valueIndexesToCache );
+		}
+		if ( valueIndexesToCache.cardinality() < rowSize ) {
+			final var rowKeys = new BitSet();
+			boolean hasBag = false;
+			for ( var result : domainResults ) {
+				hasBag |= collectCollectionRowKeys( result, rowKeys );
+			}
+			if ( hasBag ) {
+				valueIndexesToCache.or( rowKeys );
+			}
 		}
 		final int[] valueIndexesToCacheIndexes = new int[rowSize];
 		int cacheIndex = 0;
@@ -78,6 +96,30 @@ public class StandardJdbcValuesMapping implements JdbcValuesMapping {
 		this.needsResolve = needsResolve;
 		this.valueIndexesToCacheIndexes = cacheIndex == 0 ? EMPTY_INT_ARRAY : valueIndexesToCacheIndexes;
 		this.rowToCacheSize = cacheIndex;
+	}
+
+	/// Include the row keys of shallow collections only when replaying
+	/// the cached rows must also reconstruct a bag.
+	private static boolean collectCollectionRowKeys(DomainResultGraphNode node, BitSet rowKeys) {
+		boolean hasBag = false;
+		if ( node instanceof DynamicInstantiationResultImpl<?> instantiation ) {
+			for ( var argument : instantiation.getArgumentResults() ) {
+				hasBag |= collectCollectionRowKeys( argument.getDomainResult(), rowKeys );
+			}
+		}
+		else if ( node instanceof FetchParent parent && parent.containsCollectionFetches() ) {
+			if ( parent instanceof EagerCollectionFetch collection ) {
+				final var descriptor = collection.getFetchedMapping().getCollectionDescriptor();
+				final var classification = descriptor.getCollectionSemantics().getCollectionClassification();
+				hasBag = ( classification == BAG || classification == ID_BAG )
+						&& !descriptor.useShallowQueryCacheLayout();
+				collection.collectRowKeyIndexes( rowKeys );
+			}
+			for ( var fetch : parent.getFetches() ) {
+				hasBag |= collectCollectionRowKeys( fetch, rowKeys );
+			}
+		}
+		return hasBag;
 	}
 
 	@Override

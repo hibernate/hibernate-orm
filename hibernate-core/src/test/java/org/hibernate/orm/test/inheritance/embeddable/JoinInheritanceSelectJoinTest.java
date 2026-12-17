@@ -10,6 +10,7 @@ import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.ManyToMany;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -153,11 +154,12 @@ class JoinInheritanceSelectJoinTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	void testSelectWithJoinFetch(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			List<Child> children = session
 					.createSelectionQuery(
-							"SELECT c FROM Child c LEFT JOIN FETCH c.parents p WHERE p.address IS NOT NULL",
+							"SELECT c FROM Child c LEFT JOIN c.parents p LEFT JOIN FETCH c.parents WHERE p.address IS NOT NULL",
 							Child.class
 					)
 					.getResultList();

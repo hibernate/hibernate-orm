@@ -11,7 +11,6 @@ import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.FromClauseAccess;
-import org.hibernate.sql.ast.spi.query.from.PluralTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.results.graph.AssemblerCreationState;
 import org.hibernate.sql.results.graph.DomainResult;
@@ -21,6 +20,7 @@ import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Fetchable;
 import org.hibernate.sql.results.graph.InitializerParent;
 import org.hibernate.sql.results.graph.collection.CollectionInitializer;
+import org.hibernate.sql.results.graph.entity.internal.EntityFetchJoinedImpl;
 import org.hibernate.type.descriptor.java.JavaType;
 
 import jakarta.annotation.Nullable;
@@ -29,12 +29,12 @@ import jakarta.annotation.Nullable;
  * @author Steve Ebersole
  */
 public class EagerCollectionFetch extends CollectionFetch {
-	private final PluralTableGroup collectionTableGroup;
 	private final @Nullable DomainResult<?> collectionKeyResult;
 	private final DomainResult<?> collectionValueKeyResult;
 
 	private final Fetch elementFetch;
 	private final Fetch indexFetch;
+	private final @Nullable int[] shallowRowKeyIndexes;
 
 	private final org.hibernate.sql.results.graph.FetchList fetches;
 
@@ -53,7 +53,6 @@ public class EagerCollectionFetch extends CollectionFetch {
 				fetchParent,
 				creationState.getFetchOptions( fetchedPath )
 		);
-		this.collectionTableGroup = (PluralTableGroup) collectionTableGroup;
 
 		final FromClauseAccess fromClauseAccess = creationState.getSqlAstCreationState().getFromClauseAccess();
 		final NavigablePath parentPath = fetchedPath.getParent();
@@ -162,6 +161,14 @@ public class EagerCollectionFetch extends CollectionFetch {
 				elementFetch,
 				creationState
 		);
+		shallowRowKeyIndexes = fetchedAttribute.getCollectionDescriptor().useShallowQueryCacheLayout()
+				? rowKeyIndexes()
+				: null;
+	}
+
+	// The collection id is fetched separately from the index and element.
+	private @Nullable Fetch getCollectionIdFetch() {
+		return initializerProducer instanceof BagInitializerProducer bag ? bag.getCollectionIdFetch() : null;
 	}
 
 	@Override
@@ -172,7 +179,7 @@ public class EagerCollectionFetch extends CollectionFetch {
 
 	@Override
 	public CollectionInitializer<?> createInitializer(InitializerParent<?> parent, AssemblerCreationState creationState) {
-		return initializerProducer.produceInitializer(
+		final var initializer = initializerProducer.produceInitializer(
 				getNavigablePath(),
 				getFetchedMapping(),
 				parent,
@@ -183,6 +190,10 @@ public class EagerCollectionFetch extends CollectionFetch {
 				getFetchOptions(),
 				creationState
 		);
+		if ( initializer instanceof AbstractImmediateCollectionInitializer<?> collection ) {
+			collection.shallowRowKeyIndexes = shallowRowKeyIndexes;
+		}
+		return initializer;
 	}
 
 	@Override
@@ -248,6 +259,34 @@ public class EagerCollectionFetch extends CollectionFetch {
 		return this;
 	}
 
+	/// A cached bag needs to distinguish rows of the other joined collections,
+	/// even when their elements are loaded from the second-level cache.
+	private int[] rowKeyIndexes() {
+		var key = getCollectionIdFetch();
+		if ( key == null ) {
+			key = indexFetch == null ? elementFetch : indexFetch;
+		}
+		final var indexes = new BitSet();
+		if ( key instanceof EntityFetchJoinedImpl entity ) {
+			final var identifier = entity.getEntityResult().getIdentifierFetch();
+			if ( identifier != null ) {
+				identifier.collectValueIndexesToCache( indexes );
+			}
+		}
+		else if ( key != null ) {
+			key.collectValueIndexesToCache( indexes );
+		}
+		return indexes.stream().toArray();
+	}
+
+	public void collectRowKeyIndexes(BitSet indexes) {
+		if ( shallowRowKeyIndexes != null ) {
+			for ( int index : shallowRowKeyIndexes ) {
+				indexes.set( index );
+			}
+		}
+	}
+
 	@Override
 	public void collectValueIndexesToCache(BitSet valueIndexes) {
 		if ( collectionKeyResult != null ) {
@@ -255,6 +294,10 @@ public class EagerCollectionFetch extends CollectionFetch {
 		}
 		if ( !getFetchedMapping().getCollectionDescriptor().useShallowQueryCacheLayout() ) {
 			collectionValueKeyResult.collectValueIndexesToCache( valueIndexes );
+			final var idFetch = getCollectionIdFetch();
+			if ( idFetch != null ) {
+				idFetch.collectValueIndexesToCache( valueIndexes );
+			}
 			for ( Fetch fetch : fetches ) {
 				fetch.collectValueIndexesToCache( valueIndexes );
 			}

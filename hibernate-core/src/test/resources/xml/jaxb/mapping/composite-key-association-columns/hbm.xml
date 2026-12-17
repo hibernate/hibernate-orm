@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE hibernate-mapping PUBLIC
+        "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
+        "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+<hibernate-mapping default-access="field">
+    <class name="org.hibernate.orm.test.boot.jaxb.mapping.HbmTransformationJaxbTests$KeyParent"
+           entity-name="org.hibernate.orm.test.boot.jaxb.mapping.HbmTransformationJaxbTests$KeyParent" table="key_parent">
+        <id name="id" type="long" column="parent_id"/>
+    </class>
+    <class name="org.hibernate.orm.test.boot.jaxb.mapping.HbmTransformationJaxbTests$NamedAssociationKeyEntity"
+           entity-name="org.hibernate.orm.test.boot.jaxb.mapping.HbmTransformationJaxbTests$NamedAssociationKeyEntity" table="named_association_key">
+        <composite-id name="id"
+                      class="org.hibernate.orm.test.boot.jaxb.mapping.HbmTransformationJaxbTests$AssociationKey">
+            <key-many-to-one name="parent" class="org.hibernate.orm.test.boot.jaxb.mapping.HbmTransformationJaxbTests$KeyParent">
+                <column name="parent_fk"/>
+            </key-many-to-one>
+            <key-property name="sequence" type="int" column="sequence_number"/>
+        </composite-id>
+    </class>
+    <class name="org.hibernate.orm.test.boot.jaxb.mapping.HbmTransformationJaxbTests$FlatAssociationKeyEntity"
+           entity-name="org.hibernate.orm.test.boot.jaxb.mapping.HbmTransformationJaxbTests$FlatAssociationKeyEntity" table="flat_association_key">
+        <composite-id>
+            <key-many-to-one name="parent" class="org.hibernate.orm.test.boot.jaxb.mapping.HbmTransformationJaxbTests$KeyParent">
+                <column name="parent_fk"/>
+            </key-many-to-one>
+            <key-property name="sequence" type="int" column="sequence_number"/>
+        </composite-id>
+    </class>
+</hibernate-mapping>

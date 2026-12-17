@@ -51,8 +51,6 @@ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectClause;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
-import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
-import org.hibernate.sql.exec.internal.SqlTypedMappingJdbcParameter;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
@@ -64,7 +62,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -74,6 +71,7 @@ import static org.hibernate.internal.util.collections.CollectionHelper.mapOfSize
 import static org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter.omittingLockingAndPaging;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createIdTableSelectQuerySpec;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createMatchingIdsIntoIdTableInsert;
+import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createSessionUidParameter;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performAfterTemporaryTableUseActions;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performBeforeTemporaryTableUseActions;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.saveIntoTemporaryTable;
@@ -114,11 +112,7 @@ public class TableBasedUpdateHandler
 		this.forceDropAfterUse = forceDropAfterUse;
 		this.sessionUidAccess = sessionUidAccess;
 
-		final var sessionUidColumn = idTable.getSessionUidColumn();
-		this.sessionUidParameter =
-				sessionUidColumn == null
-						? null
-						: new SqlTypedMappingJdbcParameter( sessionUidColumn );
+		this.sessionUidParameter = createSessionUidParameter( idTable, sessionUidAccess );
 		final var sessionFactory = getSessionFactory();
 		final var domainModel = sessionFactory.getMappingMetamodel();
 		final var entityDescriptor =
@@ -210,11 +204,6 @@ public class TableBasedUpdateHandler
 				},
 				context.getSession()
 		);
-		if ( sessionUidParameter != null ) {
-			jdbcParameterBindings.addBinding( sessionUidParameter,
-					new JdbcParameterBindingImpl( idTable.getSessionUidColumn().getJdbcMapping(),
-							UUID.fromString( sessionUidAccess.apply( context.getSession() ) ) ) );
-		}
 
 
 		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -229,7 +218,7 @@ public class TableBasedUpdateHandler
 				final var tableReference = resolveTableReference( columnReference, tableReferenceByAlias );
 				if ( assignmentTableReference != null && assignmentTableReference != tableReference ) {
 					throw new SemanticException( "Assignment referred to columns from multiple tables: "
-													+ assignment.getAssignable() );
+													+ assignment.getAssignable(), (String) null );
 				}
 				assignmentTableReference = tableReference;
 			}
@@ -293,7 +282,7 @@ public class TableBasedUpdateHandler
 
 	@Override
 	public JdbcParameterBindings createJdbcParameterBindings(DomainQueryExecutionContext context) {
-		final var jdbcParameterBindings = SqmUtil.createJdbcParameterBindings(
+		return SqmUtil.createJdbcParameterBindings(
 				context.getQueryParameterBindings(),
 				domainParameterXref,
 				jdbcParamsXref,
@@ -306,12 +295,6 @@ public class TableBasedUpdateHandler
 				},
 				context.getSession()
 		);
-		if ( sessionUidParameter != null ) {
-			jdbcParameterBindings.addBinding( sessionUidParameter,
-					new JdbcParameterBindingImpl( idTable.getSessionUidColumn().getJdbcMapping(),
-							UUID.fromString( sessionUidAccess.apply( context.getSession() ) ) ) );
-		}
-		return jdbcParameterBindings;
 	}
 
 	@Override
@@ -354,7 +337,7 @@ public class TableBasedUpdateHandler
 			return tableReferenceByQualifier;
 		}
 
-		throw new SemanticException( "Assignment referred to column of a joined association: " + columnReference );
+		throw new SemanticException( "Assignment referred to column of a joined association: " + columnReference, (String) null );
 	}
 
 	protected NamedTableReference resolveUnionTableReference(
@@ -403,7 +386,7 @@ public class TableBasedUpdateHandler
 						.getSqlAstTranslatorFactory();
 
 		final var keyExpression =
-				resolveMutatingTableKeyExpression( tableExpression,
+				resolveMutatingTableKeyExpression( dmlTableReference,
 						tableKeyColumnVisitationSupplier );
 		return new TableUpdater(
 				createTableUpdate(
@@ -573,12 +556,14 @@ public class TableBasedUpdateHandler
 				.translate( firstJdbcParameterBindings, executionContext.getQueryOptions() );
 	}
 
-	protected Expression resolveMutatingTableKeyExpression(String tableExpression, Supplier<Consumer<SelectableConsumer>> tableKeyColumnVisitationSupplier) {
+	protected Expression resolveMutatingTableKeyExpression(
+			NamedTableReference dmlTableReference,
+			Supplier<Consumer<SelectableConsumer>> tableKeyColumnVisitationSupplier) {
 		final var keyColumnCollector = new TableKeyExpressionCollector( getEntityDescriptor() );
 		tableKeyColumnVisitationSupplier.get().accept(
 				(columnIndex, selection) -> {
-					assert selection.getContainingTableExpression().equals( tableExpression );
-					keyColumnCollector.apply( new ColumnReference( (String) null, selection ) );
+					assert selection.getContainingTableExpression().equals( dmlTableReference.getTableExpression() );
+					keyColumnCollector.apply( new ColumnReference( dmlTableReference, selection ) );
 				}
 		);
 		return keyColumnCollector.buildKeyExpression();

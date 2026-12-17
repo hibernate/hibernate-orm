@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.schemaupdate.options;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.ForeignKey;
@@ -21,7 +22,6 @@ import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -104,7 +104,7 @@ public class OptionsTest {
 
 	public static class CollectingSqlStatementLoggerServiceContributor implements ServiceContributor {
 		@Override
-		public void contribute(@NonNull StandardServiceRegistryBuilder serviceRegistryBuilder) {
+		public void contribute(@Nonnull StandardServiceRegistryBuilder serviceRegistryBuilder) {
 			final Map<String, Object> configValues = serviceRegistryBuilder.getSettings();
 			final boolean showSQL = getBoolean( SHOW_SQL, configValues );
 			final boolean formatSQL = getBoolean( FORMAT_SQL, configValues );

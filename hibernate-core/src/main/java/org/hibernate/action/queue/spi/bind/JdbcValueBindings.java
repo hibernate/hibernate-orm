@@ -9,6 +9,9 @@ import org.hibernate.engine.jdbc.mutation.spi.BindingGroup;
 import org.hibernate.engine.jdbc.mutation.spi.JdbcValueDescriptorAccess;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.sql.exec.spi.JdbcParameterBinder;
+import org.hibernate.type.descriptor.ParameterContext;
+import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.sql.spi.mutation.jdbc.PreparableMutationOperation;
 
 import java.sql.PreparedStatement;
@@ -47,57 +50,33 @@ public class JdbcValueBindings {
 	}
 
 	@SuppressWarnings("unchecked")
-	public void beforeStatement(PreparedStatement preparedStatement, SharedSessionContractImplementor session) {
+	public void beforeStatement(PreparedStatement statement, SharedSessionContractImplementor session) {
 		if ( bindTemplate == null ) {
-			bindingGroup.forEachBinding( (binding) -> {
-				try {
-					binding.getValueBinder().bind(
-							preparedStatement,
-							resolveValue( binding.getValue() ),
-							binding.getPosition(),
-							session
-					);
-				}
-				catch (SQLException e) {
-					throw session.getJdbcServices().getSqlExceptionHelper().convert(
-							e,
-							String.format(
-									Locale.ROOT,
-									"Unable to bind parameter #%s - %s",
-									binding.getPosition(),
-									binding.getValue()
-							)
-					);
-				}
-			} );
-			return;
+			bindingGroup.forEachBinding( binding -> bind( binding.getValueBinder(), binding.getValue(),
+					binding.getPosition(), binding.getValueDescriptor().getParameterContext(), statement, session ) );
 		}
+		else {
+			for ( var slot : bindTemplate.slots() ) {
+				if ( boundSlots[slot.index()] ) {
+					bind( slot.jdbcMapping().getJdbcValueBinder(), valuesBySlot[slot.index()],
+							slot.jdbcPosition(), slot.valueDescriptor().getParameterContext(), statement, session );
+				}
+			}
+		}
+		if ( jdbcValueDescriptorAccess instanceof PreparableMutationOperation operation ) {
+			JdbcParameterBinder.bindSessionValues( statement, operation.getParameterBinders(),
+					operation.getExpectation().getNumberOfParametersUsed(), session );
+		}
+	}
 
-		final BindSlot[] slots = bindTemplate.slots();
-		for ( int i = 0; i < slots.length; i++ ) {
-			if ( !boundSlots[i] ) {
-				continue;
-			}
-			final BindSlot slot = slots[i];
-			try {
-				slot.jdbcMapping().getJdbcValueBinder().bind(
-						preparedStatement,
-						resolveValue( valuesBySlot[i] ),
-						slot.jdbcPosition(),
-						session
-				);
-			}
-			catch (SQLException e) {
-				throw session.getJdbcServices().getSqlExceptionHelper().convert(
-						e,
-						String.format(
-								Locale.ROOT,
-								"Unable to bind parameter #%s - %s",
-								slot.jdbcPosition(),
-								valuesBySlot[i]
-						)
-				);
-			}
+	private static void bind(ValueBinder<Object> binder, Object value, int position, ParameterContext context,
+			PreparedStatement statement, SharedSessionContractImplementor session) {
+		try {
+			binder.bind( statement, resolveValue( value ), position, session, context );
+		}
+		catch (SQLException e) {
+			throw session.getJdbcServices().getSqlExceptionHelper().convert( e,
+					String.format( Locale.ROOT, "Unable to bind parameter #%s - %s", position, value ) );
 		}
 	}
 
@@ -121,15 +100,12 @@ public class JdbcValueBindings {
 			return;
 		}
 
-		final var jdbcValueDescriptor = jdbcValueDescriptorAccess.resolveValueDescriptor(
-				tableDescriptor.name(),
-				columnName,
-				parameterUsage
-		);
-		if ( jdbcValueDescriptor == null ) {
+		final int count = jdbcValueDescriptorAccess.forEachValueDescriptor(
+				tableDescriptor.name(), columnName, parameterUsage,
+				descriptor -> bindingGroup.bindValue( columnName, columnValue, descriptor ) );
+		if ( count == 0 ) {
 			throw new HibernateException( "Unable to locate JdbcValueDescriptor for column `" + columnName + "`" );
 		}
-		bindingGroup.bindValue( columnName, columnValue, jdbcValueDescriptor );
 	}
 
 	public Object getBoundValue(String columnName, ParameterUsage usage) {
@@ -152,11 +128,9 @@ public class JdbcValueBindings {
 	public BindingGroup getBindingGroup() {
 		if ( bindTemplate != null ) {
 			final BindingGroup compatibilityGroup = new BindingGroup( tableDescriptor.name() );
-			final BindSlot[] slots = bindTemplate.slots();
-			for ( int i = 0; i < slots.length; i++ ) {
-				if ( boundSlots[i] ) {
-					final BindSlot slot = slots[i];
-					compatibilityGroup.bindValue( slot.columnName(), valuesBySlot[i], slot.valueDescriptor() );
+			for ( var slot : bindTemplate.slots() ) {
+				if ( boundSlots[slot.index()] ) {
+					compatibilityGroup.bindValue( slot.columnName(), valuesBySlot[slot.index()], slot.valueDescriptor() );
 				}
 			}
 			return compatibilityGroup;

@@ -13,6 +13,7 @@ import static org.hibernate.metamodel.mapping.EntityIdentifierMapping.ID_ROLE_NA
 import static org.hibernate.processor.util.Constants.BOXED_VOID;
 import static org.hibernate.processor.util.Constants.COMPLETABLE_FUTURE;
 import static org.hibernate.processor.util.Constants.COLLECTORS;
+import static org.hibernate.processor.util.Constants.COMPARABLE;
 import static org.hibernate.processor.util.Constants.HIB_JAKARTA_DATA_RESTRICTION;
 import static org.hibernate.processor.util.Constants.HIB_KEYED_PAGE;
 import static org.hibernate.processor.util.Constants.HIB_KEYED_RESULT_LIST;
@@ -39,6 +40,7 @@ import static org.hibernate.processor.util.Constants.OPTIONAL;
 import static org.hibernate.processor.util.Constants.QUERY;
 import static org.hibernate.processor.util.Constants.SESSION_TYPES;
 import static org.hibernate.processor.util.Constants.STREAM;
+import static org.hibernate.processor.util.Constants.SUPPRESS_WARNINGS;
 import static org.hibernate.processor.util.Constants.TYPED_QUERY;
 import static org.hibernate.processor.util.Constants.UNI;
 import static org.hibernate.processor.util.TypeUtils.getGeneratedClassFullyQualifiedName;
@@ -301,7 +303,7 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 				maxResults = paramName + ".maxResults()";
 			}
 			else if ( jakartaPageRequest ) {
-				firstResult = "(int) (" + paramName + ".page()-1) * " + paramName + ".size()";
+				firstResult = "(int) (" + paramName + ".pageNumber()-1) * " + paramName + ".size()";
 				maxResults = paramName + ".size()";
 			}
 			else {
@@ -621,6 +623,10 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 		else {
 			declaration
 					.append(MAKE_KEYED_PAGE
+							.replace("SuppressWarnings",
+									annotationMetaEntity.importType(SUPPRESS_WARNINGS))
+							.replace("Comparable",
+									annotationMetaEntity.importType(COMPARABLE))
 							.replace("pageRequest",
 									parameterName(JD_PAGE_REQUEST, paramTypes, paramNames))
 							.replace("Entity", annotationMetaEntity.importType(returnTypeName)))
@@ -638,16 +644,16 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 			\t\treturn new CursoredPageRecord<>(_results.getResultList(), _cursors, _totalResults, pageRequest,
 			\t\t\t\t_results.isLastPage()
 			\t\t\t\t\t? null
-			\t\t\t\t\t: afterCursor(_cursors.get(_cursors.size()-1), pageRequest.page()+1, pageRequest.size(), pageRequest.requestTotal()),
-			\t\t\t\t_results.isFirstPage()
+			\t\t\t\t\t: afterCursor(_cursors.get(_cursors.size()-1), pageRequest.pageNumber()+1, pageRequest.size(), pageRequest.requestTotal()),
+			\t\t\t\t_results.getPreviousPage() == null
 			\t\t\t\t\t? null
-			\t\t\t\t\t: beforeCursor(_cursors.get(0), pageRequest.page()-1, pageRequest.size(), pageRequest.requestTotal()))
+			\t\t\t\t\t: beforeCursor(_cursors.get(0), pageRequest.pageNumber()-1, pageRequest.size(), pageRequest.requestTotal()))
 			""";
 
 	static final String MAKE_KEYED_PAGE
 			= """
 			\t\tvar _unkeyedPage =
-			\t\t\tpage(pageRequest.size(), (int) pageRequest.page()-1)
+			\t\t\tpage(pageRequest.size(), (int) pageRequest.pageNumber()-1)
 			\t\t\t\t\t.keyedBy(_orders);
 			\t\tvar _keyedPage =
 			\t\t\tpageRequest.cursor()
@@ -693,8 +699,8 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 		}
 		declaration
 				.append('\t');
-		if ( isJakartaCursoredPage(containerType)
-				|| isJakartaPage(containerType) && !isReactive() ) {
+		if ( !isReactive()
+				&& ( isJakartaCursoredPage(containerType) || isJakartaPage(containerType) ) ) {
 			if ( isJakartaCursoredPage(containerType) && returnTypeName != null && isUsingEntityHandler() ) {
 				// this is necessary to avoid losing the type
 				// after unwrapping the Query object
@@ -713,9 +719,14 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 					.append(ASSIGNMENT_INDENT);
 		}
 		else {
-			if ( !isReactiveJakartaPage(containerType)
+			if ( !isReactivePaging(containerType)
 					&& ( !returnsVoid() || isReactiveSessionAccess() ) ) {
 				returnResult( declaration );
+				if ( OPTIONAL.equals( containerType ) && isUsingEntityHandler() ) {
+					declaration
+							.append( annotationMetaEntity.staticImport( OPTIONAL, "ofNullable" ) )
+							.append( '(' );
+				}
 			}
 		}
 	}
@@ -779,8 +790,8 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 		}
 	}
 
-	private boolean isReactiveJakartaPage(@Nullable String containerType) {
-		return isReactive() && isJakartaPage(containerType);
+	private boolean isReactivePaging(@Nullable String containerType) {
+		return isReactive() && ( isJakartaPage(containerType) || isJakartaCursoredPage(containerType) );
 	}
 
 	void collectOrdering(StringBuilder declaration, List<String> paramTypes, @Nullable String containerType) {
@@ -1216,9 +1227,12 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 					endReturnResult( declaration );
 					break;
 				case OPTIONAL:
-					unwrapQuery(declaration, unwrapped);
-					declaration
-							.append(".uniqueResultOptional()");
+					if ( isUsingEntityHandler() ) {
+						declaration.append( ".getSingleResultOrNull())" );
+					}
+					else {
+						declaration.append( ".uniqueResultOptional()" );
+					}
 					endReturnResult( declaration );
 					break;
 				case STREAM:
@@ -1234,7 +1248,7 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 				case HIB_KEYED_RESULT_LIST:
 					unwrapQuery(declaration, unwrapped);
 					declaration
-							.append(".getKeyedResultList(")
+							.append(isReactive() ? ".getReactiveKeyedResultList(" : ".getKeyedResultList(")
 							.append(parameterName(HIB_KEYED_PAGE, paramTypes, paramNames))
 							.append(")");
 					endReturnResult( declaration );
@@ -1275,8 +1289,20 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 					}
 					else {
 						unwrapQuery(declaration, unwrapped);
-						declaration
-								.append(".getKeyedResultList(_keyedPage);\n");
+						if ( isReactive() ) {
+							declaration
+									.append(".getReactiveKeyedResultList(_keyedPage)")
+									.append(PAGINATION_INDENT)
+									.append(".<")
+									.append(annotationMetaEntity.importType(JD_CURSORED_PAGE))
+									.append('<')
+									.append(annotationMetaEntity.importType(returnTypeName))
+									.append(">>map(_results -> {\n");
+						}
+						else {
+							declaration
+									.append(".getKeyedResultList(_keyedPage);\n");
+						}
 						annotationMetaEntity.importType(JD_PAGE_REQUEST);
 						annotationMetaEntity.importType(JD_PAGE_REQUEST + ".Cursor");
 						annotationMetaEntity.importType("jakarta.data.page.impl.CursoredPageRecord");
@@ -1294,6 +1320,13 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 						}
 						declaration
 								.append(fragment);
+						if ( isReactive() ) {
+							if ( declaration.charAt(declaration.length() - 1) == '\n' ) {
+								declaration.setLength(declaration.length() - 1);
+							}
+							declaration
+									.append(";\n\t\t\t}))");
+						}
 						endReturnResult( declaration );
 					}
 					break;

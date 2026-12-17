@@ -82,12 +82,13 @@ public class ResultsShapeTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testDuplicatedTypedEntitySelection(SessionFactoryScope scope) {
 		scope.inTransaction( (session) -> {
 			final String hql = "select o from LineItem i join i.order o";
 			final List<Order> orders = session.createQuery( hql, Order.class ).list();
-			// because we select the entity and specify it as the result type, the results are de-duped
-			assertThat( orders ).hasSize( 2 );
+			// the regular join repeats an order for each of its line items
+			assertThat( orders ).hasSize( 3 );
 			assertThat( orders.get( 0 ) ).isInstanceOf( Order.class );
 			assertThat( orders.get( 1 ) ).isInstanceOf( Order.class );
 		} );
@@ -143,14 +144,15 @@ public class ResultsShapeTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testDuplicatedTupleTransformedEntitySelection(SessionFactoryScope scope) {
 		scope.inTransaction( (session) -> {
 			final String hql = "select o from LineItem i join i.order o";
 			final List<Order> orders = session.createQuery( hql, Order.class )
 					.setTupleTransformer( (tuple, aliases) -> (Order) tuple[ 0 ] )
 					.list();
-			// only 2 orders
-			assertThat( orders ).hasSize( 2 );
+			// the regular join repeats an order for each of its line items
+			assertThat( orders ).hasSize( 3 );
 			assertThat( orders.get( 0 ) ).isInstanceOf( Order.class );
 			assertThat( orders.get( 1 ) ).isInstanceOf( Order.class );
 		} );
@@ -160,8 +162,8 @@ public class ResultsShapeTests {
 			final List<Order> orders = session.createQuery( hql, Order.class )
 					.setTupleTransformer( (tuple, aliases) -> (Order) tuple[ 0 ] )
 					.list();
-			// only 2 orders
-			assertThat( orders ).hasSize( 2 );
+			// the regular join repeats an order for each of its line items
+			assertThat( orders ).hasSize( 3 );
 			assertThat( orders.get( 0 ) ).isInstanceOf( Order.class );
 			assertThat( orders.get( 1 ) ).isInstanceOf( Order.class );
 		} );
@@ -206,6 +208,7 @@ public class ResultsShapeTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testDuplicatedTypedTupleTransformedEntitySelection(SessionFactoryScope scope) {
 		final String hql = "select o from LineItem i join i.order o";
 
@@ -213,7 +216,7 @@ public class ResultsShapeTests {
 			final List<Order> orders = session.createQuery( hql, Order.class )
 					.setTupleTransformer( (tuple, aliases) -> (Order) tuple[0] )
 					.list();
-			assertThat( orders ).hasSize( 2 );
+			assertThat( orders ).hasSize( 3 );
 			assertThat( orders.get( 0 ) ).isInstanceOf( Order.class );
 			assertThat( orders.get( 1 ) ).isInstanceOf( Order.class );
 		} );
@@ -222,7 +225,7 @@ public class ResultsShapeTests {
 			final List<Order> orders = session.createQuery( hql, Order.class )
 					.setTupleTransformer( (tuple, aliases) -> (Order) tuple[ 0 ] )
 					.list();
-			assertThat( orders ).hasSize( 2 );
+			assertThat( orders ).hasSize( 3 );
 			assertThat( orders.get( 0 ) ).isInstanceOf( Order.class );
 			assertThat( orders.get( 1 ) ).isInstanceOf( Order.class );
 		} );

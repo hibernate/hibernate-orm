@@ -6,7 +6,9 @@ import java.io.Serializable;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+import org.hibernate.Length;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.community.dialect.AltibaseDialect;
 import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.dialect.HANADialect;
 import org.hibernate.dialect.SybaseDialect;
@@ -222,6 +224,8 @@ public class VarbinaryArrayTest {
 			reason = "For some reason, HANA can't intersect VARBINARY values, but funnily can do a union...")
 	@SkipForDialect(dialectClass = InformixDialect.class,
 			reason = "The statement failed because binary large objects are not allowed in the Union, Intersect, or Minus queries")
+	@SkipForDialect(dialectClass = AltibaseDialect.class,
+			reason = "The LONG32 columns are mapped to BLOB, and Altibase cannot compare BLOB values")
 	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsArrayComparison.class )
 	<T> void queryByData(String propertyName, long id, T value, Function<EntityWithArrays, T> getter,
 			SessionFactoryScope scope) {
@@ -243,39 +247,39 @@ public class VarbinaryArrayTest {
 		@Id
 		private Long id;
 
-		@Column
+		@Column(length = Length.LONG32)
 		@JdbcTypeCode(SqlTypes.VARBINARY)
 		private boolean[] boolArray;
 
-		@Column
+		@Column(length = Length.LONG32)
 		@JdbcTypeCode(SqlTypes.VARBINARY)
 		private byte[] byteArray;
 
-		@Column
+		@Column(length = Length.LONG32)
 		@JdbcTypeCode(SqlTypes.VARBINARY)
 		private char[] charArray;
 
-		@Column
+		@Column(length = Length.LONG32)
 		@JdbcTypeCode(SqlTypes.VARBINARY)
 		private double[] doubleArray;
 
-		@Column
+		@Column(length = Length.LONG32)
 		@JdbcTypeCode(SqlTypes.VARBINARY)
 		private float[] floatArray;
 
-		@Column
+		@Column(length = Length.LONG32)
 		@JdbcTypeCode(SqlTypes.VARBINARY)
 		private int[] intArray;
 
-		@Column
+		@Column(length = Length.LONG32)
 		@JdbcTypeCode(SqlTypes.VARBINARY)
 		private long[] longArray;
 
-		@Column
+		@Column(length = Length.LONG32)
 		@JdbcTypeCode(SqlTypes.VARBINARY)
 		private short[] shortArray;
 
-		@Column
+		@Column(length = Length.LONG32)
 		@JdbcTypeCode(SqlTypes.VARBINARY)
 		private Serializable[] serializableArray;
 

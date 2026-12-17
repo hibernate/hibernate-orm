@@ -186,6 +186,10 @@ public interface CoreMessageLogger extends BasicLogger {
 	@Message(value = "Could not create proxy factory for:%s", id = 305)
 	void unableToCreateProxyFactory(String entityName, @Cause HibernateException e);
 
+	@LogMessage(level = WARN)
+	@Message(value = "Entity is missing a proxyable (public, protected, package-private) default constructor; runtime proxy creation will not be possible: %s", id = 306)
+	void missingProxyableConstructor(String entityName);
+
 	@LogMessage(level = ERROR)
 	@Message(value = "Problem loading properties from hibernate.properties", id = 329)
 	void unableToLoadProperties();
@@ -581,4 +585,17 @@ public interface CoreMessageLogger extends BasicLogger {
 			"Consider filing a feature request for this support with the driver/database developers.")
 	void unsupportedDirectJavaTimeJdbcAccess(String dialect, String javaTimeTypes, String fallback);
 
+	@LogMessage(level = WARN)
+	@Message(
+			id = 6597,
+			value = "Persistent fields %s in %s class '%s' are declared 'final'. "
+					+ "Hibernate uses reflection to set these fields, "
+					+ "which is deprecated starting with JDK 26 "
+					+ "and will be denied in a future JDK version. "
+					+ "To resolve this, enable bytecode enhancement, "
+					+ "which automatically removes the 'final' modifier "
+					+ "from persistent fields, or remove 'final' from these fields. "
+					+ "To suppress this warning, set '%s' to 'ignore'."
+	)
+	void finalPersistentFields(Object fieldNames, String classKind, String className, String settingName);
 }

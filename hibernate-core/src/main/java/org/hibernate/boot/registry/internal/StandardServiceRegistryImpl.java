@@ -11,6 +11,7 @@ import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.internal.BootstrapSettingsNormalizer;
 import org.hibernate.service.Service;
 import org.hibernate.service.internal.AbstractServiceRegistryImpl;
+import org.hibernate.service.internal.KeySourceInitiator;
 import org.hibernate.service.internal.ProvidedService;
 import org.hibernate.service.spi.Configurable;
 import org.hibernate.service.spi.ServiceBinding;
@@ -118,8 +119,14 @@ public class StandardServiceRegistryImpl extends AbstractServiceRegistryImpl imp
 		}
 		super.resetParent( bootstrapServiceRegistry );
 		this.configurationValues = new HashMap( configurationValues );
+		// Runtime settings may supply credentials that were unavailable during metadata building.
+		final var initiators = KeySourceInitiator.prepare(
+				serviceInitiators,
+				this.configurationValues,
+				bootstrapServiceRegistry
+		);
 		super.reactivate();
-		applyServiceRegistrations( serviceInitiators, providedServices );
+		applyServiceRegistrations( initiators, providedServices );
 	}
 
 

@@ -1,6 +1,7 @@
 package org.hibernate.tool.schema.internal;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.boot.registry.selector.spi.StrategySelector;
 import org.hibernate.dialect.Dialect;
@@ -26,6 +27,7 @@ import org.hibernate.tool.schema.internal.exec.GenerationTargetToStdout;
 import org.hibernate.tool.schema.internal.exec.ImprovedExtractionContextImpl;
 import org.hibernate.tool.schema.internal.exec.JdbcConnectionAccessProvidedConnectionImpl;
 import org.hibernate.tool.schema.internal.exec.JdbcContext;
+import org.hibernate.tool.schema.spi.EncryptionKeyRotator;
 import org.hibernate.tool.schema.spi.ExtractionTool;
 import org.hibernate.tool.schema.spi.GenerationTarget;
 import org.hibernate.tool.schema.spi.SchemaCreator;
@@ -98,6 +100,11 @@ public class HibernateSchemaManagementTool implements SchemaManagementTool, Serv
 	@Override
 	public SchemaPopulator getSchemaPopulator(Map<String, Object> options) {
 		return new SchemaPopulatorImpl( this );
+	}
+
+	@Override
+	public EncryptionKeyRotator getEncryptionKeyRotator(Map<String, Object> options) {
+		return new EncryptionKeyRotatorImpl( this, getSchemaFilterProvider( options ).getMigrateFilter() );
 	}
 
 	@Override
@@ -230,11 +237,8 @@ public class HibernateSchemaManagementTool implements SchemaManagementTool, Serv
 				.buildDdlTransactionIsolator( jdbcContext );
 	}
 
-	public JdbcContext resolveJdbcContext(Map<String,Object> configurationValues) {
-		final var jdbcContextBuilder = new JdbcContextBuilder( serviceRegistry );
-
-		// see if a specific connection has been provided
-		final var providedConnection = (Connection) coalesceSuppliedValues(
+	static @Nullable Connection providedConnection(Map<String, Object> configurationValues) {
+		return (Connection) coalesceSuppliedValues(
 				() -> configurationValues.get( JAKARTA_HBM2DDL_CONNECTION ),
 				() -> {
 					final Object value = configurationValues.get( HBM2DDL_CONNECTION );
@@ -244,9 +248,23 @@ public class HibernateSchemaManagementTool implements SchemaManagementTool, Serv
 					return value;
 				}
 		);
+	}
+
+	public JdbcContext resolveJdbcContext(Map<String,Object> configurationValues) {
+		return resolveJdbcContext( configurationValues, null );
+	}
+
+	JdbcContext resolveJdbcContext(Map<String, Object> configurationValues, @Nullable Object tenantId) {
+		final var jdbcContextBuilder = new JdbcContextBuilder( serviceRegistry );
+
+		// see if a specific connection has been provided
+		final var providedConnection = providedConnection( configurationValues );
 		if ( providedConnection != null ) {
 			jdbcContextBuilder.jdbcConnectionAccess =
 					new JdbcConnectionAccessProvidedConnectionImpl( providedConnection );
+		}
+		else if ( tenantId != null ) {
+			jdbcContextBuilder.jdbcConnectionAccess = new TenantJdbcConnectionAccess( serviceRegistry, tenantId );
 		}
 
 		// see if a specific Dialect override has been provided through database name, version, etc

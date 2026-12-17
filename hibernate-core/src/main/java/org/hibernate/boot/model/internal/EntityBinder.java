@@ -126,6 +126,7 @@ import static org.hibernate.boot.model.internal.AnnotatedClassType.MAPPED_SUPERC
 import static org.hibernate.boot.model.internal.AnnotatedDiscriminatorColumn.DEFAULT_DISCRIMINATOR_COLUMN_NAME;
 import static org.hibernate.boot.model.internal.AnnotatedDiscriminatorColumn.buildDiscriminatorColumn;
 import static org.hibernate.boot.model.internal.AnnotatedJoinColumn.buildInheritanceJoinColumn;
+import static org.hibernate.boot.model.internal.AuditHelper.applyAuditOverrides;
 import static org.hibernate.boot.model.internal.BinderHelper.extractFromPackage;
 import static org.hibernate.boot.model.internal.BinderHelper.getMappedSuperclassOrNull;
 import static org.hibernate.boot.model.internal.BinderHelper.getPath;
@@ -142,7 +143,6 @@ import static org.hibernate.boot.model.internal.EmbeddableBinder.fillEmbeddable;
 import static org.hibernate.boot.model.internal.InheritanceState.getInheritanceStateOfSuperEntity;
 import static org.hibernate.boot.model.internal.PropertyBinder.addElementsOfClass;
 import static org.hibernate.boot.model.internal.PropertyBinder.hasIdAnnotation;
-import static org.hibernate.boot.model.internal.PropertyBinder.isVersion;
 import static org.hibernate.boot.model.internal.PropertyBinder.processElementAnnotations;
 import static org.hibernate.boot.model.internal.PropertyHolderBuilder.buildPropertyHolder;
 import static org.hibernate.boot.model.internal.QueryBinder.bindNativeQuery;
@@ -162,6 +162,7 @@ import static org.hibernate.internal.util.collections.CollectionHelper.isNotEmpt
 import static org.hibernate.jpa.boot.internal.CallbackDefinitionResolver.resolveLifecycleCallbacks;
 import static org.hibernate.models.spi.TypeDetailsHelper.resolveRelativeType;
 import static org.hibernate.property.access.spi.BuiltInPropertyAccessStrategies.EMBEDDED;
+import static org.hibernate.temporal.TemporalTableStrategy.HISTORY_TABLE;
 
 
 /**
@@ -259,9 +260,10 @@ public class EntityBinder {
 		if ( persistentClass instanceof RootClass rootClass ) {
 			collector.addSecondPass( new CreateKeySecondPass( rootClass ) );
 			bindSoftDelete( clazzToProcess, rootClass, context );
-			bindTemporal( clazzToProcess, rootClass, context );
+			bindTemporal( clazzToProcess, rootClass, inheritanceState.getType(), context );
 			bindAudited( clazzToProcess, rootClass, context );
 		}
+		applyAuditOverrides( persistentClass, clazzToProcess, context );
 		if ( persistentClass instanceof Subclass subclass ) {
 			assert superEntity != null;
 			superEntity.addSubclass( subclass );
@@ -339,6 +341,7 @@ public class EntityBinder {
 	private static void bindTemporal(
 			ClassDetails classDetails,
 			RootClass rootClass,
+			InheritanceType inheritanceType,
 			MetadataBuildingContext context) {
 		final var temporal = extract( Temporal.class, classDetails, context );
 		if ( temporal != null ) {
@@ -350,6 +353,11 @@ public class EntityBinder {
 					classDetails.getDirectAnnotationUsage( Temporal.HistoryPartitioning.class ),
 					context
 			);
+			if ( inheritanceType == InheritanceType.TABLE_PER_CLASS
+					&& context.getTemporalTableStrategy() == HISTORY_TABLE ) {
+				context.getMetadataCollector().addSecondPass( (OptionalDeterminationSecondPass) ignored ->
+						TemporalHelper.bindSubclassHistoryTables( rootClass, context ) );
+			}
 		}
 	}
 
@@ -370,7 +378,7 @@ public class EntityBinder {
 		}
 	}
 
-	private static <T extends Annotation> T extract(
+	static <T extends Annotation> T extract(
 			Class<T> annotationClass, ClassDetails classDetails, MetadataBuildingContext context) {
 		final var modelsContext = context.getBootstrapContext().getModelsContext();
 		final var fromClass = classDetails.getAnnotationUsage( annotationClass, modelsContext );
@@ -841,6 +849,11 @@ public class EntityBinder {
 		}
 
 		if ( inheritanceState.hasTable() ) {
+			if ( tableAnnotation != null && isAbstractUnionTable( inheritanceState ) ) {
+				throw new AnnotationException( "Entity '" + annotatedClass.getName()
+						+ "' is an abstract class with subclasses in a 'TABLE_PER_CLASS' hierarchy and may not be annotated '@Table'"
+						+ " (it is not mapped to a table, and each concrete subclass declares its own table mapping)" );
+			}
 			createTable( inheritanceState, superEntity, schema, table, catalog, uniqueConstraints );
 		}
 		else {
@@ -965,9 +978,21 @@ public class EntityBinder {
 		}
 	}
 
+	/**
+	 * An abstract entity class with entity subclasses in a
+	 * {@code TABLE_PER_CLASS} hierarchy is not mapped to a
+	 * physical table.
+	 *
+	 * @see org.hibernate.mapping.Table#isAbstractUnionTable()
+	 */
+	private boolean isAbstractUnionTable(InheritanceState inheritanceState) {
+		return inheritanceState.getType() == InheritanceType.TABLE_PER_CLASS
+			&& inheritanceState.hasSiblings()
+			&& annotatedClass.isAbstract();
+	}
+
 	private void checkNoOnDelete(ClassDetails annotatedClass) {
-		if ( annotatedClass.hasAnnotationUsage( PrimaryKeyJoinColumns.class, modelsContext() )
-				|| annotatedClass.hasAnnotationUsage( PrimaryKeyJoinColumn.class, modelsContext() ) ) {
+		if ( annotatedClass.hasAnnotationUsage( OnDelete.class, modelsContext() ) ) {
 			throw new AnnotationException( "Entity class '" + annotatedClass.getName() + "' may not be annotated '@OnDelete'" );
 		}
 	}
@@ -1130,7 +1155,7 @@ public class EntityBinder {
 					}
 					processElementAnnotations(
 							propertyHolder,
-							getNullability( inheritanceState, memberDetails ),
+							getNullability( inheritanceState ),
 							propertyAnnotatedElement,
 							this,
 							false,
@@ -1159,16 +1184,10 @@ public class EntityBinder {
 		}
 	}
 
-	private static Nullability getNullability(InheritanceState inheritanceState, MemberDetails memberDetails) {
-		if ( isVersion( memberDetails ) ) {
-			return Nullability.FORCED_NOT_NULL;
-		}
-		else {
-			return inheritanceState.getType() == SINGLE_TABLE
-				&& inheritanceState.hasParents()
-					? Nullability.FORCED_NULL
-					: Nullability.NO_CONSTRAINT;
-		}
+	private static Nullability getNullability(InheritanceState inheritanceState) {
+		return inheritanceState.getType() == SINGLE_TABLE && inheritanceState.hasParents()
+				? Nullability.FORCED_NULL
+				: Nullability.NO_CONSTRAINT;
 	}
 
 	private void addGenericProperties(
@@ -1176,10 +1195,12 @@ public class EntityBinder {
 			InheritanceState inheritanceState,
 			Map<ClassDetails, InheritanceState> inheritanceStates) {
 		if ( persistentClass.isAbstract() == null || !persistentClass.isAbstract() ) {
+			final var processedPropertyNames = new HashSet<String>();
 			var superclass = persistentClass.getSuperPersistentClass();
 			while ( superclass != null ) {
 				for ( var declaredProperty : superclass.getDeclaredProperties() ) {
-					if ( declaredProperty.isGeneric() ) {
+					if ( processedPropertyNames.add( declaredProperty.getName() )
+							&& declaredProperty.isGeneric() ) {
 						final var memberDetails = getMemberDetails( inheritanceState, inheritanceStates, declaredProperty, superclass );
 						final var typeDetails = resolveRelativeType( memberDetails.getType(), inheritanceState.getClassDetails() );
 						final var returnedClassName = typeDetails.getName();
@@ -1290,12 +1311,19 @@ public class EntityBinder {
 		final var joinColumns = new AnnotatedJoinColumns();
 		joinColumns.setBuildingContext( context );
 		final var modelsContext = context.getBootstrapContext().getModelsContext();
-		if ( clazzToProcess.hasAnnotationUsage( PrimaryKeyJoinColumn.class, modelsContext ) ) {
-			final var columns = clazzToProcess.getRepeatedAnnotationUsages( PrimaryKeyJoinColumn.class, modelsContext );
-			if ( columns.length == 0 ) {
-				// PrimaryKeyJoinColumns must not be empty according to Javadoc
-				throw new AnnotationException( "Empty '@PrimaryKeyJoinColumns' annotation" );
-			}
+		final var columns = clazzToProcess.getRepeatedAnnotationUsages( PrimaryKeyJoinColumn.class, modelsContext );
+		if ( columns.length == 0 ) {
+			// either no @PrimaryKeyJoinColumn at all, or a @PrimaryKeyJoinColumns with no columns
+			// (e.g. one which only specifies a foreignKey): the join columns are defaulted
+			buildInheritanceJoinColumn(
+					null,
+					null,
+					superEntity.getIdentifier(),
+					joinColumns,
+					context
+			);
+		}
+		else {
 			for ( var column : columns ) {
 				buildInheritanceJoinColumn(
 						column,
@@ -1305,15 +1333,6 @@ public class EntityBinder {
 						context
 				);
 			}
-		}
-		else {
-			buildInheritanceJoinColumn(
-					null,
-					null,
-					superEntity.getIdentifier(),
-					joinColumns,
-					context
-			);
 		}
 		return joinColumns;
 	}
@@ -1458,7 +1477,7 @@ public class EntityBinder {
 		if ( isNotBlank( where ) ) {
 			throw new AnnotationException( "Entity class '" + annotatedClass.getName()
 					+ "' specifies an '@SQLRestriction' but it is a subclass in an entity inheritance hierarchy"
-					+ " (only a root class may be specify a restriction)" );
+					+ " (only a root class may specify a restriction)" );
 		}
 	}
 

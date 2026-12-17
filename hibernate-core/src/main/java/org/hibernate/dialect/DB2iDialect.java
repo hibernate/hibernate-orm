@@ -32,10 +32,15 @@ import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
 import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractors;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.JdbcType;
 
 
 import static org.hibernate.type.SqlTypes.ROWID;
@@ -197,4 +202,23 @@ public class DB2iDialect extends DB2Dialect {
 
 
 
+
+	/// Nothing has been assessed for Db2 for i, which is a different database than
+	/// Db2 for Linux, UNIX and Windows.
+	@Override
+	public TemporalPreservation getTemporalPreservation(
+			JavaType<?> javaType,
+			JdbcType jdbcType) {
+		return TemporalPreservation.unknown();
+	}
+
+	@Override
+	public boolean usesJavaTimeJdbcTypeForTemporalPreservation(Class<?> javaTimeType) {
+		return false;
+	}
+
+	@Override
+	public DirectJavaTimeJdbcSupport getDirectJavaTimeJdbcSupport() {
+		return DirectJavaTimeJdbcSupports.none();
+	}
 }

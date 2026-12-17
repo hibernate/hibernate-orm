@@ -3,6 +3,7 @@ import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.dialect.SpannerDialect;
 
 import org.hibernate.testing.orm.junit.SkipForDialect;
+import org.hibernate.testing.orm.junit.Jira;
 
 
 import org.hibernate.envers.AuditReaderFactory;
@@ -35,10 +36,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @SessionFactory
 public class ExtendedRevisionEntityTest extends DefaultTrackingEntitiesTest {
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	public void testCommentPropertyValue(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			ExtendedRevisionEntity ere = AuditReaderFactory.get( session )
-					.findRevision( ExtendedRevisionEntity.class, 1 );
+					.findRevision( ExtendedRevisionEntity.class, addedRevision );
 
 			assertEquals( ExtendedRevisionListener.COMMENT_VALUE, ere.getComment() );
 		} );

@@ -34,6 +34,7 @@ import static org.hibernate.cfg.JdbcSettings.CONNECTION_PROVIDER_DISABLES_AUTOCO
 import static org.hibernate.cfg.JdbcSettings.DATASOURCE;
 import static org.hibernate.cfg.JdbcSettings.DRIVER;
 import static org.hibernate.cfg.JdbcSettings.ISOLATION;
+import static org.hibernate.cfg.JdbcSettings.JAKARTA_DATASOURCE;
 import static org.hibernate.cfg.JdbcSettings.POOL_SIZE;
 import static org.hibernate.cfg.JdbcSettings.URL;
 import static org.hibernate.cfg.JdbcSettings.USER;
@@ -113,7 +114,10 @@ public class ConnectionProviderInitiator implements StandardServiceInitiator<Con
 			}
 		}
 
-		return instantiateConnectionProvider( configurationValues, strategySelector, beanContainer );
+		return registry.requireService( org.hibernate.context.spi.MultiTenancy.class )
+				.getTenantDataSourceMapper() == null
+				? instantiateConnectionProvider( configurationValues, strategySelector, beanContainer )
+				: new DataSourceConnectionProvider();
 	}
 
 	private static Class<? extends ConnectionProvider> connectionProviderClass(Class<?> providerClass) {
@@ -138,7 +142,8 @@ public class ConnectionProviderInitiator implements StandardServiceInitiator<Con
 
 	private ConnectionProvider instantiateConnectionProvider(
 			Map<String, Object> configurationValues, StrategySelector strategySelector, BeanContainer beanContainer) {
-		if ( configurationValues.containsKey( DATASOURCE ) ) {
+		if ( configurationValues.containsKey( DATASOURCE )
+				|| configurationValues.containsKey( JAKARTA_DATASOURCE ) ) {
 			return new DataSourceConnectionProvider();
 		}
 
@@ -393,15 +398,6 @@ public class ConnectionProviderInitiator implements StandardServiceInitiator<Con
 	public static String toIsolationNiceName(Integer isolation) {
 		final String name = isolation != null ? ISOLATION_VALUE_NICE_NAME_MAP.get( isolation ) : null;
 		return name == null ? "<unknown>" : name;
-	}
-
-	public static String extractSetting(Map<String, Object> settings, String... names) {
-		for ( String name : names ) {
-			if ( settings.containsKey( name ) ) {
-				return (String) settings.get( name );
-			}
-		}
-		return null;
 	}
 
 	@FunctionalInterface

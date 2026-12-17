@@ -8,6 +8,7 @@ import java.util.Set;
 
 import org.hibernate.Hibernate;
 import org.hibernate.ScrollableResults;
+import org.hibernate.testing.orm.junit.Jira;
 
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -24,9 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-@DomainModel(
-		xmlMappings = "org/hibernate/orm/test/hqlfetchscroll/ParentChild.hbm.xml"
-)
+@DomainModel(xmlMappings = "org/hibernate/orm/test/hqlfetchscroll/ParentChild.orm.xml")
 @SessionFactory
 public class HQLScrollFetchTest {
 	private static final String QUERY = "select p from Parent p join fetch p.children c";
@@ -48,7 +47,7 @@ public class HQLScrollFetchTest {
 	public void testScroll(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, c.name asc", Parent.class )
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id, c.name asc", Parent.class )
 							.scroll()) {
 						List list = new ArrayList();
 						while ( results.next() ) {
@@ -245,7 +244,7 @@ public class HQLScrollFetchTest {
 	public void testScrollOrderParentAscChildrenAsc(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, c.name asc", Parent.class )
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id, c.name asc", Parent.class )
 							.scroll()) {
 						List list = new ArrayList();
 						while ( results.next() ) {
@@ -262,7 +261,7 @@ public class HQLScrollFetchTest {
 	public void testScrollOrderParentAscChildrenDesc(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, c.name desc", Parent.class )
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id, c.name desc", Parent.class )
 							.scroll()) {
 						List list = new ArrayList();
 						while ( results.next() ) {
@@ -274,38 +273,18 @@ public class HQLScrollFetchTest {
 		);
 	}
 
-	final String errMsg = "should have failed because data is ordered incorrectly.";
-
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	public void testScrollOrderChildrenDesc(SessionFactoryScope scope) {
-		scope.inTransaction(
-				session -> {
-					Parent p0 = new Parent( "parent0" );
-					session.persist( p0 );
+		scope.inTransaction( session -> {
+			try ( var rows = session.createQuery( QUERY + " order by c.name desc", Parent.class ).scroll() ) {
+				var results = new ArrayList<Parent>();
+				while ( rows.next() ) {
+					results.add( rows.get() );
 				}
-		);
-
-		scope.inSession(
-				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by c.name desc", Parent.class ).scroll()) {
-						List list = new ArrayList();
-						while ( results.next() ) {
-							list.add( results.get() );
-						}
-
-						try {
-							assertResultFromAllUsers( list );
-							fail( errMsg );
-						}
-						catch (AssertionError ex) {
-							if ( errMsg.equalsIgnoreCase( ex.getMessage() ) ) {
-								throw ex;
-							}
-							// Other AssertionErrors expected
-						}
-					}
-				}
-		);
+				assertResultFromAllUsers( results );
+			}
+		} );
 	}
 
 	@Test

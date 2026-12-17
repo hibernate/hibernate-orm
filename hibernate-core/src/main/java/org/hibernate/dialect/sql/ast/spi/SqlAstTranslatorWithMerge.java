@@ -6,6 +6,7 @@ import org.hibernate.SPI;
 import org.hibernate.internal.util.StringHelper;
 import org.hibernate.jdbc.Expectation;
 import org.hibernate.sql.ast.spi.Statement;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.OptionalTableUpdate;
@@ -37,14 +38,33 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 	/// wrapped in a [MergeOperation]. Override a protected rendering callback to
 	/// customize the SQL; the operation lifecycle itself is invariant.
 	public final MergeOperation createMergeOperation(OptionalTableUpdate optionalTableUpdate) {
-		renderMergeStatement( optionalTableUpdate );
+		// A delegate which reads generated values from the result of the statement names the columns to return.
+		final var delegate = optionalTableUpdate.getGeneratedValuesDelegate();
+		final var returningColumns = delegate == null ? List.<ColumnReference>of() : delegate.getReturningColumns();
+		// A statement which cannot return them is executed directly, and the values are read afterward.
+		final boolean returnsGeneratedValues =
+				delegate != null && ( returningColumns.isEmpty() || supportsMergeReturning() );
+		renderReturningMutation( MutationKind.UPDATE, ReturningMutationSource.MODEL,
+				returnsGeneratedValues ? returningColumns : List.of(),
+				() -> renderMergeStatement( optionalTableUpdate ) );
 		return new MergeOperation(
 				optionalTableUpdate.getMutatingTable().getTableMapping(),
 				optionalTableUpdate.getMutationTarget(),
 				getSql(),
 				expectation( optionalTableUpdate ),
-				getParameterBinders()
+				getParameterBinders(),
+				returnsGeneratedValues
 		);
+	}
+
+	/// Whether a `MERGE` statement can return the columns named by a generated
+	/// values delegate.
+	///
+	/// When it cannot, the statement is executed directly instead of by the
+	/// delegate.
+	@SPI(IMPLEMENT)
+	protected boolean supportsMergeReturning() {
+		return true;
 	}
 
 	protected Expectation expectation(OptionalTableUpdate optionalTableUpdate) {
@@ -52,13 +72,13 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 	}
 
 	private static Expectation mergeExpectation(OptionalTableUpdate optionalTableUpdate) {
+		if ( optionalTableUpdate.getMutatingTable().isOptional() ) {
+			// The conditional insert leaves an absent row alone when there is no data.
+			return new Expectation.OptionalRowCount();
+		}
 		return optionalTableUpdate.getValueBindings().stream()
 					.anyMatch( ColumnValueBinding::isAttributeUpdatable )
-				? optionalTableUpdate.getMutatingTable().isOptional()
-					// When the mutating table is optional, we would generate a delete part for the merge statement
-					// which makes the statement non-idempotent and hence not retryable
-					? new Expectation.RowCount()
-					: new Expectation.RetryableRowCount()
+				? new Expectation.RetryableRowCount()
 				// Without updatable bindings, the merge affects 0 rows when matched
 				: new Expectation.OptionalRowCount();
 	}
@@ -101,6 +121,11 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 		renderMergeInsert( optionalTableUpdate );
 		appendSql( ' ' );
 
+		renderMergeMatched( optionalTableUpdate );
+	}
+
+	/// Renders the actions for a matching target row.
+	protected void renderMergeMatched(OptionalTableUpdate optionalTableUpdate) {
 		if ( optionalTableUpdate.getMutatingTable().isOptional() ) {
 			// when matched
 			//      and s.col_1 is null
@@ -203,10 +228,35 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 	/// Renders the `when not matched` insert arm.
 	@SPI(IMPLEMENT)
 	protected void renderMergeInsert(OptionalTableUpdate optionalTableUpdate) {
+		appendSql( "when not matched" );
+		if ( optionalTableUpdate.getMutatingTable().isOptional() ) {
+			appendSql( " and (" );
+			renderMergeInsertCondition( optionalTableUpdate );
+			appendSql( ')' );
+		}
+		appendSql( " then " );
+		renderMergeInsertValues( optionalTableUpdate );
+	}
+
+	/// A missing optional row needs inserting only if the insert supplies state.
+	protected void renderMergeInsertCondition(OptionalTableUpdate optionalTableUpdate) {
+		String separator = "";
+		for ( var binding : optionalTableUpdate.getInsertableStateBindings() ) {
+			appendSql( separator );
+			binding.getColumnReference().appendColumnForWrite( this, "s" );
+			appendSql( " is not null" );
+			separator = " or ";
+		}
+		if ( separator.isEmpty() ) {
+			appendSql( "1=0" );
+		}
+	}
+
+	protected void renderMergeInsertValues(OptionalTableUpdate optionalTableUpdate) {
 		final List<ColumnValueBinding> valueBindings = optionalTableUpdate.getValueBindings();
 		final List<ColumnValueBinding> keyBindings = optionalTableUpdate.getKeyBindings();
 
-		appendSql( "when not matched then insert " );
+		appendSql( "insert " );
 		char separator = '(';
 		for ( ColumnValueBinding keyBinding : keyBindings ) {
 			appendSql( separator );
@@ -244,11 +294,22 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 
 		renderWhenMatched( optimisticLockBindings );
 		for ( ColumnValueBinding binding : valueBindings ) {
-			appendSql( " and " );
-			binding.getColumnReference().appendReadExpression( this, "s" );
-			appendSql( " is null" );
+			if ( binding.isAttributeUpdatable() ) {
+				appendSql( " and " );
+				binding.getColumnReference().appendColumnForWrite( this, "s" );
+				appendSql( " is null" );
+			}
 		}
+		renderUnassignedColumnChecks( optionalTableUpdate, true );
 		appendSql( " then delete" );
+	}
+
+	protected void renderUnassignedColumnChecks(OptionalTableUpdate optionalTableUpdate, boolean allNull) {
+		for ( String column : optionalTableUpdate.getUnassignedColumns() ) {
+			appendSql( allNull ? " and t." : " or t." );
+			appendSql( column );
+			appendSql( allNull ? " is null" : " is not null" );
+		}
 	}
 
 	/// Renders the `when matched` update arm when updatable bindings exist.
@@ -266,7 +327,7 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 					appendSql( separator );
 					binding.getColumnReference().appendColumnForWrite( this, null );
 					appendSql( "=" );
-					binding.getColumnReference().appendColumnForWrite( this, "s" );
+					renderMergeUpdateValue( binding, "t", "s" );
 					separator = ',';
 				}
 			}
@@ -277,12 +338,21 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 		appendSql( "when matched" );
 		for ( ColumnValueBinding binding : optimisticLockBindings ) {
 			appendSql( " and " );
-			if ( renderTenantRestriction( binding, "t" ) ) {
-				continue;
+			renderMergeRestriction( binding );
+		}
+	}
+
+	protected final void renderMergeRestriction(ColumnValueBinding binding) {
+		if ( !renderTenantRestriction( binding, "t" ) ) {
+			renderColumnRead( binding.getColumnReference(), "t" );
+			final var expression = binding.getValueExpression();
+			if ( expression == null ) {
+				appendSql( " is null" );
 			}
-			binding.getColumnReference().appendReadExpression( this, "t" );
-			appendSql( "=" );
-			binding.getValueExpression().accept( this );
+			else {
+				appendSql( '=' );
+				expression.accept( this );
+			}
 		}
 	}
 }

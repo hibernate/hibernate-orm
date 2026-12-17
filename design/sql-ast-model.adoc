@@ -1,6 +1,6 @@
 = SQL AST Model
 
-:toc2:
+:toc: left
 :toclevels: 3
 :sectanchors:
 :numbered:

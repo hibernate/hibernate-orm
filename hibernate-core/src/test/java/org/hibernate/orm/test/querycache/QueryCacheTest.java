@@ -10,6 +10,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.Hibernate;
 import org.hibernate.Interceptor;
 import org.hibernate.Session;
@@ -50,7 +51,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * @author Réda Housni Alaoui
  */
 @DomainModel(
-		xmlMappings = "org/hibernate/orm/test/querycache/Item.hbm.xml",
+		xmlMappings = "org/hibernate/orm/test/querycache/Item.orm.xml",
 		annotatedClasses = {
 				CompositeKey.class,
 				EntityWithCompositeKey.class,
@@ -757,7 +758,12 @@ public class QueryCacheTest {
 		private volatile CountDownLatch waitLatch;
 
 		@Override
-		public boolean onLoad(Object entity, Object id, Object[] state, String[] propertyNames, Type[] types){
+		public boolean onLoad(
+				@Nonnull Object entity,
+				@Nonnull Object id,
+				@Nonnull Object[] state,
+				@Nonnull String[] propertyNames,
+				@Nonnull Type[] types){
 			onLoad();
 			return true;
 		}
@@ -814,6 +820,7 @@ public class QueryCacheTest {
 		}
 
 		@Override
+		@Nonnull
 		public Connection getConnection() throws SQLException {
 			SQLException exceptionToSend = CONNECTION_RETRIEVAL_EXCEPTION_TO_THROW.get();
 			if ( exceptionToSend != null ) {

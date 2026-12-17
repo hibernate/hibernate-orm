@@ -24,7 +24,8 @@ import java.util.Set;
 public interface JpaCriteriaQuery<T> extends CriteriaQuery<T>, JpaQueryableCriteria<T>, JpaSelectCriteria<T>, JpaCriteriaSelect<T> {
 
 	/**
-	 * A query that returns the number of results of this query.
+	 * A query that returns the number of results of this query,
+	 * including any offset or fetch clause specified on this criteria query.
 	 *
 	 * @since 6.4
 	 *

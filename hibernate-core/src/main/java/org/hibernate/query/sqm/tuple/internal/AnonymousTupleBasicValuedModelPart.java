@@ -12,6 +12,7 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.spi.IndexedConsumer;
 import org.hibernate.metamodel.mapping.BasicValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityMappingType;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.MappingType;
 import org.hibernate.metamodel.mapping.OwnedValuedModelPart;
@@ -176,6 +177,11 @@ public class AnonymousTupleBasicValuedModelPart implements OwnedValuedModelPart,
 	@Override
 	public @Nullable String getCustomReadExpression() {
 		return selectableMapping.getCustomReadExpression();
+	}
+
+	@Override
+	public @Nullable ColumnValueTransformer getValueTransformer() {
+		return selectableMapping.getValueTransformer();
 	}
 
 	@Override

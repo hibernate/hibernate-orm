@@ -12,8 +12,8 @@ import org.hibernate.mapping.SoftDeletable;
 import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.UnsupportedMappingException;
 import org.hibernate.metamodel.mapping.SoftDeletableModelPart;
-import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 import org.hibernate.metamodel.mapping.internal.SoftDeleteMappingImpl;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
 import java.time.Instant;
 
@@ -130,7 +130,7 @@ public class SoftDeleteHelper {
 			SoftDeletableModelPart softDeletableModelPart,
 			SoftDeletable bootMapping,
 			String tableName,
-			MappingModelCreationProcess creationProcess) {
+			AuxiliaryMappingCreationContext creationProcess) {
 		return bootMapping.getSoftDeleteColumn() == null
 				? null
 				: new SoftDeleteMappingImpl( softDeletableModelPart, bootMapping, tableName, creationProcess );

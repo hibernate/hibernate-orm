@@ -1,12 +1,12 @@
 package org.hibernate.testing.util.jpa;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.SharedCacheMode;
 import jakarta.persistence.ValidationMode;
 import jakarta.persistence.spi.ClassTransformer;
 import jakarta.persistence.spi.PersistenceUnitInfo;
 import jakarta.persistence.PersistenceUnitTransactionType;
-import org.jspecify.annotations.NonNull;
 
 import javax.sql.DataSource;
 import java.net.URL;
@@ -76,12 +76,14 @@ public class DelegatingPersistenceUnitInfo implements PersistenceUnitInfo {
 	}
 
 	@Override
-	public @NonNull List<String> getManagedPackageDescriptors() {
+	@Nonnull
+	public List<String> getManagedPackageDescriptors() {
 		return delegate.getManagedPackageDescriptors();
 	}
 
 	@Override
-	public @NonNull List<String> getManagedModuleDescriptors() {
+	@Nonnull
+	public List<String> getManagedModuleDescriptors() {
 		return delegate.getManagedModuleDescriptors();
 	}
 
@@ -91,12 +93,14 @@ public class DelegatingPersistenceUnitInfo implements PersistenceUnitInfo {
 	}
 
 	@Override
-	public @NonNull List<String> getAllPackageDescriptors() {
+	@Nonnull
+	public List<String> getAllPackageDescriptors() {
 		return delegate.getAllPackageDescriptors();
 	}
 
 	@Override
-	public @NonNull List<String> getAllModuleDescriptors() {
+	@Nonnull
+	public List<String> getAllModuleDescriptors() {
 		return delegate.getAllModuleDescriptors();
 	}
 

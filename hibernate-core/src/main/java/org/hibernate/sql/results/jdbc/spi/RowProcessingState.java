@@ -14,6 +14,11 @@ import org.hibernate.sql.results.spi.RowReader;
  */
 @org.hibernate.SPI({ org.hibernate.SPI.Role.USE, org.hibernate.SPI.Role.IMPLEMENT })
 public interface RowProcessingState extends ExecutionContext {
+	/// Identity of the original query row before fetch joins, or {@code null} if absent.
+	default Object getResultRowIdentifier() {
+		return null;
+	}
+
 	/// Advance to the next row.
 	/// @since 8.0
 	boolean next();

@@ -24,15 +24,15 @@ import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.aggregate.spi.FunctionalDependencyAnalysisSupport;
 import org.hibernate.dialect.MySQLDialect;
-import org.hibernate.dialect.jdbc.spi.MySQLServerConfiguration;
 import org.hibernate.dialect.aggregate.spi.AggregateSupport;
-import org.hibernate.community.dialect.aggregate.internal.TiDBAggregateSupport;
+import org.hibernate.dialect.aggregate.internal.MySQLAggregateSupport;
 import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.sequence.spi.SequenceSupport;
 import org.hibernate.engine.jdbc.dialect.spi.DialectResolutionInfo;
 import org.hibernate.query.common.TemporalUnit;
 import org.hibernate.query.sqm.SetOperator;
 import org.hibernate.dialect.temporaltype.spi.IntervalType;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
 import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
@@ -42,6 +42,8 @@ import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.dialect.sql.ast.spi.OptionalTableUpdateOperationRequest;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.JdbcType;
 
 import static org.hibernate.community.dialect.lock.internal.TiDBLockingSupport.TIDB_LOCKING_SUPPORT;
 
@@ -66,16 +68,35 @@ public class TiDBDialect extends MySQLDialect implements TemporalOperationSuppor
 	// v5.4 EOL date: 15 Feb 2026
 	private static final DatabaseVersion MINIMUM_VERSION = DatabaseVersion.make( 5, 4 );
 
+	/**
+	 * Specifies whether newly created foreign keys, including their referential actions,
+	 * are enforced, that is, whether {@code tidb_enable_foreign_key} is enabled.
+	 * <p>
+	 * Ignored if Hibernate is able to determine this by querying the server
+	 * {@code @@global.tidb_enable_foreign_key} at startup.
+	 *
+	 * @settingDefault {@code false}
+	 */
+	public static final String TIDB_FOREIGN_KEYS_ENFORCED = "hibernate.dialect.tidb.foreign_keys_enforced";
+
+	private final boolean foreignKeysEnforced;
+
 	public TiDBDialect() {
 		this( MINIMUM_VERSION );
 	}
 
 	public TiDBDialect(DatabaseVersion version) {
 		super( version );
+		this.foreignKeysEnforced = false;
+	}
+
+	public TiDBDialect(DatabaseVersion version, TiDBServerConfiguration serverConfiguration) {
+		super( version, serverConfiguration );
+		this.foreignKeysEnforced = serverConfiguration.isForeignKeysEnforced();
 	}
 
 	public TiDBDialect(DialectResolutionInfo info) {
-		super( createVersion( info, MINIMUM_VERSION ), MySQLServerConfiguration.fromDialectResolutionInfo( info ) );
+		this( createVersion( info, MINIMUM_VERSION ), TiDBServerConfiguration.fromDialectResolutionInfo( info ) );
 	}
 
 	@Override
@@ -111,9 +132,20 @@ public class TiDBDialect extends MySQLDialect implements TemporalOperationSuppor
 	}
 
 	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public boolean supportsNestedCollectionFetch() {
+		return false;
+	}
+
+	@Override
 	@SPI({ USE, IMPLEMENT })
 	public boolean supportsOnDeleteAction(org.hibernate.annotations.OnDeleteAction action) {
-		return action == org.hibernate.annotations.OnDeleteAction.NO_ACTION;
+		return switch ( action ) {
+			case NO_ACTION -> true;
+			case CASCADE, SET_NULL, RESTRICT -> foreignKeysEnforced;
+			// Accepted, but behaves like RESTRICT
+			case SET_DEFAULT -> false;
+		};
 	}
 
 	@Override
@@ -125,7 +157,7 @@ public class TiDBDialect extends MySQLDialect implements TemporalOperationSuppor
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public AggregateSupport getAggregateSupport() {
-		return TiDBAggregateSupport.INSTANCE;
+		return MySQLAggregateSupport.forTiDB( this );
 	}
 
 	@Override
@@ -230,5 +262,13 @@ public class TiDBDialect extends MySQLDialect implements TemporalOperationSuppor
 	@SPI({ IMPLEMENT, SUPPLY })
 	public TemporalTableSupport getTemporalTableSupport() {
 		return new TiDBTemporalTableSupport( this );
+	}
+
+	/// Nothing has been assessed for TiDB, which is a different database than MySQL.
+	@Override
+	public TemporalPreservation getTemporalPreservation(
+			JavaType<?> javaType,
+			JdbcType jdbcType) {
+		return TemporalPreservation.unknown();
 	}
 }

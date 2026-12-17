@@ -1,21 +1,28 @@
 package org.hibernate.dialect.sql.ast.internal;
 
 import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.Set;
 
 import org.hibernate.Locking;
+import org.hibernate.Timeouts;
+import org.hibernate.dialect.lock.internal.LockingSqlRewriterSupport;
+import org.hibernate.dialect.lock.spi.LockingClauseRequest;
+import org.hibernate.dialect.lock.spi.PessimisticLockKind;
+import org.hibernate.query.IllegalQueryOperationException;
+import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.dialect.sql.ast.spi.DmlTargetColumnQualifierSupport;
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.dialect.sql.ast.spi.DerivedTableRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.InsertConflictRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.PaginationRenderingPlan;
+import org.hibernate.dialect.sql.ast.spi.PaginationRenderingRequest;
 import org.hibernate.dialect.sql.ast.spi.PaginationRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.PredicateSupport.Capability;
 import org.hibernate.dialect.sql.ast.spi.StandardDerivedTableRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardInsertConflictRenderingSupport;
 import org.hibernate.query.sqm.ComparisonOperator;
-import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.dialect.sql.ast.spi.AbstractSqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.FullJoinEmulation;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
@@ -23,9 +30,10 @@ import org.hibernate.sql.ast.spi.query.MutationStatement;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
-import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
-import org.hibernate.sql.ast.spi.query.expression.CaseSearchedExpression;
-import org.hibernate.sql.ast.spi.query.expression.CaseSimpleExpression;
+import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
+import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
+import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
+import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
@@ -37,6 +45,7 @@ import org.hibernate.sql.ast.spi.query.select.QueryGroup;
 import org.hibernate.sql.ast.spi.query.select.QueryPart;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectClause;
+import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
@@ -50,6 +59,7 @@ import org.hibernate.sql.exec.spi.JdbcOperation;
 public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends AbstractSqlAstTranslator<T> {
 
 	private final ArrayDeque<FullJoinEmulation> fullJoinEmulations = new ArrayDeque<>();
+	private final Set<QuerySpec> lockingSetQueryArms = new HashSet<>();
 
 	public SybaseASESqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request) {
 		super( request );
@@ -96,54 +106,6 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 	// so we cast the first result arm if we encounter this condition
 
 	@Override
-	protected void visitAnsiCaseSearchedExpression(
-			CaseSearchedExpression caseSearchedExpression,
-			Consumer<Expression> resultRenderer) {
-		if ( getParameterRenderingMode() == SqlAstNodeRenderingMode.DEFAULT && areAllResultsParameters( caseSearchedExpression ) ) {
-			final List<CaseSearchedExpression.WhenFragment> whenFragments = caseSearchedExpression.getWhenFragments();
-			final Expression firstResult = whenFragments.get( 0 ).getResult();
-			super.visitAnsiCaseSearchedExpression(
-					caseSearchedExpression,
-					e -> {
-						if ( e == firstResult ) {
-							renderCasted( e );
-						}
-						else {
-							resultRenderer.accept( e );
-						}
-					}
-			);
-		}
-		else {
-			super.visitAnsiCaseSearchedExpression( caseSearchedExpression, resultRenderer );
-		}
-	}
-
-	@Override
-	protected void visitAnsiCaseSimpleExpression(
-			CaseSimpleExpression caseSimpleExpression,
-			Consumer<Expression> resultRenderer) {
-		if ( getParameterRenderingMode() == SqlAstNodeRenderingMode.DEFAULT && areAllResultsParameters( caseSimpleExpression ) ) {
-			final List<CaseSimpleExpression.WhenFragment> whenFragments = caseSimpleExpression.getWhenFragments();
-			final Expression firstResult = whenFragments.get( 0 ).getResult();
-			super.visitAnsiCaseSimpleExpression(
-					caseSimpleExpression,
-					e -> {
-						if ( e == firstResult ) {
-							renderCasted( e );
-						}
-						else {
-							resultRenderer.accept( e );
-						}
-					}
-			);
-		}
-		else {
-			super.visitAnsiCaseSimpleExpression( caseSimpleExpression, resultRenderer );
-		}
-	}
-
-	@Override
 	protected LockStrategy determineLockingStrategy(
 			QuerySpec querySpec,
 			Locking.FollowOn followOnStrategy) {
@@ -153,6 +115,10 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 
 	@Override
 	protected PaginationRenderingSupport getPaginationRenderingSupport() {
+		return PaginationRenderingSupport.withValidation( paginationPlanSelection(), this::validatePaginationRequest );
+	}
+
+	private PaginationRenderingSupport paginationPlanSelection() {
 		return request -> currentFullJoinEmulationHelper().isFullJoinEmulationQueryPart( request.queryPart() )
 				? new PaginationRenderingPlan.None()
 				: new PaginationRenderingPlan.Top( true, false );
@@ -167,7 +133,16 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 	}
 
 	@Override
-	public void visitQuerySpec(QuerySpec querySpec) {
+	protected void renderQuerySpec(QuerySpec querySpec) {
+		if ( getSqlAst() instanceof SelectStatement select && select.getQueryPart() == querySpec
+				&& needsLocking()
+				&& getEffectiveLockTimeout( getLockOptions().getLockMode() ) == Timeouts.SKIP_LOCKED_MILLI
+				&& LockingSqlRewriterSupport.interpretLockKind( getLockOptions() ) == PessimisticLockKind.UPDATE ) {
+			validateExclusiveSkipLockedQuery( querySpec );
+		}
+		if ( lockingSetQueryArms.contains( querySpec ) ) {
+			setLockingTarget( querySpec );
+		}
 		final var helper = currentFullJoinEmulationHelper();
 		final boolean needsNestedHelper =
 				helper.hasActiveFullJoinEmulation()
@@ -177,9 +152,9 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 		}
 		try {
 			final var currentHelper = currentFullJoinEmulationHelper();
-			if ( !currentHelper.renderFullJoinEmulationBranchIfNeeded( querySpec, super::visitQuerySpec )
+			if ( !currentHelper.renderFullJoinEmulationBranchIfNeeded( querySpec, super::renderQuerySpec )
 					&& !currentHelper.emulateFullJoinWithUnionIfNeeded( querySpec ) ) {
-				super.visitQuerySpec( querySpec );
+				super.renderQuerySpec( querySpec );
 			}
 		}
 		finally {
@@ -189,6 +164,94 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 		}
 	}
 
+	private void validateExclusiveSkipLockedQuery(QuerySpec querySpec) {
+		if ( querySpec.getSelectClause().isDistinct() ) {
+			throw unsupportedExclusiveSkipLockedShape( "DISTINCT" );
+		}
+		if ( querySpec.getHavingClauseRestrictions() != null ) {
+			throw unsupportedExclusiveSkipLockedShape( "HAVING" );
+		}
+		if ( !querySpec.getGroupByClauseExpressions().isEmpty() ) {
+			throw unsupportedExclusiveSkipLockedShape( "GROUP BY" );
+		}
+		if ( hasAggregateFunctions( querySpec ) ) {
+			throw unsupportedExclusiveSkipLockedShape( "aggregate functions" );
+		}
+		querySpec.accept( new AbstractSqlAstWalker() {
+			@Override
+			public void visitQuerySpec(QuerySpec nested) {
+				if ( nested != querySpec ) {
+					throw unsupportedExclusiveSkipLockedShape( "subqueries" );
+				}
+				super.visitQuerySpec( nested );
+			}
+
+			@Override
+			public void visitQueryGroup(QueryGroup group) {
+				throw unsupportedExclusiveSkipLockedShape( "subqueries" );
+			}
+
+			@Override
+			public void visitTableGroupJoin(TableGroupJoin join) {
+				if ( join.getJoinType() == SqlAstJoinType.FULL ) {
+					throw unsupportedExclusiveSkipLockedShape( "FULL JOIN emulation" );
+				}
+				super.visitTableGroupJoin( join );
+			}
+
+			@Override
+			public void visitNamedTableReference(NamedTableReference tableReference) {
+				if ( tableReference instanceof UnionTableReference
+						&& tableReference.getTableExpression().startsWith( "(" ) ) {
+					throw unsupportedExclusiveSkipLockedShape( "union table references" );
+				}
+			}
+		} );
+	}
+
+	private static IllegalQueryOperationException unsupportedExclusiveSkipLockedShape(String shape) {
+		return new IllegalQueryOperationException(
+				"Sybase ASE does not support exclusive skip-locked locking with " + shape );
+	}
+
+	@Override
+	protected void renderQueryGroup(QueryGroup queryGroup) {
+		if ( getSqlAst() instanceof SelectStatement select
+				&& select.getQueryPart() == queryGroup
+				&& needsLocking() ) {
+			final boolean skipLocked =
+					getEffectiveLockTimeout( getLockOptions().getLockMode() ) == Timeouts.SKIP_LOCKED_MILLI;
+			final var kind = LockingSqlRewriterSupport.interpretLockKind( getLockOptions() );
+			if ( skipLocked && kind == PessimisticLockKind.UPDATE ) {
+				throw new IllegalQueryOperationException(
+						"Sybase ASE does not support exclusive skip-locked locking of set queries (UNION, INTERSECT, EXCEPT)" );
+			}
+			// Locking is rendered as table hints, which belong to a table reference
+			// rather than to the statement, so every arm of the set query carries
+			// its own. Without this only the first arm would be locked.
+			queryGroup.visitQuerySpecs( lockingSetQueryArms::add );
+			try {
+				renderQueryGroupWithPagination( queryGroup );
+				if ( skipLocked ) {
+					appendSql( getDialect().getLockingSupport().getLockingClauseRenderer().render(
+							new LockingClauseRequest( kind, Timeouts.SKIP_LOCKED, List.of() ) ) );
+				}
+			}
+			finally {
+				lockingSetQueryArms.clear();
+				setLockingTarget( queryGroup.getFirstQuerySpec() );
+			}
+		}
+		else {
+			renderQueryGroupWithPagination( queryGroup );
+		}
+	}
+
+	@Override
+	protected boolean shouldRenderForUpdateClause(QuerySpec querySpec) {
+		return !lockingSetQueryArms.contains( querySpec );
+	}
+
 	@Override
 	protected void renderSelectClause(SelectClause selectClause) {
 		if ( !currentFullJoinEmulationHelper().renderSelectClauseIfNeeded( selectClause ) ) {
@@ -196,17 +259,22 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 		}
 	}
 
-	@Override
-	public void visitQueryGroup(QueryGroup queryGroup) {
-		if ( queryGroup.hasSortSpecifications() || queryGroup.hasOffsetOrFetchClause() ) {
+	private void renderQueryGroupWithPagination(QueryGroup queryGroup) {
+		if ( queryGroup.hasSortSpecifications() || queryGroup.hasOffsetOrFetchClause()
+				|| queryGroup.isRoot() && hasLimit() ) {
 			appendSql( "select " );
-			renderTopClause(
-					queryGroup.getOffsetClauseExpression(),
-					queryGroup.getFetchClauseExpression(),
-					queryGroup.getFetchClauseType(),
-					true,
-					false
-			);
+			if ( queryGroup.isRoot() && hasLimit() ) {
+				renderTopClause( getOffsetParameter(), getLimitParameter(), FetchClauseType.ROWS_ONLY, true, false );
+			}
+			else {
+				renderTopClause(
+						queryGroup.getOffsetClauseExpression(),
+						queryGroup.getFetchClauseExpression(),
+						queryGroup.getFetchClauseType(),
+						true,
+						false
+				);
+			}
 			appendSql( "* from (" );
 			renderQueryGroupWithoutOrderByAndOffsetFetch( queryGroup );
 			appendSql( ") grp_(c0" );
@@ -217,10 +285,10 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 				appendSql( i );
 			}
 			appendSql( ')' );
-			visitOrderBy( queryGroup.getSortSpecifications() );
+			renderOrderBy( queryGroup.getSortSpecifications() );
 		}
 		else {
-			super.visitQueryGroup( queryGroup );
+			super.renderQueryGroup( queryGroup );
 		}
 	}
 
@@ -250,8 +318,8 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 		return StandardDerivedTableRenderingSupport.VALUES_SELECT_UNION;
 	}
 
-	@Override
-	public void visitOffsetFetchClause(QueryPart queryPart) {
+	private void validatePaginationRequest(PaginationRenderingRequest request) {
+		final QueryPart queryPart = request.queryPart();
 		if ( !currentFullJoinEmulationHelper().isFullJoinEmulationQueryPart( queryPart ) ) {
 			assertRowsOnlyFetchClauseType( queryPart );
 			if ( !queryPart.isRoot() && queryPart.hasOffsetOrFetchClause() ) {
@@ -263,8 +331,8 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 	}
 
 	@Override
-	protected void visitOrderBy(List<SortSpecification> sortSpecifications) {
-		currentFullJoinEmulationHelper().renderOrderByIfNeeded( getCurrentQueryPart(), sortSpecifications, super::visitOrderBy );
+	protected void renderOrderBy(List<SortSpecification> sortSpecifications) {
+		currentFullJoinEmulationHelper().renderOrderByIfNeeded( getCurrentQueryPart(), sortSpecifications, super::renderOrderBy );
 	}
 
 	@Override
@@ -437,15 +505,6 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 	}
 
 	@Override
-	public void visitBinaryArithmeticExpression(BinaryArithmeticExpression arithmeticExpression) {
-		appendSql( OPEN_PARENTHESIS );
-		visitArithmeticOperand( arithmeticExpression.getLeftHandOperand() );
-		appendSql( arithmeticExpression.getOperator().getOperatorSqlTextString() );
-		visitArithmeticOperand( arithmeticExpression.getRightHandOperand() );
-		appendSql( CLOSE_PARENTHESIS );
-	}
-
-	@Override
 	protected String determineColumnReferenceQualifier(ColumnReference columnReference) {
 		final DmlTargetColumnQualifierSupport qualifierSupport = getDialect().getDmlTargetColumnQualifierSupport();
 		final MutationStatement currentDmlStatement;
@@ -458,7 +517,7 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 		}
 		// Sybase needs a table name prefix
 		// but not if this is a restricted union table reference subquery
-		final QuerySpec currentQuerySpec = (QuerySpec) getQueryPartStack().getCurrent();
+		final QuerySpec currentQuerySpec = (QuerySpec) getCurrentQueryPart();
 		final List<TableGroup> roots;
 		if ( currentQuerySpec != null && !currentQuerySpec.isRoot()
 				&& (roots = currentQuerySpec.getFromClause().getRoots()).size() == 1

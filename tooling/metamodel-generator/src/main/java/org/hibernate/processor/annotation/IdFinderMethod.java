@@ -8,6 +8,7 @@ import java.util.List;
 import static java.util.Collections.emptyList;
 import static org.hibernate.processor.annotation.QueryOptionsSupport.appendEntityGraphArgument;
 import static org.hibernate.processor.annotation.QueryOptionsSupport.appendFindOptions;
+import static org.hibernate.processor.util.Constants.JAVA_OBJECT;
 import static org.hibernate.processor.util.TypeUtils.isPrimitive;
 
 /**
@@ -147,7 +148,9 @@ public class IdFinderMethod extends AbstractFinderMethod {
 				.append( parameterName(paramName) )
 				.append( " + \"]\",\n\t\t\t\t\tnew " )
 				.append( annotationMetaEntity.importType( "org.hibernate.ObjectNotFoundException" ) )
-				.append( "((Object) " )
+				.append( "((" )
+				.append( annotationMetaEntity.importType( JAVA_OBJECT ) )
+				.append( ") " )
 				.append( parameterName(paramName) )
 				.append( ", \"" )
 				.append( entity )
@@ -158,7 +161,9 @@ public class IdFinderMethod extends AbstractFinderMethod {
 		declaration
 				.append( "throw new " )
 				.append( annotationMetaEntity.importType( "org.hibernate.ObjectNotFoundException" ) )
-				.append( "((Object) " )
+				.append( "((" )
+				.append( annotationMetaEntity.importType( JAVA_OBJECT ) )
+				.append( ") " )
 				.append( paramName )
 				.append( ", \"" )
 				.append( entity )

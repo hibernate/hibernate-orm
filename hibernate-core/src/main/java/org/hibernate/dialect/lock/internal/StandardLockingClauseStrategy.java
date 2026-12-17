@@ -70,8 +70,7 @@ public class StandardLockingClauseStrategy extends AbstractLockingClauseStrategy
 	public boolean registerRoot(TableGroup root) {
 		if ( !queryHasOuterJoins ) {
 			if ( CollectionHelper.isNotEmpty( root.getTableReferenceJoins() ) ) {
-				// joined inheritance and/or secondary tables - inherently has outer joins
-				queryHasOuterJoins = true;
+				queryHasOuterJoins = hasOuterTableReferenceJoin( root );
 				queryHasJoins = true;
 			}
 		}
@@ -120,8 +119,12 @@ public class StandardLockingClauseStrategy extends AbstractLockingClauseStrategy
 			&& !joinedGroup.isVirtual() ) {
 			return true;
 		}
-		if ( !CollectionHelper.isEmpty( joinedGroup.getTableReferenceJoins() ) ) {
-			for ( TableReferenceJoin tableReferenceJoin : joinedGroup.getTableReferenceJoins() ) {
+		return hasOuterTableReferenceJoin( joinedGroup );
+	}
+
+	private static boolean hasOuterTableReferenceJoin(TableGroup tableGroup) {
+		if ( !CollectionHelper.isEmpty( tableGroup.getTableReferenceJoins() ) ) {
+			for ( TableReferenceJoin tableReferenceJoin : tableGroup.getTableReferenceJoins() ) {
 				if ( tableReferenceJoin.getJoinType() != SqlAstJoinType.INNER ) {
 					return true;
 				}
@@ -154,14 +157,14 @@ public class StandardLockingClauseStrategy extends AbstractLockingClauseStrategy
 		else if ( CollectionHelper.isEmpty( rootsToLock )
 				&& CollectionHelper.isEmpty( joinsToLock ) ) {
 			// this might happen with locking and scalar queries.  e.g.
-			// 		session.createQuery( "select p.unitCost * .049 from Product p" )
-			//				.setLockMode(...)
+			// 		session.createQuery( "select p.unitCost * .049 from Product p" ).setLockMode(...)
 			//
 			// the spec says:
 			//   > (if) the query returns scalar data ..., the underlying database rows will be locked
 			//
 			// so we use a simple `for update`, with no `of`.  aka, we treat it the same as RowLockStrategy.NONE
-			assert CollectionHelper.isEmpty( rootsForLocking );
+			// A provider may also replace the query body without traversing the
+			// requested roots, then ask the translator to render a locking clause.
 			lockTargets = List.of();
 		}
 		else {

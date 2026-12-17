@@ -5,6 +5,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.Incubating;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.sql.spi.mutation.jdbc.JdbcValueDescriptor;
@@ -19,6 +20,7 @@ import java.io.Serializable;
 /// @param selectionExpression The SQL selection expression for this column.
 /// @param tableName Table name containing this column.
 /// @param jdbcMapping Details about the JDBC type of the column.
+/// @param valueTransformer Any transformation applied when the column is read or written.
 ///
 /// @author Steve Ebersole
 /// @since 8.0
@@ -29,6 +31,7 @@ public record ColumnDescriptor(
 		String tableName,
 		JdbcMapping jdbcMapping,
 		String writeFragment,
+		@Nullable ColumnValueTransformer valueTransformer,
 		boolean isFormula,
 		boolean nullable,
 		boolean insertable,
@@ -42,6 +45,7 @@ public record ColumnDescriptor(
 				selectable.getContainingTableExpression(),
 				selectable.getJdbcMapping(),
 				selectable.getWriteExpression(),
+				selectable.getValueTransformer(),
 				selectable.isFormula(),
 				selectable.isNullable(),
 				selectable.isInsertable(),
@@ -81,6 +85,11 @@ public record ColumnDescriptor(
 	@Override
 	public String getCustomWriteExpression() {
 		return writeFragment;
+	}
+
+	@Override
+	public @Nullable ColumnValueTransformer getValueTransformer() {
+		return valueTransformer;
 	}
 
 	@Override

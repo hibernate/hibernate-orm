@@ -9,7 +9,9 @@ import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.temporal.TemporalTableStrategy;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.mapping.BasicValue;
+import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Stateful;
+import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.LegacyAuxiliaryMutationSupport;
@@ -17,6 +19,7 @@ import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.entity.EntityNameUse;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseGenerator;
@@ -41,10 +44,14 @@ import org.hibernate.sql.exec.internal.TemporalJdbcParameter;
 import org.hibernate.sql.ast.spi.model.builder.MutationGroupBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilder;
 
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import static org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard.currentInstantExpression;
 import static java.util.Collections.emptyList;
+import static org.hibernate.metamodel.mapping.internal.CurrentState.ownerRevision;
 import static org.hibernate.boot.model.internal.TemporalHelper.ROW_END;
 import static org.hibernate.boot.model.internal.TemporalHelper.ROW_START;
 import static org.hibernate.query.sqm.ComparisonOperator.GREATER_THAN;
@@ -59,6 +66,9 @@ import static org.hibernate.query.sqm.ComparisonOperator.LESS_THAN_OR_EQUAL;
  */
 public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMutationSupport {
 	private final String tableName;
+	/// The history table expression for each table expression, when each class has its own history table.
+	private final Map<String, String> historyTables;
+	private final List<String> currentTableColumns;
 	private final SelectableMapping startingColumnMapping;
 	private final SelectableMapping endingColumnMapping;
 	private final JdbcMapping jdbcMapping;
@@ -69,8 +79,28 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 	public TemporalMappingImpl(
 			Stateful bootMapping,
 			String tableName,
-			MappingModelCreationProcess creationProcess) {
+			AuxiliaryMappingCreationContext creationProcess) {
+		this( bootMapping, tableName, Map.of(), creationProcess );
+	}
+
+	public TemporalMappingImpl(
+			Stateful bootMapping,
+			String tableName,
+			Map<String, String> historyTables,
+			AuxiliaryMappingCreationContext creationProcess) {
+		this( bootMapping, bootMapping.getMainTable(), bootMapping.getAuxiliaryTable(),
+				tableName, historyTables, creationProcess );
+	}
+
+	private TemporalMappingImpl(
+			Stateful bootMapping,
+			@Nullable Table currentTable,
+			@Nullable Table historyTable,
+			String tableName,
+			Map<String, String> historyTables,
+			AuxiliaryMappingCreationContext creationProcess) {
 		this.tableName = tableName;
+		this.historyTables = historyTables;
 
 		final var creationContext = creationProcess.getCreationContext();
 		temporalTableStrategy =
@@ -94,10 +124,23 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 		endingColumnMapping = endingColumnMapping( tableName, endingColumn, creationContext );
 
 		final var dialect = creationContext.getDialect();
+		// A separate history table has every column of the table holding current data.
+		// A column computed by the database is computed again in the history table.
+		currentTableColumns = currentTable != null && historyTable != null && currentTable != historyTable
+				? currentTable.getColumns().stream()
+						.filter( column -> column.getGeneratedAs() == null )
+						.map( column -> column.getQuotedName( dialect ) )
+						.toList()
+				: List.of();
 		if ( creationContext.getSessionFactory()
 				.getChangesetCoordinator()
 				.useServerTimestamp( dialect ) ) {
-			currentTimestampFunctionName = dialect.getCurrentTemporalSupport().currentTimestamp();
+			currentTimestampFunctionName = currentInstantExpression(
+					dialect,
+					jdbcMapping,
+					creationContext.getSessionFactory().getSessionFactoryOptions().isTemporalPreservationEnabled(),
+					tableName + "." + startingColumn.getName()
+			);
 			currentTimestampExpression =
 					new SelfRenderingSqlFragmentExpression( currentTimestampFunctionName, jdbcMapping );
 		}
@@ -153,6 +196,39 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 
 	@Nonnull
 	@Override
+	public String resolveTableName(@Nonnull String originalTableName) {
+		return historyTables.isEmpty()
+				? tableName
+				: historyTables.getOrDefault( originalTableName, originalTableName );
+	}
+
+	@Nonnull
+	@Override
+	public TemporalMapping forSubclass(
+			@Nonnull EntityPersister subclassPersister,
+			@Nonnull PersistentClass subclass,
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
+		final String historyTable = historyTables.get( subclassPersister.getIdentifierTableName() );
+		return historyTable == null ? this
+				: new TemporalMappingImpl( subclass.getRootClass(), subclass.getIdentityTable(),
+						subclass.getAuxiliaryTable(), historyTable, historyTables, creationProcess );
+	}
+
+	@Nonnull
+	@Override
+	public List<String> getCopiedColumns(@Nonnull String originalTableName) {
+		return currentTableColumns;
+	}
+
+	@Nonnull
+	@Override
+	public List<String> getExtraSelectExpressions() {
+		return historyTables.isEmpty() ? List.of() : List.of(
+				startingColumnMapping.getSelectionExpression(), endingColumnMapping.getSelectionExpression() );
+	}
+
+	@Nonnull
+	@Override
 	public SelectableMapping getStartingColumnMapping() {
 		return startingColumnMapping;
 	}
@@ -186,9 +262,6 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 			TableReference tableReference,
 			@Nullable SqlExpressionResolver expressionResolver,
 			Object temporalValue) {
-		final var startingColumn = resolveColumn( tableReference, expressionResolver, startingColumnMapping );
-		final var endingColumn = resolveColumn( tableReference, expressionResolver, endingColumnMapping );
-
 		final Expression startingTemporalValue;
 		final Expression endingTemporalValue;
 		if ( currentTimestampExpression == null || temporalValue != null ) {
@@ -199,6 +272,16 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 			startingTemporalValue = currentTimestampExpression;
 			endingTemporalValue = currentTimestampExpression;
 		}
+		return createRestriction( tableReference, expressionResolver, startingTemporalValue, endingTemporalValue );
+	}
+
+	private Predicate createRestriction(
+			TableReference tableReference,
+			@Nullable SqlExpressionResolver expressionResolver,
+			Expression startingTemporalValue,
+			Expression endingTemporalValue) {
+		final var startingColumn = resolveColumn( tableReference, expressionResolver, startingColumnMapping );
+		final var endingColumn = resolveColumn( tableReference, expressionResolver, endingColumnMapping );
 
 		final var startingPredicate = new ComparisonPredicate( startingColumn, LESS_THAN_OR_EQUAL, startingTemporalValue );
 		final var endingNullPredicate = new NullnessPredicate( endingColumn, false, jdbcMapping );
@@ -275,9 +358,16 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 			@Nonnull LazyTableGroup lazyTableGroup,
 			@Nonnull NavigablePath navigablePath,
 			@Nonnull SqlAstCreationState creationState) {
-		if ( useTemporalRestriction( creationState ) ) {
+		final var ownerRevision = ownerRevision( this, navigablePath, creationState );
+		if ( ownerRevision != null ) {
+			// read as of the revision of the audited snapshot that owns the association
 			final var tableReference = lazyTableGroup.resolveTableReference( navigablePath, getTableName() );
-			final var temporalInstant = creationState.getLoadQueryInfluencers().getTemporalIdentifier();
+			predicateConsumer.accept( createRestriction( tableReference, creationState.getSqlExpressionResolver(),
+					ownerRevision, ownerRevision ) );
+		}
+		else if ( hasRowRestriction( creationState.getLoadQueryInfluencers() ) ) {
+			final var tableReference = lazyTableGroup.resolveTableReference( navigablePath, getTableName() );
+			final var temporalInstant = temporalInstant( creationState.getLoadQueryInfluencers() );
 			final var resolver = creationState.getSqlExpressionResolver();
 			final var temporalPredicate =
 					temporalInstant == null
@@ -294,13 +384,17 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 			@Nonnull TableGroup tableGroup,
 			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
 			@Nonnull LoadQueryInfluencers influencers) {
-		if ( useTemporalRestriction( influencers ) ) {
-			final var instant = influencers.getTemporalIdentifier();
+		if ( hasRowRestriction( influencers ) ) {
+			final var instant = temporalInstant( influencers );
 			final var primaryTableReference =
 					tableGroup.resolveTableReference( getTableName() );
 			predicateConsumer.accept( instant == null
 					? createCurrentRestriction( primaryTableReference )
 					: createRestriction( primaryTableReference, instant ) );
+		}
+		else if ( !tableGroup.isInitialized() && requiresTargetTableForKeyRead( influencers ) ) {
+			// Native temporal SQL applies the changeset to the table reference itself.
+			tableGroup.getPrimaryTableReference();
 		}
 	}
 
@@ -311,8 +405,8 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 			@Nonnull TableGroup tableGroup,
 			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
 			@Nonnull LoadQueryInfluencers influencers) {
-		if ( useTemporalRestriction( influencers ) ) {
-			final var instant = influencers.getTemporalIdentifier();
+		if ( hasRowRestriction( influencers ) ) {
+			final var instant = temporalInstant( influencers );
 			final var tableReference = tableGroup.resolveTableReference( getTableName() );
 			predicateConsumer.accept( instant == null
 					? createCurrentRestriction( tableReference )
@@ -321,9 +415,12 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 	}
 
 	@Override
-	public void applyPredicate(@Nonnull TableGroupJoin tableGroupJoin, @Nonnull LoadQueryInfluencers loadQueryInfluencers) {
-		if ( useTemporalRestriction( loadQueryInfluencers ) ) {
-			final var temporalInstant = loadQueryInfluencers.getTemporalIdentifier();
+	public void applyPredicate(
+			@Nonnull TableGroupJoin tableGroupJoin,
+			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
+			@Nonnull LoadQueryInfluencers loadQueryInfluencers) {
+		if ( hasRowRestriction( loadQueryInfluencers ) ) {
+			final var temporalInstant = temporalInstant( loadQueryInfluencers );
 			final var tableReference = tableGroupJoin.getJoinedGroup().resolveTableReference( getTableName() );
 			tableGroupJoin.applyPredicate( temporalInstant == null
 					? createCurrentRestriction( tableReference )
@@ -338,11 +435,10 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 			@Nonnull TableGroup tableGroup,
 			@Nonnull NamedTableReference rootTableReference,
 			@Nonnull EntityMappingType entityMappingType) {
-		if ( useTemporalRestriction( creationState ) ) {
+		if ( hasRowRestriction( creationState.getLoadQueryInfluencers() ) ) {
 			final var tableReference =
 					tableGroup.resolveTableReference( getTableName() );
-			final var temporalInstant =
-					creationState.getLoadQueryInfluencers().getTemporalIdentifier();
+			final var temporalInstant = temporalInstant( creationState.getLoadQueryInfluencers() );
 			final var resolver = creationState.getSqlExpressionResolver();
 			predicateCollector.get()
 					.accept( temporalInstant == null
@@ -355,24 +451,79 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 		}
 	}
 
-	private static boolean useTemporalRestriction(LoadQueryInfluencers influencers) {
-		return !influencers.isAllRevisions()
-			&& influencers.getSessionFactory().getJdbcServices().getDialect().getTemporalTableSupport()
-						.useTemporalRestriction( temporalRestrictionRequest( influencers ) );
+	@Override
+	public void applyAssociationRestrictions(
+			@Nonnull EntityMappingType associatedEntityDescriptor, @Nonnull TableGroup tableGroup,
+			@Nullable Expression ownerRevision,
+			@Nonnull Consumer<Predicate> rowRestrictions, @Nonnull Consumer<Predicate> ownerRestrictions,
+			@Nonnull SqlAliasBaseGenerator aliases, @Nonnull LoadQueryInfluencers influencers) {
+		if ( ownerRevision != null && readsHistoryAtOwnerRevision( influencers ) ) {
+			// read as of the revision of the audited snapshot that owns the association
+			ownerRestrictions.accept( createRevisionRestriction( tableGroup, ownerRevision ) );
+		}
+		else {
+			applyPredicate( associatedEntityDescriptor, rowRestrictions, tableGroup, aliases, influencers );
+		}
 	}
 
-	private boolean useTemporalRestriction(SqlAstCreationState creationState) {
-		final var influencers = creationState.getLoadQueryInfluencers();
-		return !influencers.isAllRevisions()
-			&& creationState.getCreationContext().getDialect().getTemporalTableSupport()
-						.useTemporalRestriction( temporalRestrictionRequest( influencers ) );
+	@Override
+	public void applyAssociationRestrictions(
+			@Nonnull PluralAttributeMapping collectionDescriptor, @Nonnull TableGroup tableGroup,
+			@Nullable Expression ownerRevision,
+			@Nonnull Consumer<Predicate> rowRestrictions, @Nonnull Consumer<Predicate> ownerRestrictions,
+			@Nonnull SqlAliasBaseGenerator aliases, @Nonnull LoadQueryInfluencers influencers) {
+		if ( ownerRevision != null && readsHistoryAtOwnerRevision( influencers ) ) {
+			// read as of the revision of the audited snapshot that owns the collection
+			ownerRestrictions.accept( createRevisionRestriction( tableGroup, ownerRevision ) );
+		}
+		else {
+			applyPredicate( collectionDescriptor, rowRestrictions, tableGroup, aliases, influencers );
+		}
+	}
+
+	/**
+	 * Restricts a temporal entity joined as the element of a collection to its state
+	 * as of the given revision.
+	 */
+	@Nonnull
+	public Predicate createRevisionRestriction(@Nonnull TableGroup tableGroup, @Nonnull Expression revision) {
+		return createRestriction( tableGroup.resolveTableReference( getTableName() ), null, revision, revision );
+	}
+
+	/**
+	 * Whether the dialect reads history with a restriction, which can be bounded by a
+	 * revision column, rather than with {@code AS OF}, which cannot.
+	 */
+	@Override
+	public boolean readsHistoryAtOwnerRevision(@Nonnull LoadQueryInfluencers influencers) {
+		final var sessionFactory = influencers.getSessionFactory();
+		return sessionFactory.getJdbcServices().getDialect().getTemporalTableSupport()
+				.useTemporalRestriction( new TemporalRestrictionRequest(
+						temporalTableStrategy,
+						true,
+						sessionFactory.getChangesetCoordinator().isIdentifierTypeInstant()
+				) );
+	}
+
+	/**
+	 * The instant at which temporal state is read. A temporal entity has no
+	 * revisions of its own, so an all-revisions query reads its current state.
+	 */
+	private static @Nullable Object temporalInstant(LoadQueryInfluencers influencers) {
+		return influencers.isAllRevisions() ? null : influencers.getTemporalIdentifier();
+	}
+
+	@Override
+	public boolean hasRowRestriction(@Nonnull LoadQueryInfluencers influencers) {
+		return influencers.getSessionFactory().getJdbcServices().getDialect().getTemporalTableSupport()
+				.useTemporalRestriction( temporalRestrictionRequest( influencers ) );
 	}
 
 	private static TemporalRestrictionRequest temporalRestrictionRequest(LoadQueryInfluencers influencers) {
 		final var sessionFactory = influencers.getSessionFactory();
 		return new TemporalRestrictionRequest(
 				sessionFactory.getSessionFactoryOptions().getTemporalTableStrategy(),
-				influencers.getTemporalIdentifier() != null,
+				temporalInstant( influencers ) != null,
 				sessionFactory.getChangesetCoordinator().isIdentifierTypeInstant()
 		);
 	}
@@ -380,13 +531,11 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 	@Override
 	public boolean useAuxiliaryTable(@Nonnull LoadQueryInfluencers influencers) {
 		return temporalTableStrategy == TemporalTableStrategy.HISTORY_TABLE
-			&& influencers.getTemporalIdentifier() != null
-			&& !influencers.isAllRevisions();
+			&& ( temporalInstant( influencers ) != null || influencers.readsHistoryTables() );
 	}
 
 	@Override
 	public boolean isAffectedByInfluencers(@Nonnull LoadQueryInfluencers influencers) {
-		return influencers.getTemporalIdentifier() != null
-			&& !influencers.isAllRevisions();
+		return temporalInstant( influencers ) != null;
 	}
 }

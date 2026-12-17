@@ -3,6 +3,7 @@ package org.hibernate.sql.results.graph.collection.internal;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import org.hibernate.collection.spi.PersistentCollection;
@@ -19,11 +20,13 @@ import org.hibernate.sql.results.graph.InitializerData;
 import org.hibernate.sql.results.graph.InitializerParent;
 import org.hibernate.sql.results.graph.collection.CollectionInitializer;
 import org.hibernate.sql.results.graph.entity.EntityInitializer;
+import org.hibernate.sql.results.graph.entity.internal.OwnerChangeset;
 import org.hibernate.sql.results.graph.internal.AbstractInitializer;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.type.Type;
 
 import jakarta.annotation.Nullable;
+
 
 /**
  * Base support for CollectionInitializer implementations
@@ -150,6 +153,17 @@ public abstract class AbstractCollectionInitializer<Data extends AbstractCollect
 		}
 	}
 
+	/**
+	 * Performs the action at the changeset where this collection resolves. In an
+	 * all-changesets session that is the changeset of the snapshot that owns it, so
+	 * that each snapshot has its own collection, even one without history, and current
+	 * state for a current owner. Without an owner, as in the load of the collection
+	 * itself, it resolves where the load reads.
+	 */
+	protected void resolveAtOwnerChangeset(Data data, Runnable action) {
+		OwnerChangeset.resolveAtOwnerChangeset( getParent(), true, data.getRowProcessingState(), action );
+	}
+
 	protected void setMissing(Data data) {
 		data.setState( State.MISSING );
 		data.collectionKey = null;
@@ -260,6 +274,35 @@ public abstract class AbstractCollectionInitializer<Data extends AbstractCollect
 	protected void withFetchOptions(SharedSessionContractImplementor session, Supplier<?> action) {
 		session.getLoadQueryInfluencers()
 				.withFetchOptions( session, fetchOptions, action );
+	}
+
+	@Override
+	public boolean deferAssignment(RowProcessingState rowProcessingState, Consumer<Object> assignment) {
+		final var data = getData( rowProcessingState );
+		final var collection = getCollectionInstance( data );
+		if ( collection == null || collection.wasInitialized() ) {
+			return false;
+		}
+		if ( collection.isInitializing() ) {
+			final var loadingEntry = rowProcessingState.getSession().getPersistenceContextInternal()
+					.getLoadContexts().findLoadingCollectionEntry( data.collectionKey );
+			if ( loadingEntry != null ) {
+				loadingEntry.registerCompletionAction( () -> assignment.accept( collection.getValue() ) );
+				return true;
+			}
+		}
+		else if ( isEager() ) {
+			final var session = rowProcessingState.getSession();
+			rowProcessingState.getJdbcValuesSourceProcessingState().registerCollectionAssignment( () -> {
+				withFetchOptions( session, () -> {
+					collection.forceInitialization();
+					return null;
+				} );
+				assignment.accept( collection.getValue() );
+			} );
+			return true;
+		}
+		return false;
 	}
 
 	@Override

@@ -58,6 +58,7 @@ import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.descriptor.jdbc.TimestampJdbcType;
 import org.hibernate.type.descriptor.jdbc.TinyIntJdbcType;
@@ -113,7 +114,10 @@ public class SybaseASELegacyDialect extends SybaseLegacyDialect implements Curre
 				Integer precision,
 				Integer scale,
 				Long length) {
-			switch ( jdbcType.getDefaultSqlTypeCode() ) {
+			final JdbcType elementJdbcType = jdbcType instanceof ArrayJdbcType arrayJdbcType
+				? arrayJdbcType.getElementJdbcType()
+				: jdbcType;
+			switch ( elementJdbcType.getDdlTypeCode() ) {
 				case Types.FLOAT:
 					// Sybase ASE allows FLOAT with a precision up to 48
 					if ( precision != null ) {
@@ -580,6 +584,7 @@ public class SybaseASELegacyDialect extends SybaseLegacyDialect implements Curre
 	public SubquerySupport getSubquerySupport() {
 		return SubquerySupport.builder( super.getSubquerySupport() )
 				.feature( SubquerySupport.Feature.ORDER_BY, false )
+				.feature( SubquerySupport.Feature.INSERT_VALUES, false )
 				.build();
 	}
 
@@ -589,6 +594,7 @@ public class SybaseASELegacyDialect extends SybaseLegacyDialect implements Curre
 		return SetOperationSupport.builder()
 				.operator( SetOperator.INTERSECT, false )
 				.operator( SetOperator.INTERSECT_ALL, false )
+				.operator( SetOperator.EXCEPT, getVersion().isSameOrAfter( 16, 0, 3 ) )
 				.operator( SetOperator.EXCEPT_ALL, false )
 				.capability( SetOperationSupport.Capability.UNION_IN_SUBQUERY, false )
 				.build();

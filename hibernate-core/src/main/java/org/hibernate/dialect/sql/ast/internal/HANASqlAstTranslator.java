@@ -19,14 +19,17 @@ import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.dialect.sql.ast.spi.AbstractSqlAstTranslator;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
-import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
+import org.hibernate.type.SqlTypes;
+
+import static org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer.getSqlTuple;
 
 /**
  * An SQL AST translator for HANA.
@@ -37,25 +40,6 @@ public class HANASqlAstTranslator<T extends JdbcOperation> extends AbstractSqlAs
 
 	public HANASqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request) {
 		super( request );
-	}
-
-	@Override
-	public void visitBinaryArithmeticExpression(BinaryArithmeticExpression arithmeticExpression) {
-		if ( isIntegerDivisionEmulationRequired( arithmeticExpression ) ) {
-			appendSql( "cast(" );
-			visitArithmeticOperand( arithmeticExpression.getLeftHandOperand() );
-			appendSql( arithmeticExpression.getOperator().getOperatorSqlTextString() );
-			visitArithmeticOperand( arithmeticExpression.getRightHandOperand() );
-			appendSql( " as int)" );
-		}
-		else {
-			super.visitBinaryArithmeticExpression( arithmeticExpression );
-		}
-	}
-
-	@Override
-	protected void visitArithmeticOperand(Expression expression) {
-		render( expression, SqlAstNodeRenderingMode.NO_PLAIN_PARAMETER );
 	}
 
 	private boolean isHanaCloud() {
@@ -103,7 +87,7 @@ public class HANASqlAstTranslator<T extends JdbcOperation> extends AbstractSqlAs
 	@Override
 	protected void renderDmlTargetTableExpression(NamedTableReference tableReference) {
 		super.renderDmlTargetTableExpression( tableReference );
-		if ( getClauseStack().getCurrent() != Clause.INSERT ) {
+		if ( getCurrentClause() != Clause.INSERT ) {
 			renderTableReferenceIdentificationVariable( tableReference );
 		}
 	}
@@ -185,6 +169,65 @@ public class HANASqlAstTranslator<T extends JdbcOperation> extends AbstractSqlAs
 				}
 			}
 			renderComparisonStandard( lhs, operator, rhs );
+		}
+	}
+
+	@Override
+	protected void renderInListPredicate(InListPredicate inListPredicate) {
+		final var testExpression = unwrapSingleElementTuple( inListPredicate.getTestExpression() );
+		final var listExpressions = inListPredicate.getListExpressions();
+		if ( listExpressions.isEmpty() || !isLob( testExpression.getExpressionType() ) ) {
+			super.renderInListPredicate( inListPredicate );
+		}
+		else {
+			// In SAP HANA, LOBs are not "comparable", so we have to compare with every list element separately
+			final boolean negated = inListPredicate.isNegated();
+			String separator = "";
+			appendSql( '(' );
+			for ( var listExpression : listExpressions ) {
+				appendSql( separator );
+				renderComparison(
+						testExpression,
+						negated ? ComparisonOperator.NOT_EQUAL : ComparisonOperator.EQUAL,
+						unwrapSingleElementTuple( listExpression )
+				);
+				separator = negated ? " and " : " or ";
+			}
+			appendSql( ')' );
+		}
+	}
+
+	private static Expression unwrapSingleElementTuple(Expression expression) {
+		final var tuple = getSqlTuple( expression );
+		return tuple != null && tuple.getExpressions().size() == 1
+				? tuple.getExpressions().get( 0 )
+				: expression;
+	}
+
+	@Override
+	protected void renderSelectExpression(Expression expression) {
+		if ( isPlainBinaryParameter( expression ) ) {
+			// HANA assumes that a plain parameter in the select clause is a string,
+			// and then fails to convert the bytes bound to it from hexadecimal format
+			renderCasted( expression );
+		}
+		else {
+			super.renderSelectExpression( expression );
+		}
+	}
+
+	private boolean isPlainBinaryParameter(Expression expression) {
+		if ( getParameterRenderingMode() == SqlAstNodeRenderingMode.DEFAULT && isParameter( expression ) ) {
+			final var expressionType = expression.getExpressionType();
+			return expressionType != null
+				&& expressionType.getJdbcTypeCount() == 1
+				&& switch ( expressionType.getSingleJdbcMapping().getJdbcType().getDdlTypeCode() ) {
+					case SqlTypes.BINARY, SqlTypes.VARBINARY -> true;
+					default -> false;
+				};
+		}
+		else {
+			return false;
 		}
 	}
 

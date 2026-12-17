@@ -11,6 +11,7 @@ import jakarta.persistence.ManyToMany;
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.Imported;
 import org.hibernate.community.dialect.DerbyDialect;
+import org.hibernate.query.sqm.produce.function.FunctionArgumentException;
 
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.Is.is;
 
@@ -159,29 +161,11 @@ public class ManyToManySizeTest {
 	}
 
 	@Test
-	@SkipForDialect( dialectClass = DerbyDialect.class, reason = "Derby doesn't see that the subquery is functionally dependent" )
-	public void testSizeAsSelectExpressionOfAliasWithInnerJoin(SessionFactoryScope scope) {
-		scope.inTransaction(
-				(session) -> {
-					final List<CompanyDto> results = session.createQuery(
-							"select new ManyToManySizeTest$CompanyDto(" +
-									" c.id, c.name, size( cu ) )" +
-									" from Company c inner join c.customers cu" +
-									" group by c.id, c.name" +
-									" order by c.id",
-							CompanyDto.class
-					).list();
-					assertThat( results.size(), is( 2 ) );
-					final CompanyDto companyDto1 = results.get( 0 );
-					assertThat( companyDto1.getId(), is( 1 ) );
-					assertThat( companyDto1.getName(), is( "Company 1") );
-					assertThat( companyDto1.getSizeCustomer(), is( 1 ) );
-					final CompanyDto companyDto2 = results.get( 1 );
-					assertThat( companyDto2.getId(), is( 2 ) );
-					assertThat( companyDto2.getName(), is( "Company 2") );
-					assertThat( companyDto2.getSizeCustomer(), is( 2 ) );
-				}
-		);
+	public void testSizeOfJoinAliasIsRejected(SessionFactoryScope scope) {
+		scope.inSession( session -> assertThatThrownBy( () -> session.createQuery(
+				"select size(cu) from Company c join c.customers cu", Integer.class ) )
+				.hasCauseInstanceOf( FunctionArgumentException.class )
+				.hasMessageContaining( "Argument 'cu' of 'size()' is not a collection-valued path" ) );
 	}
 
 	@Test

@@ -1,9 +1,11 @@
 #! /bin/bash
 
+# Resolve compose files relative to this script, even when invoked from a subproject.
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")" || exit 1
+
 ###############################################################################
 # Detect container cli (Docker/Podman)
-# Docker has priority to make CI builds more stable/predictable
-# (Jenkins is currently better configured to deal with Docker)
+# Docker has priority for historical reasons.
 ###############################################################################
 if command -v docker > /dev/null; then
   CONTAINER_CLI=$(command -v docker)
@@ -136,58 +138,22 @@ compose_wait() {
 ###############################################################################
 
 mysql() {
-    mysql_9_7
-}
-
-mysql_8_0() {
-    compose_down "mysql"
-    compose_up "versioned/mysql-8.0/docker-compose.yaml"
-    mysql_post_setup
-}
-
-mysql_8_1() {
-    compose_down "mysql"
-    compose_up "versioned/mysql-8.1/docker-compose.yaml"
-    mysql_post_setup
-}
-
-mysql_8_2() {
-    compose_down "mysql"
-    compose_up "versioned/mysql-8.2/docker-compose.yaml"
-    mysql_post_setup
+    mysql_26_10
 }
 
 mysql_8_4() {
-    compose_down "versioned/mysql-8.4/docker-compose.yaml" "mysql"
+    compose_down "mysql"
     compose_up "versioned/mysql-8.4/docker-compose.yaml"
     mysql_post_setup
 }
 
-mysql_9_2() {
-    compose_down "mysql"
-    compose_up "versioned/mysql-9.2/docker-compose.yaml"
-    mysql_post_setup
-}
-
-mysql_9_4() {
-    compose_down "mysql"
-    compose_up "versioned/mysql-9.4/docker-compose.yaml"
-    mysql_post_setup
-}
-
-mysql_9_5() {
-    compose_down "mysql"
-    compose_up "versioned/mysql-9.5/docker-compose.yaml"
-    mysql_post_setup
-}
-
-mysql_9_6() {
-    compose_down "mysql"
-    compose_up "versioned/mysql-9.6/docker-compose.yaml"
-    mysql_post_setup
-}
-
 mysql_9_7() {
+    compose_down "mysql"
+    compose_up "versioned/mysql-9.7/docker-compose.yaml"
+    mysql_post_setup
+}
+
+mysql_26_10() {
     compose_down "mysql"
     compose_up "latest/mysql/docker-compose.yaml"
     mysql_post_setup
@@ -326,12 +292,6 @@ postgis() {
   postgis_18
 }
 
-postgis_14() {
-    compose_down "postgis"
-    compose_up "versioned/postgis-14/docker-compose.yaml"
-    postgis_setup 14
-}
-
 postgis_15() {
     compose_down "postgis"
     compose_up "versioned/postgis-15/docker-compose.yaml"
@@ -390,11 +350,6 @@ edb() {
     edb_17
 }
 
-edb_14() {
-    compose_down "edb"
-    compose_up "versioned/edb-14/docker-compose.yaml"
-    edb_setup 14
-}
 
 edb_15() {
     compose_down "edb"
@@ -462,6 +417,32 @@ db2_11_5() {
     db2_osx_setup
     compose_up "versioned/db2-11.5/docker-compose.yaml"
     db2_post_setup
+}
+
+# Db2's current instant must also be verified with a non-UTC instance.
+# Login shells do not inherit the container's TZ, so configure both the system
+# timezone and the instance environment before restarting the instance.
+db2_non_utc() {
+    compose_down "db2" || return 1
+    db2_osx_setup || return 1
+    compose_up "latest/db2-non-utc/docker-compose.yaml" || return 1
+    $PRIVILEGED_CLI $CONTAINER_CLI exec -t db2 bash -ec "test -f /usr/share/zoneinfo/Asia/Kathmandu; ln -sf /usr/share/zoneinfo/Asia/Kathmandu /etc/localtime; echo 'export TZ=Asia/Kathmandu' >> /database/config/orm_test/.profile; echo 'export TZ=Asia/Kathmandu' >> /database/config/orm_test/sqllib/userprofile" || return 1
+    $CONTAINER_CLI exec -t db2 su --login --shell /bin/bash --command "set -e; . /database/config/orm_test/sqllib/db2profile; export TZ=Asia/Kathmandu; /database/config/orm_test/sqllib/adm/db2set DB2ENVLIST=TZ; /database/config/orm_test/sqllib/adm/db2stop force; /database/config/orm_test/sqllib/adm/db2start" orm_test || return 1
+    local database_offset
+    database_offset=$($CONTAINER_CLI exec db2 su --login --shell /bin/bash --command "set -e; . /database/config/orm_test/sqllib/db2profile; db2 connect to orm_test >/dev/null; db2 -x 'values int(current timezone)'" orm_test) || return 1
+    database_offset=$(printf '%s' "$database_offset" | tr -d '[:space:]')
+    if [[ ! "$database_offset" =~ ^[+-]?[0-9]+$ ]] || ! awk -v offset="$database_offset" 'BEGIN { exit !(offset + 0 != 0) }'; then
+        echo "ERROR: non-UTC Db2 required, reported offset: $database_offset" >&2
+        return 1
+    fi
+    echo "Db2 current timezone: $database_offset"
+    $CONTAINER_CLI exec -t db2 su --login --shell /bin/bash --command "set -e; . /database/config/orm_test/sqllib/db2profile; db2 connect to orm_test; db2 'create user temporary tablespace usr_tbsp managed by automatic storage'" orm_test || return 1
+    db2_create_rls_tenant_user hibernate_rls_tenant_one || return 1
+    db2_create_rls_tenant_user hibernate_rls_tenant_two || return 1
+    local tenant
+    for tenant in $(seq 1 "$DB_COUNT"); do
+        $CONTAINER_CLI exec -t db2 su --login --shell /bin/bash --command "set -e; . /database/config/orm_test/sqllib/db2profile; db2 connect to orm_test; db2 'create tenant ORM_${tenant}'" orm_test || return 1
+    done
 }
 
 db2_12_1() {
@@ -623,11 +604,16 @@ sybase_setup() {
         done
         echo "create login ${db_user} with password ${db_password}"
         echo "go"
+        # Both test workers share ASE's server-wide lock pool.
+        echo "exec sp_configure 'number of locks', 50000"
+        echo "go"
         echo "exec sp_configure 'enable xml', 1"
         echo "go"
         echo "exec sp_configure 'heap memory per user', 0, '64K'"
         echo "go"
         echo "exec sp_configure 'wait on uncommitted insert', 1"
+        echo "go"
+        echo "exec sp_configure 'select for update', 1"
         echo "go"
         echo "sp_dboption tempdb, 'ddl in tran', true"
         echo "go"
@@ -1043,6 +1029,7 @@ SET CLUSTER SETTING jobs.registry.interval.gc = '30s';
 SET CLUSTER SETTING jobs.registry.interval.cancel = '180s';
 SET CLUSTER SETTING jobs.retention_time = '5s';
 SET CLUSTER SETTING sql.stats.automatic_collection.enabled = false;
+SET CLUSTER SETTING sql.txn.repeatable_read_isolation.enabled = true;
 ALTER RANGE default CONFIGURE ZONE USING \"gc.ttlseconds\" = 300;
 ALTER DATABASE system CONFIGURE ZONE USING \"gc.ttlseconds\" = 300;
 quit
@@ -1062,6 +1049,7 @@ SET CLUSTER SETTING jobs.registry.interval.gc = '30s';
 SET CLUSTER SETTING jobs.registry.interval.cancel = '180s';
 SET CLUSTER SETTING jobs.retention_time = '5s';
 SET CLUSTER SETTING sql.stats.automatic_collection.enabled = false;
+SET CLUSTER SETTING sql.txn.repeatable_read_isolation.enabled = true;
 SET CLUSTER SETTING kv.range_split.by_load_merge_delay = '5s';
 SET CLUSTER SETTING sql.defaults.serial_normalization = 'sql_sequence_cached';
 ALTER RANGE default CONFIGURE ZONE USING \"gc.ttlseconds\" = 300;
@@ -1269,6 +1257,7 @@ if [ -z ${1} ]; then
     echo -e "\tcubrid_11_4"
     echo -e "\tcubrid_10_2"
     echo -e "\tdb2"
+    echo -e "\tdb2_non_utc"
     echo -e "\tdb2_12_1"
     echo -e "\tdb2_11_5"
     echo -e "\tdb2_spatial"
@@ -1276,7 +1265,6 @@ if [ -z ${1} ]; then
     echo -e "\tedb_17"
     echo -e "\tedb_16"
     echo -e "\tedb_15"
-    echo -e "\tedb_14"
     echo -e "\thana"
     echo -e "\tmariadb"
     echo -e "\tmariadb_verylatest"
@@ -1294,15 +1282,9 @@ if [ -z ${1} ]; then
     echo -e "\tmssql_2022"
     echo -e "\tmssql_2017"
     echo -e "\tmysql"
+    echo -e "\tmysql_26_10"
     echo -e "\tmysql_9_7"
-    echo -e "\tmysql_9_6"
-    echo -e "\tmysql_9_5"
-    echo -e "\tmysql_9_4"
-    echo -e "\tmysql_9_2"
     echo -e "\tmysql_8_4"
-    echo -e "\tmysql_8_2"
-    echo -e "\tmysql_8_1"
-    echo -e "\tmysql_8_0"
     echo -e "\toracle"
     echo -e "\toracle_23"
     echo -e "\toracle_21"
@@ -1319,7 +1301,6 @@ if [ -z ${1} ]; then
     echo -e "\tpostgis_17"
     echo -e "\tpostgis_16"
     echo -e "\tpostgis_15"
-    echo -e "\tpostgis_14"
     echo -e "\tsybase"
     echo -e "\ttidb"
     echo -e "\ttidb_8_5"

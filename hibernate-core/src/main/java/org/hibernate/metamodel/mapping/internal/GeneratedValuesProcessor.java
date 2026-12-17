@@ -31,6 +31,8 @@ import org.hibernate.sql.results.internal.RowTransformerArrayImpl;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
+import static org.hibernate.generator.values.internal.GeneratedValuesHelper.copyGeneratedValue;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.sql.results.spi.ListResultsConsumer.UniqueSemantic.FILTER;
 
@@ -164,12 +166,12 @@ public class GeneratedValuesProcessor {
 			if ( selectStatement != null ) {
 				final var results = executeSelect( id, session );
 				assert results.size() == 1;
-				setEntityAttributes( entity, state, results.get( 0 ) );
+				setEntityAttributes( entity, state, results.get( 0 ), session );
 			}
 			else if ( generatedValues != null ) {
 				// can be null when an update action resulted in a no-op (e.g. only changes to unowned association)
 				final var results = generatedValues.getGeneratedValues( generatedValuesToSelect );
-				setEntityAttributes( entity, state, results.toArray( new Object[0] ) );
+				setEntityAttributes( entity, state, results.toArray( new Object[0] ), session );
 			}
 		}
 	}
@@ -208,12 +210,27 @@ public class GeneratedValuesProcessor {
 		return jdbcParamBindings;
 	}
 
-	private void setEntityAttributes(Object entity, Object[] state, Object[] selectionResults) {
+	private void setEntityAttributes(
+			Object entity, Object[] state, Object[] selectionResults,
+			SharedSessionContractImplementor session) {
+		final var factory = session.getFactory();
+		final var propertyTypes = entityDescriptor.getPropertyTypes();
 		for ( int i = 0; i < generatedValuesToSelect.size(); i++ ) {
 			final var attribute = generatedValuesToSelect.get( i );
+			final int position = attribute.getStateArrayPosition();
+			final var type = propertyTypes[position];
+			final var accessor =
+					castNonNull( attribute.getAttributeMetadata() ).getPropertyAccess().getPropertyValueAccessor();
 			final Object generatedValue = selectionResults[i];
-			state[ attribute.getStateArrayPosition() ] = generatedValue;
-			castNonNull( attribute.getAttributeMetadata() ).getPropertyAccess().getPropertyValueAccessor().set( entity, generatedValue );
+			// keep the entity's own instance of a mutable value (an embeddable),
+			// without reading an attribute which is not yet fetched
+			final Object value =
+					type.isMutable() && state[position] != UNFETCHED_PROPERTY
+							? copyGeneratedValue( type, generatedValue, accessor.get( entity ), entity, session )
+							: generatedValue;
+			accessor.set( entity, value );
+			// the snapshot must not share a mutable value (an embeddable) with the entity
+			state[position] = type.deepCopy( value, factory );
 		}
 	}
 

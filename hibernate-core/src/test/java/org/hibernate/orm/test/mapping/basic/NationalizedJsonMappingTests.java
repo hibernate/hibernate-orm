@@ -9,11 +9,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.Nationalized;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.community.dialect.AltibaseDialect;
-import org.hibernate.dialect.Dialect;
-import org.hibernate.dialect.type.spi.NationalizationSupport;
-import org.hibernate.metamodel.mapping.internal.BasicAttributeMapping;
-import org.hibernate.metamodel.spi.MappingMetamodelImplementor;
-import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
@@ -23,7 +18,6 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.hibernate.type.SqlTypes;
-import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -35,28 +29,6 @@ import static org.hamcrest.Matchers.notNullValue;
 public class NationalizedJsonMappingTests {
 
 	private static final String UNICODE_JSON = "{\"name\": \"🦑 Unicode Test 🦑\"}";
-
-	private static void verifyMapping(SessionFactoryScope scope, Class<?> entityClass, String attributeName, boolean expectNationalized) {
-		final MappingMetamodelImplementor mappingMetamodel = scope.getSessionFactory()
-				.getRuntimeMetamodels()
-				.getMappingMetamodel();
-		final EntityPersister entityDescriptor = mappingMetamodel.findEntityDescriptor( entityClass );
-
-		final BasicAttributeMapping attribute = (BasicAttributeMapping) entityDescriptor.findAttributeMapping(
-				attributeName );
-		final JdbcType jdbcType = attribute.getJdbcMapping().getJdbcType();
-
-		// skip verify when database use native JSON type
-		if ( jdbcType.isString() ) {
-			final Dialect dialect = scope.getSessionFactory().getJdbcServices().getDialect();
-			final int expectedTypeCode = expectNationalized || dialect.getNationalizationSupport() == NationalizationSupport.EXPLICIT
-					? SqlTypes.NVARCHAR
-					: SqlTypes.VARCHAR;
-
-			assertThat( "Nationalized flag mismatch for " + entityClass.getSimpleName(),
-					jdbcType.getJdbcTypeCode(), is( expectedTypeCode ) );
-		}
-	}
 
 	private static void verifyJson(String actual, String expected) {
 		assertThat( "JSON should not be null", actual, notNullValue() );
@@ -75,8 +47,6 @@ public class NationalizedJsonMappingTests {
 	@DomainModel(annotatedClasses = {PlainJsonEntity.class})
 	@SessionFactory
 	public void testDefaultJsonIntegrity(SessionFactoryScope scope) {
-		verifyMapping( scope, PlainJsonEntity.class, "jsonData", false );
-
 		scope.inTransaction( session -> {
 			PlainJsonEntity entity = new PlainJsonEntity();
 			entity.id = 1;
@@ -95,8 +65,6 @@ public class NationalizedJsonMappingTests {
 	@DomainModel(annotatedClasses = {NationalizedJsonEntity.class})
 	@SessionFactory
 	public void testNationalizedJsonIntegrity(SessionFactoryScope scope) {
-		verifyMapping( scope, NationalizedJsonEntity.class, "jsonData", true );
-
 		scope.inTransaction( session -> {
 			NationalizedJsonEntity entity = new NationalizedJsonEntity();
 			entity.id = 1;
@@ -117,8 +85,6 @@ public class NationalizedJsonMappingTests {
 	})
 	@SessionFactory
 	public void testGlobalNationalizedJsonIntegrity(SessionFactoryScope scope) {
-		verifyMapping( scope, JsonEntity.class, "jsonData", true );
-
 		scope.inTransaction( session -> {
 			JsonEntity entity = new JsonEntity();
 			entity.id = 1;

@@ -8,6 +8,7 @@ import org.hibernate.Hibernate;
 import org.hibernate.cfg.Environment;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -31,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class ManyToManyTest {
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testManyToManyWithFormula(SessionFactoryScope scope) {
 		User user = new User( "gavin", "jboss" );
 		Group seamGroup = new Group( "seam", "jboss" );
@@ -98,7 +100,7 @@ public class ManyToManyTest {
 		);
 
 		scope.inTransaction(s -> {
-			var gavin = s.createQuery( User.class,"from User u join fetch u.groups g join fetch g.users" )
+			var gavin = s.createQuery( User.class,"from User u join fetch u.groups g left join fetch g.users" )
 					.uniqueResult();
 			assertTrue( Hibernate.isInitialized( gavin.getGroups() ) );
 			assertEquals( 2, gavin.getGroups().size() );

@@ -25,17 +25,17 @@ import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.sql.ast.spi.SqlAstNode;
+import org.hibernate.sql.ast.spi.query.PathInterpretation;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
-import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
 import org.hibernate.sql.ast.spi.query.expression.CaseSearchedExpression;
 import org.hibernate.sql.ast.spi.query.expression.CaseSimpleExpression;
 import org.hibernate.sql.ast.spi.query.expression.CastTarget;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.FunctionExpression;
+import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.Over;
-import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
@@ -49,6 +49,8 @@ import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
 
+import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.isNullLiteral;
+
 /**
  * A SQL AST translator for Altibase.
  *
@@ -58,6 +60,8 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 
 	// Tracks SELECT-list expression rendering so CASE result parameters can be rendered Altibase-compatibly.
 	private boolean renderingSelectExpression;
+	// Guards against re-casting the parameter rendered inside the cast emitted by visitParameter.
+	private boolean renderingCastedSelectParameter;
 
 	public AltibaseSqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request) {
 		super( request );
@@ -115,15 +119,26 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 	}
 
 	private boolean hasSingleJdbcType(Expression expression) {
-		return expression.getExpressionType() != null && expression.getExpressionType().getJdbcTypeCount() == 1;
+		final Expression sqlExpression = renderedSqlExpression( expression );
+		return sqlExpression.getExpressionType() != null && sqlExpression.getExpressionType().getJdbcTypeCount() == 1;
 	}
 
 	private void renderCastedScalarSubquery(SelectStatement selectStatement, Expression targetTypeExpression) {
 		appendSql( "cast(" );
 		selectStatement.accept( this );
 		appendSql( " as " );
-		new CastTarget( targetTypeExpression.getExpressionType().getSingleJdbcMapping() ).accept( this );
+		new CastTarget( renderedSqlExpression( targetTypeExpression ).getExpressionType().getSingleJdbcMapping() )
+				.accept( this );
 		appendSql( ')' );
+	}
+
+	// The type of a path is the type of its model part, which, for an entity compared by a key
+	// other than its identifier (a unique key referenced by a join table), is not the type of
+	// the column which is rendered, so cast to the type of the rendered SQL expression.
+	private static Expression renderedSqlExpression(Expression expression) {
+		return expression instanceof PathInterpretation<?> pathInterpretation
+				? pathInterpretation.getSqlExpression()
+				: expression;
 	}
 
 	@Override
@@ -201,7 +216,7 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 	}
 
 	@Override
-	public void visitOver(Over<?> over) {
+	protected void renderOver(Over<?> over) {
 		final Expression expression = over.getExpression();
 		if ( expression instanceof FunctionExpression functionExpression
 				&& "row_number".equals( functionExpression.getFunctionName() ) ) {
@@ -214,7 +229,7 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 				return;
 			}
 		}
-		super.visitOver( over );
+		super.renderOver( over );
 	}
 
 	@Override
@@ -273,7 +288,7 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 		// In INSERT SELECT/VALUES sources, inline simple values, version seeds and bound
 		// parameters that Hibernate would otherwise render as SELECT-list parameter markers.
 		final boolean renderingInsertSelectSource = !renderingSelectExpression
-				&& getStatementStack().getCurrent() instanceof InsertSelectStatement insertStatement
+				&& getCurrentStatement() instanceof InsertSelectStatement insertStatement
 				&& insertStatement.getSourceSelectStatement() != null;
 		final boolean renderingDerivedValuesSource = isRenderingDerivedTable( DerivedTableKind.VALUES )
 				&& !renderingSelectExpression;
@@ -301,11 +316,11 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 			// SELECT-list CASE expressions need the same Altibase-compatible parameter rendering,
 			// including nested CASE result expressions reached during recursive SQL AST rendering.
 			if ( expression instanceof CaseSearchedExpression caseSearchedExpression ) {
-				visitCaseSearchedExpression( caseSearchedExpression, true );
+				renderCaseSearchedExpression( caseSearchedExpression, true );
 				return;
 			}
 			if ( expression instanceof CaseSimpleExpression caseSimpleExpression ) {
-				visitCaseSimpleExpression( caseSimpleExpression, true );
+				renderCaseSimpleExpression( caseSimpleExpression, true );
 				return;
 			}
 			super.renderSelectExpression( expression );
@@ -318,9 +333,13 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 	// Handles searched CASE: "case when <predicate> then <result> end".
 	// It inlines parameter markers in predicates and result expressions for Altibase.
 	@Override
-	protected void visitCaseSearchedExpression(CaseSearchedExpression caseSearchedExpression, boolean inSelect) {
+	protected void renderCaseSearchedExpression(CaseSearchedExpression caseSearchedExpression, boolean inSelect) {
 		if ( !inSelect && !renderingSelectExpression ) {
-			super.visitCaseSearchedExpression( caseSearchedExpression, false );
+			super.renderCaseSearchedExpression( caseSearchedExpression, false );
+			return;
+		}
+		if ( caseSearchedExpression.getWhenFragments().isEmpty() ) {
+			renderCaseWithoutWhenFragments( caseSearchedExpression.getOtherwise() );
 			return;
 		}
 
@@ -353,9 +372,13 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 	// Handles simple CASE: "case <fixture> when <value> then <result> end".
 	// It inlines parameter markers in the fixture, check values and result expressions for Altibase.
 	@Override
-	protected void visitCaseSimpleExpression(CaseSimpleExpression caseSimpleExpression, boolean inSelect) {
+	protected void renderCaseSimpleExpression(CaseSimpleExpression caseSimpleExpression, boolean inSelect) {
 		if ( !inSelect && !renderingSelectExpression ) {
-			super.visitCaseSimpleExpression( caseSimpleExpression, false );
+			super.renderCaseSimpleExpression( caseSimpleExpression, false );
+			return;
+		}
+		if ( caseSimpleExpression.getWhenFragments().isEmpty() ) {
+			renderCaseWithoutWhenFragments( caseSimpleExpression.getOtherwise() );
 			return;
 		}
 
@@ -387,6 +410,20 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 		}
 
 		appendSql( " end" );
+	}
+
+	// A CASE without WHEN fragments (e.g. the @ConcreteProxy discriminator CASE of HHH-20949) would
+	// render as the invalid "case end", so render only the ELSE result or null, as the base translator does.
+	private void renderCaseWithoutWhenFragments(Expression otherwise) {
+		if ( otherwise == null ) {
+			appendSql( "null" );
+		}
+		else {
+			withParameterRenderingMode(
+					SqlAstNodeRenderingMode.INLINE_PARAMETERS,
+					() -> otherwise.accept( this )
+			);
+		}
 	}
 
 	// Renders INSERT SELECT literals through Hibernate's type-aware literal rendering.
@@ -450,21 +487,28 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 	@Override
 	protected void renderDmlTargetTableExpression(NamedTableReference tableReference) {
 		super.renderDmlTargetTableExpression( tableReference );
-		if ( getClauseStack().getCurrent() != Clause.INSERT ) {
+		if ( getCurrentClause() != Clause.INSERT ) {
 			renderTableReferenceIdentificationVariable( tableReference );
 		}
 	}
 
-	// Qualify assignment columns for multi-table updates to avoid ambiguity, but keep
-	// INSERT SELECT merge emulation assignments unqualified for Altibase MERGE syntax.
+	// Qualify assignment columns for multi-table updates and for updates with joins, which may
+	// join the target table to itself, to avoid ambiguity, but keep INSERT SELECT merge emulation
+	// assignments unqualified for Altibase MERGE syntax.
 	@Override
 	protected void renderAssignmentColumn(ColumnReference column) {
 		column.appendColumnForWrite(
 				this,
-				getAffectedTableNames().size() > 1 && !( getStatement() instanceof InsertSelectStatement )
+				( getAffectedTableNames().size() > 1 || isUpdateWithJoins() )
+						&& !( getStatement() instanceof InsertSelectStatement )
 						? determineColumnReferenceQualifier( column )
 						: null
 		);
+	}
+
+	private boolean isUpdateWithJoins() {
+		return getStatement() instanceof UpdateStatement updateStatement
+				&& hasNonTrivialFromClause( updateStatement.getFromClause() );
 	}
 
 	@Override
@@ -479,21 +523,33 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 	}
 
 	@Override
-	public void visitBinaryArithmeticExpression(BinaryArithmeticExpression arithmeticExpression) {
-		if ( isIntegerDivisionEmulationRequired( arithmeticExpression ) ) {
-			appendSql( "floor" );
+	protected void renderParameter(JdbcParameter jdbcParameter, SqlAstNodeRenderingMode requestedMode) {
+		// Altibase rejects untyped parameter markers in the SELECT clause, including ones nested in
+		// function arguments, so give plain parameters there an explicit type.
+		if ( !renderingCastedSelectParameter
+				&& requestedMode == SqlAstNodeRenderingMode.DEFAULT
+				&& getCurrentClause() == Clause.SELECT ) {
+			renderingCastedSelectParameter = true;
+			try {
+				renderCasted( jdbcParameter );
+			}
+			finally {
+				renderingCastedSelectParameter = false;
+			}
 		}
-		super.visitBinaryArithmeticExpression(arithmeticExpression);
+		else {
+			super.renderParameter( jdbcParameter, requestedMode );
+		}
 	}
 
 	@Override
-	protected void visitArithmeticOperand(Expression expression) {
+	protected void renderArithmeticOperand(Expression expression) {
 		// Altibase requires an explicit type for null literals in arithmetic expressions.
-		if ( expression instanceof QueryLiteral<?> literal && literal.getLiteralValue() == null ) {
-			renderCasted( literal );
+		if ( isNullLiteral( expression ) ) {
+			renderCasted( expression );
 		}
 		else {
-			super.visitArithmeticOperand( expression );
+			super.renderArithmeticOperand( expression );
 		}
 	}
 

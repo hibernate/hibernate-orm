@@ -25,6 +25,7 @@ import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.PostgresPlusDialect;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.SkipForDialect;
@@ -55,6 +56,18 @@ import static org.hibernate.cfg.ManagedBeanSettings.JAKARTA_CDI_BEAN_MANAGER;
 		FilterParameterTests.EntityFour.class
 } )
 public class FilterParameterTests extends AbstractStatefulStatelessFilterTest {
+
+	@ParameterizedTest
+	@MethodSource("transactionKind")
+	public void testNullParameter(BiConsumer<SessionFactoryScope, Consumer<? extends SharedSessionContract>> inTransaction) {
+		inTransaction.accept( scope, session -> {
+			session.disableFilter( "subDepartmentFilter" );
+			final var filter = session.enableFilter( "filterYesNoConverter" );
+			filter.setParameter( "yesNo", null );
+			assertThat( filter.getParameterValue( "yesNo" ) ).isNull();
+			assertThat( session.createQuery( "from EntityOne", EntityOne.class ).getResultList() ).isEmpty();
+		} );
+	}
 
 	@ParameterizedTest
 	@MethodSource("transactionKind")
@@ -168,7 +181,10 @@ public class FilterParameterTests extends AbstractStatefulStatelessFilterTest {
 
 	@ParameterizedTest
 	@MethodSource("transactionKind")
-	public void testAutoEnableWithResolver() {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21362")
+	public void testAutoEnableWithResolver(
+			BiConsumer<SessionFactoryScope, Consumer<? extends SharedSessionContract>> inTransaction
+	) {
 		final SeContainerInitializer cdiInitializer = SeContainerInitializer.newInstance()
 				.disableDiscovery()
 				.addBeanClasses( EntityFourDepartmentResolver.class );
@@ -180,15 +196,18 @@ public class FilterParameterTests extends AbstractStatefulStatelessFilterTest {
 					.build();
 
 			try {
-				scope.inTransaction( (session) -> {
-					session.getEnabledFilter("subDepartmentFilter").setParameter("subdepartment", "FIRST_A"  );
+				inTransaction.accept( scope, session -> {
+					assertThat( session.getEnabledFilter( "departmentFilter" ) ).isNotNull();
+					final var subDepartmentFilter = session.getEnabledFilter( "subDepartmentFilter" );
+					assertThat( subDepartmentFilter ).isNotNull();
+					subDepartmentFilter.setParameter( "subdepartment", "FIRST_A" );
 					//noinspection removal
 					final EntityFour first_a = session.createQuery( "from EntityFour e where e.id = :id", EntityFour.class )
 							.setParameter( "id", 1 )
 							.getSingleResultOrNull();
 					assertThat( first_a ).isNotNull();
 					assertThat( first_a.getDepartment() ).isEqualTo( "FIRST" );
-					session.getEnabledFilter("subDepartmentFilter").setParameter("subdepartment", "SECOND_A"  );
+					subDepartmentFilter.setParameter( "subdepartment", "SECOND_A" );
 					//noinspection removal
 					final EntityFour second = session.createQuery( "from EntityFour e where e.id = :id", EntityFour.class )
 							.setParameter( "id", 3 )
@@ -204,7 +223,10 @@ public class FilterParameterTests extends AbstractStatefulStatelessFilterTest {
 
 	@ParameterizedTest
 	@MethodSource("transactionKind")
-	public void testAutoEnableWithoutResolver() {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21362")
+	public void testAutoEnableWithoutResolver(
+			BiConsumer<SessionFactoryScope, Consumer<? extends SharedSessionContract>> inTransaction
+	) {
 		final SeContainerInitializer cdiInitializer = SeContainerInitializer.newInstance()
 				.disableDiscovery()
 				.addBeanClasses( EntityFourDepartmentResolver.class );
@@ -216,8 +238,10 @@ public class FilterParameterTests extends AbstractStatefulStatelessFilterTest {
 					.build();
 
 			try {
-				scope.inTransaction( (session) -> {
-					session.getEnabledFilter("subDepartmentFilter").setParameter("subdepartment", "FIRST_A"  );
+				inTransaction.accept( scope, session -> {
+					final var subDepartmentFilter = session.getEnabledFilter( "subDepartmentFilter" );
+					assertThat( subDepartmentFilter ).isNotNull();
+					subDepartmentFilter.setParameter( "subdepartment", "FIRST_A" );
 					//noinspection removal
 					final EntityFour first_a = session.createQuery( "from EntityFour e where e.id = :id", EntityFour.class )
 							.setParameter( "id", 1 )

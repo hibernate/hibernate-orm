@@ -58,7 +58,7 @@ final class InlineDirtyCheckingHandler implements Implementation, ByteCodeAppend
 		if ( enhancementContext.doDirtyCheckingInline() ) {
 
 			if ( enhancementContext.isCompositeClass( managedCtClass ) ) {
-				implementation = Advice.to( CodeTemplates.CompositeDirtyCheckingHandler.class ).wrap( implementation );
+				implementation = CompositeOwnerNotification.beforeWrite( implementation );
 			}
 			else if ( !persistentField.hasAnnotation( Id.class )
 					&& !persistentField.hasAnnotation( EmbeddedId.class )

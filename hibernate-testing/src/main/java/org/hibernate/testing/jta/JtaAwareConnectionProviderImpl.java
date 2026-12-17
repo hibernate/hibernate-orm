@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.Executor;
 
+import jakarta.annotation.Nonnull;
 import jakarta.transaction.SystemException;
 import jakarta.transaction.Transaction;
 
@@ -59,7 +60,6 @@ import org.hibernate.service.spi.ServiceRegistryAwareService;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 import org.hibernate.service.spi.Stoppable;
 import org.hibernate.testing.jdbc.SharedDriverManagerConnectionProvider;
-import org.jspecify.annotations.NonNull;
 
 /**
  * A {@link ConnectionProvider} implementation intended for testing Hibernate/JTA interaction.  In that limited scope we
@@ -78,12 +78,12 @@ public class JtaAwareConnectionProviderImpl implements ConnectionProvider, Confi
 	private final List<Connection> nonEnlistedConnections = new ArrayList<>();
 
 	@Override
-	public void injectServices(@NonNull ServiceRegistryImplementor serviceRegistry) {
+	public void injectServices(@Nonnull ServiceRegistryImplementor serviceRegistry) {
 		delegate.injectServices( serviceRegistry );
 	}
 
 	@Override
-	public void configure(@NonNull Map<String, Object> configurationValues) {
+	public void configure(@Nonnull Map<String, Object> configurationValues) {
 		Map<String, Object> connectionSettings = new HashMap<>();
 		transferSetting( Environment.DRIVER, configurationValues, connectionSettings );
 		transferSetting( Environment.URL, configurationValues, connectionSettings );
@@ -117,6 +117,7 @@ public class JtaAwareConnectionProviderImpl implements ConnectionProvider, Confi
 	}
 
 	@Override
+	@Nonnull
 	public Connection getConnection() throws SQLException {
 		Transaction currentTransaction = findCurrentTransaction();
 
@@ -156,7 +157,7 @@ public class JtaAwareConnectionProviderImpl implements ConnectionProvider, Confi
 	}
 
 	@Override
-	public void closeConnection(Connection connection) throws SQLException {
+	public void closeConnection(@Nonnull Connection connection) throws SQLException {
 		if ( connection == null ) {
 			return;
 		}
@@ -178,12 +179,14 @@ public class JtaAwareConnectionProviderImpl implements ConnectionProvider, Confi
 	}
 
 	@Override
-	public DatabaseConnectionInfo getDatabaseConnectionInfo(Dialect dialect) {
+	@Nonnull
+	public DatabaseConnectionInfo getDatabaseConnectionInfo(@Nonnull Dialect dialect) {
 		return delegate.getDatabaseConnectionInfo( dialect );
 	}
 
 	@Override
-	public DatabaseConnectionInfo getDatabaseConnectionInfo(Dialect dialect, ExtractedDatabaseMetaData metaData) {
+	@Nonnull
+	public DatabaseConnectionInfo getDatabaseConnectionInfo(@Nonnull Dialect dialect, @Nonnull ExtractedDatabaseMetaData metaData) {
 		return delegate.getDatabaseConnectionInfo( dialect, metaData );
 	}
 
@@ -197,12 +200,12 @@ public class JtaAwareConnectionProviderImpl implements ConnectionProvider, Confi
 	}
 
 	@Override
-	public boolean isUnwrappableAs(@NonNull Class<?> unwrapType) {
+	public boolean isUnwrappableAs(@Nonnull Class<?> unwrapType) {
 		return delegate.isUnwrappableAs( unwrapType );
 	}
 
 	@Override
-	public <T> T unwrap(@NonNull Class<T> unwrapType) {
+	public <T> T unwrap(@Nonnull Class<T> unwrapType) {
 		return delegate.unwrap( unwrapType );
 	}
 

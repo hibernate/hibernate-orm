@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.boot.database.qualfiedTableNaming;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -18,7 +19,6 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -96,6 +96,7 @@ public class QualifiedTableNamingTest {
 		private Connection connection;
 
 		@Override
+		@Nonnull
 		public Connection getConnection() throws SQLException {
 			if (connection == null) {
 				connection = JdbcMocks.createConnection( "db1", 0 );
@@ -104,7 +105,7 @@ public class QualifiedTableNamingTest {
 		}
 
 		@Override
-		public void closeConnection(Connection connection) {
+		public void closeConnection(@Nonnull Connection connection) {
 		}
 
 		@Override
@@ -114,12 +115,12 @@ public class QualifiedTableNamingTest {
 
 
 		@Override
-		public boolean isUnwrappableAs(@NonNull Class<?> unwrapType) {
+		public boolean isUnwrappableAs(@Nonnull Class<?> unwrapType) {
 			return false;
 		}
 
 		@Override
-		public <T> T unwrap(@NonNull Class<T> unwrapType) {
+		public <T> T unwrap(@Nonnull Class<T> unwrapType) {
 			return null;
 		}
 	}

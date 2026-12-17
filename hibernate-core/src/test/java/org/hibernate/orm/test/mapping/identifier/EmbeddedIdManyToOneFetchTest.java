@@ -2,6 +2,7 @@ package org.hibernate.orm.test.mapping.identifier;
 
 
 import org.hibernate.Hibernate;
+import org.hibernate.query.SemanticException;
 
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -10,6 +11,8 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -19,6 +22,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * @author Marco Belladelli
@@ -33,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Jira( "https://hibernate.atlassian.net/browse/HHH-18330" )
 public class EmbeddedIdManyToOneFetchTest {
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	public void testInnerJoinFetch(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final EntityA result = session.createQuery(
@@ -46,6 +51,7 @@ public class EmbeddedIdManyToOneFetchTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	public void testLeftJoinFetch(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final EntityA result = session.createQuery(
@@ -56,6 +62,22 @@ public class EmbeddedIdManyToOneFetchTest {
 			assertThat( entityB ).satisfies( Hibernate::isInitialized );
 			assertThat( entityB.id.entityC ).satisfies( Hibernate::isInitialized );
 		} );
+	}
+
+	@ParameterizedTest
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	@ValueSource(strings = {
+			"left join b.id.entityC c",
+			"left join b.id id"
+	})
+	void rejectsOrdinaryJoinBelowFetch(String join, SessionFactoryScope scope) {
+		scope.inSession( session -> assertThatThrownBy( () -> session.createQuery(
+				"select a from EntityA a join fetch a.id.entityB b " + join,
+				EntityA.class
+		) )
+				.isInstanceOf( IllegalArgumentException.class )
+				.hasCauseInstanceOf( SemanticException.class )
+				.hasMessageContaining( "ordinary join must not depend on fetch join" ) );
 	}
 
 	@BeforeAll

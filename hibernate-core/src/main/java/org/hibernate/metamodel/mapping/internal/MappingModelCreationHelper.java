@@ -104,6 +104,7 @@ import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.java.ImmutableMutabilityPlan;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.MutabilityPlan;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
 import jakarta.annotation.Nullable;
 
@@ -209,7 +210,9 @@ public class MappingModelCreationHelper {
 			boolean nullable,
 			boolean insertable,
 			boolean updateable,
-			PropertyAccess propertyAccess) {
+			PropertyAccess propertyAccess,
+			SessionFactoryImplementor factory
+	) {
 		final var value = (SimpleValue) bootProperty.getValue();
 		final var resolution = ( (Resolvable) value ).resolve();
 		final var attributeMetadata =
@@ -252,6 +255,7 @@ public class MappingModelCreationHelper {
 				isAttrFormula,
 				readExpr,
 				writeExpr,
+				value.getSelectables().get( 0 ).getValueTransformer( factory ),
 				length,
 				arrayLength,
 				precision,
@@ -776,8 +780,6 @@ public class MappingModelCreationHelper {
 			final var keySelectableMapping = SelectableMappingImpl.from(
 					keyTableExpression,
 					bootValueMappingKey.getSelectables().get( 0 ),
-					// In the annotation model it is not possible to have
-					// a @MapKeyFormula, but hbm.xml supports this
 					getPropertyPath( attributeMapping.getNavigableRole() )
 							+ "." + CollectionPart.Nature.INDEX.getName(),
 					null,
@@ -994,7 +996,10 @@ public class MappingModelCreationHelper {
 					bootValueMapping.isConstrained(),
 					swapDirection
 			);
-			attributeMapping.setForeignKeyDescriptor( foreignKeyDescriptor );
+			attributeMapping.setForeignKeyDescriptor(
+					foreignKeyDescriptor,
+					swapDirection ? ForeignKeyDescriptor.Nature.TARGET : ForeignKeyDescriptor.Nature.KEY
+			);
 			attributeMapping.setupCircularFetchModelPart( creationProcess );
 //			creationProcess.registerForeignKey( attributeMapping, foreignKeyDescriptor );
 		}
@@ -1012,7 +1017,10 @@ public class MappingModelCreationHelper {
 					value.getColumnUpdateability(),
 					creationProcess
 			);
-			attributeMapping.setForeignKeyDescriptor( embeddedForeignKeyDescriptor );
+			attributeMapping.setForeignKeyDescriptor(
+					embeddedForeignKeyDescriptor,
+					swapDirection ? ForeignKeyDescriptor.Nature.TARGET : ForeignKeyDescriptor.Nature.KEY
+			);
 			attributeMapping.setupCircularFetchModelPart( creationProcess );
 //			creationProcess.registerForeignKey( attributeMapping, embeddedForeignKeyDescriptor );
 		}
@@ -1250,7 +1258,7 @@ public class MappingModelCreationHelper {
 			EntityPersister referencedEntityDescriptor,
 			String referencedPropertyName,
 			MappingModelCreationProcess creationProcess) {
-		final var foreignKeyDescriptor =
+		var foreignKeyDescriptor =
 				foreignKeyDescriptor(
 						referencedAttributeMapping,
 						referencedEntityDescriptor,
@@ -1258,16 +1266,26 @@ public class MappingModelCreationHelper {
 						creationProcess
 				);
 
-		final var declaringEntityMapping = attributeMapping.findContainingEntityMapping();
+		final var declaringEntityMapping = castNonNull( attributeMapping.findContainingEntityMapping() );
 		final var targetPart = foreignKeyDescriptor.getTargetPart();
-		if ( targetPart instanceof EntityIdentifierMapping
-				&& targetPart != castNonNull( declaringEntityMapping ).getIdentifierMapping() ) {
+		final var targetEntityMapping = targetPart.findContainingEntityMapping();
+		if ( referencedAttributeMapping.getSideNature() == ForeignKeyDescriptor.Nature.KEY
+				&& targetPart instanceof EntityIdentifierMapping
+				&& targetPart != declaringEntityMapping.getIdentifierMapping()
+				&& targetEntityMapping != null
+				&& targetEntityMapping.getRootEntityDescriptor() == declaringEntityMapping.getRootEntityDescriptor() ) {
 			// If the many-to-one refers to the super type, but the one-to-many is defined in a subtype,
 			// it would be wasteful to reuse the FK descriptor of the many-to-one,
 			// because that refers to the PK column in the root table.
-			// Joining such an association then requires that we join the root table
-			attributeMapping.setForeignKeyDescriptor(
-					foreignKeyDescriptor.withTargetPart( castNonNull( declaringEntityMapping ).getIdentifierMapping() )
+			// Joining such an association then requires that we join the root table.
+			// A reversed descriptor's target contains the association selectables, not the
+			// referenced entity's primary key, even for an association within the same hierarchy.
+			foreignKeyDescriptor = foreignKeyDescriptor.withTargetPart( declaringEntityMapping.getIdentifierMapping() );
+		}
+		if ( attributeMapping instanceof ToOneAttributeMapping toOneAttributeMapping ) {
+			toOneAttributeMapping.setForeignKeyDescriptor(
+					foreignKeyDescriptor,
+					referencedAttributeMapping.getSideNature().inverse()
 			);
 		}
 		else {
@@ -1300,7 +1318,7 @@ public class MappingModelCreationHelper {
 		}
 	}
 
-	public static String getTableIdentifierExpression(Table table, MappingModelCreationProcess creationProcess) {
+	public static String getTableIdentifierExpression(Table table, AuxiliaryMappingCreationContext creationProcess) {
 		return table.getSubselect() != null
 				? "( " + table.getSubselect() + " )"
 				: creationProcess.getCreationContext().getSqlStringGenerationContext()
@@ -1341,8 +1359,8 @@ public class MappingModelCreationHelper {
 			final var selectableMapping = SelectableMappingImpl.from(
 					tableExpression,
 					basicValue.getSelectables().get( 0 ),
-					// In the annotation model it is not possible to have
-					// a @MapKeyFormula, but hbm.xml supports this
+					// This may be a formula, mapped using @MapKeyFormula,
+					// <map-key-formula>, or hbm.xml
 					getCollectionPropertyPath( collectionDescriptor )
 							+ "." + CollectionPart.Nature.INDEX.getName(),
 					null,

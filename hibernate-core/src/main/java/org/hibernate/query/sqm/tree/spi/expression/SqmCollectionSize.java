@@ -2,12 +2,14 @@ package org.hibernate.query.sqm.tree.spi.expression;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import org.hibernate.query.sqm.produce.function.FunctionArgumentException;
 import org.hibernate.query.sqm.spi.NodeBuilder;
 import org.hibernate.query.sqm.spi.SemanticQueryWalker;
 import org.hibernate.query.sqm.spi.SqmBindableType;
 import org.hibernate.query.sqm.tree.spi.SqmCopyContext;
 import org.hibernate.query.sqm.tree.spi.SqmRenderContext;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPluralValuedSimplePath;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 
@@ -27,6 +29,10 @@ public class SqmCollectionSize extends AbstractSqmExpression<Integer> {
 
 	public SqmCollectionSize(@Nonnull SqmPath<?> pluralPath, @Nonnull SqmBindableType<Integer> sizeType, @Nonnull NodeBuilder nodeBuilder) {
 		super( sizeType, nodeBuilder );
+		if ( !(pluralPath instanceof SqmPluralValuedSimplePath<?>) ) {
+			throw new FunctionArgumentException( "Argument '" + pluralPath.toHqlString()
+					+ "' of 'size()' is not a collection-valued path" );
+		}
 		this.pluralPath = pluralPath;
 	}
 

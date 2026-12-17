@@ -2,6 +2,10 @@ package org.hibernate.orm.test.query;
 
 import java.util.List;
 
+import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.HANADialect;
+
+import org.hibernate.testing.orm.junit.DialectFeatureCheck;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -74,7 +78,7 @@ public class RightJoinNullnessPredicateQueryTest {
 
 	@Test
 	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsFullJoin.class )
-	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsExceptAll.class )
+	@RequiresDialectFeature( feature = FullJoinRetainsDuplicates.class )
 	public void testFullJoinLiteralSelectionRetainsDuplicates(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final List<Integer> result = session.createQuery(
@@ -175,6 +179,16 @@ public class RightJoinNullnessPredicateQueryTest {
 
 		public RelatedEntity getRelated() {
 			return related;
+		}
+	}
+
+	public static class FullJoinRetainsDuplicates implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			// The emulation of a full join needs except all to retain duplicates.
+			// HANA does not support except all, but it has a native full join.
+			return dialect instanceof HANADialect
+				|| new DialectFeatureChecks.SupportsExceptAll().apply( dialect );
 		}
 	}
 }

@@ -45,10 +45,65 @@ public class SimpleNonSelectQueryPlan implements NonSelectQueryPlan {
 		return statement;
 	}
 
+	/**
+	 * Interpret the statement for execution as a {@link org.hibernate.Batch}.
+	 * Nothing is executed, and the interpretation cached by this plan is
+	 * neither consulted nor replaced, since an interpretation for a batch must
+	 * be built from parameter bindings with no bound values.
+	 *
+	 * @param context a context whose parameter bindings have no bound values
+	 * @param lookupAssociationKeys whether a unique key referenced by an association
+	 *        must be looked up by identifier instead of being read from a bound entity
+	 */
+	public BatchInterpretation interpretForBatch(DomainQueryExecutionContext context, boolean lookupAssociationKeys) {
+		final var built = buildInterpretation(
+				statement,
+				lookupAssociationKeys ? domainParameterXref.lookingUpAssociationKeys() : domainParameterXref,
+				context
+		);
+		return new BatchInterpretation( statement, built.interpretation(), getPrecedingOperations() );
+	}
+
+	/**
+	 * Create the JDBC parameter bindings for one row of a {@link org.hibernate.Batch}.
+	 *
+	 * @param interpretation an interpretation obtained from {@link #interpretForBatch}
+	 * @param context a context holding the parameter bindings of the row
+	 */
+	public JdbcParameterBindings createJdbcParameterBindingsForBatch(
+			CacheableSqmInterpretation<MutationStatement, JdbcOperationQueryMutation> interpretation,
+			DomainQueryExecutionContext context) {
+		return createJdbcParameterBindings( interpretation, context );
+	}
+
+	/**
+	 * Any operations which must be executed before the main operation of the
+	 * most recently built interpretation, using the same parameter bindings.
+	 */
+	protected List<JdbcOperationQueryMutation> getPrecedingOperations() {
+		return List.of();
+	}
+
+	/**
+	 * The interpretation of a statement for execution as a {@link org.hibernate.Batch}.
+	 *
+	 * @param statement the SQM statement
+	 * @param interpretation the interpretation, holding the main operation
+	 * @param precedingOperations operations to execute before the main operation
+	 */
+	public record BatchInterpretation(
+			SqmDmlStatement<?> statement,
+			CacheableSqmInterpretation<MutationStatement, JdbcOperationQueryMutation> interpretation,
+			List<JdbcOperationQueryMutation> precedingOperations) {
+	}
+
 	@Override
 	public int executeUpdate(DomainQueryExecutionContext context) {
+		return executeUpdate( getInterpretation( context ), context );
+	}
+
+	protected int executeUpdate(Interpretation interpretation, DomainQueryExecutionContext context) {
 		BulkOperationCleanupAction.schedule( context.getSession(), statement );
-		final var interpretation = getInterpretation( context );
 		return execute( interpretation.interpretation,
 				interpretation.jdbcParameterBindings,
 				omittingLockingAndPaging( context ) );
@@ -76,7 +131,7 @@ public class SimpleNonSelectQueryPlan implements NonSelectQueryPlan {
 			DomainQueryExecutionContext executionContext) {
 		return SqmUtil.createJdbcParameterBindings(
 				executionContext.getQueryParameterBindings(),
-				domainParameterXref,
+				sqmInterpretation.parameterXrefOr( domainParameterXref ),
 				sqmInterpretation.jdbcParamsXref(),
 				new SqmParameterMappingModelResolutionAccess() {
 					//this is pretty ugly!
@@ -113,10 +168,10 @@ public class SimpleNonSelectQueryPlan implements NonSelectQueryPlan {
 		Interpretation builtInterpretation = null;
 		CacheableSqmInterpretation<MutationStatement, JdbcOperationQueryMutation> localCopy = interpretation;
 
-		if ( localCopy == null ) {
+		if ( localCopy == null || !localCopy.matches( context.getQueryParameterBindings() ) ) {
 			synchronized ( this ) {
 				localCopy = interpretation;
-				if ( localCopy == null ) {
+				if ( localCopy == null || !localCopy.matches( context.getQueryParameterBindings() ) ) {
 					builtInterpretation = buildInterpretation( statement, domainParameterXref, context );
 					localCopy = builtInterpretation.interpretation;
 					interpretation = builtInterpretation.interpretation;
@@ -150,7 +205,7 @@ public class SimpleNonSelectQueryPlan implements NonSelectQueryPlan {
 						localCopy.sqmParameterMappingModelTypes(),
 						jdbcParameterBindings,
 						context
-				);
+				).withParameterXref( localCopy.domainParameterXref() );
 				interpretation = builtInterpretation.interpretation;
 			}
 			else {
@@ -164,7 +219,14 @@ public class SimpleNonSelectQueryPlan implements NonSelectQueryPlan {
 	protected record Interpretation(
 			CacheableSqmInterpretation<MutationStatement, JdbcOperationQueryMutation> interpretation,
 			JdbcParameterBindings jdbcParameterBindings
-	) {}
+	) {
+		Interpretation withParameterXref(DomainParameterXref xref) {
+			return new Interpretation(
+					new CacheableSqmInterpretation<>( interpretation.statement(), interpretation.jdbcOperation(),
+							interpretation.jdbcParamsXref(), interpretation.sqmParameterMappingModelTypes(), xref ),
+					jdbcParameterBindings );
+		}
+	}
 
 	protected Interpretation buildInterpretation(
 			SqmDmlStatement<?> sqm,
@@ -172,6 +234,7 @@ public class SimpleNonSelectQueryPlan implements NonSelectQueryPlan {
 			DomainQueryExecutionContext executionContext) {
 		final var session = executionContext.getSession();
 
+		domainParameterXref = domainParameterXref.forTranslation();
 		final var sqmInterpretation = buildTranslation( sqm, domainParameterXref, executionContext );
 		final var jdbcParamsXref =
 				generateJdbcParamsXref( domainParameterXref, sqmInterpretation::getJdbcParamsBySqmParam );
@@ -198,7 +261,7 @@ public class SimpleNonSelectQueryPlan implements NonSelectQueryPlan {
 				parameterModelTypeResolutions,
 				jdbcParameterBindings,
 				executionContext
-		);
+		).withParameterXref( domainParameterXref );
 	}
 
 	protected Interpretation buildInterpretation(

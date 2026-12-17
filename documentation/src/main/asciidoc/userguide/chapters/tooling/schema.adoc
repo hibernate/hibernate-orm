@@ -1,4 +1,44 @@
 [[tooling-schema]]
-=== Schema Management
+==== Schema management
 
-Coming soon
+See <<schema-generation>> for creating, validating, and altering schemas, generating scripts,
+and choosing a schema evolution approach. Build-time integration must supply the mappings,
+dependencies, and database information needed by the selected operation.
+
+The ORM Gradle plugin does not register a general-purpose schema-management task.
+A build can invoke the <<schema-generation,Schema Tooling APIs>> through application code.
+Maven provides <<tooling-maven-reveng-hbm2ddl-params,`hbm2ddl`>> for exporting metadata obtained
+by reverse engineering. Ant provides <<tooling-ant-schema,schema tooling tasks and exporters>>.
+Generating DDL from a discovered database is distinct from exporting DDL from application mappings.
+
+[[tooling-key-rotation]]
+===== Rotating encryption keys
+
+The <<tooling-ant-keys,Ant task>>, <<tooling-gradle-keys,Gradle tasks>>, and <<tooling-maven-keys,Maven goals>> run
+<<mapping-column-encrypted-key-rotation,key rotation>> directly against the database, without starting a `SessionFactory`.
+You can also run the same actions with <<schema-export-command-line,`SchemaExport`>> and `--unit` from the command line.
+Each command waits for the operation to complete. Run the commands separately, at different points in the deployment.
+
+. Before deploying both keys, run `begin-key-rotation` to create the coordination table and any temporary columns.
+. Once all readers and writers have both keys and transactions from the previous deployment have finished,
+run `execute-key-rotation` to switch writers, re-encrypt stored values, and recompute blind indexes.
+. After the rotation and replication have completed, deploy the new key alone with its new version.
+Once all instances using both keys have stopped and their transactions have finished,
+optionally run `end-key-rotation` to remove the coordination table and temporary columns.
+Hibernate can reuse these objects for a later rotation.
+
+Specify either `persistenceUnit`, the name of a persistence unit in `META-INF/persistence.xml`,
+or `managedClasses`, the fully qualified names of the mapped classes.
+Use the same mappings, naming strategies, and schema as the application.
+Include the JDBC driver on the runtime classpath. For `execute-key-rotation`, also include any custom `KeyManager` implementation.
+The commands use the application mappings, since reverse engineering a database cannot recover `@Encrypted` annotations.
+
+The examples use a protected `rotation.properties` file outside the packaged application.
+Supply the database connection settings for all three commands.
+Only `execute-key-rotation` needs encryption settings, for example, a key store with `hibernate.encryption.key_alias=old` and `hibernate.encryption.next_key_alias=new`.
+Preparation and cleanup can run under a separate migration account without access to the keys.
+Omit `propertiesFile` if the persistence unit or classpath already supplies the required settings.
+
+In a shared schema, specifying a tenant limits which existing rows are re-encrypted.
+The switch for new writes still applies to every tenant. Complete the rotation for the whole schema before retiring the old key.
+Preparation and cleanup apply to the whole schema. For a separate schema or database per tenant, specify the tenant for all three operations.

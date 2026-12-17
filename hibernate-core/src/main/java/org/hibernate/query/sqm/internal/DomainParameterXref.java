@@ -4,7 +4,9 @@ import jakarta.annotation.Nonnull;
 import org.hibernate.query.internal.QueryParameterIdentifiedImpl;
 import org.hibernate.query.internal.QueryParameterNamedImpl;
 import org.hibernate.query.internal.QueryParameterPositionalImpl;
+import org.hibernate.query.spi.QueryParameterBindings;
 import org.hibernate.query.spi.QueryParameterImplementor;
+import org.hibernate.query.sqm.sql.spi.AssociationKeyAccess;
 import org.hibernate.query.sqm.sql.spi.SqmParameterMapping;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
 import org.hibernate.query.sqm.tree.spi.expression.JpaCriteriaParameter;
@@ -13,6 +15,7 @@ import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.type.BasicCollectionType;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,6 +53,8 @@ public class DomainParameterXref implements SqmParameterMapping {
 	private final IdentityHashMap<SqmParameter<?>, QueryParameterImplementor<?>> queryParamBySqmParam;
 
 	private Map<SqmParameter<?>,List<SqmParameter<?>>> expansions;
+	private Set<AssociationKeyAccess> associationKeyAccesses;
+	private boolean lookupAssociationKeys;
 
 	private DomainParameterXref() {
 		sqmParamsByQueryParam = new LinkedHashMap<>( 0 );
@@ -64,6 +69,7 @@ public class DomainParameterXref implements SqmParameterMapping {
 				(IdentityHashMap<SqmParameter<?>, QueryParameterImplementor<?>>)
 						that.queryParamBySqmParam.clone();
 		parameterResolutions = that.parameterResolutions;
+		lookupAssociationKeys = that.lookupAssociationKeys;
 	}
 
 	private DomainParameterXref(
@@ -115,6 +121,42 @@ public class DomainParameterXref implements SqmParameterMapping {
 
 	public DomainParameterXref copy() {
 		return new DomainParameterXref( this );
+	}
+
+	/// A copy for a translation which must not depend on the entities bound to parameters.
+	public DomainParameterXref lookingUpAssociationKeys() {
+		final var copy = copy();
+		copy.lookupAssociationKeys = true;
+		return copy;
+	}
+
+	@Override
+	public boolean lookupAssociationKeys() {
+		return lookupAssociationKeys;
+	}
+
+	/// Each cached translation owns its expansions and its assumptions about the bound entity keys.
+	public DomainParameterXref forTranslation() {
+		return hasParameters() ? copy() : EMPTY;
+	}
+
+	@Override
+	public void registerAssociationKeyAccess(AssociationKeyAccess access) {
+		if ( associationKeyAccesses == null ) {
+			associationKeyAccesses = new HashSet<>();
+		}
+		associationKeyAccesses.add( access );
+	}
+
+	public boolean matches(QueryParameterBindings bindings) {
+		if ( associationKeyAccesses != null ) {
+			for ( var access : associationKeyAccesses ) {
+				if ( !access.matches( bindings ) ) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	/**

@@ -1,7 +1,8 @@
 package org.hibernate.dialect.sql.ast.internal;
 
+import org.hibernate.dialect.sql.ast.spi.DerivedTableRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.PostgreSQLSqlAstTranslator;
-import org.hibernate.sql.ast.spi.translation.Clause;
+import org.hibernate.dialect.sql.ast.spi.StandardDerivedTableRenderingSupport;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.sql.ast.spi.query.cte.CteMaterialization;
@@ -21,6 +22,8 @@ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 
+import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.isNullLiteral;
+
 public class SpannerPostgreSQLSqlAstTranslator<T extends JdbcOperation> extends PostgreSQLSqlAstTranslator<T> {
 
 	public SpannerPostgreSQLSqlAstTranslator(
@@ -34,15 +37,17 @@ public class SpannerPostgreSQLSqlAstTranslator<T extends JdbcOperation> extends 
 	}
 
 	@Override
+	protected DerivedTableRenderingSupport getDerivedTableRenderingSupport() {
+		return StandardDerivedTableRenderingSupport.VALUES_SELECT_UNION;
+	}
+
+	@Override
 	protected void renderDmlTargetTableExpression(NamedTableReference tableReference) {
-		appendSql(tableReference.getTableExpression());
-		registerAffectedTable(tableReference);
-		// ALWAYS render the alias for the target table since Spanner doesn't support
-		// FROM in UPDATE
-		final Clause currentClause = getClauseStack().getCurrent();
-		if ( currentClause == Clause.UPDATE || currentClause == Clause.DELETE) {
-			renderTableReferenceIdentificationVariable(tableReference);
-		}
+		appendSql( tableReference.getTableExpression() );
+		registerAffectedTable( tableReference );
+		// UPDATE needs the target alias without a FROM clause, and INSERT conflict
+		// assignments may reference existing values using the target alias.
+		renderTableReferenceIdentificationVariable( tableReference );
 	}
 
 	@Override
@@ -167,15 +172,11 @@ public class SpannerPostgreSQLSqlAstTranslator<T extends JdbcOperation> extends 
 	}
 
 	@Override
-	public void visitUnaryOperationExpression(UnaryOperation unaryOperationExpression) {
+	protected void renderUnaryOperationExpression(UnaryOperation unaryOperationExpression) {
 		// Spanner PostgreSQL doesn't support unary plus, so we just render the operand
 		if ( unaryOperationExpression.getOperator() == UnaryArithmeticOperator.UNARY_MINUS ) {
 			appendSql( UnaryArithmeticOperator.UNARY_MINUS.getOperatorChar() );
 		}
 		unaryOperationExpression.getOperand().accept( this );
-	}
-
-	private static boolean isNullLiteral(Expression expression) {
-		return expression instanceof Literal literal && literal.getLiteralValue() == null;
 	}
 }

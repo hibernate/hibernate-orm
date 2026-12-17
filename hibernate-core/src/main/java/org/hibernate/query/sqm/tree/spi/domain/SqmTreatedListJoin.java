@@ -85,7 +85,7 @@ public class SqmTreatedListJoin<O,T, S extends T> extends SqmListJoin<O,S> imple
 						wrappedPath.copy( context ),
 						treatTarget,
 						getExplicitAlias(),
-						isFetched()
+						context.copyFetchedFlag() && isFetched()
 				)
 		);
 		copyTo( path, context );

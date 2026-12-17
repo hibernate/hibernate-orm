@@ -99,6 +99,14 @@ public class BasicDotIdentifierConsumer implements DotIdentifierConsumer {
 		final var javaType =
 				creationState.getCreationContext().getJpaMetamodel()
 						.managedType( typeName ).getJavaType();
+		if ( !path.getJavaType().isAssignableFrom( javaType ) ) {
+			throw new SemanticException(
+					"Cannot treat path '" + path.toHqlString() + "' of type '" + path.getJavaType().getTypeName()
+					+ "' as '" + typeName + "': '" + typeName
+					+ "' is not a subtype of '" + path.getJavaType().getTypeName() + "'",
+					creationState instanceof SemanticQueryBuilder<?> builder ? builder.getQuery() : null
+			);
+		}
 		return javaType.asSubclass( path.getJavaType() );
 	}
 
@@ -173,7 +181,8 @@ public class BasicDotIdentifierConsumer implements DotIdentifierConsumer {
 				return literalJava;
 			}
 
-			throw new SemanticException( "Could not interpret path expression '" + pathSoFar + "'" );
+			throw new SemanticException( "Could not interpret path expression '" + pathSoFar + "'",
+					creationState instanceof SemanticQueryBuilder<?> builder ? builder.getQuery() : null );
 		}
 
 		private SemanticPathPart resolvePath(String identifier, boolean isTerminal, SqmCreationState creationState) {

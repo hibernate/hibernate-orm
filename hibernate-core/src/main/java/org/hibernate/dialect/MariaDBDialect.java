@@ -8,9 +8,10 @@ import static org.hibernate.SPI.Role.USE;
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
 
-
 import org.hibernate.dialect.type.spi.StandardDdlTypes;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
 
+import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
 import org.hibernate.dialect.jdbc.spi.MySQLServerConfiguration;
 
 import org.hibernate.dialect.type.spi.NationalizationSupport;
@@ -69,6 +70,7 @@ import org.hibernate.tool.schema.extract.internal.SequenceInformationExtractorMa
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractors;
 import org.hibernate.type.SqlTypes;
+import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.descriptor.jdbc.VarcharUUIDJdbcType;
 import org.hibernate.type.descriptor.jdbc.spi.JdbcTypeRegistry;
@@ -78,8 +80,11 @@ import java.util.Set;
 
 import static org.hibernate.exception.spi.TemplatedViolatedConstraintNameExtractor.extractUsingTemplate;
 import static org.hibernate.jdbc.spi.JdbcExceptionHelper.extractSqlState;
+import static org.hibernate.type.SqlTypes.DOUBLE;
+import static org.hibernate.type.SqlTypes.FLOAT;
 import static org.hibernate.type.SqlTypes.GEOMETRY;
 import static org.hibernate.type.SqlTypes.OTHER;
+import static org.hibernate.type.SqlTypes.REAL;
 import static org.hibernate.type.SqlTypes.UUID;
 import static org.hibernate.type.SqlTypes.VARBINARY;
 import static org.hibernate.type.StandardBasicTypes.BOOLEAN;
@@ -106,6 +111,10 @@ public class MariaDBDialect extends MySQLDialect {
 			"GEOMETRY"
 	);
 
+	private final CteSupport cteSupport = CteSupport.builder( super.getCteSupport() )
+			.placement( CteSupport.Placement.TOP_LEVEL )
+			.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
+			.build();
 	private final LockingSupport lockingSupport;
 
 	public MariaDBDialect() {
@@ -170,6 +179,16 @@ public class MariaDBDialect extends MySQLDialect {
 	}
 
 	@Override
+	protected String castType(int sqlTypeCode) {
+		return switch (sqlTypeCode) {
+			// MariaDB, contrary to MySQL, allows casting to DOUBLE/FLOAT, but without precision
+			case REAL -> "float";
+			case FLOAT, DOUBLE -> "double";
+			default -> super.castType(sqlTypeCode);
+		};
+	}
+
+	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	protected void registerColumnTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
 		super.registerColumnTypes( typeContributions, serviceRegistry );
@@ -177,6 +196,25 @@ public class MariaDBDialect extends MySQLDialect {
 		if ( getVersion().isSameOrAfter( 10, 7 ) ) {
 			ddlTypeRegistry.addDescriptor( StandardDdlTypes.simple( UUID, "uuid", this ) );
 		}
+		// Override the DdlType for FLOAT, REAL and DOUBLE to force a castTypeNamePattern, having the effect that a cast
+		// to that type then will use the parameter-less variants float/double instead of float($p),
+		// which is unsupported by MariaDB. Ideally, DdlTypeImpl wouldn't force the typeNamePattern to be used when
+		// the castTypeName is static, since it being static usually means that sized casts are not supported.
+		ddlTypeRegistry.addDescriptor(  StandardDdlTypes.builder( FLOAT, columnType( FLOAT ), this )
+				.castTypeName( castType( FLOAT ) )
+				.castTypeNamePattern( castType( FLOAT ) )
+				.narrowCastTypeName( narrowCastType( FLOAT ) )
+				.build() );
+		ddlTypeRegistry.addDescriptor(  StandardDdlTypes.builder( REAL, columnType( REAL ), this )
+				.castTypeName( castType( REAL ) )
+				.castTypeNamePattern( castType( REAL ) )
+				.narrowCastTypeName( narrowCastType( REAL ) )
+				.build() );
+		ddlTypeRegistry.addDescriptor(  StandardDdlTypes.builder( DOUBLE, columnType( DOUBLE ), this )
+				.castTypeName( castType( DOUBLE ) )
+				.castTypeNamePattern( castType( DOUBLE ) )
+				.narrowCastTypeName( narrowCastType( DOUBLE ) )
+				.build() );
 	}
 
 	@Override
@@ -230,6 +268,24 @@ public class MariaDBDialect extends MySQLDialect {
 		}
 	}
 
+	/// What has been established for MariaDB with MariaDB Connector/J.
+	///
+	/// A date or a date and time is exchanged with the driver directly, and
+	/// is qualified from the first day of the documented range of the DATE
+	/// and DATETIME types. There is no column type which denotes an instant:
+	/// an `Instant`, and the instant of an `OffsetDateTime` or `ZonedDateTime`,
+	/// is stored in a DATETIME column as its date and time at UTC, by
+	/// convention. It passes through a [java.sql.Timestamp], which stores the
+	/// date of the Julian calendar before 15 October 1582, and reads a stored
+	/// date before then as the date ten days later, so only values from 1583
+	/// are qualified. The time of an `OffsetTime` at UTC is exchanged as a
+	/// `LocalTime`.
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public TemporalPreservation getTemporalPreservation(JavaType<?> javaType, JdbcType jdbcType) {
+		return mySqlFamilyTemporalPreservation( javaType, jdbcType );
+	}
+
 	@Override
 	@SPI({ USE, IMPLEMENT })
 	public String castPattern(CastType from, CastType to) {
@@ -272,10 +328,7 @@ public class MariaDBDialect extends MySQLDialect {
 
 	@Override
 	public CteSupport getCteSupport() {
-		return CteSupport.builder( super.getCteSupport() )
-				.placement( CteSupport.Placement.TOP_LEVEL )
-				.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
-				.build();
+		return cteSupport;
 	}
 
 	@Override
@@ -302,6 +355,12 @@ public class MariaDBDialect extends MySQLDialect {
 		);
 		}
 		return ifExistsSupport;
+	}
+
+	@Override
+	public boolean supports(InsertSelectExecution execution) {
+		// The MariaDB bulk prepared statement protocol rejects INSERT ... SELECT.
+		return execution != InsertSelectExecution.BATCH && super.supports( execution );
 	}
 
 	@Override

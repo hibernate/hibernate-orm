@@ -3,7 +3,6 @@ package org.hibernate.orm.test.hql;
 import jakarta.persistence.NamedNativeStatement;
 import junit.framework.AssertionFailedError;
 import org.hibernate.QueryException;
-import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.dialect.AbstractTransactSQLDialect;
 import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.H2Dialect;
@@ -16,6 +15,7 @@ import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.FailureExpected;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -52,16 +52,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DomainModel(
 		annotatedClasses = { Farm.class, Crop.class, BulkManipulationTest.Queries.class },
 		xmlMappings = {
-				"org/hibernate/orm/test/hql/Animal.hbm.xml",
-				"org/hibernate/orm/test/hql/Vehicle.hbm.xml",
-				"org/hibernate/orm/test/hql/KeyManyToOneEntity.hbm.xml",
-				"org/hibernate/orm/test/hql/Versions.hbm.xml",
-				"org/hibernate/orm/test/hql/FooBarCopy.hbm.xml",
-				"org/hibernate/orm/test/hql/EntityWithCrazyCompositeKey.hbm.xml",
-				"org/hibernate/orm/test/hql/SimpleEntityWithAssociation.hbm.xml",
-				"org/hibernate/orm/test/hql/BooleanLiteralEntity.hbm.xml",
-				"org/hibernate/orm/test/hql/CompositeIdEntity.hbm.xml",
-				"/org/hibernate/orm/test/legacy/Multi.hbm.xml"
+				"org/hibernate/orm/test/hql/Animal.orm.xml",
+				"org/hibernate/orm/test/hql/Vehicle.orm.xml",
+				"org/hibernate/orm/test/hql/KeyManyToOneEntity.orm.xml",
+				"org/hibernate/orm/test/hql/Versions.orm.xml",
+				"org/hibernate/orm/test/hql/FooBarCopy.orm.xml",
+				"org/hibernate/orm/test/hql/EntityWithCrazyCompositeKey.orm.xml",
+				"org/hibernate/orm/test/hql/SimpleEntityWithAssociation.orm.xml",
+				"org/hibernate/orm/test/hql/BooleanLiteralEntity.orm.xml",
+				"org/hibernate/orm/test/hql/CompositeIdEntity.orm.xml",
+				"/org/hibernate/orm/test/legacy/Multi.orm.xml"
 		}
 )
 @SessionFactory
@@ -245,8 +245,6 @@ public class BulkManipulationTest {
 
 	@Test
 	@JiraKey( value = "HHH-15161")
-	@SkipForDialect(dialectClass = InformixDialect.class,
-			reason = "Informix does not allow 'union' in 'insert select'")
 	public void testInsertWithNullParamValueSetOperation(SessionFactoryScope  factoryScope) {
 		TestData data = new TestData();
 		data.prepare( factoryScope );
@@ -391,8 +389,7 @@ public class BulkManipulationTest {
 	@Test
 	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsTemporaryTableIdentity.class,
 			comment = "The use of the native generator leads to using identity which also needs to be supported on temporary tables")
-	@SkipForDialect( dialectClass = CockroachDialect.class,
-			reason = "See https://hibernate.atlassian.net/browse/HHH-19332")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-19332")
 	public void testInsertWithManyToOne(SessionFactoryScope factoryScope) {
 		// Make sure the env supports bulk inserts with generated ids...
 		Assumptions.assumeTrue( supportsBulkInsertIdGeneration( Animal.class, factoryScope ),
@@ -583,8 +580,7 @@ public class BulkManipulationTest {
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsTemporaryTableIdentity.class,
 			comment = "The use of the native generator leads to using identity which also needs to be supported on temporary tables")
-	@SkipForDialect(dialectClass = CockroachDialect.class,
-			reason = "See https://hibernate.atlassian.net/browse/HHH-19332")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-19332")
 	public void testInsertWithSelectListUsingJoins(SessionFactoryScope factoryScope) {
 		// Make sure the env supports bulk inserts with generated ids...
 		Assumptions.assumeTrue( supportsBulkInsertIdGeneration( Animal.class, factoryScope ),

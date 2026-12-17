@@ -5,8 +5,10 @@ import java.util.HashSet;
 import java.util.Set;
 
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.dialect.type.internal.DB2LocalDateTimeAsTextJdbcType;
 import org.hibernate.graph.spi.RootGraphImplementor;
 import org.hibernate.jpa.AvailableHints;
+import org.hibernate.metamodel.mapping.BasicValuedModelPart;
 
 import org.hibernate.testing.jdbc.CollectingStatementObserver;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -40,7 +42,7 @@ public class OneToManySQLRestrictionTests {
 			assertThat( statementInspector.getSqlQueries() ).hasSize( 1 );
 			assertThat( statementInspector.getSqlQueries().get( 0 ) )
 					.isEqualTo(
-							"select p1_0.id,cs1_0.parent_id,cs1_0.id,cs1_0.deleted_at " +
+							"select p1_0.id,cs1_0.parent_id,cs1_0.id," + deletedAtSelection( scope ) + " " +
 									"from Parent p1_0 " +
 									"left join Child cs1_0 " +
 									"on p1_0.id=cs1_0.parent_id " +
@@ -60,7 +62,7 @@ public class OneToManySQLRestrictionTests {
 			assertThat( statementInspector.getSqlQueries() ).hasSize( 1 );
 			assertThat( statementInspector.getSqlQueries().get( 0 ) )
 					.isEqualTo(
-							"select p1_0.id,cs1_0.parent_id,cs1_0.id,cs1_0.deleted_at " +
+							"select p1_0.id,cs1_0.parent_id,cs1_0.id," + deletedAtSelection( scope ) + " " +
 									"from Parent p1_0 " +
 									"join Child cs1_0 " +
 									"on p1_0.id=cs1_0.parent_id " +
@@ -83,13 +85,22 @@ public class OneToManySQLRestrictionTests {
 			assertThat( statementInspector.getSqlQueries() ).hasSize( 1 );
 			assertThat( statementInspector.getSqlQueries().get( 0 ) )
 					.isEqualTo(
-							"select p1_0.id,cs1_0.parent_id,cs1_0.id,cs1_0.deleted_at " +
+							"select p1_0.id,cs1_0.parent_id,cs1_0.id," + deletedAtSelection( scope ) + " " +
 									"from Parent p1_0 " +
 									"left join Child cs1_0 " +
 									"on p1_0.id=cs1_0.parent_id " +
 									"and (cs1_0.deleted_at IS NULL)"
 					);
 		} );
+	}
+
+	private static String deletedAtSelection(SessionFactoryScope scope) {
+		final var attribute = (BasicValuedModelPart) scope.getSessionFactory()
+				.getMappingMetamodel().getEntityDescriptor( Child.class )
+				.findAttributeMapping( "deletedAt" );
+		return attribute.getJdbcMapping().getJdbcType() instanceof DB2LocalDateTimeAsTextJdbcType
+				? "varchar_format(cs1_0.deleted_at,'YYYY-MM-DD HH24:MI:SS.FF9')"
+				: "cs1_0.deleted_at";
 	}
 
 	@Entity(name = "Parent")

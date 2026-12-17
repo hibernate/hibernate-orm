@@ -3,6 +3,7 @@ package org.hibernate.sql.results.graph.instantiation.internal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import org.hibernate.sql.results.graph.DomainResultAssembler;
 import org.hibernate.sql.results.graph.Initializer;
@@ -54,6 +55,14 @@ public class DynamicInstantiationAssemblerListImpl implements DomainResultAssemb
 	public <X> void forEachResultAssembler(BiConsumer<Initializer<?>, X> consumer, X arg) {
 		for ( var argumentReader : argumentReaders ) {
 			argumentReader.forEachResultAssembler( consumer, arg );
+		}
+	}
+
+	@Override
+	public void forEachSelectedValueAssembler(Consumer<DomainResultAssembler<?>> consumer) {
+		// the instantiation is a new object for each row
+		for ( var argumentReader : argumentReaders ) {
+			argumentReader.forEachSelectedValueAssembler( consumer );
 		}
 	}
 }

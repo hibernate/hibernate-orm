@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!DOCTYPE hibernate-mapping PUBLIC
+	"-//Hibernate/Hibernate Mapping DTD 3.0//EN"
+	"http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+
+<hibernate-mapping package="org.hibernate.orm.test.map.orderby">
+
+	<class name="Owner" table="map_order_owner">
+		<id name="id"/>
+		<map name="values" table="map_order_values" order-by="val desc">
+			<key column="owner_id"/>
+			<map-key column="map_key" type="string"/>
+			<element column="val" type="string"/>
+		</map>
+	</class>
+
+</hibernate-mapping>

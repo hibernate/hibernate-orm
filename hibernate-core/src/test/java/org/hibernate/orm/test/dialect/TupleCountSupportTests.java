@@ -21,7 +21,6 @@ import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.query.spi.QueryEngine;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
-import org.hibernate.spi.Stack;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.expression.Distinct;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -31,7 +30,7 @@ import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
-import org.hibernate.sql.spi.StringBuilderSqlAppender;
+import org.hibernate.sql.spi.StringBuilderDialectSqlAppender;
 import org.hibernate.type.spi.TypeConfiguration;
 
 import org.junit.jupiter.api.Test;
@@ -180,17 +179,19 @@ public class TupleCountSupportTests {
 		final SqlTuple tuple = new SqlTuple( List.of( first, second ), null );
 		final SqlAstNode argument = distinct ? new Distinct( tuple ) : tuple;
 		final Predicate filter = filtered ? mock( Predicate.class ) : null;
-		final StringBuilderSqlAppender appender = new StringBuilderSqlAppender();
+		final StringBuilderDialectSqlAppender appender = new StringBuilderDialectSqlAppender( dialect );
 
 		final SqlAstTranslator<?> translator = mock( SqlAstTranslator.class );
-		final Stack<Clause> clauseStack = mock( Stack.class );
 		final SessionFactoryImplementor sessionFactory = mock( SessionFactoryImplementor.class );
 		final JdbcServices jdbcServices = mock( JdbcServices.class );
 		final QueryEngine queryEngine = mock( QueryEngine.class );
 		final SqmFunctionRegistry functionRegistry = new SqmFunctionRegistry();
 		functionRegistry.patternDescriptorBuilder( "chr", "chr(?1)" ).setExactArgumentCount( 1 ).register();
 		when( translator.getSessionFactory() ).thenReturn( sessionFactory );
-		when( translator.getCurrentClauseStack() ).thenReturn( clauseStack );
+		doAnswer( invocation -> {
+			invocation.<Runnable>getArgument( 1 ).run();
+			return null;
+		} ).when( translator ).withClause( any( Clause.class ), any( Runnable.class ) );
 		when( sessionFactory.getJdbcServices() ).thenReturn( jdbcServices );
 		when( jdbcServices.getDialect() ).thenReturn( dialect );
 		when( sessionFactory.getQueryEngine() ).thenReturn( queryEngine );

@@ -85,14 +85,17 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 	private final Map<QualifiedTableName, TableInformation> referencedTables = new HashMap<>();
 
 	/**
-	 * The existing indexes and foreign keys of the table being validated against which
-	 * validation of the mapped objects has reported a mismatch, so that validation of the
-	 * unmapped objects does not report them again.
+	 * Shared by the protected validation methods only while checking a table for
+	 * unmapped objects. A database object is accounted for if it matched a mapping
+	 * or was the subject of a mismatch diagnostic.
 	 */
-	private final Set<IndexInformation> reportedIndexes =
-			Collections.newSetFromMap( new IdentityHashMap<>() );
-	private final Set<ForeignKeyInformation> reportedForeignKeys =
-			Collections.newSetFromMap( new IdentityHashMap<>() );
+	private TableValidation tableValidation;
+
+	private static final class TableValidation {
+		final Set<IndexInformation> accountedIndexes = Collections.newSetFromMap( new IdentityHashMap<>() );
+		final Set<ForeignKeyInformation> accountedForeignKeys = Collections.newSetFromMap( new IdentityHashMap<>() );
+		final Set<ForeignKey> checkedForeignKeys = Collections.newSetFromMap( new IdentityHashMap<>() );
+	}
 
 	public AbstractSchemaValidator(
 			HibernateSchemaManagementTool tool,
@@ -159,8 +162,6 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			unmappedObjectValidation = false;
 			this.databaseInformation = null;
 			referencedTables.clear();
-			reportedIndexes.clear();
-			reportedForeignKeys.clear();
 		}
 	}
 
@@ -216,8 +217,6 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			Metadata metadata,
 			ExecutionOptions options,
 			Dialect dialect) {
-		reportedIndexes.clear();
-		reportedForeignKeys.clear();
 		if ( tableInformation == null ) {
 			reportProblem(
 					String.format(
@@ -253,6 +252,22 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			}
 		}
 
+		tableValidation = unmappedObjectValidation ? new TableValidation() : null;
+		try {
+			validateConstraints( table, tableInformation, metadata, options, dialect );
+		}
+		finally {
+			tableValidation = null;
+		}
+	}
+
+	private void validateConstraints(
+			Table table,
+			TableInformation tableInformation,
+			Metadata metadata,
+			ExecutionOptions options,
+			Dialect dialect
+	) {
 		if ( isPhysicalTable( table, tableInformation ) ) {
 			if ( primaryKeyValidation ) {
 				validatePrimaryKey( table, tableInformation );
@@ -388,8 +403,8 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		}
 		for ( var foreignKey : table.getForeignKeyCollection() ) {
 			if ( isForeignKeyValidated( foreignKey )
-					&& isValidatedForeignKey( foreignKey )
-					&& !hasMatchingForeignKey( foreignKey, tableInformation ) ) {
+					&& isPhysicalForeignKey( foreignKey )
+					&& !matchForeignKey( foreignKey, tableInformation, tableValidation ) ) {
 				final var namedForeignKey = foreignKey.getName() == null
 						? null
 						: tableInformation.getForeignKey( toIdentifier( foreignKey.getName() ) );
@@ -406,7 +421,9 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 					);
 				}
 				else {
-					reportedForeignKeys.add( namedForeignKey );
+					if ( tableValidation != null ) {
+						tableValidation.accountedForeignKeys.add( namedForeignKey );
+					}
 					reportProblem(
 							String.format(
 									"Schema validation: wrong definition of foreign key [%s] in table [%s]; " +
@@ -438,7 +455,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 	 * Whether a mapped foreign key is expected to exist in the database: a view, which
 	 * has no foreign keys, can neither reference another table nor be referenced.
 	 */
-	private boolean isValidatedForeignKey(ForeignKey foreignKey) {
+	private boolean isPhysicalForeignKey(ForeignKey foreignKey) {
 		if ( !foreignKey.isPhysicalConstraint()
 				|| !foreignKey.isCreationEnabled()
 				|| foreignKey.getColumns().isEmpty() ) {
@@ -452,56 +469,62 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		return referencedTableInformation == null || referencedTableInformation.isPhysicalTable();
 	}
 
-	private boolean hasMatchingForeignKey(ForeignKey foreignKey, TableInformation tableInformation) {
-		for ( var foreignKeyInformation : tableInformation.getForeignKeys() ) {
-			if ( matches( foreignKey, foreignKeyInformation, tableInformation ) ) {
-				return true;
+	/**
+	 * Match foreign keys regardless of constraint name. Each source column must
+	 * reference the same target column in the same catalog, schema, and table.
+	 * Resolve mapped columns through their table metadata and compare the exact
+	 * database names to distinguish quoted columns that differ only in case.
+	 * When checking for unmapped objects, retain every matching foreign key.
+	 */
+	private boolean matchForeignKey(
+			ForeignKey foreignKey,
+			TableInformation tableInformation,
+			TableValidation validation
+	) {
+		if ( validation != null ) {
+			validation.checkedForeignKeys.add( foreignKey );
+		}
+		final var target = referencedTableInformation( foreignKey );
+		if ( target == null ) {
+			return false;
+		}
+		final var references = resolvedColumnReferences( foreignKey, tableInformation, target );
+		if ( references == null ) {
+			return false;
+		}
+		final var expected = new HashSet<>( references );
+		boolean matched = false;
+		for ( var existing : tableInformation.getForeignKeys() ) {
+			if ( matches( existing, target.getName(), expected, references.size() ) ) {
+				if ( validation == null ) {
+					return true;
+				}
+				validation.accountedForeignKeys.add( existing );
+				matched = true;
 			}
 		}
-		return false;
+		return matched;
 	}
 
-	/**
-	 * Whether the existing foreign key has the definition of the mapped foreign key: each
-	 * of the same columns references the same column of the same table, in the same catalog
-	 * and schema. Its name does not matter, so that a foreign key named like the mapped one,
-	 * but defined differently, does not match. The mapped columns are resolved like the
-	 * columns of their tables, so that distinct quoted columns differing only in case are
-	 * not conflated.
-	 */
-	private boolean matches(
-			ForeignKey foreignKey,
-			ForeignKeyInformation foreignKeyInformation,
-			TableInformation tableInformation) {
-		final var referencedTableInformation = referencedTableInformation( foreignKey );
-		if ( referencedTableInformation == null ) {
-			// the referenced table does not exist, so no foreign key can reference it
-			return false;
-		}
-		final var expectedReferences =
-				resolvedColumnReferences( foreignKey, tableInformation, referencedTableInformation );
-		if ( expectedReferences == null ) {
-			// a mapped column is missing from its table
-			return false;
-		}
-		final var existingReferences = new HashSet<ColumnReference>();
-		var count = 0;
-		for ( var mapping : foreignKeyInformation.getColumnReferenceMappings() ) {
-			final var referencingColumn = mapping.getReferencingColumnMetadata();
-			final var referencedColumn = mapping.getReferencedColumnMetadata();
-			if ( referencingColumn == null || referencedColumn == null
-					|| !referencedTableInformation.getName()
-							.equals( referencedColumn.getContainingTableInformation().getName() ) ) {
+	private static boolean matches(
+			ForeignKeyInformation foreignKey,
+			QualifiedTableName target,
+			Set<ColumnReference> expected,
+			int columnCount
+	) {
+		final var references = new HashSet<ColumnReference>();
+		int count = 0;
+		for ( var mapping : foreignKey.getColumnReferenceMappings() ) {
+			final var sourceColumn = mapping.getReferencingColumnMetadata();
+			final var targetColumn = mapping.getReferencedColumnMetadata();
+			if ( sourceColumn == null || targetColumn == null
+					|| !target.equals( targetColumn.getContainingTableInformation().getName() ) ) {
 				return false;
 			}
-			existingReferences.add( new ColumnReference(
-					columnName( referencingColumn ),
-					columnName( referencedColumn )
-			) );
+			references.add( new ColumnReference( columnName( sourceColumn ), columnName( targetColumn ) ) );
 			count++;
 		}
-		return count == expectedReferences.size()
-			&& existingReferences.equals( new HashSet<>( expectedReferences ) );
+		return count == columnCount && references.equals( expected );
 	}
 
 	/**
@@ -529,10 +552,8 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		}
 		final var references = new ArrayList<ColumnReference>( columns.size() );
 		for ( int i = 0; i < columns.size(); i++ ) {
-			final String referencingColumn =
-					columnName( tableInformation.getColumn( toIdentifier( columns.get( i ).getQuotedName() ) ) );
-			final String referencedColumn = columnName( referencedTableInformation.getColumn(
-					toIdentifier( referencedColumns.get( i ).getQuotedName() ) ) );
+			final var referencingColumn = mappedColumnName( columns.get( i ), tableInformation );
+			final var referencedColumn = mappedColumnName( referencedColumns.get( i ), referencedTableInformation );
 			if ( referencingColumn == null || referencedColumn == null ) {
 				return null;
 			}
@@ -629,78 +650,56 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 
 	/**
 	 * Report indexes and unique constraints which exist in the database table, but are
-	 * not mapped. An index is considered mapped if it has the name and the definition of
-	 * a mapped index or unique key, or if it covers the same columns as a mapped index,
-	 * unique key, primary key, or foreign key, since databases often create such indexes
-	 * implicitly. An index with the name of a mapped one, but another definition, is
-	 * unexpected unless validation of the mapped index or unique key has reported it
-	 * already, since another index may back the mapped one.
+	 * not mapped. Skip objects already matched or reported and allow indexes created
+	 * implicitly for mapped constraints. For an expression index, use the name to
+	 * locate a candidate and compare its definition with {@link #compareIndex}.
 	 */
 	protected void validateUnexpectedIndexes(
 			Table table,
 			TableInformation tableInformation,
 			Metadata metadata,
 			ExecutionOptions options) {
-		final var database = metadata.getDatabase();
-		final var namedIndexes = Collections.newSetFromMap( new IdentityHashMap<IndexInformation, Boolean>() );
-		namedIndexes.addAll( reportedIndexes );
-		// column lists covered by mapped objects which are unique, and by any mapped objects
-		final var uniqueColumnLists = new HashSet<List<String>>();
-		final var mappedColumnLists = new HashSet<List<String>>();
+		final var validation = tableValidation == null ? new TableValidation() : tableValidation;
+		// implicitly created indexes may list the mapped columns in a different order
+		final var uniqueColumnSets = new HashSet<List<String>>();
+		final var mappedColumnSets = new HashSet<List<String>>();
 		for ( var index : table.getIndexes().values() ) {
-			final var namedIndex = tableInformation.getIndex( database.toIdentifier( index.getName() ) );
-			if ( namedIndex != null && hasDefinition( index, namedIndex, tableInformation ) ) {
-				namedIndexes.add( namedIndex );
+			if ( index.getSelectables().stream().anyMatch( Selectable::isFormula ) ) {
+				// check the named index if validation of the mapped index skipped it
+				final var named = tableInformation.getIndex( metadata.getDatabase().toIdentifier( index.getName() ) );
+				if ( named != null && !validation.accountedIndexes.contains( named )
+						&& compareIndex( index, named, tableInformation, true ) == IndexMatch.MATCH ) {
+					validation.accountedIndexes.add( named );
+				}
 			}
-			final var columns = new ArrayList<String>();
-			for ( var selectable : index.getSelectables() ) {
-				columns.add( selectable instanceof Column column
-						? columnName( tableInformation.getColumn( toIdentifier( column.getQuotedName() ) ) )
-						: selectable.getText() );
-			}
-			mappedColumnLists.add( columns );
-			if ( index.isUnique() ) {
-				uniqueColumnLists.add( columns );
+			else {
+				final var columns = columnNames( index.getSelectables(), tableInformation );
+				final var columnSets = index.isUnique() ? uniqueColumnSets : mappedColumnSets;
+				columnSets.add( sorted( columns ) );
 			}
 		}
 		for ( var uniqueKey : table.getUniqueKeys().values() ) {
-			final var columnNames = columnNames( uniqueKey.getColumns(), tableInformation );
-			addIfBacksUniqueKey(
-					namedIndexes,
-					tableInformation.getIndex( database.toIdentifier( uniqueKey.getName() ) ),
-					columnNames
-			);
-			uniqueColumnLists.add( columnNames );
+			uniqueColumnSets.add( sorted( columnNames( uniqueKey.getColumns(), tableInformation ) ) );
 		}
 		for ( var column : table.getColumns() ) {
 			// single-column unique keys are not added to the table as UniqueKeys
 			if ( column.isUnique() ) {
-				final var columnNames = columnNames( List.of( column ), tableInformation );
-				if ( column.getUniqueKeyName() != null ) {
-					addIfBacksUniqueKey(
-							namedIndexes,
-							tableInformation.getIndex( database.toIdentifier( column.getUniqueKeyName() ) ),
-							columnNames
-					);
-				}
-				uniqueColumnLists.add( columnNames );
+				uniqueColumnSets.add( columnNames( List.of( column ), tableInformation ) );
 			}
 		}
 		final var primaryKey = table.getPrimaryKey();
 		if ( primaryKey != null ) {
-			uniqueColumnLists.add( columnNames( primaryKey.getColumns(), tableInformation ) );
+			uniqueColumnSets.add( sorted( columnNames( primaryKey.getColumns(), tableInformation ) ) );
 		}
 		for ( var foreignKey : table.getForeignKeyCollection() ) {
-			mappedColumnLists.add( columnNames( foreignKey.getColumns(), tableInformation ) );
+			mappedColumnSets.add( sorted( columnNames( foreignKey.getColumns(), tableInformation ) ) );
 		}
-		mappedColumnLists.addAll( uniqueColumnLists );
-		// an implicitly created index may list the same columns in a different order
-		final var uniqueColumnSets = sortedLists( uniqueColumnLists );
-		final var mappedColumnSets = sortedLists( mappedColumnLists );
+		mappedColumnSets.addAll( uniqueColumnSets );
 
 		for ( var existingIndex : tableInformation.getIndexes() ) {
-			if ( !namedIndexes.contains( existingIndex ) ) {
+			if ( !validation.accountedIndexes.contains( existingIndex ) ) {
 				final var existingColumns = indexedColumnNames( existingIndex );
+				final var sortedColumns = sorted( existingColumns );
 				if ( existingColumns.contains( null ) ) {
 					// the JDBC metadata of an index on an expression names no column for the
 					// expression, so its columns cannot be compared with those of a mapped object
@@ -712,7 +711,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 							)
 					);
 				}
-				else if ( !mappedColumnSets.contains( sorted( existingColumns ) ) ) {
+				else if ( !mappedColumnSets.contains( sortedColumns ) ) {
 					reportProblem(
 							String.format(
 									"Schema validation: unexpected index [%s] on columns %s in table [%s]",
@@ -723,7 +722,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 					);
 				}
 				else if ( Boolean.TRUE.equals( existingIndex.isUnique() )
-						&& !uniqueColumnSets.contains( sorted( existingColumns ) ) ) {
+						&& !uniqueColumnSets.contains( sortedColumns ) ) {
 					reportProblem(
 							String.format(
 									"Schema validation: unexpected unique index [%s] on columns %s in table [%s]",
@@ -744,19 +743,15 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		if ( !dialect.getForeignKeySupport().supportsAlterTableConstraints() ) {
 			return;
 		}
-		for ( var existingForeignKey : tableInformation.getForeignKeys() ) {
-			// a foreign key with the name of a mapped foreign key, but another definition,
-			// is unexpected unless foreign key validation has reported it already, since
-			// another foreign key may have the mapped definition
-			var mapped = reportedForeignKeys.contains( existingForeignKey );
-			for ( var foreignKey : table.getForeignKeyCollection() ) {
-				if ( mapped ) {
-					break;
-				}
-				mapped = isValidatedForeignKey( foreignKey )
-						&& matches( foreignKey, existingForeignKey, tableInformation );
+		final var validation = tableValidation == null ? new TableValidation() : tableValidation;
+		// foreign keys excluded by "none" or "named" can still explain an existing constraint
+		for ( var foreignKey : table.getForeignKeyCollection() ) {
+			if ( !validation.checkedForeignKeys.contains( foreignKey ) && isPhysicalForeignKey( foreignKey ) ) {
+				matchForeignKey( foreignKey, tableInformation, validation );
 			}
-			if ( !mapped ) {
+		}
+		for ( var existingForeignKey : tableInformation.getForeignKeys() ) {
+			if ( !validation.accountedForeignKeys.contains( existingForeignKey ) ) {
 				final var existingColumns = new ArrayList<String>();
 				String referencedTable = null;
 				for ( var mapping : existingForeignKey.getColumnReferenceMappings() ) {
@@ -793,29 +788,30 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 	}
 
 	/**
-	 * Whether the table has an index backing a unique key with the given columns.
+	 * Find an index backing a unique key with the given columns.
 	 * Since some databases name the index differently than the constraint, any
 	 * index of the table is a candidate, whatever its name. But only the index
 	 * with the name of the unique key is assumed to be unique when its uniqueness
 	 * is unknown: an index matched by its columns alone must be known to be unique.
 	 */
-	private static boolean hasBackingIndex(
+	private static IndexInformation findBackingIndex(
 			TableInformation tableInformation,
 			IndexInformation namedIndex,
-			List<String> columnNames) {
+			List<String> columnNames
+	) {
 		if ( columnNames.contains( null ) ) {
 			// a mapped column is missing from the table
-			return false;
+			return null;
 		}
 		if ( namedIndex != null && backsUniqueKey( namedIndex, columnNames, false ) ) {
-			return true;
+			return namedIndex;
 		}
 		for ( var index : tableInformation.getIndexes() ) {
 			if ( index != namedIndex && backsUniqueKey( index, columnNames, true ) ) {
-				return true;
+				return index;
 			}
 		}
-		return false;
+		return null;
 	}
 
 	/**
@@ -863,67 +859,66 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 	}
 
 	/**
-	 * The names of the mapped columns in the database, or {@code null} for a
-	 * column missing from the table. A mapped column is resolved like the
-	 * columns of the table, as in {@link #isIndexedColumn}.
+	 * Resolve mapped columns through table metadata to preserve the database's
+	 * folding and quoting rules. A missing column has no database name.
 	 */
-	private static List<String> columnNames(List<Column> columns, TableInformation tableInformation) {
-		final var columnNames = new ArrayList<String>();
+	private static String mappedColumnName(Selectable selectable, TableInformation tableInformation) {
+		return selectable instanceof Column column
+				? columnName( tableInformation.getColumn( toIdentifier( column.getQuotedName() ) ) )
+				: selectable.getText();
+	}
+
+	private static List<String> columnNames(
+			List<? extends Selectable> columns,
+			TableInformation tableInformation
+	) {
+		final var names = new ArrayList<String>( columns.size() );
 		for ( var column : columns ) {
-			columnNames.add( columnName( tableInformation.getColumn( toIdentifier( column.getQuotedName() ) ) ) );
+			names.add( mappedColumnName( column, tableInformation ) );
 		}
-		return columnNames;
+		return names;
 	}
 
 	private static String columnName(ColumnInformation columnInformation) {
 		return columnInformation == null ? null : columnInformation.getColumnIdentifier().getText();
 	}
 
+	private enum IndexMatch {
+		MATCH, DIFFERENT_COLUMNS, DIFFERENT_UNIQUENESS
+	}
+
 	/**
-	 * Whether the existing index has the definition of the mapped index: the same
-	 * columns in the same order, and the same uniqueness, if known. An expression
-	 * cannot be compared, since the JDBC metadata of an index names no column for it,
-	 * so an expression of the mapped index matches any expression of the existing one.
+	 * Compare columns in index order and check uniqueness when known. When checking
+	 * for unmapped indexes, a missing JDBC column name may stand for an expression
+	 * at the same position in the mapping. This cannot verify the expression itself.
 	 */
-	private static boolean hasDefinition(
+	private static IndexMatch compareIndex(
 			Index index,
-			IndexInformation indexInformation,
-			TableInformation tableInformation) {
+			IndexInformation existing,
+			TableInformation tableInformation,
+			boolean allowUnknownExpressions
+	) {
 		final var selectables = index.getSelectables();
-		final var indexedColumns = indexInformation.getIndexedColumns();
-		if ( selectables.size() != indexedColumns.size() ) {
-			return false;
+		final var columns = existing.getIndexedColumns();
+		if ( selectables.size() != columns.size() ) {
+			return IndexMatch.DIFFERENT_COLUMNS;
 		}
 		for ( int i = 0; i < selectables.size(); i++ ) {
 			final var selectable = selectables.get( i );
-			final var indexedColumn = indexedColumns.get( i );
-			final boolean expression = !( selectable instanceof Column ) && indexedColumn == null;
-			if ( !expression && !isIndexedColumn( selectable, indexedColumn, tableInformation ) ) {
-				return false;
+			final var column = columns.get( i );
+			if ( allowUnknownExpressions && selectable.isFormula() && column == null ) {
+				continue;
+			}
+			if ( column == null
+					|| !columnName( column ).equals( mappedColumnName( selectable, tableInformation ) ) ) {
+				return IndexMatch.DIFFERENT_COLUMNS;
 			}
 		}
-		final Boolean unique = indexInformation.isUnique();
-		return unique == null || unique == index.isUnique();
-	}
-
-	/**
-	 * Add the existing index with the name of a mapped unique key, if it backs the
-	 * unique key.
-	 */
-	private static void addIfBacksUniqueKey(
-			Set<IndexInformation> indexes,
-			IndexInformation namedIndex,
-			List<String> columnNames) {
-		if ( namedIndex != null && !columnNames.contains( null )
-				&& backsUniqueKey( namedIndex, sorted( columnNames ), false ) ) {
-			indexes.add( namedIndex );
+		final var unique = existing.isUnique();
+		if ( unique != null && unique != index.isUnique() ) {
+			return IndexMatch.DIFFERENT_UNIQUENESS;
 		}
-	}
-
-	private static <T> void addIfNotNull(Set<T> set, T element) {
-		if ( element != null ) {
-			set.add( element );
-		}
+		return IndexMatch.MATCH;
 	}
 
 	/**
@@ -944,14 +939,6 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		final var sorted = new ArrayList<>( columnNames );
 		sorted.sort( Comparator.nullsFirst( Comparator.naturalOrder() ) );
 		return sorted;
-	}
-
-	private static Set<List<String>> sortedLists(Set<List<String>> columnLists) {
-		final var sortedLists = new HashSet<List<String>>();
-		for ( var columnList : columnLists ) {
-			sortedLists.add( sorted( columnList ) );
-		}
-		return sortedLists;
 	}
 
 	private ConstraintValidationType constraintValidationType(String settingName, ExecutionOptions options) {
@@ -991,24 +978,8 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				return;
 			}
 
-			var indicesMatch = true;
-			assert index.getSelectables().size() == index.getColumnSpan();
-			if ( index.getColumnSpan() != indexInformation.getIndexedColumns().size() ) {
-				indicesMatch = false;
-			}
-			else {
-				for ( int i = 0; i < index.getSelectables().size(); i++ ) {
-					final Selectable column = index.getSelectables().get( i );
-					final ColumnInformation columnInfo = indexInformation.getIndexedColumns().get( i );
-					if ( !isIndexedColumn( column, columnInfo, tableInformation ) ) {
-						indicesMatch = false;
-						break;
-					}
-				}
-			}
-
-			if ( !indicesMatch ) {
-				reportedIndexes.add( indexInformation );
+			final var match = compareIndex( index, indexInformation, tableInformation, false );
+			if ( match == IndexMatch.DIFFERENT_COLUMNS ) {
 				reportProblem(
 						String.format(
 								ROOT,
@@ -1018,8 +989,8 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 						)
 				);
 			}
-			else if ( hasWrongUniqueness( index.isUnique(), indexInformation ) ) {
-				reportedIndexes.add( indexInformation );
+			// report extra uniqueness only when checking for unmapped objects
+			else if ( match == IndexMatch.DIFFERENT_UNIQUENESS && ( index.isUnique() || unmappedObjectValidation ) ) {
 				reportProblem(
 						String.format(
 								ROOT,
@@ -1031,21 +1002,13 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 						)
 				);
 			}
+			accountForIndex( indexInformation );
 		} );
 	}
 
-	/**
-	 * Whether the uniqueness of an existing index differs from the mapped uniqueness.
-	 * A missing unique constraint is always reported; an unmapped one only if
-	 * {@value org.hibernate.cfg.SchemaToolingSettings#UNMAPPED_OBJECT_VALIDATION} is enabled.
-	 */
-	private boolean hasWrongUniqueness(boolean expectedUnique, IndexInformation indexInformation) {
-		final Boolean existingUnique = indexInformation.isUnique();
-		if ( existingUnique == null || existingUnique == expectedUnique ) {
-			return false;
-		}
-		else {
-			return expectedUnique || unmappedObjectValidation;
+	private void accountForIndex(IndexInformation index) {
+		if ( tableValidation != null && index != null ) {
+			tableValidation.accountedIndexes.add( index );
 		}
 	}
 
@@ -1070,7 +1033,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			final var name = metadata.getDatabase().toIdentifier( rawName );
 			final var unknownColumns = unknownColumnNames( table, uk.getColumns() );
 			if ( !unknownColumns.isEmpty() ) {
-				addIfNotNull( reportedIndexes, tableInformation.getIndex( name ) );
+				// a mapping error leaves any same-named database index unaccounted for
 				reportProblem(
 						String.format(
 								ROOT,
@@ -1089,8 +1052,12 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			assert uk.getColumns().size() == uk.getColumnSpan();
 			final var columnNames = sorted( columnNames( uk.getColumns(), tableInformation ) );
 			final var namedIndex = tableInformation.getIndex( name );
-			if ( !hasBackingIndex( tableInformation, namedIndex, columnNames ) ) {
-				addIfNotNull( reportedIndexes, namedIndex );
+			final var backingIndex = findBackingIndex( tableInformation, namedIndex, columnNames );
+			if ( backingIndex != null ) {
+				accountForIndex( backingIndex );
+			}
+			else {
+				accountForIndex( namedIndex );
 				reportProblem(
 						uniqueKeyMismatch(
 								namedIndex,
@@ -1101,30 +1068,6 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				);
 			}
 		} );
-	}
-
-	/**
-	 * Whether the indexed column is the mapped column. The mapped column is
-	 * resolved like the columns of the table, so that its name may be case-folded
-	 * by the database, unless it is quoted and the table has a column with exactly
-	 * that name.
-	 */
-	private static boolean isIndexedColumn(
-			Selectable selectable,
-			ColumnInformation indexedColumn,
-			TableInformation tableInformation) {
-		if ( indexedColumn == null ) {
-			return false;
-		}
-		final String indexedColumnName = indexedColumn.getColumnIdentifier().getText();
-		if ( selectable instanceof Column column ) {
-			final var mappedColumn = tableInformation.getColumn( toIdentifier( column.getQuotedName() ) );
-			return mappedColumn != null
-				&& mappedColumn.getColumnIdentifier().getText().equals( indexedColumnName );
-		}
-		else {
-			return selectable.getText().equals( indexedColumnName );
-		}
 	}
 
 	protected void validateSequence(Sequence sequence, SequenceInformation sequenceInformation) {

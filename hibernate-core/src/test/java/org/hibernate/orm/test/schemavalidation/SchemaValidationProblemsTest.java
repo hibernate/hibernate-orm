@@ -15,16 +15,19 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.dialect.DB2Dialect;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.HSQLDialect;
+import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
@@ -54,7 +57,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -106,6 +111,10 @@ public class SchemaValidationProblemsTest {
 	private Metadata quotedOwnerLowerOnlyModel;
 	private Metadata unconstrainedProbeModel;
 	private Metadata constrainedProbeModel;
+	private Metadata indexedProbeModel;
+	private Metadata uniqueCodeProbeModel;
+	private Metadata expressionProbeModel;
+	private Metadata probeWithUnknownColumnModel;
 
 	public SchemaValidationProblemsTest(JdbcMetadataAccessStrategy strategy) {
 		this.strategy = strategy;
@@ -187,6 +196,18 @@ public class SchemaValidationProblemsTest {
 				.buildMetadata();
 		constrainedProbeModel = new MetadataSources( registry )
 				.addAnnotatedClass( ConstrainedProbe.class )
+				.buildMetadata();
+		indexedProbeModel = new MetadataSources( registry )
+				.addAnnotatedClass( IndexedProbe.class )
+				.buildMetadata();
+		uniqueCodeProbeModel = new MetadataSources( registry )
+				.addAnnotatedClass( UniqueCodeProbe.class )
+				.buildMetadata();
+		expressionProbeModel = new MetadataSources( registry )
+				.addAnnotatedClass( ExpressionProbe.class )
+				.buildMetadata();
+		probeWithUnknownColumnModel = new MetadataSources( registry )
+				.addAnnotatedClass( ProbeWithUnknownColumn.class )
 				.buildMetadata();
 		dropAll( registry );
 		perform( Action.CREATE_ONLY, existingModel, registry, false );
@@ -529,6 +550,30 @@ public class SchemaValidationProblemsTest {
 		}
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "fsv_probe_uk", "fsv_unrelated" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsUnexpectedIndexDespiteUnknownColumn(String indexName, ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, unconstrainedProbeModel, registry, false );
+		execute( registry, "create unique index " + indexName + " on fsv_probe (tag)" );
+		for ( var mode : List.of( "none", "named", "all" ) ) {
+			final var problems = unmappedObjectProblems(
+					registry,
+					probeWithUnknownColumnModel,
+					UNIQUE_KEY_VALIDATION,
+					mode,
+					""
+			);
+			assertThat( problems ).as( "with %s unique key validation", mode )
+					.hasSize( mode.equals( "none" ) ? 1 : 2 )
+					.anyMatch( p -> p.contains( "unexpected index [" + indexName + "]" ) );
+			if ( !mode.equals( "none" ) ) {
+				assertThat( problems ).anyMatch( p -> p.contains( "refers to columns [missing_code]" ) );
+			}
+		}
+	}
+
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
 	void validationPassesForEntityMappedToView(ServiceRegistryScope scope) {
@@ -718,6 +763,104 @@ public class SchemaValidationProblemsTest {
 				.singleElement()
 				.satisfies( p -> assertThat( p ).contains(
 						"unexpected column [Code] in table [fsv_quoted_owner]" ) );
+	}
+
+	/// Run on databases verified to retain both constraints. Others may reject the
+	/// second constraint or ignore it as a duplicate, as Db2 does with SQL0541W.
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialect(H2Dialect.class)
+	@RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
+	@RequiresDialect(value = PostgreSQLDialect.class, matchSubTypes = false)
+	void validationAcceptsEquivalentForeignKeysWithDifferentNames(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
+		execute(
+				registry,
+				"alter table fsv_fk_item add constraint fsv_fk_first foreign key (owner_id) references fsv_fk_owner (id)",
+				"alter table fsv_fk_item add constraint fsv_fk_second foreign key (owner_id) references fsv_fk_owner (id)"
+		);
+		// verify that the metadata exposes both keys before matching them against a single mapping
+		final var unexpected = unmappedObjectProblems(
+				registry,
+				unconstrainedItemModel,
+				FOREIGN_KEY_VALIDATION,
+				"none",
+				"unexpected foreign key"
+		);
+		assertThat( unexpected ).hasSize( 2 )
+				.anyMatch( p -> p.contains( "[fsv_fk_first]" ) )
+				.anyMatch( p -> p.contains( "[fsv_fk_second]" ) );
+		for ( var mode : List.of( "none", "named", "all" ) ) {
+			assertThat( unmappedObjectProblems( registry, constrainedItemModel, FOREIGN_KEY_VALIDATION, mode, "foreign key" ) )
+					.as( "with %s foreign key validation", mode )
+					.isEmpty();
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsIndexWithMappedNameButOtherColumnsOnce(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, unconstrainedProbeModel, registry, false );
+		execute(
+				registry,
+				"create index fsv_probe_other on fsv_probe (code)",
+				"create index fsv_probe_idx on fsv_probe (tag)"
+		);
+		// an explicitly mapped index is looked up by name, unlike a unique key's backing index
+		for ( var mode : List.of( "none", "named", "all" ) ) {
+			final var expected = mode.equals( "none" )
+					? "unexpected index [fsv_probe_idx] on columns [tag]"
+					: "index mismatch - `fsv_probe_idx`";
+			assertThat( unmappedObjectProblems( registry, indexedProbeModel, INDEX_VALIDATION, mode, "" ) )
+					.as( "with %s index validation", mode )
+					.singleElement()
+					.satisfies( p -> assertThat( p ).contains( expected ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsIndexWithUniqueColumnKeyName(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, unconstrainedProbeModel, registry, false );
+		// @Column(unique = true) stores the generated key name on the column itself
+		final var name = uniqueCodeProbeModel.getEntityBinding( UniqueCodeProbe.class.getName() )
+				.getTable().getColumn( Identifier.toIdentifier( "code" ) ).getUniqueKeyName();
+		assertThat( name ).isNotBlank();
+		execute(
+				registry,
+				"create unique index fsv_probe_code on fsv_probe (code)",
+				"create unique index " + name + " on fsv_probe (tag)"
+		);
+		assertThat( unmappedObjectProblems( registry, uniqueCodeProbeModel, UNIQUE_KEY_VALIDATION, "none", "" ) )
+				.singleElement()
+				.satisfies( p -> assertThat( p ).contains(
+						"unexpected index [" + name.toLowerCase( Locale.ROOT ) + "] on columns [tag]"
+				) );
+	}
+
+	/// Exercise unmapped-object validation in isolation. JDBC metadata does not
+	/// supply a column name that forward validation can compare for the expression.
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialect(value = MySQLDialect.class, matchSubTypes = false, majorVersion = 8, minorVersion = 0, microVersion = 13)
+	@RequiresDialect(value = PostgreSQLDialect.class, matchSubTypes = false)
+	void validationChecksExpressionIndexPosition(boolean matchingPosition, ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, unconstrainedProbeModel, registry, false );
+		final var columns = matchingPosition ? "code, (lower(tag))" : "(lower(tag)), code";
+		execute( registry, "create index fsv_probe_expr on fsv_probe (" + columns + ")" );
+		final var problems = unmappedObjectProblems( registry, expressionProbeModel, INDEX_VALIDATION, "none", "" );
+		if ( matchingPosition ) {
+			assertThat( problems ).isEmpty();
+		}
+		else {
+			assertThat( problems ).singleElement()
+					.satisfies( p -> assertThat( p ).contains( "unexpected expression index [fsv_probe_expr]" ) );
+		}
 	}
 
 	@Test
@@ -1134,10 +1277,8 @@ public class SchemaValidationProblemsTest {
 		private Long otherOwnerId;
 	}
 
-	/// Creates the table without a unique key, which each test adds by hand.
-	@Entity(name = "UnconstrainedProbe")
-	@Table(name = "fsv_probe")
-	public static class UnconstrainedProbe {
+	@MappedSuperclass
+	public static class Probe {
 		@Id
 		private Long id;
 		@Column(name = "code", nullable = false)
@@ -1146,16 +1287,43 @@ public class SchemaValidationProblemsTest {
 		private String tag;
 	}
 
-	@Entity(name = "ConstrainedProbe")
-	@Table(name = "fsv_probe",
-			uniqueConstraints = @UniqueConstraint(name = "fsv_probe_uk", columnNames = { "code", "tag" }))
-	public static class ConstrainedProbe {
+	/// Creates the probe table without the indexes or unique keys added by individual tests.
+	@Entity(name = "UnconstrainedProbe")
+	@Table(name = "fsv_probe")
+	public static class UnconstrainedProbe extends Probe {
+	}
+
+	@Entity(name = "IndexedProbe")
+	@Table(name = "fsv_probe", indexes = @Index(name = "fsv_probe_idx", columnList = "code"))
+	public static class IndexedProbe extends Probe {
+	}
+
+	@Entity(name = "ExpressionProbe")
+	@Table(name = "fsv_probe", indexes = @Index(name = "fsv_probe_expr", columnList = "code, (lower(tag))"))
+	public static class ExpressionProbe extends Probe {
+	}
+
+	@Entity(name = "UniqueCodeProbe")
+	@Table(name = "fsv_probe")
+	public static class UniqueCodeProbe {
 		@Id
 		private Long id;
-		@Column(name = "code", nullable = false)
+		@Column(name = "code", nullable = false, unique = true)
 		private String code;
 		@Column(name = "tag", nullable = false)
 		private String tag;
+	}
+
+	@Entity(name = "ConstrainedProbe")
+	@Table(name = "fsv_probe",
+			uniqueConstraints = @UniqueConstraint(name = "fsv_probe_uk", columnNames = { "code", "tag" }))
+	public static class ConstrainedProbe extends Probe {
+	}
+
+	@Entity(name = "ProbeWithUnknownColumn")
+	@Table(name = "fsv_probe",
+			uniqueConstraints = @UniqueConstraint(name = "fsv_probe_uk", columnNames = { "missing_code", "tag" }))
+	public static class ProbeWithUnknownColumn extends Probe {
 	}
 
 	@Entity(name = "OtherSchemaOwner")

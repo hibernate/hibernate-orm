@@ -7,10 +7,8 @@ import java.util.regex.Pattern;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.SelectableMapping;
-import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
@@ -63,8 +61,8 @@ public final class ColumnValueBindingBuilder {
 		return new ColumnValueBinding( columnReference, columnWriteFragment ) ;
 	}
 
-	/// All index bindings share the parameter of the value being written.
-	public static void addIndexBindings(
+	/// All additional bindings share the parameter of the value being written.
+	public static void addAdditionalBindings(
 			ColumnValueBinding binding,
 			MutatingTableReference mutatingTableReference,
 			Consumer<ColumnValueBinding> consumer
@@ -74,42 +72,16 @@ public final class ColumnValueBindingBuilder {
 		if ( transformer != null && write != null && write.getParameters().size() == 1 ) {
 			final var parameter = write.getParameters().iterator().next();
 			if ( parameter.getUsage() == ParameterUsage.SET ) {
-				for ( var index : transformer.getWriteIndexes() ) {
-					consumer.accept( createIndexBinding( binding, mutatingTableReference, index, parameter ) );
+				for ( var additional : transformer.getAdditionalWrites() ) {
+					final var mapping = additional.getColumn();
+					consumer.accept( new ColumnValueBinding(
+							new ColumnReference( mutatingTableReference, mapping ),
+							new ColumnWriteFragment( List.of( parameter ), mapping, additional.write( parameter ) ),
+							binding.isAttributeInsertable()
+					) );
 				}
 			}
 		}
-	}
-
-	private static ColumnValueBinding createIndexBinding(
-			ColumnValueBinding binding,
-			MutatingTableReference mutatingTableReference,
-			ColumnValueTransformer.Index index,
-			ColumnValueParameter parameter
-	) {
-		final var indexMapping = new SelectableMappingImpl(
-				mutatingTableReference.getTableName(),
-				index.getColumnName(),
-				null,
-				null,
-				null,
-				32L,
-				null,
-				null,
-				null,
-				false,
-				true,
-				binding.isAttributeInsertable(),
-				binding.isAttributeUpdatable(),
-				false,
-				false,
-				index.getJdbcMapping()
-		);
-		return new ColumnValueBinding(
-				new ColumnReference( mutatingTableReference, indexMapping ),
-				new ColumnWriteFragment( List.of( parameter ), indexMapping, index.of( parameter ) ),
-				binding.isAttributeInsertable()
-		);
 	}
 
 	public static ColumnWriteFragment buildWriteFragment(

@@ -182,7 +182,7 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 								column.getJdbcMapping(),
 								// The staging table stores transformed values, but
 								// not their indexes, which are computed when copied
-								unindexed( column.getValueTransformer() )
+								forStaging( column.getValueTransformer() )
 						) );
 					}
 					targetPathColumns.add( new Assignment( assignable, (Expression) assignable ) );
@@ -911,32 +911,35 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 					// for example, remain encrypted at rest in the temporary table as well.
 					insertStatement.addTargetColumnReference( columnReference.withoutValueTransformer() );
 					selectClause.addSqlSelection( new SqlSelectionImpl( stagedValue ) );
-					// Compute the index of a transformed value from the staged value.
+					// Compute additional assignments from the staged value.
 					final var transformer = columnReference.getValueTransformer();
 					if ( transformer == null ) {
 						continue;
 					}
-					for ( var index : transformer.getWriteIndexes() ) {
-						insertStatement.addTargetColumnReference( new ColumnReference(
-								columnReference.getQualifier(),
-								index.getColumnName(),
-								false,
-								null,
-								index.getJdbcMapping()
-						) );
-						selectClause.addSqlSelection( new SqlSelectionImpl( index.of( transformer.read( stagedValue ) ) ) );
+					for ( var write : transformer.getAdditionalWrites() ) {
+						insertStatement.addTargetColumnReference(
+								new ColumnReference( columnReference.getQualifier(), write.getColumn() )
+						);
+						selectClause.addSqlSelection( new SqlSelectionImpl( write.write( transformer.read( stagedValue ) ) ) );
 					}
 				}
 			}
 		}
 	}
 
-	/// The given transformer, without its [index][ColumnValueTransformer#getIndex()]
-	private static @Nullable ColumnValueTransformer unindexed(@Nullable ColumnValueTransformer transformer) {
-		return transformer == null || transformer.getIndex() == null ? transformer : new UnindexedTransformer( transformer );
+	/// Additional columns belong to the target table, not the staging table.
+	private static @Nullable ColumnValueTransformer forStaging(@Nullable ColumnValueTransformer transformer) {
+		return transformer == null || transformer.getAdditionalWrites().isEmpty()
+				? transformer
+				: new StagingTransformer( transformer );
 	}
 
-	private record UnindexedTransformer(@Nonnull ColumnValueTransformer transformer) implements ColumnValueTransformer {
+	private record StagingTransformer(@Nonnull ColumnValueTransformer transformer) implements ColumnValueTransformer {
+		@Override
+		public boolean hasParameterizedRead() {
+			return transformer.hasParameterizedRead();
+		}
+
 		@Override
 		public @Nonnull Expression read(@Nonnull ColumnReference column) {
 			return transformer.read( column );

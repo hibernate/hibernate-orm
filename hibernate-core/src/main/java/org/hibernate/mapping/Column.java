@@ -765,7 +765,7 @@ public sealed class Column
 	}
 
 	/// The column of the same table holding an
-	/// [index][ColumnValueTransformer.Index] of the values of this column
+	/// [index][ColumnValueTransformer.Equality] of the values of this column
 	///
 	/// @since 8.1
 	@Incubating(since = "8.1")

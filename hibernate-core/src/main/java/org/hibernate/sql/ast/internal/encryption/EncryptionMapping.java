@@ -11,12 +11,14 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer.Index;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer.AdditionalWrite;
+import org.hibernate.metamodel.mapping.JdbcMapping;
+import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
 import org.hibernate.metamodel.mapping.ColumnValueTransformerFactory;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
-import org.hibernate.type.spi.TypeConfiguration;
 
 import static org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Binding.CURRENT_INDEX;
 import static org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Binding.NEXT_INDEX;
@@ -66,30 +68,59 @@ public final class EncryptionMapping implements ColumnValueTransformerFactory {
 	EncryptionPlan.Attribute createAttribute(
 			int slot,
 			boolean tenantSpecific,
-			Dialect dialect,
-			TypeConfiguration types,
+			SessionFactoryImplementor factory,
 			boolean rotating
 	) {
 		if ( indexColumn == null ) {
 			return new EncryptionPlan.Attribute( slot, tenantSpecific, context, null, List.of() );
 		}
-		final var binaryType = types.getBasicTypeRegistry().resolve( StandardBasicTypes.BINARY );
+		final var dialect = factory.getJdbcServices().getDialect();
+		final var binaryType = factory.getTypeConfiguration().getBasicTypeRegistry().resolve( StandardBasicTypes.BINARY );
+		final var table = indexColumn.getValue().getTable();
+		final var tableName = factory.getSqlStringGenerationContext().format( table.getQualifiedTableName() );
+		final var column = indexMapping( tableName, indexColumn, binaryType, dialect );
 		final var current = jdbcType.getIndexBinder( binaryType, CURRENT_INDEX );
-		final var next = rotating ? jdbcType.getIndexBinder( binaryType, NEXT_INDEX ) : null;
-		final var write = jdbcType.getIndexBinder( binaryType, WRITE_INDEX );
-		final var name = indexColumn.getQuotedName( dialect );
-		final var alternate = next == null ? null : new BlindIndex( name, binaryType, next, null );
-		final var index = new BlindIndex( name, binaryType, current, alternate );
-		final var permanent = new BlindIndex( name, binaryType, write, null );
-		final List<Index> writes;
-		if ( rotating && isUniqueIndex( indexColumn.getValue().getTable(), indexColumn ) ) {
-			final var temporary = temporaryColumn( indexColumn, dialect ).getQuotedName( dialect );
-			writes = List.of( permanent, new BlindIndex( temporary, binaryType, current, null ) );
+		final var comparison = new BlindIndex.Comparison(
+				new BlindIndex( column, current ),
+				rotating ? new BlindIndex( column, jdbcType.getIndexBinder( binaryType, NEXT_INDEX ) ) : null
+		);
+		final var permanent = new BlindIndex( column, jdbcType.getIndexBinder( binaryType, WRITE_INDEX ) );
+		final List<AdditionalWrite> writes;
+		if ( rotating && isUniqueIndex( table, indexColumn ) ) {
+			final var temporary = indexMapping( tableName, temporaryColumn( indexColumn, dialect ), binaryType, dialect );
+			writes = List.of( permanent, new BlindIndex( temporary, current ) );
 		}
 		else {
 			writes = List.of( permanent );
 		}
-		return new EncryptionPlan.Attribute( slot, tenantSpecific, context, index, writes );
+		return new EncryptionPlan.Attribute( slot, tenantSpecific, context, comparison, writes );
+	}
+
+	private SelectableMapping indexMapping(
+			String table,
+			Column column,
+			JdbcMapping type,
+			Dialect dialect
+	) {
+		final var value = indexColumn.getValue();
+		return new SelectableMappingImpl(
+				table,
+				column.getQuotedName( dialect ),
+				null,
+				null,
+				null,
+				indexColumn.getLength(),
+				null,
+				null,
+				null,
+				false,
+				indexColumn.isNullable(),
+				value.isColumnInsertable( 0 ),
+				value.isColumnUpdateable( 0 ),
+				false,
+				false,
+				type
+		);
 	}
 
 	public @Nullable Column indexColumn() {

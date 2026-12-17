@@ -116,7 +116,7 @@ public abstract class AbstractTableUpdateBuilder<O extends MutationOperation>
 		else {
 			valueBindings.add( valueBinding );
 		}
-		ColumnValueBindingBuilder.addIndexBindings( valueBinding, getMutatingTable(), this::addColumnAssignment );
+		ColumnValueBindingBuilder.addAdditionalBindings( valueBinding, getMutatingTable(), this::addColumnAssignment );
 	}
 
 	/** Limit assignments made through selectable mappings, including generated assignments. */

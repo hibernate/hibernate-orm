@@ -35,6 +35,7 @@ import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
+import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.tool.hbm2ddl.KeyRotation;
 import org.hibernate.tool.hbm2ddl.SchemaExport;
@@ -338,10 +339,12 @@ class EncryptedKeyRotationTest {
 				assertThat( email ).isInstanceOf( ColumnValueTransformer.Jdbc.class );
 				assertThat( column.getValueTransformer( sessionFactory ) ).isSameAs( email );
 				assertThat( email.forSessionFactory( sessionFactory ) ).isSameAs( email );
-				assertThat( email.getIndex().alternate() ).isNotNull();
-				assertThat( email.getWriteIndexes() ).hasSize( 2 );
-				assertThat( data.getIndex().alternate() ).isNotNull();
-				assertThat( data.getWriteIndexes() ).hasSize( 1 );
+				final var type = sessionFactory.getTypeConfiguration().getBasicTypeForJavaType( String.class );
+				final var argument = new QueryLiteral<>( "value", type );
+				assertThat( email.getEqualityComparison().values( argument ) ).hasSize( 2 );
+				assertThat( email.getAdditionalWrites() ).hasSize( 2 );
+				assertThat( data.getEqualityComparison().values( argument ) ).hasSize( 2 );
+				assertThat( data.getAdditionalWrites() ).hasSize( 1 );
 				assertThat( column.getValueTransformerFactory() ).isSameAs( transformerFactory );
 			}
 		}

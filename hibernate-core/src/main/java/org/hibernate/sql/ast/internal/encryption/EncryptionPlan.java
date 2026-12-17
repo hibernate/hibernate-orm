@@ -16,7 +16,8 @@ import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer.Index;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer.AdditionalWrite;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer.Equality;
 import org.hibernate.query.SemanticException;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -28,8 +29,8 @@ public final class EncryptionPlan implements Extension {
 			int slot,
 			boolean tenantSpecific,
 			String context,
-			@Nullable Index index,
-			List<Index> writeIndexes
+			@Nullable Equality equality,
+			List<AdditionalWrite> additionalWrites
 	) implements ColumnValueTransformer.Jdbc {
 		@Override
 		public String getValueDescription() {
@@ -45,13 +46,13 @@ public final class EncryptionPlan implements Extension {
 		}
 
 		@Override
-		public @Nullable Index getIndex() {
-			return index;
+		public @Nullable Equality getEqualityComparison() {
+			return equality;
 		}
 
 		@Override
-		public List<Index> getWriteIndexes() {
-			return writeIndexes;
+		public List<AdditionalWrite> getAdditionalWrites() {
+			return additionalWrites;
 		}
 	}
 
@@ -74,7 +75,6 @@ public final class EncryptionPlan implements Extension {
 		if ( rotating && dialect.getKeyRotationSupport() == null ) {
 			throw new MappingException( "Key rotation is not supported by " + dialect );
 		}
-		final var types = factory.getTypeConfiguration();
 		final var options = factory.getSessionFactoryOptions();
 		separateSchemas = options.isMultiTenancyEnabled() || options.getTenantSchemaMapper() != null;
 		final var shared = new LinkedHashMap<String, Integer>();
@@ -88,7 +88,7 @@ public final class EncryptionPlan implements Extension {
 			final boolean tenantSpecific = separateSchemas || discriminator;
 			final var contexts = tenantSpecific ? tenants : shared;
 			final int slot = contexts.computeIfAbsent( mapping.context(), ignored -> contexts.size() );
-			final var attribute = mapping.createAttribute( slot, tenantSpecific, dialect, types, rotating );
+			final var attribute = mapping.createAttribute( slot, tenantSpecific, factory, rotating );
 			attributes.put( mapping, attribute );
 			if ( discriminator && tenantEntities.add( entity.getEntityName() ) ) {
 				// Bulk mutations of a subclass also affect inherited encrypted attributes.

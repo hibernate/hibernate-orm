@@ -4,21 +4,14 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.annotation.Nullable;
 
 import org.hibernate.HibernateException;
 import org.hibernate.LockMode;
-import org.hibernate.MappingException;
-import org.hibernate.boot.Metadata;
 import org.hibernate.encryption.internal.KeySource;
-import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.encryption.internal.VersionedEncryptionOperations;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -42,91 +35,18 @@ public final class EncryptionKeys implements Extension {
 	}
 
 	private final KeySource.Access access;
-	private final KeyVersions versions;
+	private final EncryptionPlan plan;
 	private final @Nullable VersionedEncryptionOperations sharedOperations;
-	private final List<String> tenantContexts;
-	private final Set<String> tenantEntities;
-	private final Set<String> tenantSuperclasses;
 
 	// Tenants sharing a schema also share its coordination row.
 	private final Rotation rotation = new Rotation();
 	private final @Nullable Map<String, Rotation> tenantRotations;
 
-	private EncryptionKeys(
-			KeySource.Access access,
-			KeyVersions versions,
-			@Nullable VersionedEncryptionOperations sharedOperations,
-			List<String> tenantContexts,
-			Set<String> tenantEntities,
-			Set<String> tenantSuperclasses,
-			boolean separateSchemas
-	) {
-		this.access = access;
-		this.versions = versions;
-		this.sharedOperations = sharedOperations;
-		this.tenantContexts = tenantContexts;
-		this.tenantEntities = tenantEntities;
-		this.tenantSuperclasses = tenantSuperclasses;
-		tenantRotations = separateSchemas ? new ConcurrentHashMap<>() : null;
-	}
-
-	public static EncryptionKeys create(
-			Metadata metadata,
-			SessionFactoryImplementor factory,
-			Set<EncryptionTransformer> transformers
-	) {
-		final var source = factory.getServiceRegistry().requireService( KeySource.class );
-		final var versions = source.versions();
-		final var sharedContexts = new LinkedHashMap<String, Integer>();
-		final var tenantContexts = new LinkedHashMap<String, Integer>();
-		final var dialect = factory.getJdbcServices().getDialect();
-		if ( versions.next() != null && dialect.getKeyRotationSupport() == null ) {
-			throw new MappingException( "Key rotation is not supported by " + dialect );
-		}
-		final var options = factory.getSessionFactoryOptions();
-		final boolean allTenantSpecific = options.isMultiTenancyEnabled() || options.getTenantSchemaMapper() != null;
-		final var tenantEntities = new HashSet<String>();
-		final var tenantSuperclasses = new HashSet<String>();
-		for ( var transformer : transformers ) {
-			final var entity = metadata.getEntityBinding( transformer.entityName() );
-			final var contexts = allTenantSpecific || entity.getTenantIdProperty() != null
-					? tenantContexts : sharedContexts;
-			transformer.initialize( dialect, factory.getTypeConfiguration(), versions, contexts );
-			if ( entity.getTenantIdProperty() != null ) {
-				// Bulk mutations of a subclass also affect inherited encrypted attributes.
-				if ( tenantEntities.add( entity.getEntityName() ) ) {
-					for ( var subclass : entity.getSubclasses() ) {
-						tenantEntities.add( subclass.getEntityName() );
-					}
-					// Updates are polymorphic, but inserts only target the named entity.
-					for ( var type = entity.getSuperclass(); type != null; type = type.getSuperclass() ) {
-						if ( type.getTenantIdProperty() != null ) {
-							tenantSuperclasses.add( type.getEntityName() );
-						}
-					}
-				}
-			}
-		}
-		final var access = (KeySource.Access) KEY_ACCESS.get( source );
-		final var operations = sharedContexts.isEmpty() ? null : access.open(
-				versions,
-				null,
-				List.copyOf( sharedContexts.keySet() )
-		);
-		return new EncryptionKeys(
-				access,
-				versions,
-				operations,
-				List.copyOf( tenantContexts.keySet() ),
-				Set.copyOf( tenantEntities ),
-				Set.copyOf( tenantSuperclasses ),
-				allTenantSpecific
-		);
-	}
-
-	/// Can this mutation affect tenant-specific encrypted attributes?
-	public boolean requiresTenantValidation(String entityName, boolean polymorphic) {
-		return tenantEntities.contains( entityName ) || polymorphic && tenantSuperclasses.contains( entityName );
+	public EncryptionKeys(SessionFactoryImplementor factory, EncryptionPlan plan) {
+		this.plan = plan;
+		access = (KeySource.Access) KEY_ACCESS.get( factory.getServiceRegistry().requireService( KeySource.class ) );
+		sharedOperations = plan.sharedContexts.isEmpty() ? null : access.open( plan.versions, null, plan.sharedContexts );
+		tenantRotations = plan.separateSchemas ? new ConcurrentHashMap<>() : null;
 	}
 
 	Rotation rotation(@Nullable String tenant) {
@@ -145,9 +65,9 @@ public final class EncryptionKeys implements Extension {
 			}
 			final var context = factory.getSqlStringGenerationContext();
 			if ( !initialized ) {
-				KeyRotationPhase.initialize( connection, context, versions );
+				KeyRotationPhase.initialize( connection, context, plan.versions );
 			}
-			return KeyRotationPhase.resolve( connection, context, versions, LockMode.PESSIMISTIC_READ )
+			return KeyRotationPhase.resolve( connection, context, plan.versions, LockMode.PESSIMISTIC_READ )
 					!= KeyRotationPhase.PREPARED;
 		}
 
@@ -162,9 +82,11 @@ public final class EncryptionKeys implements Extension {
 		}
 	}
 
-	static VersionedEncryptionOperations operations(
+	record AttributeOperations(int slot, VersionedEncryptionOperations operations) {}
+
+	static AttributeOperations operations(
 			SharedSessionContractImplementor session,
-			String entityName
+			EncryptionTransformer transformer
 	) {
 		// Only Hibernate sessions have a validated tenant and a factory fixed at construction.
 		if ( !(session instanceof SessionImpl || session instanceof StatelessSessionImpl) ) {
@@ -173,9 +95,11 @@ public final class EncryptionKeys implements Extension {
 		session.checkOpen();
 		final var keys = session.getFactory().getExtension( EncryptionKeys.class );
 		assert keys != null;
-		return keys.tenantRotations != null || keys.tenantEntities.contains( entityName )
+		final var attribute = keys.plan.attribute( transformer );
+		final var operations = attribute.tenantSpecific()
 				? SessionEncryptionKeys.get( session ).operations( session, () -> keys.tenantOperations( session ) )
 				: keys.sharedOperations;
+		return new AttributeOperations( attribute.slot(), operations );
 	}
 
 	private VersionedEncryptionOperations tenantOperations(SharedSessionContractImplementor session) {
@@ -194,6 +118,6 @@ public final class EncryptionKeys implements Extension {
 		if ( tenant == null ) {
 			throw new HibernateException( "Tenant-specific encryption requires a tenant identifier" );
 		}
-		return access.open( versions, tenant, tenantContexts );
+		return access.open( plan.versions, tenant, plan.tenantContexts );
 	}
 }

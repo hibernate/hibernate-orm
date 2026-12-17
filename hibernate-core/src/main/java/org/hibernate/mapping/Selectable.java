@@ -3,6 +3,7 @@ package org.hibernate.mapping;
 import org.hibernate.Incubating;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.jdbc.Size;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.type.MappingContext;
@@ -56,6 +57,17 @@ public sealed interface Selectable permits Column, Formula {
 	@Incubating(since = "8.1")
 	default @Nullable ColumnValueTransformer getValueTransformer() {
 		return null;
+	}
+
+	/**
+	 * The transformation to use for this selectable in the runtime mapping.
+	 *
+	 * @since 8.1
+	 */
+	@Incubating(since = "8.1")
+	default @Nullable ColumnValueTransformer getValueTransformer(SessionFactoryImplementor factory) {
+		final var transformer = getValueTransformer();
+		return transformer == null ? null : transformer.forSessionFactory( factory );
 	}
 
 	/**

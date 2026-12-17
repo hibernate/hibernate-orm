@@ -6720,7 +6720,8 @@ public abstract class AbstractEntityPersister
 					column.isNullable(),
 					value.isColumnInsertable( 0 ),
 					value.isColumnUpdateable( 0 ),
-					propertyAccess
+					propertyAccess,
+					factory
 			);
 		}
 
@@ -6826,7 +6827,8 @@ public abstract class AbstractEntityPersister
 					nullable,
 					value.isColumnInsertable( 0 ),
 					value.isColumnUpdateable( 0 ),
-					propertyAccess
+					propertyAccess,
+					factory
 			);
 		}
 		else if ( attrType instanceof AnyType anyType ) {

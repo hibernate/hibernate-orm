@@ -41,7 +41,6 @@ final class EncryptedJdbcType implements JdbcType {
 	private final EncryptionTransformer transformer;
 	private final BasicType<byte[]> storage;
 	private final boolean emptyIsNull;
-	private int slot;
 
 	EncryptedJdbcType(
 			@Nonnull EncryptionTransformer transformer,
@@ -51,10 +50,6 @@ final class EncryptedJdbcType implements JdbcType {
 		this.transformer = transformer;
 		this.storage = storage;
 		emptyIsNull = dialect.getStringValueSemantics().treatsEmptyStringAsNull();
-	}
-
-	void initialize(int slot) {
-		this.slot = slot;
 	}
 
 	@Override
@@ -107,8 +102,8 @@ final class EncryptedJdbcType implements JdbcType {
 		if ( stored == null ) {
 			return null;
 		}
-		final var operations = EncryptionKeys.operations( options.getSession(), transformer.entityName() );
-		final var value = operations.decrypt( slot, stored );
+		final var attribute = EncryptionKeys.operations( options.getSession(), transformer );
+		final var value = attribute.operations().decrypt( attribute.slot(), stored );
 		return transformer.binary() ? value : new String( value, UTF_8 );
 	}
 
@@ -153,7 +148,8 @@ final class EncryptedJdbcType implements JdbcType {
 
 		private byte[] transform(PreparedStatement statement, T value, WrapperOptions options) throws SQLException {
 			final var session = options.getSession();
-			final var keys = EncryptionKeys.operations( session, transformer.entityName() );
+			final var attribute = EncryptionKeys.operations( session, transformer );
+			final var keys = attribute.operations();
 			final var operations = switch ( binding ) {
 				case CURRENT_INDEX -> keys.current();
 				case NEXT_INDEX -> keys.next();
@@ -164,8 +160,8 @@ final class EncryptedJdbcType implements JdbcType {
 			};
 			final var plaintext = bytes( value );
 			return binding == Binding.CIPHERTEXT
-					? operations.encrypt( slot, plaintext )
-					: operations.index( slot, plaintext );
+					? operations.encrypt( attribute.slot(), plaintext )
+					: operations.index( attribute.slot(), plaintext );
 		}
 
 		@Override

@@ -534,7 +534,8 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 						nullable,
 						insertability[columnPosition],
 						updateability[columnPosition],
-						representationStrategy.resolvePropertyAccess( bootPropertyDescriptor )
+						representationStrategy.resolvePropertyAccess( bootPropertyDescriptor ),
+						creationContext.getSessionFactory()
 				);
 
 				columnPosition++;

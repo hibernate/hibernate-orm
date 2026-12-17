@@ -9,13 +9,13 @@ import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.integrator.spi.Integrator;
 import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
+import org.hibernate.sql.ast.internal.encryption.EncryptionPlan;
 import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 
-/// Collect encrypted attributes during binding. Initialize their JDBC types and derive
+/// Collect encrypted attributes during binding. Plan their indexes and derive
 /// shared keys when building a session factory, before creating the runtime model.
 public final class EncryptionIntegrator implements Integrator {
 	private static final class EncryptionMetadata implements Extension {
-		// A second factory built from this metadata must assign the same slots.
 		private final Set<EncryptionTransformer> transformers = new LinkedHashSet<>();
 	}
 
@@ -28,10 +28,11 @@ public final class EncryptionIntegrator implements Integrator {
 	public void integrate(Metadata metadata, Context context, SessionFactoryImplementor factory) {
 		final var encryption = context.getExtension( EncryptionMetadata.class );
 		if ( encryption != null ) {
-			factory.getOrCreateExtension(
-					EncryptionKeys.class,
-					() -> EncryptionKeys.create( metadata, factory, encryption.transformers )
+			final var plan = factory.getOrCreateExtension(
+					EncryptionPlan.class,
+					() -> new EncryptionPlan( metadata, factory, encryption.transformers )
 			);
+			factory.getOrCreateExtension( EncryptionKeys.class, () -> new EncryptionKeys( factory, plan ) );
 		}
 	}
 }

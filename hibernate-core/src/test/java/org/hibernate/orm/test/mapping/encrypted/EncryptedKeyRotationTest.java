@@ -33,6 +33,7 @@ import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.tool.hbm2ddl.KeyRotation;
 import org.hibernate.tool.hbm2ddl.SchemaExport;
@@ -317,6 +318,29 @@ class EncryptedKeyRotationTest {
 		assertThatThrownBy( () -> factory( settings, Customer.class ) )
 				.isInstanceOf( SchemaManagementException.class )
 				.hasMessageContaining( "database target" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void rotationIndexesBelongToFactory() {
+		try ( var registry = rotation().build() ) {
+			final var metadata = new MetadataSources( registry ).addAnnotatedClass( Customer.class ).buildMetadata();
+			final var table = metadata.getEntityBinding( Customer.class.getName() ).getTable();
+			final var column = table.getColumn( Identifier.toIdentifier( "email" ) );
+			assertThat( column.getValueTransformer().getIndex() ).isNull();
+			try ( var factory = metadata.buildSessionFactory() ) {
+				final var customer = factory.unwrap( SessionFactoryImplementor.class )
+						.getMappingMetamodel().getEntityDescriptor( Customer.class );
+				final var email = customer.findAttributeMapping( "email" ).asBasicValuedModelPart().getValueTransformer();
+				final var data = customer.findAttributeMapping( "data" ).asBasicValuedModelPart().getValueTransformer();
+				assertThat( email.getIndex().alternate() ).isNotNull();
+				assertThat( email.getWriteIndexes() ).hasSize( 2 );
+				assertThat( data.getIndex().alternate() ).isNotNull();
+				assertThat( data.getWriteIndexes() ).hasSize( 1 );
+				assertThat( column.getValueTransformer().getIndex() ).isNull();
+				assertThat( column.getValueTransformer().getWriteIndexes() ).isEmpty();
+			}
+		}
 	}
 
 	@Test

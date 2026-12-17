@@ -1,7 +1,6 @@
 package org.hibernate.sql.ast.internal.encryption;
 
 import java.util.List;
-import java.util.function.UnaryOperator;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -12,22 +11,20 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
-import org.hibernate.metamodel.mapping.JdbcMapping;
-import org.hibernate.query.SemanticException;
-import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
-import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer.Index;
+import org.hibernate.metamodel.mapping.ColumnValueTransformerFactory;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.spi.TypeConfiguration;
 
-import static org.hibernate.sql.ast.internal.encryption.EncryptedJdbcType.Binding.CURRENT_INDEX;
-import static org.hibernate.sql.ast.internal.encryption.EncryptedJdbcType.Binding.NEXT_INDEX;
-import static org.hibernate.sql.ast.internal.encryption.EncryptedJdbcType.Binding.WRITE_INDEX;
+import static org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Binding.CURRENT_INDEX;
+import static org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Binding.NEXT_INDEX;
+import static org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Binding.WRITE_INDEX;
 
-/// Maintain blind indexes and restrict SQL operations on encrypted columns.
-/// The JDBC type encrypts and authenticates the values.
-public final class EncryptionTransformer implements ColumnValueTransformer.Jdbc {
+/// Boot mapping of an encrypted column. Each session factory resolves its own
+/// [EncryptionPlan.Attribute] with the blind indexes needed for reads and writes.
+public final class EncryptionMapping implements ColumnValueTransformerFactory {
 	private final String entityName;
 	private final String context;
 	private final boolean binary;
@@ -35,14 +32,12 @@ public final class EncryptionTransformer implements ColumnValueTransformer.Jdbc 
 	private final @Nullable Column indexColumn;
 
 	private final EncryptedJdbcType jdbcType;
-	private final @Nullable Index index;
-	private final List<Index> writes;
 
 	/// @param binary whether the plaintext is binary, rather than character, data
 	/// @param context the encryption context of the attribute
 	/// @param indexColumn the column holding the blind index, if any
 	/// @param storage the type of the column holding the ciphertext
-	public EncryptionTransformer(
+	public EncryptionMapping(
 			@Nonnull String entityName,
 			boolean binary,
 			@Nonnull String context,
@@ -55,18 +50,6 @@ public final class EncryptionTransformer implements ColumnValueTransformer.Jdbc 
 		this.binary = binary;
 		this.indexColumn = indexColumn;
 		jdbcType = new EncryptedJdbcType( this, storage, dialect );
-		index = null;
-		writes = List.of();
-	}
-
-	private EncryptionTransformer(EncryptionTransformer mapping, Index index, List<Index> writes) {
-		entityName = mapping.entityName;
-		context = mapping.context;
-		binary = mapping.binary;
-		indexColumn = mapping.indexColumn;
-		jdbcType = mapping.jdbcType;
-		this.index = index;
-		this.writes = writes;
 	}
 
 	public JdbcType jdbcType() {
@@ -74,21 +57,26 @@ public final class EncryptionTransformer implements ColumnValueTransformer.Jdbc 
 	}
 
 	@Override
-	public EncryptionTransformer forSessionFactory(SessionFactoryImplementor factory) {
+	public ColumnValueTransformer forSessionFactory(SessionFactoryImplementor factory) {
 		final var plan = factory.getExtension( EncryptionPlan.class );
 		assert plan != null;
-		return plan.attribute( this ).transformer();
+		return plan.attribute( this );
 	}
 
-	EncryptionTransformer withIndexes(Dialect dialect, TypeConfiguration types, boolean rotating) {
+	EncryptionPlan.Attribute createAttribute(
+			int slot,
+			boolean tenantSpecific,
+			Dialect dialect,
+			TypeConfiguration types,
+			boolean rotating
+	) {
 		if ( indexColumn == null ) {
-			return this;
+			return new EncryptionPlan.Attribute( slot, tenantSpecific, context, null, List.of() );
 		}
 		final var binaryType = types.getBasicTypeRegistry().resolve( StandardBasicTypes.BINARY );
-		final UnaryOperator<Expression> current = value -> jdbcType.index( value, binaryType, CURRENT_INDEX );
-		final UnaryOperator<Expression> next = !rotating ? null
-				: value -> jdbcType.index( value, binaryType, NEXT_INDEX );
-		final UnaryOperator<Expression> write = value -> jdbcType.index( value, binaryType, WRITE_INDEX );
+		final var current = jdbcType.getIndexBinder( binaryType, CURRENT_INDEX );
+		final var next = rotating ? jdbcType.getIndexBinder( binaryType, NEXT_INDEX ) : null;
+		final var write = jdbcType.getIndexBinder( binaryType, WRITE_INDEX );
 		final var name = indexColumn.getQuotedName( dialect );
 		final var alternate = next == null ? null : new BlindIndex( name, binaryType, next, null );
 		final var index = new BlindIndex( name, binaryType, current, alternate );
@@ -101,7 +89,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer.Jdbc 
 		else {
 			writes = List.of( permanent );
 		}
-		return new EncryptionTransformer( this, index, writes );
+		return new EncryptionPlan.Attribute( slot, tenantSpecific, context, index, writes );
 	}
 
 	public @Nullable Column indexColumn() {
@@ -125,29 +113,6 @@ public final class EncryptionTransformer implements ColumnValueTransformer.Jdbc 
 			|| table.getIndexes().values().stream().anyMatch( key -> key.isUnique() && key.getSelectables().contains( column ) );
 	}
 
-	@Override
-	public List<Index> getWriteIndexes() {
-		return writes;
-	}
-
-	@Override
-	public String getValueDescription() {
-		return "encrypted attribute '" + context + "'";
-	}
-
-	@Override
-	public Expression write(Expression value) {
-		if ( value instanceof ColumnValueParameter ) {
-			return value;
-		}
-		throw new SemanticException( "Cannot assign " + getValueDescription() + " in bulk DML" );
-	}
-
-	@Override
-	public @Nullable Index getIndex() {
-		return index;
-	}
-
 	public String entityName() {
 		return entityName;
 	}
@@ -158,28 +123,5 @@ public final class EncryptionTransformer implements ColumnValueTransformer.Jdbc 
 
 	public boolean binary() {
 		return binary;
-	}
-
-	/// An HMAC-SHA256 of the value, keyed by a key derived for the encryption context
-	private record BlindIndex(
-			String columnName,
-			JdbcMapping jdbcMapping,
-			UnaryOperator<Expression> expression,
-			@Nullable Index alternate
-	) implements Index {
-		@Override
-		public String getColumnName() {
-			return columnName;
-		}
-
-		@Override
-		public JdbcMapping getJdbcMapping() {
-			return jdbcMapping;
-		}
-
-		@Override
-		public Expression of(Expression value) {
-			return expression.apply( value );
-		}
 	}
 }

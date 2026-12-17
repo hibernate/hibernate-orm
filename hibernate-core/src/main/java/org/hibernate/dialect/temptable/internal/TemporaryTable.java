@@ -10,7 +10,6 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
-import org.hibernate.boot.Metadata;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.relational.Exportable;
 import org.hibernate.boot.model.relational.QualifiedNameParser;
@@ -245,7 +244,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 							&& generator.generatedOnExecution());
 					}
 					forEachTemporaryTableColumn(
-							metadata,
+							runtimeModelCreationContext,
 							temporaryTable,
 							persistentClass.getIdentifier(),
 							(table, temporaryTableColumn) -> {
@@ -268,7 +267,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 					final Value discriminator = persistentClass.getDiscriminator();
 					if ( discriminator != null && !discriminator.getSelectables().get( 0 ).isFormula() ) {
 						forEachTemporaryTableColumn(
-								metadata,
+								runtimeModelCreationContext,
 								temporaryTable,
 								discriminator,
 								(table, temporaryTableColumn) -> {
@@ -295,7 +294,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 					for ( Property property : persistentClass.getPropertyClosure() ) {
 						if ( !property.isSynthetic() ) {
 							forEachTemporaryTableColumn(
-									metadata,
+									runtimeModelCreationContext,
 									temporaryTable,
 									property.getValue(),
 									(table, temporaryTableColumn) ->
@@ -409,12 +408,15 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 	}
 
 	private static void forEachTemporaryTableColumn(
-			Metadata metadata,
+			RuntimeModelCreationContext creationContext,
 			TemporaryTable temporaryTable,
 			Value value,
-			BiConsumer<Table, TemporaryTableColumn> consumer) {
-		final Dialect dialect = metadata.getDatabase().getDialect();
-		SqmMutationStrategyHelper.forEachSelectableMapping( "", value, (attributePath, selectable) ->
+			BiConsumer<Table, TemporaryTableColumn> consumer
+	) {
+		final var metadata = creationContext.getMetadata();
+		final var dialect = metadata.getDatabase().getDialect();
+		SqmMutationStrategyHelper.forEachSelectableMapping( "", value, (attributePath, selectable) -> {
+			final var transformer = selectable.getValueTransformer( creationContext.getSessionFactory() );
 			consumer.accept(
 					selectable.getValue().getTable(),
 					new TemporaryTableColumn(
@@ -427,13 +429,13 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 							true,
 							false,
 							// A transformed column stores values of its own SQL type
-							selectable.getValueTransformer() == null
+							transformer == null
 									? selectable.getType().getJdbcType().getDdlTypeCode()
 									: selectable.getSqlTypeCode( metadata ),
-							selectable.getValueTransformer()
+							transformer
 					)
-			)
-		);
+			);
+		} );
 	}
 
 	public List<TemporaryTableColumn> findTemporaryTableColumns(EntityPersister entityDescriptor, ModelPart modelPart) {

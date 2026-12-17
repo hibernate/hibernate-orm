@@ -9,19 +9,19 @@ import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.integrator.spi.Integrator;
 import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
+import org.hibernate.sql.ast.internal.encryption.EncryptionMapping;
 import org.hibernate.sql.ast.internal.encryption.EncryptionPlan;
-import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 
 /// Collect encrypted attributes during binding. Plan their indexes and derive
 /// shared keys when building a session factory, before creating the runtime model.
 public final class EncryptionIntegrator implements Integrator {
 	private static final class EncryptionMetadata implements Extension {
-		private final Set<EncryptionTransformer> transformers = new LinkedHashSet<>();
+		private final Set<EncryptionMapping> mappings = new LinkedHashSet<>();
 	}
 
-	public static void registerTransformer(BootstrapContext context, EncryptionTransformer transformer) {
+	public static void registerMapping(BootstrapContext context, EncryptionMapping mapping) {
 		context.getOrCreateExtension( EncryptionMetadata.class, EncryptionMetadata::new )
-				.transformers.add( transformer );
+				.mappings.add( mapping );
 	}
 
 	@Override
@@ -30,7 +30,7 @@ public final class EncryptionIntegrator implements Integrator {
 		if ( encryption != null ) {
 			final var plan = factory.getOrCreateExtension(
 					EncryptionPlan.class,
-					() -> new EncryptionPlan( metadata, factory, encryption.transformers )
+					() -> new EncryptionPlan( metadata, factory, encryption.mappings )
 			);
 			factory.getOrCreateExtension( EncryptionKeys.class, () -> new EncryptionKeys( factory, plan ) );
 		}

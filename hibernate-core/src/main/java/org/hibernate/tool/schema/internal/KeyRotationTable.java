@@ -24,12 +24,12 @@ import org.hibernate.dialect.schema.spi.IndexNameQualification;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.mapping.UniqueKey;
-import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
+import org.hibernate.sql.ast.internal.encryption.EncryptionMapping;
 import org.hibernate.tool.schema.spi.SchemaManagementException;
 
 import static java.util.stream.Collectors.joining;
-import static org.hibernate.sql.ast.internal.encryption.EncryptionTransformer.isUniqueIndex;
-import static org.hibernate.sql.ast.internal.encryption.EncryptionTransformer.temporaryColumn;
+import static org.hibernate.sql.ast.internal.encryption.EncryptionMapping.isUniqueIndex;
+import static org.hibernate.sql.ast.internal.encryption.EncryptionMapping.temporaryColumn;
 
 /// Temporary copies of unique blind indexes. These are migration objects,
 /// never part of normal schema creation, validation, or history mappings.
@@ -46,7 +46,7 @@ final class KeyRotationTable {
 		this.context = context;
 		for ( var column : table.getColumns() ) {
 			final var index = column.getIndexColumn();
-			if ( column.getValueTransformer() instanceof EncryptionTransformer
+			if ( column.getValueTransformerFactory() instanceof EncryptionMapping
 					&& index != null && isUniqueIndex( table, index ) ) {
 				final var copy = temporaryColumn( index, context.getDialect() );
 				if ( table.containsColumn( copy ) ) {

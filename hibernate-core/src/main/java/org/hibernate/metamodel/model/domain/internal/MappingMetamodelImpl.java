@@ -246,7 +246,7 @@ public class MappingMetamodelImpl
 	private static boolean hasColumnValueTransformers(MetadataImplementor bootModel) {
 		for ( var table : bootModel.collectTableMappings() ) {
 			for ( var column : table.getColumns() ) {
-				if ( column.getValueTransformer() != null ) {
+				if ( column.getValueTransformerFactory() != null ) {
 					return true;
 				}
 			}

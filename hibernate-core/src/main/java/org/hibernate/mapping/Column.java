@@ -23,6 +23,7 @@ import org.hibernate.engine.jdbc.Size;
 import org.hibernate.loader.internal.AliasConstantsHelper;
 import org.hibernate.internal.util.QuotingHelper;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
+import org.hibernate.metamodel.mapping.ColumnValueTransformerFactory;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.sql.Template;
 import org.hibernate.tool.schema.extract.spi.ColumnTypeInformation;
@@ -80,7 +81,7 @@ public sealed class Column
 	private String assignmentExpression;
 	private String customWrite;
 	private String customRead;
-	private ColumnValueTransformer valueTransformer;
+	private ColumnValueTransformerFactory valueTransformerFactory;
 	private Column indexColumn;
 	private Size columnSize;
 	private String collation;
@@ -746,19 +747,21 @@ public sealed class Column
 		return customRead;
 	}
 
-	/// The transformation applied whenever this column is read or written
+	/// The factory for the transformation applied when this column is read or written.
 	///
 	/// @since 8.1
 	@Override
 	@Incubating(since = "8.1")
-	public ColumnValueTransformer getValueTransformer() {
-		return valueTransformer;
+	public @Nullable ColumnValueTransformerFactory getValueTransformerFactory() {
+		return valueTransformerFactory;
 	}
 
+	/// Supply a [ColumnValueTransformer] directly or a factory for one.
+	///
 	/// @since 8.1
 	@Incubating(since = "8.1")
-	public void setValueTransformer(ColumnValueTransformer valueTransformer) {
-		this.valueTransformer = valueTransformer;
+	public void setValueTransformerFactory(ColumnValueTransformerFactory valueTransformerFactory) {
+		this.valueTransformerFactory = valueTransformerFactory;
 	}
 
 	/// The column of the same table holding an
@@ -812,7 +815,7 @@ public sealed class Column
 		assignmentExpression = source.assignmentExpression;
 		customRead = source.customRead;
 		customWrite = source.customWrite;
-		valueTransformer = source.valueTransformer;
+		valueTransformerFactory = source.valueTransformerFactory;
 		options = source.options;
 
 		if ( source.getSqlType() != null ) {
@@ -853,7 +856,7 @@ public sealed class Column
 		copy.assignmentExpression = assignmentExpression;
 		copy.customRead = customRead;
 		copy.customWrite = customWrite;
-		copy.valueTransformer = valueTransformer;
+		copy.valueTransformerFactory = valueTransformerFactory;
 //		copy.specializedTypeDeclaration = specializedTypeDeclaration;
 		copy.columnSize = columnSize;
 		copy.options = options;

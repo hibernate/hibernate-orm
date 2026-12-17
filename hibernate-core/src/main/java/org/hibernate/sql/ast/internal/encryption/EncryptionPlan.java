@@ -7,51 +7,89 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.MappingException;
 import org.hibernate.boot.Metadata;
 import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer.Index;
+import org.hibernate.query.SemanticException;
+import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
 
 /// Immutable mapping decisions for one session factory. The boot model and
 /// its JDBC types never retain key versions, slots, or runtime indexes.
 public final class EncryptionPlan implements Extension {
-	record Attribute(int slot, boolean tenantSpecific, EncryptionTransformer transformer) {}
+	record Attribute(
+			int slot,
+			boolean tenantSpecific,
+			String context,
+			@Nullable Index index,
+			List<Index> writeIndexes
+	) implements ColumnValueTransformer.Jdbc {
+		@Override
+		public String getValueDescription() {
+			return "encrypted attribute '" + context + "'";
+		}
+
+		@Override
+		public Expression write(Expression value) {
+			if ( value instanceof ColumnValueParameter ) {
+				return value;
+			}
+			throw new SemanticException( "Cannot assign " + getValueDescription() + " in bulk DML" );
+		}
+
+		@Override
+		public @Nullable Index getIndex() {
+			return index;
+		}
+
+		@Override
+		public List<Index> getWriteIndexes() {
+			return writeIndexes;
+		}
+	}
 
 	final KeyVersions versions;
 	final boolean separateSchemas;
 	final List<String> sharedContexts;
 	final List<String> tenantContexts;
-	private final Map<EncryptionTransformer, Attribute> attributes;
+	private final Map<EncryptionMapping, Attribute> attributes;
 	private final Set<String> tenantEntities;
 	private final Set<String> tenantSuperclasses;
 
 	public EncryptionPlan(
 			Metadata metadata,
 			SessionFactoryImplementor factory,
-			Set<EncryptionTransformer> transformers
+			Set<EncryptionMapping> mappings
 	) {
 		versions = factory.getServiceRegistry().requireService( KeySource.class ).versions();
 		final var dialect = factory.getJdbcServices().getDialect();
-		if ( versions.next() != null && dialect.getKeyRotationSupport() == null ) {
+		final boolean rotating = versions.next() != null;
+		if ( rotating && dialect.getKeyRotationSupport() == null ) {
 			throw new MappingException( "Key rotation is not supported by " + dialect );
 		}
+		final var types = factory.getTypeConfiguration();
 		final var options = factory.getSessionFactoryOptions();
 		separateSchemas = options.isMultiTenancyEnabled() || options.getTenantSchemaMapper() != null;
 		final var shared = new LinkedHashMap<String, Integer>();
 		final var tenants = new LinkedHashMap<String, Integer>();
-		final var attributes = new HashMap<EncryptionTransformer, Attribute>();
+		final var attributes = new HashMap<EncryptionMapping, Attribute>();
 		final var tenantEntities = new HashSet<String>();
 		final var tenantSuperclasses = new HashSet<String>();
-		for ( var transformer : transformers ) {
-			final var entity = metadata.getEntityBinding( transformer.entityName() );
+		for ( var mapping : mappings ) {
+			final var entity = metadata.getEntityBinding( mapping.entityName() );
 			final boolean discriminator = entity.getTenantIdProperty() != null;
 			final boolean tenantSpecific = separateSchemas || discriminator;
 			final var contexts = tenantSpecific ? tenants : shared;
-			final int slot = contexts.computeIfAbsent( transformer.context(), ignored -> contexts.size() );
-			final var runtime = transformer.withIndexes( dialect, factory.getTypeConfiguration(), versions.next() != null );
-			attributes.put( transformer, new Attribute( slot, tenantSpecific, runtime ) );
+			final int slot = contexts.computeIfAbsent( mapping.context(), ignored -> contexts.size() );
+			final var attribute = mapping.createAttribute( slot, tenantSpecific, dialect, types, rotating );
+			attributes.put( mapping, attribute );
 			if ( discriminator && tenantEntities.add( entity.getEntityName() ) ) {
 				// Bulk mutations of a subclass also affect inherited encrypted attributes.
 				for ( var subclass : entity.getSubclasses() ) {
@@ -72,8 +110,8 @@ public final class EncryptionPlan implements Extension {
 		this.tenantSuperclasses = Set.copyOf( tenantSuperclasses );
 	}
 
-	Attribute attribute(EncryptionTransformer transformer) {
-		return attributes.get( transformer );
+	Attribute attribute(EncryptionMapping mapping) {
+		return attributes.get( mapping );
 	}
 
 	/// Can this mutation affect tenant-specific encrypted attributes?

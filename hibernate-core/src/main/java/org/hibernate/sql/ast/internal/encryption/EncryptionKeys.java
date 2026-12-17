@@ -3,14 +3,17 @@ package org.hibernate.sql.ast.internal.encryption;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.HibernateException;
 import org.hibernate.LockMode;
+import org.hibernate.encryption.internal.EncryptionOperations;
 import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.VersionedEncryptionOperations;
 import org.hibernate.engine.extension.spi.Extension;
@@ -42,9 +45,10 @@ public final class EncryptionKeys implements Extension {
 	private final Rotation rotation = new Rotation();
 	private final @Nullable Map<String, Rotation> tenantRotations;
 
-	public EncryptionKeys(SessionFactoryImplementor factory, EncryptionPlan plan) {
+	public EncryptionKeys(@Nonnull SessionFactoryImplementor factory, @Nonnull EncryptionPlan plan) {
 		this.plan = plan;
-		access = (KeySource.Access) KEY_ACCESS.get( factory.getServiceRegistry().requireService( KeySource.class ) );
+		access = (KeySource.Access)
+				KEY_ACCESS.get( factory.getServiceRegistry().requireService( KeySource.class ) );
 		sharedOperations = plan.sharedContexts.isEmpty() ? null
 				: access.forSharedData().open( plan.versions, plan.sharedContexts );
 		tenantRotations = plan.separateSchemas ? new ConcurrentHashMap<>() : null;
@@ -83,11 +87,51 @@ public final class EncryptionKeys implements Extension {
 		}
 	}
 
-	record AttributeOperations(int slot, VersionedEncryptionOperations operations) {}
+	enum Binding {
+		CIPHERTEXT, WRITE_INDEX, CURRENT_INDEX, NEXT_INDEX
+	}
+
+	/// Operations for one attribute in the session executing the statement.
+	static final class AttributeOperations {
+		private final SharedSessionContractImplementor session;
+		private final int slot;
+		private final VersionedEncryptionOperations keys;
+
+		private AttributeOperations(
+				SharedSessionContractImplementor session,
+				int slot,
+				VersionedEncryptionOperations keys
+		) {
+			this.session = session;
+			this.slot = slot;
+			this.keys = keys;
+		}
+
+		byte[] decrypt(byte[] stored) {
+			return keys.decrypt( slot, stored );
+		}
+
+		byte[] transform(Binding binding, byte[] plaintext, PreparedStatement statement) throws SQLException {
+			return switch ( binding ) {
+				case CIPHERTEXT -> forWrite( statement ).encrypt( slot, plaintext );
+				case WRITE_INDEX -> forWrite( statement ).index( slot, plaintext );
+				case CURRENT_INDEX -> keys.current().index( slot, plaintext );
+				case NEXT_INDEX -> keys.next().index( slot, plaintext );
+			};
+		}
+
+		// The ciphertext and its permanent index must use the same key throughout the transaction.
+		private EncryptionOperations forWrite(PreparedStatement statement) throws SQLException {
+			return keys.hasNext()
+					&& SessionEncryptionKeys.get( session ).useNextKey( statement.getConnection(), session )
+					? keys.next()
+					: keys.current();
+		}
+	}
 
 	static AttributeOperations operations(
 			SharedSessionContractImplementor session,
-			EncryptionTransformer transformer
+			EncryptionMapping mapping
 	) {
 		// Only Hibernate sessions have a validated tenant and a factory fixed at construction.
 		if ( !(session instanceof SessionImpl || session instanceof StatelessSessionImpl) ) {
@@ -96,11 +140,11 @@ public final class EncryptionKeys implements Extension {
 		session.checkOpen();
 		final var keys = session.getFactory().getExtension( EncryptionKeys.class );
 		assert keys != null;
-		final var attribute = keys.plan.attribute( transformer );
+		final var attribute = keys.plan.attribute( mapping );
 		final var operations = attribute.tenantSpecific()
 				? SessionEncryptionKeys.get( session ).operations( session, () -> keys.tenantOperations( session ) )
 				: keys.sharedOperations;
-		return new AttributeOperations( attribute.slot(), operations );
+		return new AttributeOperations( session, attribute.slot(), operations );
 	}
 
 	private VersionedEncryptionOperations tenantOperations(SharedSessionContractImplementor session) {

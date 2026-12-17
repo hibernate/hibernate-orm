@@ -15,6 +15,8 @@ import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpres
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.RestrictedTableReference;
+import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
@@ -89,6 +91,12 @@ public class TableGroupHelper extends AbstractSqlAstWalker {
 						&& !tableGroup.canUseInnerJoins() && !isSimpleTableReference( primaryTableReference ) ) {
 					// Can't reorder table reference join with primary table reference if the primary table reference
 					// might filter out elements, since that affects result count with outer joins
+					return REAL_TABLE_GROUP_REQUIRED;
+				}
+				if ( qualifierCollector.usedTableReferenceJoinIndex != NO_TABLE_GROUP_REQUIRED
+						&& primaryTableReference instanceof RestrictedTableReference
+						&& tableReferenceJoins.get( qualifierCollector.usedTableReferenceJoinIndex ).getJoinType() != SqlAstJoinType.INNER ) {
+					// The lateral subquery would be outer joined, and would no longer restrict the rows
 					return REAL_TABLE_GROUP_REQUIRED;
 				}
 				return qualifierCollector.usedTableReferenceJoinIndex;

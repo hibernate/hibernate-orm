@@ -145,6 +145,16 @@ class AuditJoinTest {
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	void conditionOnSubclassColumn(SessionFactoryScope scope) {
+		final String query =
+				"select p.id from Purchase p join Person x on treat(x as Client).segment = 'retail' order by p.id";
+		assertThat( resultsAt( revCreate, query, scope ) ).containsExactly( 1L, 2L );
+		assertThat( resultsAt( revUpdate, query, scope ) ).isEmpty();
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void foreignKeyToSuperclassColumn(SessionFactoryScope scope) {
 		final String query = "select c.segment from Purchase p left join p.clientBySsn c where p.id = 1";
 		assertThat( resultsAt( revCreate, query, scope ) ).containsExactly( "retail" );

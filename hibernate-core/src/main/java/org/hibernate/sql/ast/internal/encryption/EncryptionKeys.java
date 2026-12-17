@@ -45,7 +45,8 @@ public final class EncryptionKeys implements Extension {
 	public EncryptionKeys(SessionFactoryImplementor factory, EncryptionPlan plan) {
 		this.plan = plan;
 		access = (KeySource.Access) KEY_ACCESS.get( factory.getServiceRegistry().requireService( KeySource.class ) );
-		sharedOperations = plan.sharedContexts.isEmpty() ? null : access.open( plan.versions, null, plan.sharedContexts );
+		sharedOperations = plan.sharedContexts.isEmpty() ? null
+				: access.forSharedData().open( plan.versions, plan.sharedContexts );
 		tenantRotations = plan.separateSchemas ? new ConcurrentHashMap<>() : null;
 	}
 
@@ -103,21 +104,15 @@ public final class EncryptionKeys implements Extension {
 	}
 
 	private VersionedEncryptionOperations tenantOperations(SharedSessionContractImplementor session) {
-		final var id = session.getTenantIdentifierValue();
-		final var factory = session.getFactory();
-		// A mapped tenant identifier may be mutable. Recheck it on first use,
-		// before requesting either version of the tenant key.
-		final var resolver = factory.getCurrentTenantIdentifierResolver();
-		if ( session.isRootTenant() || resolver != null && id != null && resolver.isRoot( id ) ) {
+		if ( session.isRootTenant() ) {
 			throw new HibernateException( "A root tenant cannot access tenant-specific @Encrypted attributes" );
 		}
-		if ( id != null ) {
-			access.validateTenant( id, resolver );
-		}
-		final var tenant = id == null ? null : factory.getTenantIdentifierJavaType().toString( id );
-		if ( tenant == null ) {
-			throw new HibernateException( "Tenant-specific encryption requires a tenant identifier" );
-		}
-		return access.open( plan.versions, tenant, plan.tenantContexts );
+		// A mapped identifier may have changed since the session was opened.
+		final var factory = session.getFactory();
+		return access.forTenant(
+				session.getTenantIdentifierValue(),
+				factory.getCurrentTenantIdentifierResolver(),
+				factory.getTenantIdentifierJavaType()
+		).open( plan.versions, plan.tenantContexts );
 	}
 }

@@ -77,6 +77,7 @@ final class EncryptionKeyRotation {
 	private final @Nullable Object tenantId;
 	private final JavaType<Object> tenantType;
 	private final @Nullable Access access;
+	private final @Nullable KeySource.Scope selectedTenant;
 	private final Map<TenantScope, List<EncryptedColumn>> columns = new LinkedHashMap<>();
 
 	private record TenantScope(String query, String restriction, JdbcMapping mapping) {}
@@ -116,8 +117,14 @@ final class EncryptionKeyRotation {
 		access = action == Action.EXECUTE_KEY_ROTATION
 				? (Access) KEY_ACCESS.get( registry.requireService( KeySource.class ) )
 				: null;
-		if ( tenantId != null ) {
-			validateTenant( tenancy, tenantId );
+		if ( tenantId != null && access != null ) {
+			selectedTenant = access.forTenant( tenantId, tenancy.getTenantIdentifierResolver(), tenantType );
+		}
+		else {
+			selectedTenant = null;
+			if ( tenantId != null ) {
+				validateSchemaTenant( tenancy, tenantId );
+			}
 		}
 		allTenantSpecific = tenancy.isMultiTenancyEnabled() || tenancy.getTenantSchemaMapper() != null;
 		if ( allTenantSpecific && tenantId == null ) {
@@ -146,16 +153,13 @@ final class EncryptionKeyRotation {
 		}
 	}
 
-	private void validateTenant(MultiTenancy tenancy, Object id) {
+	private static void validateSchemaTenant(MultiTenancy tenancy, Object id) {
 		final var resolver = tenancy.getTenantIdentifierResolver();
-		if ( access != null ) {
-			access.validateTenant( id, resolver );
-		}
-		else if ( resolver != null ) {
+		if ( resolver != null ) {
 			resolver.validateTenantIdentifier( id );
-		}
-		if ( resolver != null && resolver.isRoot( id ) ) {
-			throw new SchemaManagementException( "A root tenant cannot re-encrypt tenant-specific encrypted columns" );
+			if ( resolver.isRoot( id ) ) {
+				throw new SchemaManagementException( "A root tenant cannot re-encrypt tenant-specific encrypted columns" );
+			}
 		}
 	}
 
@@ -237,29 +241,26 @@ final class EncryptionKeyRotation {
 				discoverTenants( connection, scope, group, byTenant );
 			}
 		}
-		final var registry = database.getServiceRegistry();
-		if ( tenantId == null ) {
-			// Authorize every discovered tenant before requesting any keys or updating rows.
-			final var tenancy = registry.requireService( MultiTenancy.class );
-			for ( var id : byTenant.keySet() ) {
-				if ( id != null ) {
-					validateTenant( tenancy, id );
-				}
-			}
-		}
+		// Authorize every discovered tenant before requesting any keys or updating rows.
 		assert access != null;
+		final var resolver = database.getServiceRegistry().requireService( MultiTenancy.class )
+				.getTenantIdentifierResolver();
+		record Migration(@Nullable Object id, KeySource.Scope keys, List<EncryptedColumn> columns) {}
+		final var migrations = new ArrayList<Migration>( byTenant.size() );
 		for ( var entry : byTenant.entrySet() ) {
 			final var id = entry.getKey();
-			final var tenant = id == null ? null : tenantType.toString( id );
-			final var group = entry.getValue();
-			final var operations = access.open(
-					versions,
-					tenant,
-					group.stream().map( c -> c.encryption().context() ).toList()
-			);
+			final var keys = selectedTenant != null ? selectedTenant
+					: id == null ? access.forSharedData()
+					: access.forTenant( id, resolver, tenantType );
+			migrations.add( new Migration( id, keys, entry.getValue() ) );
+		}
+		for ( var migration : migrations ) {
+			final var group = migration.columns();
+			final var contexts = group.stream().map( c -> c.encryption().context() ).toList();
+			final var operations = migration.keys().open( versions, contexts );
 			for ( int slot = 0; slot < group.size(); slot++ ) {
 				new ColumnRotation( group.get( slot ), operations, slot )
-						.update( id ).rotate( connection, setup );
+						.update( migration.id() ).rotate( connection, setup );
 			}
 		}
 	}

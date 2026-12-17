@@ -12,6 +12,7 @@ import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.service.Service;
+import org.hibernate.type.descriptor.java.JavaType;
 
 /// Bind the key manager to handles which return only versions or operations.
 public final class KeySource implements Service {
@@ -82,25 +83,52 @@ public final class KeySource implements Service {
 			this.resolver = resolver;
 		}
 
-		// A later factory sharing the registry may add its own checks, but
-		// must not disable the policy under which the key source was created.
-		public void validateTenant(Object id, @Nullable CurrentTenantIdentifierResolver<Object> current) {
-			if ( resolver != null && resolver != current ) {
+		public Scope forSharedData() {
+			return new Scope( null );
+		}
+
+		/// Authorize the mapped identifier and retain its string representation
+		/// so that a later mutation cannot redirect a key request.
+		public <T> Scope forTenant(
+				T id,
+				@Nullable CurrentTenantIdentifierResolver<? super T> current,
+				JavaType<T> tenantType
+		) {
+			final var tenant = id == null ? null : tenantType.toString( id );
+			if ( tenant == null ) {
+				throw new HibernateException( "Tenant-specific encryption requires a tenant identifier" );
+			}
+			// A factory sharing the registry may add checks, but cannot disable
+			// the policy under which the key source was created.
+			if ( resolver != current ) {
+				validate( id, resolver );
+			}
+			validate( id, current );
+			if ( !tenant.equals( tenantType.toString( id ) ) ) {
+				throw new HibernateException( "Tenant identifier changed during authorization" );
+			}
+			return new Scope( tenant );
+		}
+
+		private static <T> void validate(T id, @Nullable CurrentTenantIdentifierResolver<? super T> resolver) {
+			if ( resolver != null ) {
 				resolver.validateTenantIdentifier( id );
 				if ( resolver.isRoot( id ) ) {
 					throw new HibernateException( "A root tenant cannot access tenant-specific keys" );
 				}
 			}
-			if ( current != null ) {
-				current.validateTenantIdentifier( id );
-			}
+		}
+	}
+
+	/// Access to shared data or to the keys of one authorized tenant.
+	public final class Scope {
+		private final @Nullable String tenant;
+
+		private Scope(@Nullable String tenant) {
+			this.tenant = tenant;
 		}
 
-		public VersionedEncryptionOperations open(
-				KeyVersions versions,
-				@Nullable String tenant,
-				List<String> contexts
-		) {
+		public VersionedEncryptionOperations open(KeyVersions versions, List<String> contexts) {
 			final var current = request( tenant, versions.current(), contexts );
 			final var next = versions.next() == null ? null : request( tenant, versions.next(), contexts );
 			return new VersionedEncryptionOperations( current, next );

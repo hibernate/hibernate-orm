@@ -4329,10 +4329,23 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		// A later outer join may preserve rows even when this operand has no match.
 		final var restrictions = new PredicateCollector();
 		final var entityDescriptor = resolveEntityPersister( sqmJoin.getReferencedPathSource() );
-		final var tableGroup = entityDescriptor.createJoinedTableGroup( SqlAstJoinType.CROSS,
-				true, sqmJoin.getNavigablePath(), sqmJoin.getExplicitAlias(), restrictions, this );
-		entityDescriptor.applyBaseRestrictions( restrictions, tableGroup,
-				true, getLoadQueryInfluencers().getEnabledFilters(), false, null, this );
+		final var tableGroup = entityDescriptor.createJoinedTableGroup(
+				SqlAstJoinType.CROSS,
+				true,
+				sqmJoin.getNavigablePath(),
+				sqmJoin.getExplicitAlias(),
+				restrictions,
+				this
+		);
+		entityDescriptor.applyBaseRestrictions(
+				restrictions,
+				tableGroup,
+				true,
+				getLoadQueryInfluencers().getEnabledFilters(),
+				false,
+				null,
+				this
+		);
 		final var tableGroupJoin = new TableGroupJoin(
 				sqmJoin.getNavigablePath(),
 				restrictions.getPredicate() == null ? SqlAstJoinType.CROSS : SqlAstJoinType.INNER,

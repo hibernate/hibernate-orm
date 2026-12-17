@@ -557,17 +557,36 @@ public class AuditMappingImpl implements AuditMapping {
 	 * read by a lateral subquery, only the check for a deleted row is left to the join.
 	 */
 	private void applyAtChangeset(
-			TableGroupProducer tableGroupProducer, String table, List<SelectableMapping> keys,
-			TableGroup tableGroup, Consumer<Predicate> predicateConsumer, SqlAliasBaseGenerator aliases) {
+			TableGroupProducer tableGroupProducer,
+			String table,
+			List<SelectableMapping> keys,
+			TableGroup tableGroup,
+			Consumer<Predicate> predicateConsumer,
+			SqlAliasBaseGenerator aliases) {
 		final var info = resolveInfo( table );
 		final var upperBound = resolveDefaultUpperBound( info );
 		if ( tableGroup.getPrimaryTableReference() instanceof RestrictedTableReference ) {
-			applyAtRevision( tableGroupProducer, table, keys, tableGroup, upperBound,
-					predicateConsumer, predicateConsumer, aliases );
+			applyAtRevision(
+					tableGroupProducer,
+					table,
+					keys,
+					tableGroup,
+					upperBound,
+					predicateConsumer,
+					predicateConsumer,
+					aliases
+			);
 		}
 		else {
-			predicateConsumer.accept( createRestriction( tableGroupProducer,
-					tableGroup.resolveTableReference( info.auditTableName ), keys, aliases, info, upperBound, false ) );
+			predicateConsumer.accept( createRestriction(
+					tableGroupProducer,
+					tableGroup.resolveTableReference( info.auditTableName ),
+					keys,
+					aliases,
+					info,
+					upperBound,
+					false
+			) );
 		}
 	}
 
@@ -580,8 +599,14 @@ public class AuditMappingImpl implements AuditMapping {
 			@Nonnull LoadQueryInfluencers influencers) {
 		if ( hasTemporalPredicate( influencers ) ) {
 			final var persister = associatedEntityDescriptor.getEntityPersister();
-			applyAtChangeset( persister, persister.getTableName(), collectEntityKeySelectables( associatedEntityDescriptor ),
-					tableGroup, predicateConsumer, sqlAliasBaseGenerator );
+			applyAtChangeset(
+					persister,
+					persister.getTableName(),
+					collectEntityKeySelectables( associatedEntityDescriptor ),
+					tableGroup,
+					predicateConsumer,
+					sqlAliasBaseGenerator
+			);
 		}
 	}
 
@@ -593,8 +618,14 @@ public class AuditMappingImpl implements AuditMapping {
 			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
 			@Nonnull LoadQueryInfluencers influencers) {
 		if ( hasTemporalPredicate( influencers ) ) {
-			applyAtChangeset( collectionDescriptor, collectionDescriptor.getCollectionDescriptor().getTableName(),
-					collectCollectionRowKeySelectables(), tableGroup, predicateConsumer, sqlAliasBaseGenerator );
+			applyAtChangeset(
+					collectionDescriptor,
+					collectionDescriptor.getCollectionDescriptor().getTableName(),
+					collectCollectionRowKeySelectables(),
+					tableGroup,
+					predicateConsumer,
+					sqlAliasBaseGenerator
+			);
 		}
 	}
 

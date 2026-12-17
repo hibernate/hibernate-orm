@@ -160,8 +160,17 @@ public class OneToManyCollectionPart extends AbstractEntityCollectionPart implem
 			boolean fetched,
 			boolean addsPredicate,
 			SqlAstCreationState creationState) {
-		return createTableGroupJoin( navigablePath, lhs, explicitSourceAlias, explicitSqlAliasBase,
-				requestedJoinType, fetched, addsPredicate, false, creationState );
+		return createTableGroupJoin(
+				navigablePath,
+				lhs,
+				explicitSourceAlias,
+				explicitSqlAliasBase,
+				requestedJoinType,
+				fetched,
+				addsPredicate,
+				false,
+				creationState
+		);
 	}
 
 	@Override

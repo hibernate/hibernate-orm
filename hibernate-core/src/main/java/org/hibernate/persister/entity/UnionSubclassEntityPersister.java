@@ -292,8 +292,13 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 		final var unionTableReference = createPrimaryTableReference( sqlAliasBase, creationState );
 		final var auxMapping = getAuxiliaryMapping();
 		final var tableReference = canBeLateral && auxMapping != null
-				? auxMapping.createJoinedTableReference( unionTableReference,
-						getTableName(), this, navigablePath, creationState.getLoadQueryInfluencers() )
+				? auxMapping.createJoinedTableReference(
+						unionTableReference,
+						getTableName(),
+						this,
+						navigablePath,
+						creationState.getLoadQueryInfluencers()
+				)
 				: unionTableReference;
 		final var tableGroup = tableReference == unionTableReference
 				? new UnionTableGroup(

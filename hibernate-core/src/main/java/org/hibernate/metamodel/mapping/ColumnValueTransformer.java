@@ -33,9 +33,9 @@ import static org.hibernate.SPI.Role.USE;
 /// @since 8.1
 @Incubating(since = "8.1")
 @SPI({ USE, IMPLEMENT, SUPPLY })
-public interface ColumnValueTransformer {
-	/// The transformation to use in the runtime mapping of the given factory.
-	/// A transformer with factory-specific indexes may return a specialized instance.
+public interface ColumnValueTransformer extends ColumnValueTransformerFactory {
+	/// By default the same transformer is used by every session factory.
+	@Override
 	default ColumnValueTransformer forSessionFactory(SessionFactoryImplementor factory) {
 		return this;
 	}

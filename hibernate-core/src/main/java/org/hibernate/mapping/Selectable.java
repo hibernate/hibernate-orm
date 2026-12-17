@@ -5,6 +5,7 @@ import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
+import org.hibernate.metamodel.mapping.ColumnValueTransformerFactory;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.type.MappingContext;
 import org.hibernate.type.spi.TypeConfiguration;
@@ -49,13 +50,13 @@ public sealed interface Selectable permits Column, Formula {
 	String getCustomWriteExpression();
 
 	/**
-	 * Any transformation applied whenever this selectable is read or written.
+	 * The factory for the transformation applied when this selectable is read or written.
 	 * Only pertinent for physical columns (not formulas)
 	 *
 	 * @since 8.1
 	 */
 	@Incubating(since = "8.1")
-	default @Nullable ColumnValueTransformer getValueTransformer() {
+	default @Nullable ColumnValueTransformerFactory getValueTransformerFactory() {
 		return null;
 	}
 
@@ -66,8 +67,8 @@ public sealed interface Selectable permits Column, Formula {
 	 */
 	@Incubating(since = "8.1")
 	default @Nullable ColumnValueTransformer getValueTransformer(SessionFactoryImplementor factory) {
-		final var transformer = getValueTransformer();
-		return transformer == null ? null : transformer.forSessionFactory( factory );
+		final var transformerFactory = getValueTransformerFactory();
+		return transformerFactory == null ? null : transformerFactory.forSessionFactory( factory );
 	}
 
 	/**

@@ -183,7 +183,7 @@ public class ColumnValueTransformerTest {
 		@Override
 		public void bind(Offset annotation, MetadataBuildingContext context, PersistentClass entity, Property property) {
 			( (org.hibernate.mapping.Column) ( (BasicValue) property.getValue() ).getColumn() )
-					.setValueTransformer( new OffsetTransformer() );
+					.setValueTransformerFactory( new OffsetTransformer() );
 		}
 	}
 

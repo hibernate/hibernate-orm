@@ -2205,6 +2205,13 @@ In this case, `request.tenantIdentifier()` is the string returned by `session.ge
 Hibernate uses the same string for key derivation even if the key manager selects a different master key for each tenant.
 
 A root session may query shared data and unencrypted attributes, but cannot use a tenant-specific key.
+To restrict which tenants a caller may select, implement
+`CurrentTenantIdentifierResolver.validateTenantIdentifier()` as described in <<multitenacy-hibernate-CurrentTenantIdentifierResolver>>.
+Hibernate checks the tenant identifier again when the session first requests tenant-specific keys.
+It caches the resulting encryption operations for the lifetime of the session.
+Close the session before changing the authenticated identity.
+When several session factories share a service registry, the key source retains the resolver in effect when it was created.
+A later factory may impose additional restrictions with its own resolver.
 
 For an entity with a tenant discriminator and encrypted attributes, a bulk insert must supply the session's tenant identifier as a literal or parameter for the `@TenantId` attribute.
 This also applies when the `@TenantId` attribute is part of the primary key.
@@ -2379,6 +2386,10 @@ Fix persistent errors such as a missing key or a violated constraint before retr
 
 Call `executeKeyRotation()` to re-encrypt shared data and all tenants identified by `@TenantId`.
 Hibernate selects the distinct tenant identifiers from the mapped tables containing encrypted data.
+The schema management tool calls `CurrentTenantIdentifierResolver.validateTenantIdentifier()` for an explicitly selected tenant
+or for each discovered tenant before requesting keys for the migration.
+The application must authorize access to the schema management tool itself.
+Rotation via `SchemaManager` runs asynchronously, so the resolver must be able to authorize the maintenance task on the worker thread.
 
 [source,java]
 ----

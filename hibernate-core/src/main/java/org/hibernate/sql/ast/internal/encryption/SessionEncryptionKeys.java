@@ -2,7 +2,7 @@ package org.hibernate.sql.ast.internal.encryption;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.List;
+import java.util.function.Supplier;
 
 import jakarta.transaction.Status;
 import jakarta.transaction.Synchronization;
@@ -10,8 +10,6 @@ import jakarta.transaction.Synchronization;
 import org.hibernate.HibernateException;
 import org.hibernate.SessionEventListener;
 import org.hibernate.encryption.internal.EncryptionOperations;
-import org.hibernate.encryption.internal.KeySource;
-import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 
@@ -55,25 +53,12 @@ final class SessionEncryptionKeys implements Extension, SessionEventListener {
 		return useNext;
 	}
 
-	private static String tenant(SharedSessionContractImplementor session) {
-		if ( session.isRootTenant() ) {
-			throw new HibernateException( "A root tenant cannot access tenant-specific @Encrypted attributes" );
-		}
-		final var tenant = session.getTenantIdentifier();
-		if ( tenant == null ) {
-			throw new HibernateException( "Tenant-specific encryption requires a tenant identifier" );
-		}
-		return tenant;
-	}
-
 	EncryptionOperations[] operations(
 			SharedSessionContractImplementor session,
-			KeyVersions versions,
-			List<String> contexts
+			Supplier<EncryptionOperations[]> creator
 	) {
 		if ( operations == null ) {
-			final var source = session.getFactory().getServiceRegistry().requireService( KeySource.class );
-			operations = source.open( versions, tenant( session ), contexts );
+			operations = creator.get();
 			session.getEventListenerManager().addListener( this );
 		}
 		return operations;

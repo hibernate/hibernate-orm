@@ -217,6 +217,7 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 
 	private final transient Map<String, FilterDefinition> filters;
 	private final transient Collection<FilterDefinition> autoEnabledFilters = new ArrayList<>();
+	private final transient @Nullable CurrentTenantIdentifierResolver<Object> tenantIdentifierResolver;
 	private final transient JavaType<Object> tenantIdentifierJavaType;
 
 	private final transient EventListenerGroups eventListenerGroups;
@@ -253,6 +254,8 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 		typeConfiguration = bootstrapContext.getTypeConfiguration();
 
 		sessionFactoryOptions = options;
+		// Later changes to the registry must not replace this factory's tenant authorization policy.
+		tenantIdentifierResolver = options.getCurrentTenantIdentifierResolver();
 
 		statementObserver = options.getStatementObserver() == null
 				? IgnoredStatementObserver.IGNORE
@@ -1483,7 +1486,7 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 	@Override
 	@Nullable
 	public CurrentTenantIdentifierResolver<Object> getCurrentTenantIdentifierResolver() {
-		return getSessionFactoryOptions().getCurrentTenantIdentifierResolver();
+		return tenantIdentifierResolver;
 	}
 
 	@Override

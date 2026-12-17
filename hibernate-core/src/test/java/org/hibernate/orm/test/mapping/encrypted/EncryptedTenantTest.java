@@ -13,6 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 
+import org.hibernate.HibernateException;
 import org.hibernate.MappingException;
 import org.hibernate.Session;
 import org.hibernate.annotations.Encrypted;
@@ -20,9 +21,14 @@ import org.hibernate.annotations.TenantId;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
+import org.hibernate.context.spi.MultiTenancy;
 import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
+import org.hibernate.engine.spi.SessionDelegatorBaseImpl;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.exception.EncryptedValueException;
+import org.hibernate.metamodel.mapping.BasicValuedModelPart;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -99,6 +105,106 @@ class EncryptedTenantTest {
 	private static void persistSecrets(SessionFactoryScope scope) {
 		inTenant( scope, "acme", session -> session.persist( new TenantSecret( 1 ) ) );
 		inTenant( scope, "globex", session -> session.persist( new TenantSecret( 2 ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void rejectUnvalidatedSession(SessionFactoryScope scope) {
+		final var entity = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( TenantSecret.class );
+		final var token = (BasicValuedModelPart) entity.findAttributeMapping( "token" );
+		final var binder = token.getJdbcMapping().getJdbcValueBinder();
+		scope.inSession( session -> {
+			final var wrapper = new SessionDelegatorBaseImpl( session.unwrap( SessionImplementor.class ) ) {
+				@Override
+				public String getTenantIdentifier() {
+					return "globex";
+				}
+
+				@Override
+				public Object getTenantIdentifierValue() {
+					return "globex";
+				}
+			};
+			session.doWork( connection -> {
+				try ( var statement = connection.prepareStatement( "update tenant_secret set token=? where id=?" ) ) {
+					assertThatThrownBy( () -> binder.bind( statement, TOKEN, 1, wrapper ) )
+							.isInstanceOf( HibernateException.class )
+							.hasMessageContaining( "Hibernate session" );
+				}
+			} );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void validateMutableTenantBeforeKeyRequest(SessionFactoryScope scope) {
+		inTenant( scope, "Europe/Paris", session -> session.persist( new TenantSecret( 1 ) ) );
+		final var tenant = TimeZone.getTimeZone( "UTC" );
+		final var resolver = new CurrentTenantIdentifierResolver<TimeZone>() {
+			@Override
+			public TimeZone resolveCurrentTenantIdentifier() {
+				return tenant;
+			}
+
+			@Override
+			public void validateTenantIdentifier(TimeZone tenantId) {
+				if ( !"UTC".equals( tenantId.getID() ) ) {
+					throw new SecurityException( "Tenant access denied" );
+				}
+			}
+
+			@Override
+			public boolean validateExistingCurrentSessions() {
+				return false;
+			}
+		};
+		final KeyManager manager = request -> {
+			throw new AssertionError( "Unexpected key request" );
+		};
+		try ( var registry = new StandardServiceRegistryBuilder()
+				.applySetting( MULTI_TENANT_IDENTIFIER_RESOLVER, resolver )
+				.applySetting( MULTI_TENANT_RLS_ENABLED, false )
+				.applySetting( ENCRYPTION_KEY_MANAGER, manager )
+				.build();
+				var factory = new MetadataSources( registry ).addAnnotatedClass( ZoneSecret.class )
+						.buildMetadata().buildSessionFactory();
+				var session = factory.openSession() ) {
+			tenant.setID( "Europe/Paris" );
+			assertThatThrownBy( () -> session.find( ZoneSecret.class, 1 ) )
+					.hasStackTraceContaining( "Tenant access denied" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsKeyRotation.class)
+	void rejectUnauthorizedRotation(SessionFactoryScope scope) {
+		persistSecrets( scope );
+		final var resolver = new Resolver() {
+			@Override
+			public void validateTenantIdentifier(String tenantId) {
+				if ( "globex".equals( tenantId ) ) {
+					throw new SecurityException( "Tenant access denied" );
+				}
+			}
+		};
+		final var settings = EncryptedKeyRotationTest.rotation()
+				.applySetting( MULTI_TENANT_IDENTIFIER_RESOLVER, resolver )
+				.applySetting( MULTI_TENANT_RLS_ENABLED, false );
+		try ( var factory = EncryptedKeyRotationTest.factory( settings, TenantSecret.class ) ) {
+			// A registry may be reused when building another factory.
+			factory.unwrap( SessionFactoryImplementor.class ).getServiceRegistry()
+					.requireService( MultiTenancy.class ).setCurrentTenantIdentifierResolver( new Resolver() );
+			assertThatThrownBy( () -> factory.withOptions().tenantIdentifier( "globex" ).openSession() )
+					.isInstanceOf( SecurityException.class );
+			final var manager = factory.getSchemaManager();
+			assertThatThrownBy( () -> manager.executeKeyRotation( "globex" ).toCompletableFuture().join() )
+					.hasRootCauseInstanceOf( SecurityException.class );
+			assertThatThrownBy( () -> manager.executeKeyRotation().toCompletableFuture().join() )
+					.hasRootCauseInstanceOf( SecurityException.class );
+		}
+		inTenant( scope, "root", session ->
+				assertThat( versions( session, "tenant_secret" ) ).containsExactly( 1, 1 ) );
 	}
 
 	@Test

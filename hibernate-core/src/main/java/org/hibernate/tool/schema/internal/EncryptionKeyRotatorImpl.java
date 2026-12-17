@@ -58,10 +58,6 @@ final class EncryptionKeyRotatorImpl implements EncryptionKeyRotator {
 		final var tenantId = identifier instanceof String text && !type.isInstance( text )
 				? type.fromString( text )
 				: identifier;
-		final var resolver = tenancy.getTenantIdentifierResolver();
-		if ( tenantId != null && resolver != null && resolver.isRoot( tenantId ) ) {
-			throw new SchemaManagementException( "A root tenant cannot re-encrypt tenant-specific encrypted columns" );
-		}
 		final var setup = tenantId == null ? null
 				: tenantSetup( metadata, settings, tenancy, type.toString( tenantId ) );
 		final var rotation = new EncryptionKeyRotation(

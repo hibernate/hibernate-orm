@@ -7679,21 +7679,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final String rowIdExpression = dialect.getRowIdSupport().resolveExpression( null );
 		if ( rowIdMapping != null ) {
 			return new ComparisonPredicate(
-					new ColumnReference(
-							lhsAlias,
-							rowIdMapping.getSelectionExpression(),
-							rowIdMapping.isFormula(),
-							rowIdMapping.getCustomReadExpression(),
-							rowIdMapping.getJdbcMapping()
-					),
+					new ColumnReference( lhsAlias, rowIdMapping ),
 					ComparisonOperator.EQUAL,
-					new ColumnReference(
-							rhsAlias,
-							rowIdMapping.getSelectionExpression(),
-							rowIdMapping.isFormula(),
-							rowIdMapping.getCustomReadExpression(),
-							rowIdMapping.getJdbcMapping()
-					)
+					new ColumnReference( rhsAlias, rowIdMapping )
 			);
 		}
 		else if ( rowIdExpression == null ) {
@@ -7703,20 +7691,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			final var sourceExpressions = new ArrayList<ColumnReference>( jdbcTypeCount );
 			identifierTableMapping.getKeyDetails().forEachSelectable(
 					(selectionIndex, selectableMapping) -> {
-						targetExpressions.add( new ColumnReference(
-								lhsAlias,
-								selectableMapping.getSelectionExpression(),
-								selectableMapping.isFormula(),
-								selectableMapping.getCustomReadExpression(),
-								selectableMapping.getJdbcMapping()
-						) );
-						sourceExpressions.add( new ColumnReference(
-								rhsAlias,
-								selectableMapping.getSelectionExpression(),
-								selectableMapping.isFormula(),
-								selectableMapping.getCustomReadExpression(),
-								selectableMapping.getJdbcMapping()
-						) );
+						targetExpressions.add( new ColumnReference( lhsAlias, selectableMapping ) );
+						sourceExpressions.add( new ColumnReference( rhsAlias, selectableMapping ) );
 					}
 			);
 			return new ComparisonPredicate(
@@ -12134,7 +12110,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					if ( renderTenantRestriction( columnValueBinding, null ) ) {
 						return;
 					}
-					renderOptimisticLockColumn( columnValueBinding.getColumnReference() );
+					renderRestrictionColumn( columnValueBinding.getColumnReference() );
 					if ( columnValueBinding.getValueExpression() == null
 							|| columnValueBinding.getValueExpression().getFragment() == null ) {
 						sqlBuffer.append( " is null" );
@@ -12156,13 +12132,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final var column = binding.getColumnReference();
 		final var value = binding.getValueExpression();
 		if ( !renderEqualityComparison( column, ComparisonOperator.EQUAL, value ) ) {
-			appendSql( column.getColumnExpression() );
+			renderRestrictionColumn( column );
 			appendSql( '=' );
 			value.accept( this );
 		}
 	}
 
-	private void renderOptimisticLockColumn(ColumnReference column) {
+	private void renderRestrictionColumn(ColumnReference column) {
 		if ( column.getValueTransformer() != null ) {
 			renderColumnRead( column, null );
 		}
@@ -12295,7 +12271,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					}
 					return;
 				}
-				renderOptimisticLockColumn( columnValueBinding.getColumnReference() );
+				renderRestrictionColumn( columnValueBinding.getColumnReference() );
 				if ( columnValueBinding.getValueExpression() == null ) {
 					sqlBuffer.append( " is null" );
 				}

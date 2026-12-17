@@ -58,7 +58,9 @@ public class ColumnValueBindingList extends ArrayList<ColumnValueBinding> implem
 	}
 
 	public void addRestriction(SelectableMapping column) {
-		add( createValueBinding( column, column.getWriteExpression() ) );
+		// A transformed column is compared using its read expression or its
+		// equality comparison. The parameter holds the original logical value.
+		add( createValueBinding( column, column.getValueTransformer() == null ? column.getWriteExpression() : "?" ) );
 	}
 
 	@Internal

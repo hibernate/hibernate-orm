@@ -103,14 +103,4 @@ public final class MutableSelectableMapping implements SelectableMapping {
 	public @Nullable Integer getTemporalPrecision() {
 		return null;
 	}
-
-	@Override
-	public @Nullable String getCustomReadExpression() {
-		return null;
-	}
-
-	@Override
-	public @Nullable String getCustomWriteExpression() {
-		return null;
-	}
 }

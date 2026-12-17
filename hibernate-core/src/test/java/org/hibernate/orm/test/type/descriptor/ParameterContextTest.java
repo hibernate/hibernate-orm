@@ -8,6 +8,7 @@ import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.sql.ast.spi.ValuesListSupport;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -86,6 +87,25 @@ public class ParameterContextTest {
 				.setParameter( "p", "plain" )
 				.getResultList() );
 		assertEquals( List.of( "plain=OTHER" ), BINDINGS );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void hqlUpdateTransformedParameter(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new ContextEntity( 1, "a", "b" ) ) );
+		BINDINGS.clear();
+		try {
+			scope.inTransaction( session -> {
+				session.createMutationQuery( "update ContextEntity set transformed = :p where id = 1" )
+						.setParameter( "p", "UPPER" )
+						.executeUpdate();
+				assertEquals( List.of( "UPPER=OTHER" ), BINDINGS );
+				assertEquals( "upper", session.find( ContextEntity.class, 1 ).transformed );
+			} );
+		}
+		finally {
+			scope.dropData();
+		}
 	}
 
 	@Test

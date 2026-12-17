@@ -5,6 +5,7 @@ import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectablePath;
 import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
+import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
 import org.hibernate.sql.ast.spi.query.SetReturningFunctionType;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
 import org.hibernate.sql.Template;
@@ -88,7 +89,10 @@ public class DB2XmlTableFunction extends XmlTableFunction {
 						"",
 						name,
 						new SelectablePath( name ),
-						"decode(" + Template.TEMPLATE + "." + name + ",'true'," + trueFragment + ",'false'," + falseFragment + ")",
+						SqlColumnTransformer.forRead(
+								"decode(" + Template.TEMPLATE + "." + name
+									+ ",'true'," + trueFragment + ",'false'," + falseFragment + ")"
+						),
 						null,
 						null,
 						null,

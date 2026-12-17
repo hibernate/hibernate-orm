@@ -1,6 +1,9 @@
 package org.hibernate.orm.test.columntransformer;
 
 import org.hibernate.annotations.ColumnTransformer;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.OptimisticLockType;
+import org.hibernate.annotations.OptimisticLocking;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -21,13 +24,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * of the column might also occur in a quoted string, or as part of
  * a longer identifier.
  */
-@DomainModel(annotatedClasses = ColumnTransformerReadExpressionTest.Greeting.class)
+@DomainModel(annotatedClasses = {
+		ColumnTransformerReadExpressionTest.Greeting.class,
+		ColumnTransformerReadExpressionTest.Product.class
+})
 @SessionFactory
 public class ColumnTransformerReadExpressionTest {
 
 	@BeforeAll
 	public void setUp(SessionFactoryScope scope) {
-		scope.inTransaction( session -> session.persist( new Greeting( 1L, "Hello" ) ) );
+		scope.inTransaction( session -> {
+			session.persist( new Greeting( 1L, "Hello" ) );
+			session.persist( new Product() );
+		} );
 	}
 
 	@AfterAll
@@ -58,6 +67,42 @@ public class ColumnTransformerReadExpressionTest {
 			assertEquals( "hello", greeting.text );
 			assertEquals( "no note", greeting.note );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void arithmeticAndOptimisticLocking(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertEquals( 6, session.createSelectionQuery(
+					"select price * 2 from Product",
+					Integer.class
+			).getSingleResult() );
+			assertEquals( 1, session.createMutationQuery( "update Product set price = price * 2" ).executeUpdate() );
+		} );
+		scope.inTransaction( session -> {
+			final var product = session.find( Product.class, 1 );
+			assertEquals( 6, product.price );
+			product.description = "edited";
+		} );
+		scope.inTransaction( session -> {
+			final var product = session.find( Product.class, 1 );
+			assertEquals( "edited", product.description );
+			session.remove( product );
+		} );
+	}
+
+	@Entity(name = "Product")
+	@DynamicUpdate
+	@OptimisticLocking(type = OptimisticLockType.ALL)
+	static class Product {
+		@Id
+		int id = 1;
+
+		@Column(name = "stored_price")
+		@ColumnTransformer(read = "stored_price - 50", write = "? + 50")
+		int price = 3;
+
+		String description;
 	}
 
 	@Entity(name = "Greeting")

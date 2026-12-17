@@ -57,7 +57,9 @@ public class ColumnWriteFragment implements SqlTypedExpression {
 	}
 
 	public boolean isTransformed() {
-		return selectableMapping.getValueTransformer() != null && !(expression instanceof JdbcParameter);
+		return expression != null
+				&& !(expression instanceof JdbcParameter)
+				&& selectableMapping.getValueTransformer() != null;
 	}
 
 	public String getFragment() {

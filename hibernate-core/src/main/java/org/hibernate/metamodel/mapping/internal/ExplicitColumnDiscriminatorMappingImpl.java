@@ -30,7 +30,7 @@ public class ExplicitColumnDiscriminatorMappingImpl extends AbstractDiscriminato
 	@Nullable private final String columnFormula;
 	private final boolean isPhysical;
 	private final boolean isUpdateable;
-	private final @Nullable String customReadExpression;
+	private final @Nullable SqlColumnTransformer transformer;
 	private final @Nullable Long length;
 	private final @Nullable Integer arrayLength;
 	private final @Nullable Integer precision;
@@ -86,7 +86,7 @@ public class ExplicitColumnDiscriminatorMappingImpl extends AbstractDiscriminato
 		this.name = name;
 		this.tableExpression = tableExpression;
 		this.isPhysical = isPhysical;
-		this.customReadExpression = customReadExpression;
+		this.transformer = isFormula ? null : SqlColumnTransformer.forRead( customReadExpression );
 		this.length = length;
 		this.arrayLength = arrayLength;
 		this.precision = precision;
@@ -150,13 +150,8 @@ public class ExplicitColumnDiscriminatorMappingImpl extends AbstractDiscriminato
 	}
 
 	@Override
-	public @Nullable String getCustomReadExpression() {
-		return customReadExpression;
-	}
-
-	@Override
-	public @Nullable String getCustomWriteExpression() {
-		return null;
+	public @Nullable SqlColumnTransformer getValueTransformer() {
+		return transformer;
 	}
 
 	@Override

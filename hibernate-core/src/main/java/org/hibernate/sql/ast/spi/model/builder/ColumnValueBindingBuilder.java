@@ -119,13 +119,6 @@ public final class ColumnValueBindingBuilder {
 			ParameterUsage parameterUsage,
 			Consumer<Object> parameterConsumer) {
 		final JdbcType jdbcType = selectableMapping.getJdbcMapping().getJdbcType();
-		final var valueTransformer = selectableMapping.getValueTransformer();
-		if ( valueTransformer != null && parameterUsage == ParameterUsage.SET ) {
-			final var parameter = new ColumnValueParameter( columnReference, parameterUsage );
-			parameterConsumer.accept( parameter );
-			return new ColumnWriteFragment( List.of( parameter ), selectableMapping,
-					valueTransformer.write( parameter ) );
-		}
 		final EmbeddableMappingType aggregateMappingType =
 				jdbcType instanceof AggregateJdbcType aggregateJdbcType
 						? aggregateJdbcType.getEmbeddableMappingType()
@@ -142,8 +135,16 @@ public final class ColumnValueBindingBuilder {
 			return new ColumnWriteFragment( writeExpression, parameters, selectableMapping );
 		}
 		else {
-			final ColumnValueParameter parameter = new ColumnValueParameter( columnReference, parameterUsage );
+			final var parameter = new ColumnValueParameter( columnReference, parameterUsage );
 			parameterConsumer.accept( parameter );
+			final var transformer = selectableMapping.getValueTransformer();
+			if ( transformer != null && parameterUsage == ParameterUsage.SET ) {
+				final var value = transformer.write( parameter );
+				// A read-only transformation leaves JDBC write wrapping intact.
+				if ( value != parameter ) {
+					return new ColumnWriteFragment( List.of( parameter ), selectableMapping, value );
+				}
+			}
 			return new ColumnWriteFragment( writeExpression, parameter, selectableMapping );
 		}
 	}

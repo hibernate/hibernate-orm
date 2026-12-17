@@ -1040,7 +1040,7 @@ public class DB2AggregateSupport extends AggregateSupportImpl implements Aggrega
 				appendColumn(
 						sqlAppender,
 						column,
-						xmlCustomWriteExpression( column.getCustomWriteExpression(), column.getJdbcMapping() ),
+						xmlCustomWriteExpression( column.getWriteExpression(), column.getJdbcMapping() ),
 						translator,
 						aggregateColumnWriteExpression
 				);

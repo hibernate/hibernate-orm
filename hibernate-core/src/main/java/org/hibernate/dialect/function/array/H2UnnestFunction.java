@@ -15,6 +15,7 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectablePath;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
+import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
 import org.hibernate.metamodel.mapping.internal.SqlTypedMappingImpl;
 import org.hibernate.sql.ast.spi.query.SetReturningFunctionType;
 import org.hibernate.query.spi.QueryEngine;
@@ -271,14 +272,14 @@ public class H2UnnestFunction extends UnnestFunction {
 				for ( int i = 0; i < jdbcValueCount; i++ ) {
 					final SelectableMapping selectableMapping = embeddableMappingType.getJdbcValueSelectable( i );
 					// The array expression has to be replaced with the actual array_get read expression in this emulation
-					final String customReadExpression = selectableMapping.getCustomReadExpression()
-							.replace( Template.TEMPLATE, elementReadExpression );
+					final var customReadExpression = new ColumnReference( elementReadExpression, selectableMapping )
+							.getExpressionText();
 					returnType[i] = new SelectableMappingImpl(
 							selectableMapping.getContainingTableExpression(),
 							selectableMapping.getSelectablePath().getSelectableName(),
 							new SelectablePath( selectableMapping.getSelectablePath().getSelectableName() ),
-							customReadExpression,
-							selectableMapping.getCustomWriteExpression(),
+							SqlColumnTransformer.forRead( customReadExpression ),
+							selectableMapping.getWriteExpression(),
 							selectableMapping.getLength(),
 							selectableMapping.getArrayLength(),
 							selectableMapping.getPrecision(),
@@ -356,7 +357,7 @@ public class H2UnnestFunction extends UnnestFunction {
 							"",
 							elementSelectionExpression,
 							new SelectablePath( CollectionPart.Nature.ELEMENT.getName() ),
-							readExpression,
+							SqlColumnTransformer.forRead( readExpression ),
 							null,
 							typedMapping.getLength(),
 							typedMapping.getArrayLength(),
@@ -406,7 +407,7 @@ public class H2UnnestFunction extends UnnestFunction {
 							"",
 							elementSelectionExpression,
 							new SelectablePath( CollectionPart.Nature.ELEMENT.getName() ),
-							readExpression,
+							SqlColumnTransformer.forRead( readExpression ),
 							null,
 							null,
 							null,

@@ -194,12 +194,6 @@ public record TableDescriptorAsTableMapping(
 			return columnDescriptor.getSelectionExpression();
 		}
 
-		@Nullable
-		@Override
-		public String getCustomReadExpression() {
-			return columnDescriptor.getCustomReadExpression();
-		}
-
 		@Override
 		public @Nullable ColumnValueTransformer getValueTransformer() {
 			return columnDescriptor.getValueTransformer();
@@ -207,8 +201,8 @@ public record TableDescriptorAsTableMapping(
 
 		@Nullable
 		@Override
-		public String getCustomWriteExpression() {
-			return columnDescriptor.getCustomWriteExpression();
+		public String getWriteExpression() {
+			return columnDescriptor.getWriteExpression();
 		}
 
 		@Override

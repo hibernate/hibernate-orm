@@ -77,14 +77,8 @@ public record ColumnDescriptor(
 	}
 
 	@Override
-	public @Nullable String getCustomReadExpression() {
-		return null;
-	}
-
-	@Nullable
-	@Override
-	public String getCustomWriteExpression() {
-		return writeFragment;
+	public String getWriteExpression() {
+		return writeFragment == null ? "?" : writeFragment;
 	}
 
 	@Override

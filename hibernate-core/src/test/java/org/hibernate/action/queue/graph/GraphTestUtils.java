@@ -34,18 +34,6 @@ public class GraphTestUtils {
 				return columnName;
 			}
 
-			@Nullable
-	@Override
-			public String getCustomReadExpression() {
-				return null;
-			}
-
-			@Nullable
-	@Override
-			public String getCustomWriteExpression() {
-				return null;
-			}
-
 			@Override
 			public boolean isFormula() {
 				return false;

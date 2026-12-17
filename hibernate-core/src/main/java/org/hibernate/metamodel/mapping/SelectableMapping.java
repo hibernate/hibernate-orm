@@ -34,22 +34,9 @@ public interface SelectableMapping extends SqlTypedMapping {
 	}
 
 	/**
-	 * The selection's read expression accounting for formula treatment as well
-	 * as {@link ColumnTransformer#read()}
-	 */
-	@Nullable String getCustomReadExpression();
-
-	/**
-	 * The selection's write expression accounting {@link ColumnTransformer#write()}
-	 *
-	 * @apiNote Always null for formula mappings
-	 */
-	@Nullable String getCustomWriteExpression();
-
-	/**
-	 * The transformation applied whenever the column is read or written,
-	 * in addition to any {@linkplain #getCustomReadExpression() custom read}
-	 * and {@linkplain #getCustomWriteExpression() write expressions}.
+	 * The transformation applied whenever the column is read or written.
+	 * For a {@link ColumnTransformer}, this incorporates its
+	 * {@link ColumnTransformer#read() read} and {@link ColumnTransformer#write() write} expressions.
 	 *
 	 * @since 8.1
 	 */
@@ -58,12 +45,13 @@ public interface SelectableMapping extends SqlTypedMapping {
 		return null;
 	}
 
+	/**
+	 * The SQL fragment for binding a value to this column, including any
+	 * wrapping required by the JDBC type.
+	 */
 	@Nullable
 	default String getWriteExpression() {
-		final String customWriteExpression = getCustomWriteExpression();
-		return customWriteExpression != null
-				? customWriteExpression
-				: "?";
+		return "?";
 	}
 
 	/**

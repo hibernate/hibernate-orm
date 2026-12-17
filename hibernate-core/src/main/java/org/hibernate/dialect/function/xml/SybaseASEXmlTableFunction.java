@@ -6,6 +6,7 @@ import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectablePath;
 import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
+import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
 import org.hibernate.sql.ast.spi.query.SetReturningFunctionType;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
 import org.hibernate.sql.Template;
@@ -148,7 +149,11 @@ public class SybaseASEXmlTableFunction extends XmlTableFunction {
 					"",
 					definition.name(),
 					new SelectablePath( definition.name() ),
-					"xmlextract('" + xpathString + "['||cast(" + Template.TEMPLATE + "." + definition.name() + " as varchar)||']/" + definitionPath + "'," + documentFragment + ")",
+					SqlColumnTransformer.forRead(
+							"xmlextract('" + xpathString + "['||cast("
+								+ Template.TEMPLATE + "." + definition.name() + " as varchar)||']/"
+								+ definitionPath + "'," + documentFragment + ")"
+					),
 					null,
 					null,
 					null,
@@ -181,7 +186,10 @@ public class SybaseASEXmlTableFunction extends XmlTableFunction {
 						"",
 						name,
 						new SelectablePath( name ),
-						"case " + Template.TEMPLATE + "." + name + " when 'true' then " + trueFragment + " when 'false' then " + falseFragment + " end",
+						SqlColumnTransformer.forRead(
+								"case " + Template.TEMPLATE + "." + name
+									+ " when 'true' then " + trueFragment + " when 'false' then " + falseFragment + " end"
+						),
 						null,
 						null,
 						null,

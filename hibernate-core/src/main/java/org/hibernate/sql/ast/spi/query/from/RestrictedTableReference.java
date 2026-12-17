@@ -12,17 +12,13 @@ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
-/**
- * A lateral subquery which reads the rows of a table matching a restriction. It takes
- * the place of the table under the same identification variable, and so the restriction
- * may refer to the tables preceding it in the {@code from} clause.
- */
+/// A lateral subquery which reads the rows of a table matching a restriction. It takes
+/// the place of the table under the same identification variable. Since it is lateral,
+/// the restriction may refer to the tables preceding it in the `from` clause.
 public class RestrictedTableReference extends QueryPartTableReference implements PredicateContainer {
 	private final TableReference tableReference;
 
-	/**
-	 * @param tableReference the table to read
-	 */
+	/// @param tableReference the table to read
 	public RestrictedTableReference(
 			TableReference tableReference,
 			TableGroupProducer tableGroupProducer,
@@ -53,21 +49,19 @@ public class RestrictedTableReference extends QueryPartTableReference implements
 		return querySpec;
 	}
 
-	/**
-	 * Determines where a restriction on the given table of a joined table group belongs:
-	 * in the subquery which reads the table, if there is one, or else in the given join.
-	 */
+	/// Determines where a restriction on the given table of a joined table group belongs:
+	/// in the subquery which reads the table, if there is one, or else in the given join.
 	public static PredicateContainer restrictionsOn(
-			TableReference tableReference, TableGroup tableGroup, PredicateContainer join) {
+			TableReference tableReference,
+			TableGroup tableGroup,
+			PredicateContainer join) {
 		return tableGroup.getPrimaryTableReference() instanceof RestrictedTableReference restrictedTableReference
 				&& restrictedTableReference.getIdentificationVariable().equals( tableReference.getIdentificationVariable() )
 						? restrictedTableReference
 						: join;
 	}
 
-	/**
-	 * The primary table of the given table group, even if a lateral subquery reads it.
-	 */
+	/// The primary table of the given table group, even if a lateral subquery reads it.
 	public static NamedTableReference primaryTableOf(TableGroup tableGroup) {
 		final var primaryTableReference = tableGroup.getPrimaryTableReference();
 		return (NamedTableReference)
@@ -76,9 +70,7 @@ public class RestrictedTableReference extends QueryPartTableReference implements
 						: primaryTableReference );
 	}
 
-	/**
-	 * Restricts the rows read by the subquery.
-	 */
+	/// Restricts the rows read by the subquery.
 	@Override
 	public void applyPredicate(Predicate predicate) {
 		getStatement().getQuerySpec().applyPredicate( predicate );

@@ -310,8 +310,17 @@ public class ManyToManyCollectionPart extends AbstractEntityCollectionPart
 			boolean fetched,
 			boolean addsPredicate,
 			SqlAstCreationState creationState) {
-		return createTableGroupJoin( navigablePath, lhs, explicitSourceAlias, explicitSqlAliasBase,
-				requestedJoinType, fetched, addsPredicate, false, creationState );
+		return createTableGroupJoin(
+				navigablePath,
+				lhs,
+				explicitSourceAlias,
+				explicitSqlAliasBase,
+				requestedJoinType,
+				fetched,
+				addsPredicate,
+				false,
+				creationState
+		);
 	}
 
 	@Override
@@ -365,8 +374,17 @@ public class ManyToManyCollectionPart extends AbstractEntityCollectionPart
 			boolean fetched,
 			@Nullable Consumer<Predicate> predicateConsumer,
 			SqlAstCreationState creationState) {
-		return createRootTableGroupJoin( navigablePath, lhs, explicitSourceAlias, explicitSqlAliasBase,
-				requestedJoinType, fetched, false, predicateConsumer, creationState );
+		return createRootTableGroupJoin(
+				navigablePath,
+				lhs,
+				explicitSourceAlias,
+				explicitSqlAliasBase,
+				requestedJoinType,
+				fetched,
+				false,
+				predicateConsumer,
+				creationState
+		);
 	}
 
 	private LazyTableGroup createRootTableGroupJoin(

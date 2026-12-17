@@ -2690,7 +2690,8 @@ public class ToOneAttributeMapping
 		}
 
 		final var targetRead = targetRead( lhs, navigablePath, creationState );
-		// only an inner or left join can be lateral
+		// with a predicate consumer, the restrictions go to the where clause,
+		// and only an inner or left join can be lateral
 		final boolean canBeLateral = predicateConsumer == null
 				&& requestedJoinType != SqlAstJoinType.RIGHT
 				&& requestedJoinType != SqlAstJoinType.FULL;
@@ -2838,9 +2839,16 @@ public class ToOneAttributeMapping
 				fetched,
 				sourceAlias,
 				canBeLateral && auxiliaryMapping != null
-						? targetRead.read( influencers, () -> auxiliaryMapping.createJoinedTableReference(
-								primaryTableReference, entityMappingType.getEntityPersister().getTableName(),
-								this, navigablePath, influencers ) )
+						? targetRead.read(
+								influencers,
+								() -> auxiliaryMapping.createJoinedTableReference(
+										primaryTableReference,
+										entityMappingType.getEntityPersister().getTableName(),
+										this,
+										navigablePath,
+										influencers
+								)
+						)
 						: primaryTableReference,
 				true,
 				sqlAliasBase,

@@ -345,9 +345,13 @@ public abstract class AbstractEntityCollectionPart implements EntityCollectionPa
 				fetched,
 				sourceAlias,
 				canBeLateral && auxiliaryMapping != null
-						? auxiliaryMapping.createJoinedTableReference( primaryTableReference,
+						? auxiliaryMapping.createJoinedTableReference(
+								primaryTableReference,
 								getEntityMappingType().getEntityPersister().getTableName(),
-								this, navigablePath, influencers )
+								this,
+								navigablePath,
+								influencers
+						)
 						: primaryTableReference,
 				true,
 				sqlAliasBase,

@@ -24,6 +24,7 @@ import org.hibernate.annotations.AnyKeyJavaClass;
 import org.hibernate.annotations.Audited;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
+import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -40,9 +41,7 @@ import org.junit.jupiter.api.TestInstance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.audit.AuditLog.ALL_CHANGESETS;
 
-/**
- * Tests the kinds of join of an @Audited entity or collection at a changeset.
- */
+/// Tests the kinds of join of an `@Audited` entity or collection at a changeset.
 @AuditedTest
 @SessionFactory
 @DomainModel(annotatedClasses = {
@@ -117,6 +116,11 @@ class AuditJoinTest {
 			session.persist( new Campaign( 2L, session.find( Client.class, 1L ) ) );
 		} );
 		revLater = currentTxId;
+	}
+
+	@AfterClassTemplate
+	void cleanup(SessionFactoryScope scope) {
+		scope.getSessionFactory().getSchemaManager().truncateMappedObjects();
 	}
 
 	@Test

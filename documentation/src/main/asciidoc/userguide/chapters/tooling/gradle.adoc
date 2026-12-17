@@ -91,7 +91,7 @@ plugins {
 }
 
 dependencies {
-    ksp("io.github.ppuetsch:ksp-jsr269:0.2.1")
+    ksp("io.github.ppuetsch:ksp-jsr269:0.2.2")
     ksp("org.hibernate.orm:hibernate-processor:{fullVersion}")
 }
 ----

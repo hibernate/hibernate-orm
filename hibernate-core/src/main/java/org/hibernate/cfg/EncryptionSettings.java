@@ -65,6 +65,8 @@ public interface EncryptionSettings {
 	 * instance of {@link java.security.KeyStore.Builder}. For a file,
 	 * specify {@link #ENCRYPTION_KEY_STORE_PASSWORD}. The JDK detects
 	 * the file format. A builder supplies its own protection parameters.
+	 * For a non-extractable master key, the key store provider must
+	 * support {@code HmacSHA256} with that key.
 	 * <p>
 	 * Specify at least one of {@link #ENCRYPTION_KEY_ALIAS} and
 	 * {@link #ENCRYPTION_TENANT_KEY_ALIAS}.
@@ -81,7 +83,7 @@ public interface EncryptionSettings {
 
 	/**
 	 * The fixed alias of a {@link java.security.KeyStore.SecretKeyEntry}
-	 * holding an extractable 32-byte master key in the
+	 * holding a 256-bit master key in the
 	 * {@link #ENCRYPTION_KEY_STORE}.
 	 * <p>
 	 * Required for shared encrypted data. Otherwise, this setting is

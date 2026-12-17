@@ -76,8 +76,10 @@ public interface KeyManager {
 		return null;
 	}
 
-	/// Supply exactly one 32-byte master key before returning. Hibernate
-	/// requests shared keys at bootstrap and tenant keys on first use in
-	/// each session. The provider may erase its buffer after [KeyRequest#supply].
+	/// Supply exactly one 256-bit master key before returning, either as
+	/// {@linkplain KeyRequest#supply(byte[]) raw bytes} or as a
+	/// [secret key and provider][KeyRequest#supply(javax.crypto.SecretKey, java.security.Provider)].
+	/// Hibernate requests shared keys at bootstrap and tenant keys on
+	/// first use in each session.
 	void supplyKey(KeyRequest request);
 }

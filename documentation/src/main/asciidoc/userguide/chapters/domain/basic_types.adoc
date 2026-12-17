@@ -2099,7 +2099,7 @@ hibernate.encryption.key_alias=hibernate
 Supply `hibernate.encryption.key_store_password` at bootstrap as a string or `char[]` obtained from a secret manager.
 Hibernate uses the same password to open the file and recover the secret key.
 The JDK detects the file format.
-The secret key must be extractable as 32 raw bytes.
+Hibernate checks that a raw secret key contains exactly 32 bytes.
 
 Alternatively, pass a `KeyStore.Builder` as the value of `hibernate.encryption.key_store`, for example, to obtain the password via a callback.
 The builder supplies the protection parameter for each alias, so Hibernate ignores `hibernate.encryption.key_store_password`.
@@ -2114,6 +2114,24 @@ var builder = KeyStore.Builder.newInstance(
 registryBuilder.applySetting("hibernate.encryption.key_store", builder);
 registryBuilder.applySetting("hibernate.encryption.key_alias", "hibernate");
 ----
+
+To use a non-extractable master key on a PKCS#11 token, configure the builder with the token's provider.
+Hibernate uses this provider to compute `HmacSHA256` with the master key.
+
+[source,java]
+----
+var provider = Security.getProvider("SunPKCS11").configure("/etc/myapp/pkcs11.cfg");
+var builder = KeyStore.Builder.newInstance(
+        "PKCS11",
+        provider,
+        new KeyStore.CallbackHandlerProtection(handler)
+);
+registryBuilder.applySetting("hibernate.encryption.key_store", builder);
+registryBuilder.applySetting("hibernate.encryption.key_alias", "hibernate");
+----
+
+Provision a 256-bit key on the token, since Hibernate cannot check the length of a non-extractable key.
+The master key stays on the token. Hibernate holds the derived keys, including any tenant key, in JVM memory.
 
 An application that already has a random master key may instead supply its Base64 encoding in `hibernate.encryption.key`.
 Do not combine this setting with the key store settings.
@@ -2139,7 +2157,8 @@ public class VaultKeyManager implements KeyManager {
 ----
 
 The key manager must call `request.supply()` exactly once before returning.
-Hibernate consumes the 32-byte master key synchronously, so the key manager may immediately erase its own copy.
+It may supply the master key as a byte array or call `request.supply(secretKey, provider)` with a `javax.crypto.SecretKey` and the `java.security.Provider` that can use it for `HmacSHA256`.
+Hibernate derives the keys synchronously, so the key manager may immediately release the master key.
 By default, `getCurrentVersion()` returns 1 and `getNextVersion()` returns `null`, so a key manager supplying a single key may be a lambda expression.
 
 Since indexes on encrypted columns are useless, the table may be augmented by a _blind index_ column:

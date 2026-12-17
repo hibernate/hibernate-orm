@@ -65,7 +65,7 @@ public final class KeyStoreKeyManager extends AbstractKeyManager {
 			if ( name == null ) {
 				throw new MappingException( "Missing key store alias for tenant data" );
 			}
-			supply( request, readKey( name.replace( TENANT, tenantIdentifier ) ) );
+			supplyKey( request, name.replace( TENANT, tenantIdentifier ) );
 			return;
 		}
 		final var name = next ? nextAlias : alias;
@@ -73,10 +73,10 @@ public final class KeyStoreKeyManager extends AbstractKeyManager {
 			throw new MappingException( "@Encrypted requires '" + ( next ? ENCRYPTION_NEXT_KEY_ALIAS : ENCRYPTION_KEY_ALIAS )
 					+ "' for shared data" );
 		}
-		supply( request, readKey( name ) );
+		supplyKey( request, name );
 	}
 
-	private byte[] readKey(String alias) {
+	private void supplyKey(KeyRequest request, String alias) {
 		try {
 			final var store = builder.getKeyStore();
 			final var entry = store.getEntry( alias, builder.getProtectionParameter( alias ) );
@@ -84,11 +84,18 @@ public final class KeyStoreKeyManager extends AbstractKeyManager {
 				throw new MappingException( "@Encrypted requires a secret key entry for alias '" + alias + "'" );
 			}
 			final var key = secret.getSecretKey();
-			final var bytes = key.getEncoded();
-			if ( bytes == null || !"RAW".equalsIgnoreCase( key.getFormat() ) || bytes.length != 32 ) {
-				throw new MappingException( "@Encrypted requires an extractable 32-byte secret key for alias '" + alias + "'" );
+			final var format = key.getFormat();
+			if ( format == null ) {
+				// Only the token's provider can use a non-extractable key.
+				request.supply( key, store.getProvider() );
 			}
-			return bytes;
+			else {
+				final var bytes = "RAW".equalsIgnoreCase( format ) ? key.getEncoded() : null;
+				if ( bytes == null ) {
+					throw new MappingException( "@Encrypted requires a 32-byte secret key for alias '" + alias + "'" );
+				}
+				supply( request, bytes );
+			}
 		}
 		catch (GeneralSecurityException e) {
 			throw new MappingException( "Could not recover the @Encrypted master key for alias '" + alias + "'", e );

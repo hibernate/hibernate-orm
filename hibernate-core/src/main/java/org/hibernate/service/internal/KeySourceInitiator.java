@@ -76,21 +76,33 @@ public final class KeySourceInitiator implements StandardServiceInitiator<KeySou
 			return CREDENTIALS.contains( name ) ? "****" : value;
 		} );
 		final var factory = new Factory( options, registry.requireService( StrategySelector.class ) );
-		try {
-			final var signature = MethodType.methodType( KeySource.class, MultiTenancy.class );
-			final var create = MethodHandles.lookup().bind( factory, "create", signature );
-			final var copy = new ArrayList<>( initiators );
-			copy.replaceAll( initiator -> initiator == INSTANCE ? new KeySourceInitiator( create ) : initiator );
-			return copy;
-		}
-		catch (ReflectiveOperationException e) {
-			throw new HibernateException( "Could not protect encryption settings", e );
-		}
+		final var create = Factory.CREATE.bindTo( factory );
+		final var copy = new ArrayList<>( initiators );
+		copy.replaceAll( initiator -> initiator == INSTANCE ? new KeySourceInitiator( create ) : initiator );
+		return copy;
 	}
 
 	private record Factory(Map<String, Object> settings, StrategySelector selector) {
+		// Resolve the method independently of the runtime credentials.
+		private static final MethodHandle CREATE;
+
+		static {
+			try {
+				final var signature = MethodType.methodType( KeySource.class, MultiTenancy.class );
+				CREATE = MethodHandles.lookup().findVirtual( Factory.class, "create", signature );
+			}
+			catch (ReflectiveOperationException e) {
+				throw new ExceptionInInitializerError( e );
+			}
+		}
+
 		KeySource create(MultiTenancy tenancy) {
 			return new KeySource( resolve( settings, selector ), tenancy.getTenantIdentifierResolver() );
+		}
+
+		@Override
+		public @Nonnull String toString() {
+			return "Factory[****]";
 		}
 	}
 

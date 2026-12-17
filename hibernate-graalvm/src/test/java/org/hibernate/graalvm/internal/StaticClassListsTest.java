@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.hibernate.Session;
+import org.hibernate.encryption.internal.Ciphertext;
 import org.hibernate.event.spi.EventType;
 import org.hibernate.id.uuid.UuidVersion6Strategy;
 import org.hibernate.id.uuid.UuidVersion7Strategy;
@@ -50,10 +51,11 @@ public class StaticClassListsTest {
 	}
 
 	enum TypesNeedingRuntimeInitialization_Category {
-		UUID_STRATGY_HOLDERS_USING_SECURE_RANDOM {
+		HOLDERS_USING_SECURE_RANDOM {
 			@Override
 			Stream<Class<?>> classes() {
 				return Stream.of(
+						Ciphertext.Holder.class,
 						UuidVersion6Strategy.Holder.class,
 						UuidVersion7Strategy.Holder.class
 				);

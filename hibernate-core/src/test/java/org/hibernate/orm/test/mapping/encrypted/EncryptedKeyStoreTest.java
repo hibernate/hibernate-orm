@@ -10,6 +10,7 @@ import java.security.Provider;
 import java.security.spec.AlgorithmParameterSpec;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -21,10 +22,14 @@ import javax.security.auth.callback.PasswordCallback;
 
 import org.hibernate.MappingException;
 import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.boot.registry.internal.StandardServiceRegistryImpl;
 import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.encryption.spi.KeyRequest;
+import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.service.StandardServiceInitiators;
 import org.hibernate.testing.orm.junit.Jira;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -46,6 +51,7 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_TENANT_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
 import static org.hibernate.testing.util.ReflectionUtil.getFieldValue;
+import static org.junit.jupiter.api.Assumptions.abort;
 
 class EncryptedKeyStoreTest {
 	private static final byte[] KEY = Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
@@ -79,6 +85,25 @@ class EncryptedKeyStoreTest {
 				.applySetting( ENCRYPTION_KEY_ALIAS, "hibernate" );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void keySuppliedAtRegistryReactivation() {
+		final var registry = (StandardServiceRegistryImpl) new StandardServiceRegistryBuilder().build();
+		registry.destroy();
+		try ( registry ) {
+			registry.resetAndReactivate(
+					new BootstrapServiceRegistryBuilder().build(),
+					StandardServiceInitiators.LIST,
+					List.of(),
+					Map.of( ENCRYPTION_KEY, EncryptedAttributeTest.KEY )
+			);
+			assertThat( registry.requireService( ConfigurationService.class ).getSettings() )
+					.containsEntry( ENCRYPTION_KEY, "****" );
+			assertThat( index( registry.requireService( KeySource.class ), null, 1 ) )
+					.isEqualTo( expected( null, KEY ) );
+		}
+	}
+
 	// Compare deterministic indexes without asking the provider to return a key.
 	private static byte[] index(KeySource source, String tenant, int version) {
 		final var versions = new KeyVersions( version, null );
@@ -99,8 +124,8 @@ class EncryptedKeyStoreTest {
 	@NullSource
 	@ValueSource(strings = "acme")
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void nonExtractableMasterKey(String tenant) {
-		final var provider = new TokenProvider();
+	void nonExtractableMasterKey(String tenant) throws NoSuchAlgorithmException {
+		final var provider = tokenProvider();
 		final var token = new KeySource( request -> {
 			request.supply( TokenKey.INSTANCE, provider );
 			assertThatThrownBy( () -> request.supply( KEY ) ).isInstanceOf( IllegalStateException.class );
@@ -119,17 +144,30 @@ class EncryptedKeyStoreTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void incompatibleProvider() {
+	void incompatibleProvider() throws NoSuchAlgorithmException {
+		final var provider = tokenProvider();
 		final var key = new SecretKeySpec( KEY, "HmacSHA256" );
 		final var retained = new AtomicReference<KeyRequest>();
 		final var source = new KeySource( request -> {
 			retained.set( request );
-			request.supply( key, new TokenProvider() );
+			request.supply( key, provider );
 		}, null );
 		assertThatThrownBy( () -> index( source, null, 1 ) )
 				.isInstanceOf( MappingException.class )
 				.hasCauseInstanceOf( InvalidKeyException.class );
 		assertThatThrownBy( () -> retained.get().supply( KEY ) ).isInstanceOf( IllegalStateException.class );
+	}
+
+	private static Provider tokenProvider() throws NoSuchAlgorithmException {
+		final var provider = new TokenProvider();
+		try {
+			// Some runtimes require a signed JAR even for a test provider.
+			Mac.getInstance( "HmacSHA256", provider );
+			return provider;
+		}
+		catch (SecurityException e) {
+			return abort( "JCE rejected the test provider: " + e.getMessage() );
+		}
 	}
 
 	// Only the explicitly supplied provider may use this key. No global provider registration.

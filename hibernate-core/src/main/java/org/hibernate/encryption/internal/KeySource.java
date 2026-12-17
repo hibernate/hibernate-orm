@@ -15,16 +15,14 @@ import org.hibernate.service.Service;
 
 /// Bind the key manager to handles which return only versions or operations.
 public final class KeySource implements Service {
-	private final Access access;
-	private final MethodHandle versions;
-	private final MethodHandle request;
+	private static final MethodHandle VERSIONS;
+	private static final MethodHandle REQUEST;
 
-	public KeySource(KeyManager keyManager, @Nullable CurrentTenantIdentifierResolver<Object> resolver) {
-		access = new Access( resolver );
+	static {
 		try {
 			final var lookup = MethodHandles.lookup();
 			final var constructor = MethodType.methodType( void.class, KeyManager.class );
-			versions = lookup.findConstructor( KeyVersions.class, constructor ).bindTo( keyManager );
+			VERSIONS = lookup.findConstructor( KeyVersions.class, constructor );
 			final var signature = MethodType.methodType(
 					EncryptionOperations.class,
 					KeyManager.class,
@@ -32,13 +30,22 @@ public final class KeySource implements Service {
 					int.class,
 					List.class
 			);
-			request = MethodHandles.privateLookupIn( KeyRequest.class, lookup )
-					.findStatic( KeyRequest.class, "request", signature )
-					.bindTo( keyManager );
+			REQUEST = MethodHandles.privateLookupIn( KeyRequest.class, lookup )
+					.findStatic( KeyRequest.class, "request", signature );
 		}
 		catch (ReflectiveOperationException e) {
-			throw new HibernateException( "Could not initialize encryption key source", e );
+			throw new ExceptionInInitializerError( e );
 		}
+	}
+
+	private final Access access;
+	private final MethodHandle versions;
+	private final MethodHandle request;
+
+	public KeySource(KeyManager keyManager, @Nullable CurrentTenantIdentifierResolver<Object> resolver) {
+		access = new Access( resolver );
+		versions = VERSIONS.bindTo( keyManager );
+		request = REQUEST.bindTo( keyManager );
 	}
 
 	// Take a fresh snapshot for each factory or standalone rotation.

@@ -1,6 +1,7 @@
 package org.hibernate.graalvm.internal;
 
 
+import org.hibernate.encryption.internal.Ciphertext;
 import org.hibernate.tool.schema.internal.script.MultiLineSqlScriptExtractor;
 
 /**
@@ -78,6 +79,7 @@ final class StaticClassLists {
 	 */
 	public static Class<?>[] typesNeedingRuntimeInitialization() {
 		return new Class[] {
+				Ciphertext.Holder.class,
 				org.hibernate.id.uuid.UuidVersion6Strategy.Holder.class,
 				org.hibernate.id.uuid.UuidVersion7Strategy.Holder.class,
 		};

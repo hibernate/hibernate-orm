@@ -5,11 +5,13 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import org.hibernate.dialect.Dialect;
 import org.hibernate.encryption.internal.EncryptionOperations;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.sqm.sql.internal.SqmParameterInterpretation;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
@@ -20,6 +22,8 @@ import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.exec.internal.AbstractJdbcParameter;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
+import org.hibernate.type.BasicType;
+import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.WrapperOptions;
@@ -34,15 +38,22 @@ import static org.hibernate.type.SqlTypes.VARBINARY;
 import static org.hibernate.type.SqlTypes.VARCHAR;
 
 /// Bind ciphertext or a blind index and authenticate ciphertext on extraction.
+/// The ciphertext is read and written as binary data of the given storage type.
 /// Only key requests, never session keys, belong to the mapping or query plan.
 final class EncryptedJdbcType implements JdbcType {
 	private final EncryptionTransformer transformer;
+	private final BasicType<byte[]> storage;
 	private final boolean emptyIsNull;
 	private KeyVersions versions;
 	private int slot;
 
-	EncryptedJdbcType(EncryptionTransformer transformer, Dialect dialect) {
+	EncryptedJdbcType(
+			@Nonnull EncryptionTransformer transformer,
+			@Nonnull BasicType<byte[]> storage,
+			@Nonnull Dialect dialect
+	) {
 		this.transformer = transformer;
+		this.storage = storage;
 		emptyIsNull = dialect.getStringValueSemantics().treatsEmptyStringAsNull();
 	}
 
@@ -57,13 +68,13 @@ final class EncryptedJdbcType implements JdbcType {
 
 	@Override
 	public int getJdbcTypeCode() {
-		return VARBINARY;
+		return storage.getJdbcType().getJdbcTypeCode();
 	}
 
 	// A cast of a write parameter must preserve the ciphertext bytes.
 	@Override
 	public int getDdlTypeCode() {
-		return VARBINARY;
+		return storage.getJdbcType().getDdlTypeCode();
 	}
 
 	// Preserve the domain type during HQL validation. Reject unsupported
@@ -113,27 +124,28 @@ final class EncryptedJdbcType implements JdbcType {
 
 	@Override
 	public <T> ValueExtractor<T> getExtractor(JavaType<T> type) {
+		final var extractor = storage.getJdbcValueExtractor();
 		return new ValueExtractor<>() {
 			@Override
 			public T extract(ResultSet rs, int index, WrapperOptions options) throws SQLException {
-				return type.cast( decrypt( rs.getBytes( index ), options ) );
+				return type.cast( decrypt( extractor.extract( rs, index, options ), options ) );
 			}
 
 			@Override
 			public T extract(CallableStatement statement, int index, WrapperOptions options) throws SQLException {
-				return type.cast( decrypt( statement.getBytes( index ), options ) );
+				return type.cast( decrypt( extractor.extract( statement, index, options ), options ) );
 			}
 
 			@Override
 			public T extract(CallableStatement statement, String name, WrapperOptions options) throws SQLException {
-				return type.cast( decrypt( statement.getBytes( name ), options ) );
+				return type.cast( decrypt( extractor.extract( statement, name, options ), options ) );
 			}
 		};
 	}
 
 	@Override
 	public <T> ValueBinder<T> getBinder(JavaType<T> type) {
-		return new Binder<>( Binding.CIPHERTEXT );
+		return new Binder<>( Binding.CIPHERTEXT, storage.getJdbcValueBinder() );
 	}
 
 	enum Binding {
@@ -142,9 +154,11 @@ final class EncryptedJdbcType implements JdbcType {
 
 	private final class Binder<T> implements ValueBinder<T> {
 		private final Binding binding;
+		private final ValueBinder<byte[]> binder;
 
-		Binder(Binding binding) {
+		Binder(@Nonnull Binding binding, @Nonnull ValueBinder<byte[]> binder) {
 			this.binding = binding;
+			this.binder = binder;
 		}
 
 		private byte[] transform(PreparedStatement statement, T value, WrapperOptions options) throws SQLException {
@@ -164,17 +178,32 @@ final class EncryptedJdbcType implements JdbcType {
 
 		@Override
 		public void bind(PreparedStatement statement, T value, int position, WrapperOptions options) throws SQLException {
-			statement.setBytes( position, transform( statement, value, options ) );
+			bind( statement, value, position, options, ParameterContext.OTHER );
+		}
+
+		@Override
+		public void bind(
+				@Nonnull PreparedStatement statement,
+				@Nullable T value,
+				int position,
+				@Nonnull WrapperOptions options,
+				@Nonnull ParameterContext context
+		) throws SQLException {
+			binder.bind( statement, transform( statement, value, options ), position, options, context );
 		}
 
 		@Override
 		public void bind(CallableStatement statement, T value, String name, WrapperOptions options) throws SQLException {
-			statement.setBytes( name, transform( statement, value, options ) );
+			binder.bind( statement, transform( statement, value, options ), name, options );
 		}
 	}
 
-	Expression index(Expression value, JdbcMapping binaryType, Binding binding) {
-		final var binder = new Binder<Object>( binding );
+	@Nonnull Expression index(
+			@Nonnull Expression value,
+			@Nonnull BasicType<byte[]> binaryType,
+			@Nonnull Binding binding
+	) {
+		final var binder = new Binder<Object>( binding, binaryType.getJdbcValueBinder() );
 		if ( value instanceof ColumnValueParameter parameter ) {
 			// Share the source column's binding slot, but bind its HMAC at this position.
 			final var column = parameter.getColumnReference();

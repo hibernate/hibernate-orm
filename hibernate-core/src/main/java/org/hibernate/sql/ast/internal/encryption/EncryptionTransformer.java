@@ -18,6 +18,7 @@ import org.hibernate.query.SemanticException;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.type.BasicType;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.spi.TypeConfiguration;
@@ -42,18 +43,20 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	/// @param binary whether the plaintext is binary, rather than character, data
 	/// @param context the encryption context of the attribute
 	/// @param indexColumn the column holding the blind index, if any
+	/// @param storage the type of the column holding the ciphertext
 	public EncryptionTransformer(
 			@Nonnull String entityName,
 			boolean binary,
 			@Nonnull String context,
 			@Nullable Column indexColumn,
-			Dialect dialect
+			@Nonnull BasicType<byte[]> storage,
+			@Nonnull Dialect dialect
 	) {
 		this.entityName = entityName;
 		this.context = context;
 		this.binary = binary;
 		this.indexColumn = indexColumn;
-		jdbcType = new EncryptedJdbcType( this, dialect );
+		jdbcType = new EncryptedJdbcType( this, storage, dialect );
 	}
 
 	public JdbcType jdbcType() {
@@ -71,7 +74,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		if ( indexColumn == null || index != null ) {
 			return;
 		}
-		final JdbcMapping binaryType = types.getBasicTypeRegistry().resolve( StandardBasicTypes.BINARY );
+		final var binaryType = types.getBasicTypeRegistry().resolve( StandardBasicTypes.BINARY );
 		final UnaryOperator<Expression> current = value -> jdbcType.index( value, binaryType, CURRENT_INDEX );
 		final UnaryOperator<Expression> next = versions.next() == null ? null
 				: value -> jdbcType.index( value, binaryType, NEXT_INDEX );

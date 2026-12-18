@@ -616,6 +616,7 @@ public class StatelessSessionImpl
 					() -> getInterceptor().onDelete( entity, id, persister.getPropertyNames(), persister.getPropertyTypes() ) );
 			removeCollections( entity, id, persister );
 			final Object cacheKey = lockCacheItem( id, version, persister );
+			removeNaturalIdResolution( entity, id, persister );
 			final var eventMonitor = getEventMonitor();
 			final var event = eventMonitor.beginEntityDeleteEvent();
 			boolean success = false;
@@ -731,6 +732,7 @@ public class StatelessSessionImpl
 			runInterceptorCallback(
 					() -> getInterceptor().onUpdate( entity, id, state, persister.getPropertyNames(), persister.getPropertyTypes() ) );
 			final Object cacheKey = lockCacheItem( id, oldVersion, persister );
+			invalidateNaturalIdResolutions( persister );
 			final var eventMonitor = getEventMonitor();
 			final var event = eventMonitor.beginEntityUpdateEvent();
 			boolean success = false;
@@ -895,6 +897,7 @@ public class StatelessSessionImpl
 					() -> getInterceptor().onUpsert( entity, id, state, persister.getPropertyNames(), persister.getPropertyTypes() ) );
 			final Object oldVersion = versionToUpsert( entity, persister, state );
 			final Object cacheKey = lockCacheItem( id, oldVersion, persister );
+			invalidateNaturalIdResolutions( persister );
 			final var eventMonitor = getEventMonitor();
 			final var event = eventMonitor.beginEntityUpsertEvent();
 			boolean success = false;
@@ -1998,6 +2001,32 @@ public class StatelessSessionImpl
 
 	protected void removeCacheItem(Object cacheKey, EntityPersister persister) {
 		writingToCache( persister, cache -> cache.remove( this, cacheKey ) );
+	}
+
+	private void removeNaturalIdResolution(Object entity, Object id, EntityPersister persister) {
+		// a root tenant has already invalidated the whole natural id region
+		if ( persister.hasNaturalIdCache() && !isRootTenant() ) {
+			temporaryPersistenceContext.getNaturalIdResolutions()
+					.removeSharedResolution(
+							id,
+							persister.getNaturalIdMapping().extractNaturalIdFromEntity( entity ),
+							persister,
+							true
+					);
+		}
+	}
+
+	private void invalidateNaturalIdResolutions(EntityPersister persister) {
+		final var naturalIdMapping = persister.getNaturalIdMapping();
+		if ( naturalIdMapping != null && naturalIdMapping.isMutable() && !isRootTenant() ) {
+			final var cache = naturalIdMapping.getCacheAccess();
+			if ( cache != null ) {
+				// The previous natural id is unknown, so invalidate every resolution.
+				final var lock = cache.lockRegion();
+				cache.removeAll( this );
+				transactionCompletionCallbacks.registerCallback( (success, session) -> cache.unlockRegion( lock ) );
+			}
+		}
 	}
 
 	protected Object lockCacheItem(Object key, CollectionPersister persister) {

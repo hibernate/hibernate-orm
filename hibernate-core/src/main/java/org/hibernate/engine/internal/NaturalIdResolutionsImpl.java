@@ -474,37 +474,26 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 		if ( naturalIdMapping != null ) {
 			final var cacheAccess = naturalIdMapping.getCacheAccess();
 			if ( cacheAccess != null ) {
-				//TODO: Couple of things wrong here:
-				//		1) should be using access strategy, not plain evict
-				//		2) should prefer session-cached values, if any
-				//		   (requires interaction from removeLocalNaturalIdCrossReference)
-
+				//TODO: should prefer session-cached values, if any
+				//		(requires interaction from removeLocalNaturalIdCrossReference)
 				final var session = session();
 				final var persister = locatePersisterForKey( entityDescriptor.getEntityPersister() );
-				final Object naturalIdCacheKey = cacheAccess.generateCacheKey( naturalId, persister, session );
-				if ( delayToAfterTransactionCompletion ) {
-					session.asEventSource().getActionQueue().registerCallback(
-							(success, sess) -> {
-								if ( success ) {
-									cacheAccess.evict( naturalIdCacheKey );
-								}
-							}
-					);
+				final Object cacheKey = cacheAccess.generateCacheKey( naturalId, persister, session );
+				// Whether or not the removal is delayed, the resolution stays locked
+				// until the transaction completes, so that a transaction which read
+				// the row earlier cannot put it back.
+				final var lock = cacheAccess.lockItem( session, cacheKey, null );
+				cacheAccess.remove( session, cacheKey );
+				if ( session.isTransactionInProgress() ) {
+					session.getTransactionCompletionCallbacks()
+							.registerCallback( (success, completing) ->
+									cacheAccess.unlockItem( completing, cacheKey, lock ) );
 				}
 				else {
-					cacheAccess.evict( naturalIdCacheKey );
+					cacheAccess.unlockItem( session, cacheKey, lock );
 				}
-
-//				if ( sessionCachedNaturalIdValues != null
-//				     && !Arrays.equals( sessionCachedNaturalIdValues, deletedNaturalIdValues ) ) {
-//					final NaturalIdCacheKey sessionNaturalIdCacheKey =
-//							new NaturalIdCacheKey( sessionCachedNaturalIdValues, persister, session );
-//					cacheAccess.evict( sessionNaturalIdCacheKey );
-//				}
 			}
-
 		}
-
 	}
 
 	@Override

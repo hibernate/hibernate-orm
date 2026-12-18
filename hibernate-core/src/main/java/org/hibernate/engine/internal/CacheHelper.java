@@ -62,6 +62,36 @@ public final class CacheHelper {
 	}
 
 	/**
+	 * Invalidate the key even if the cache is empty. A concurrent load
+	 * might already have read the row but not yet cached it.
+	 */
+	public static void evictMissingEntity(
+			@Nonnull SharedSessionContractImplementor session,
+			@Nonnull EntityPersister persister,
+			@Nonnull Object id) {
+		if ( session.getCacheMode().isRefreshEnabled()
+				&& !session.isRootTenant()
+				// with a filter or a historical read, no row does not mean no entity
+				&& !persister.isAffectedByEnabledFiltersForCache( session.getLoadQueryInfluencers() )
+				&& !readsHistory( session, persister ) ) {
+			writingToCache( persister, cache -> {
+				final Object cacheKey =
+						cache.generateCacheKey( id, persister, session.getFactory(), session.getTenantIdentifier() );
+				final var lock = cache.lockItem( session, cacheKey, null );
+				cache.remove( session, cacheKey );
+				if ( session.isTransactionInProgress() ) {
+					session.getTransactionCompletionCallbacks()
+							.registerCallback( (success, completing) ->
+									cache.unlockItem( completing, cacheKey, lock ) );
+				}
+				else {
+					cache.unlockItem( session, cacheKey, lock );
+				}
+			} );
+		}
+	}
+
+	/**
 	 * Whether the given session reads a historical snapshot of the given
 	 * entity, which the second-level cache, holding the current state of
 	 * the entity, cannot supply.

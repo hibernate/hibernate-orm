@@ -149,9 +149,7 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 					return false;
 				}
 				else {
-					// A later refresh must account for when we actually published this load.
-					final long writableAfter = version == null ? nextTimestamp() : Long.MIN_VALUE;
-					final var entry = new Item( value, version, txTimestamp, writableAfter );
+					final var entry = new Item( value, version, txTimestamp, writableAfter( item, version ) );
 					getStorageAccess().putIntoCache( key, entry, session );
 					return true;
 				}
@@ -171,6 +169,19 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 		finally {
 			writeLock.unlock();
 		}
+	}
+
+	private long writableAfter(@Nullable Lockable item, @Nullable Object version) {
+		if ( version == null ) {
+			// A later refresh must account for when we actually published this load.
+			return nextTimestamp();
+		}
+		// After deletion a new row may reuse the id and restart at version zero.
+		// Preserve the invalidation time across subsequent loads of the new row.
+		if ( item instanceof SoftLockImpl lock && lock.version == null ) {
+			return lock.unlockTimestamp;
+		}
+		return item instanceof Item cached ? cached.writableAfter : Long.MIN_VALUE;
 	}
 
 	private boolean refreshUnversioned(
@@ -359,14 +370,27 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 
 	@Override
 	public void remove(@Nonnull SharedSessionContractImplementor session, @Nonnull Object key) {
-		if ( getStorageAccess().getFromCache( key, session ) instanceof SoftLock ) {
-			if ( L2CACHE_LOGGER.isDebugEnabled() ) {
-				L2CACHE_LOGGER.debugf( "Skipping remove call in read-write access to maintain SoftLock: ", key );
+		writeLock.lock();
+		try {
+			final var item = getStorageAccess().getFromCache( key, session );
+			if ( item instanceof SoftLock ) {
+				// Keep the lock in place. A missing row has no version, so even
+				// a higher version might predate this invalidation.
+				if ( item instanceof SoftLockImpl lock
+						&& lock.version != null && session.getCacheMode().isRefreshEnabled() ) {
+					lock.version = null;
+					getStorageAccess().putIntoCache( key, lock, session );
+				}
+				else if ( L2CACHE_LOGGER.isDebugEnabled() ) {
+					L2CACHE_LOGGER.debugf( "Skipping remove call in read-write access to maintain SoftLock: ", key );
+				}
 			}
-			// don't do anything... we want the SoftLock to remain in place
+			else {
+				super.remove( session, key );
+			}
 		}
-		else {
-			super.remove( session, key );
+		finally {
+			writeLock.unlock();
 		}
 	}
 
@@ -422,7 +446,7 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 		private final Object value;
 		private final Object version;
 		// A load's transaction timestamp determines who can read the entry.
-		// Its publication can be later and limits writes.
+		// Its publication or the last invalidation can be later and limits writes.
 		private final long timestamp;
 		private final long writableAfter;
 
@@ -458,7 +482,8 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 				L2CACHE_LOGGER.checkingReadWriteItemWriteability( timestamp, version, txTimestamp, newVersion );
 			}
 
-			return version != null && versionComparator.compare( version, newVersion ) < 0;
+			return version != null && txTimestamp > writableAfter
+				&& versionComparator.compare( version, newVersion ) < 0;
 		}
 
 		@Override
@@ -498,7 +523,7 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 
 		private final UUID sourceUuid;
 		private final long lockId;
-		private final Object version;
+		private Object version;
 		private Long refreshTransaction;
 
 		private long timeout;

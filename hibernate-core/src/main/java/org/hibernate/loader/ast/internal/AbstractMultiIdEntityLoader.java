@@ -21,6 +21,7 @@ import org.hibernate.type.descriptor.java.JavaType;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.hibernate.engine.internal.CacheHelper.evictMissingEntity;
 import static org.hibernate.event.spi.LoadEventListener.GET;
 import static org.hibernate.internal.util.collections.CollectionHelper.arrayList;
 import static org.hibernate.loader.ast.internal.MultiKeyLoadLogging.MULTI_KEY_LOAD_LOGGER;
@@ -194,6 +195,9 @@ public abstract class AbstractMultiIdEntityLoader<T> implements MultiIdEntityLoa
 			session.getPersistenceContextInternal().getBatchFetchQueue()
 					.removeBatchLoadableEntityKey( entityKey );
 			final Object entity = persistenceContext.getEntity( entityKey );
+			if ( entity == null ) {
+				evictMissingEntity( session, entityKey.getPersister(), entityKey.getIdentifier() );
+			}
 			final Object result =
 					entity == null
 						// the entity is locally deleted, and the options ask that we not return such entities
@@ -295,14 +299,19 @@ public abstract class AbstractMultiIdEntityLoader<T> implements MultiIdEntityLoa
 		);
 		if ( unresolvableIds != null && unresolvableIds.length != 0 ) {
 			loadEntitiesWithUnresolvedIds( unresolvableIds, loadOptions, lockOptions, results, session );
-			final var batchFetchQueue = session.getPersistenceContextInternal().getBatchFetchQueue();
+			final var persistenceContext = session.getPersistenceContextInternal();
+			final var batchFetchQueue = persistenceContext.getBatchFetchQueue();
 			final var persister = getLoadable().getEntityPersister();
 			for ( Object id : unresolvableIds ) {
 				// skip any of the null padded ids
 				// (actually, we could probably even break on the first null)
 				if ( id != null ) {
 					// found or not, remove the key from the batch-fetch queue
-					batchFetchQueue.removeBatchLoadableEntityKey( session.generateEntityKey( id, persister ) );
+					final var entityKey = session.generateEntityKey( id, persister );
+					batchFetchQueue.removeBatchLoadableEntityKey( entityKey );
+					if ( persistenceContext.getEntity( entityKey ) == null ) {
+						evictMissingEntity( session, persister, id );
+					}
 				}
 			}
 		}

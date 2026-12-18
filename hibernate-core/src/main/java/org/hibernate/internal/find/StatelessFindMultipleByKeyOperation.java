@@ -61,6 +61,17 @@ public class StatelessFindMultipleByKeyOperation<T> extends AbstractFindMultiple
 			GraphSemantic graphSemantic,
 			RootGraphImplementor<T> rootGraph,
 			Supplier<List<T>> action) {
-		return withLoadQueryInfluencers( sharedSession, graphSemantic, rootGraph, action );
+		final var previous = sharedSession.getCacheMode();
+		final var cacheMode = getCacheMode();
+		if ( cacheMode == null || cacheMode == previous ) {
+			return withLoadQueryInfluencers( sharedSession, graphSemantic, rootGraph, action );
+		}
+		sharedSession.setCacheMode( cacheMode );
+		try {
+			return withLoadQueryInfluencers( sharedSession, graphSemantic, rootGraph, action );
+		}
+		finally {
+			sharedSession.setCacheMode( previous );
+		}
 	}
 }

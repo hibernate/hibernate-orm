@@ -112,8 +112,7 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	}
 
 	@Test
-	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
-			reason = "Sybase does not create unique keys on nullable columns")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
 	void testValidationOfConstraints(ServiceRegistryScope registryScope) {
 		final ServiceRegistryImplementor registry = (ServiceRegistryImplementor) registryScope.getRegistry();
 
@@ -226,6 +225,31 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialect(SybaseDialect.class)
+	void testValidationOfNullableUniqueKey(ServiceRegistryScope registryScope) {
+		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
+		final var schema = buildSchema( registryScope, Person1.class );
+		final var nullable = buildSchema( registryScope, Person6.class );
+		final var required = buildSchema( registryScope, Person8.class );
+		final var schemaTooling = new HibernateSchemaManagementTool();
+		schemaTooling.injectServices( registry );
+
+		createSchema( schema, schemaTooling, registry );
+		schemaToDrop = schema;
+
+		// Sybase omits a unique key on nullable columns, but creates it on non-null columns.
+		for ( var strategy : JdbcMetadataAccessStrategy.values() ) {
+			validateSchema( nullable, schemaTooling, registry, strategy );
+			assertValidation(
+					true,
+					"Missing unique constraint",
+					() -> validateSchema( required, schemaTooling, registry, strategy )
+			);
+		}
+	}
+
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21460")
 	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
 	void testValidationOfUniqueKeyWithReorderedColumns(ServiceRegistryScope registryScope) {
@@ -243,8 +267,6 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21460")
-	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
-			reason = "Sybase does not create unique keys on nullable columns")
 	void testValidationOfUniqueKeyRequiresUniqueIndex(ServiceRegistryScope registryScope) {
 		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
 		final var schema = buildSchema( registryScope, Person7.class );
@@ -400,8 +422,6 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
-	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
-			reason = "Sybase does not create unique keys on nullable columns")
 	void testNamedValidationOfExplicitlyNamedConstraints(ServiceRegistryScope registryScope) {
 		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
 		final var schema = buildShelfSchema( registryScope, UnconstrainedShelf.class, null );
@@ -430,8 +450,6 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
-	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
-			reason = "Sybase does not create unique keys on nullable columns")
 	void testNamedValidationOfConstraintsWithGeneratedNames(ServiceRegistryScope registryScope) {
 		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
 		final var schema = buildShelfSchema( registryScope, UnconstrainedShelf.class, null );
@@ -689,7 +707,9 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	public static class Person1 {
 		@Id
 		private Integer id;
+		@Column(nullable = false)
 		private String ssn;
+		@Column(nullable = false)
 		private String name;
 		private Gender gender;
 		private Instant dob;
@@ -701,6 +721,7 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	public static class Person2 {
 		@Id
 		private Integer id;
+		@Column(nullable = false)
 		private String ssn;
 		private String name;
 		private Gender gender;
@@ -714,6 +735,7 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		@Id
 		private Integer id;
 		@NaturalId
+		@Column(nullable = false)
 		private String ssn;
 		private String name;
 		private Gender gender;
@@ -731,6 +753,7 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		@Id
 		private Integer id;
 		@NaturalId
+		@Column(nullable = false)
 		private String ssn;
 		private String name;
 		private Gender gender;
@@ -748,6 +771,7 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		@Id
 		private Integer id;
 		@NaturalId
+		@Column(nullable = false)
 		private String ssn;
 		private String name;
 		private Gender gender;
@@ -772,7 +796,9 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	public static class Person7 {
 		@Id
 		private Integer id;
+		@Column(nullable = false)
 		private String ssn;
+		@Column(nullable = false)
 		private String name;
 		private Gender gender;
 		private Instant dob;
@@ -784,7 +810,9 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	public static class Person8 {
 		@Id
 		private Integer id;
+		@Column(nullable = false)
 		private String ssn;
+		@Column(nullable = false)
 		private String name;
 		private Gender gender;
 		private Instant dob;
@@ -796,7 +824,9 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	public static class Person9 {
 		@Id
 		private Integer id;
+		@Column(nullable = false)
 		private String ssn;
+		@Column(nullable = false)
 		private String name;
 		private Gender gender;
 		private Instant dob;
@@ -892,6 +922,7 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		@Id
 		private Integer id;
 		private String code;
+		@Column(nullable = false)
 		private String label;
 		@Column(name = "library_id")
 		private Integer libraryId;
@@ -905,6 +936,7 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		@Id
 		private Integer id;
 		private String code;
+		@Column(nullable = false)
 		private String label;
 		@ManyToOne
 		@JoinColumn(name = "library_id", foreignKey = @ForeignKey(name = "FK_shelf_library"))
@@ -919,6 +951,7 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		@Id
 		private Integer id;
 		private String code;
+		@Column(nullable = false)
 		private String label;
 		@ManyToOne
 		@JoinColumn(name = "library_id")

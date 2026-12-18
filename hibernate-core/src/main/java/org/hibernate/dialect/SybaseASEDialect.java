@@ -70,6 +70,9 @@ import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.sql.exec.spi.JdbcOperation;
+import org.hibernate.tool.schema.extract.spi.ExtractionContext;
+import org.hibernate.tool.schema.extract.spi.InformationExtractor;
+import org.hibernate.tool.schema.extract.spi.InformationExtractors;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -202,6 +205,14 @@ public class SybaseASEDialect extends SybaseDialect implements CurrentTemporalSu
 				.maxNVarcharLength( pageSize ).maxNVarcharCapacity( pageSize )
 				.maxVarbinaryLength( pageSize ).maxVarbinaryCapacity( pageSize )
 				.build();
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public InformationExtractor getInformationExtractor(ExtractionContext extractionContext) {
+		return getDriverKind() == SybaseDriverKind.JTDS
+				? InformationExtractors.sybaseJtds( extractionContext )
+				: super.getInformationExtractor( extractionContext );
 	}
 
 	@Override

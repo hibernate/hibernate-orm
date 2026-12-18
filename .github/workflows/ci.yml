@@ -58,9 +58,15 @@ jobs:
       # 'jdk-<version>' labels (specific versions).
       #
       # --- Temporal preservation ---
-      # The "Temporal preservation" entries run the hibernate-core tests with
-      # hibernate.type.temporal_preservation enabled for every test, on each
-      # database for which that setting is supported (-PtemporalPreservation).
+      # The tests of temporal preservation itself enable the setting themselves,
+      # and so run in every database entry.
+      # The "Temporal preservation - h2" entry additionally runs every
+      # hibernate-core test with hibernate.type.temporal_preservation enabled
+      # (-PtemporalPreservation), to catch the setting breaking something
+      # unrelated. Only hibernate-core reads that property, so only its tests run.
+      # The same run on the other supported databases is in the nightly.
+      # The "db2 non-UTC" entry runs the tests which need a database server
+      # in a time zone other than UTC; see ci/build.sh.
       # Every other entry runs with the setting unset, which is its default.
       #
       # --- JDKs ---
@@ -99,29 +105,9 @@ jobs:
           { "name": "JDK 17 build", "java-build-version": "17",
             "ci-task": "ciCompile", "gradle-args": "-PskipErrorProne=true",
             "runner-property": "RUNNER_JDK" },
-          { "name": "Temporal preservation - h2", "runner-property": "RUNNER_DB_H2",
-            "gradle-args": "-PtemporalPreservation" },
-          { "name": "Temporal preservation - hsqldb", "rdbms": "hsqldb",
-            "gradle-args": "-PtemporalPreservation",
-            "runner-property": "RUNNER_DB_HSQLDB" },
-          { "name": "Temporal preservation - postgresql", "rdbms": "postgresql",
-            "gradle-args": "-PtemporalPreservation",
-            "runner-property": "RUNNER_DB_POSTGRESQL" },
-          { "name": "Temporal preservation - oracle", "rdbms": "oracle", "timeout": 120,
-            "gradle-args": "-PtemporalPreservation",
-            "runner-property": "RUNNER_DB_ORACLE" },
-          { "name": "Temporal preservation - mysql", "rdbms": "mysql",
-            "gradle-args": "-PtemporalPreservation",
-            "runner-property": "RUNNER_DB_MYSQL" },
-          { "name": "Temporal preservation - mariadb", "rdbms": "mariadb",
-            "gradle-args": "-PtemporalPreservation",
-            "runner-property": "RUNNER_DB_MARIADB" },
-          { "name": "Temporal preservation - mssql", "rdbms": "mssql",
-            "gradle-args": "-PtemporalPreservation",
-            "runner-property": "RUNNER_DB_MSSQL" },
-          { "name": "Temporal preservation - db2", "rdbms": "db2", "timeout": 120,
-            "gradle-args": "-PtemporalPreservation",
-            "runner-property": "RUNNER_DB_DB2" },
+          { "name": "Temporal preservation - h2", "rdbms": "h2",
+            "ci-task": ":hibernate-core:test", "gradle-args": "-PtemporalPreservation",
+            "runner-property": "RUNNER_DB_H2" },
           { "name": "Temporal preservation - db2 non-UTC", "rdbms": "db2_non_utc", "timeout": 120,
             "runner-property": "RUNNER_DB_DB2" },
           { "name": "Persistence TCK - postgresql", "rdbms": "postgresql",

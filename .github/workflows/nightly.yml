@@ -39,6 +39,13 @@ jobs:
       # Unfortunately there is no SQL Server 2008 image, so we have to
       # test with 2017.
       #
+      # --- Temporal preservation ---
+      # The "Temporal preservation" entries run every hibernate-core test with
+      # hibernate.type.temporal_preservation enabled (-PtemporalPreservation),
+      # on each database for which that setting is supported, using the same
+      # database versions as ci.yml. Only hibernate-core reads that property,
+      # so only its tests run. ci.yml runs the same on h2 for every push/PR.
+      #
       # --- JDKs ---
       # We enable preview features when testing newer builds of OpenJDK:
       # even if we don't use these features, just enabling them can cause
@@ -63,6 +70,20 @@ jobs:
           { "name": "mssql 2017", "rdbms": "mssql_2017" },
           { "name": "informix", "rdbms": "informix",
             "gradle-args": "-Ptest.threads=1" },
+          { "name": "Temporal preservation - hsqldb", "rdbms": "hsqldb",
+            "ci-task": ":hibernate-core:test", "gradle-args": "-PtemporalPreservation" },
+          { "name": "Temporal preservation - postgresql", "rdbms": "postgresql",
+            "ci-task": ":hibernate-core:test", "gradle-args": "-PtemporalPreservation" },
+          { "name": "Temporal preservation - oracle", "rdbms": "oracle", "timeout": 180,
+            "ci-task": ":hibernate-core:test", "gradle-args": "-PtemporalPreservation" },
+          { "name": "Temporal preservation - mysql", "rdbms": "mysql",
+            "ci-task": ":hibernate-core:test", "gradle-args": "-PtemporalPreservation" },
+          { "name": "Temporal preservation - mariadb", "rdbms": "mariadb",
+            "ci-task": ":hibernate-core:test", "gradle-args": "-PtemporalPreservation" },
+          { "name": "Temporal preservation - mssql", "rdbms": "mssql",
+            "ci-task": ":hibernate-core:test", "gradle-args": "-PtemporalPreservation" },
+          { "name": "Temporal preservation - db2", "rdbms": "db2", "timeout": 180,
+            "ci-task": ":hibernate-core:test", "gradle-args": "-PtemporalPreservation" },
           { "name": "JDK", "java-test-version": "21" },
           { "name": "JDK", "java-test-version": "27",
             "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny" },

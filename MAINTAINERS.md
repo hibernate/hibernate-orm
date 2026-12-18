@@ -109,6 +109,8 @@ Reproducibility checks use a 14-day activity window for each target branch.
 
 * Minimum-version database compatibility
 * Additional databases not tested on every push
+* The hibernate-core tests with temporal preservation enabled for every test (`-PtemporalPreservation`),
+  on each database which supports it; every push runs this on `h2` only
 * EA JDK versions
 
 See [.github/workflows/nightly.yml](.github/workflows/nightly.yml)

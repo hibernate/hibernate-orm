@@ -5,6 +5,7 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
 
+import org.hibernate.Hibernate;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.dialect.MySQLDialect;
 
@@ -87,6 +88,17 @@ public class ColumnTransformerTest {
 					validateModelValue( second, 5, 6, 7, 8 );
 				}
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void containsTransformedElement(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var integers = session.find( Staff.class, 12 ).getIntegers();
+			assertThat( Hibernate.contains( integers, 1 ), is( true ) );
+			assertThat( Hibernate.contains( integers, 1 - 20 ), is( false ) );
+			assertThat( Hibernate.isInitialized( integers ), is( false ) );
+		} );
 	}
 
 	@Test

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DomainModel(annotatedClasses = OwnerWithValues.class)
 @SessionFactory
@@ -65,7 +66,12 @@ class ScalarCollectionCardinalityTest {
 		scope.inSession( session -> {
 			final var labels = session.find( OwnerWithValues.class, 1 ).labels;
 			assertEquals( 2, Hibernate.size( labels ) );
+			final var persister = scope.getSessionFactory().getMappingMetamodel()
+					.getCollectionDescriptor( OwnerWithValues.class.getName() + ".labels" );
+			assertTrue( persister.indexExists( 1, 1, session ) );
+			assertFalse( persister.indexExists( 1, 2, session ) );
 			assertEquals( "a", Hibernate.get( labels, 0 ) );
+			assertFalse( Hibernate.isInitialized( labels ) );
 			assertEquals( List.of( "a", "b" ), labels );
 		} );
 	}

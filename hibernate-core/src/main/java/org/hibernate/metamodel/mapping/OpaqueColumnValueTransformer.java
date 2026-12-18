@@ -1,7 +1,10 @@
 package org.hibernate.metamodel.mapping;
 
+import java.util.List;
+
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
@@ -20,4 +23,19 @@ import static org.hibernate.SPI.Role.USE;
 public non-sealed interface OpaqueColumnValueTransformer extends ColumnValueTransformer {
 	/// A description of the logical value for query error messages.
 	String getValueDescription();
+
+	/// Other columns of the same table to populate when binding this value
+	/// for an insert or update.
+	default List<AdditionalWrite> getAdditionalWrites() {
+		return List.of();
+	}
+
+	/// An additional assignment computed from the original logical value.
+	@Incubating(since = "8.1")
+	@SPI({ USE, IMPLEMENT, SUPPLY })
+	interface AdditionalWrite {
+		SelectableMapping getColumn();
+
+		Expression write(Expression value);
+	}
 }

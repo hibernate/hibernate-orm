@@ -78,6 +78,7 @@ import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_DATABASE_A
 import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_SCRIPTS_ACTION;
 import static org.hibernate.cfg.SchemaToolingSettings.SCHEMA_MANAGEMENT_TOOL;
 import static org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest.KEY;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsKeyRotation.class)
 @ServiceRegistry(settings = @Setting(name = ENCRYPTION_KEY, value = KEY))
@@ -335,11 +336,15 @@ class EncryptedKeyRotationTest {
 			try ( var factory = metadata.buildSessionFactory() ) {
 				final var sessionFactory = factory.unwrap( SessionFactoryImplementor.class );
 				final var customer = sessionFactory.getMappingMetamodel().getEntityDescriptor( Customer.class );
-				final var email = customer.findAttributeMapping( "email" ).asBasicValuedModelPart().getValueTransformer();
-				final var data = customer.findAttributeMapping( "data" ).asBasicValuedModelPart().getValueTransformer();
-				assertThat( email ).isInstanceOf( OpaqueColumnValueTransformer.class );
+				final var email = assertInstanceOf(
+						OpaqueColumnValueTransformer.class,
+						customer.findAttributeMapping( "email" ).asBasicValuedModelPart().getValueTransformer()
+				);
+				final var data = assertInstanceOf(
+						OpaqueColumnValueTransformer.class,
+						customer.findAttributeMapping( "data" ).asBasicValuedModelPart().getValueTransformer()
+				);
 				assertThat( column.getValueTransformer( sessionFactory ) ).isSameAs( email );
-				assertThat( email.forSessionFactory( sessionFactory ) ).isSameAs( email );
 				final var type = sessionFactory.getTypeConfiguration().getBasicTypeForJavaType( String.class );
 				final var argument = new QueryLiteral<>( "value", type );
 				assertThat( email.getEqualityComparison().values( argument ) ).hasSize( 2 );

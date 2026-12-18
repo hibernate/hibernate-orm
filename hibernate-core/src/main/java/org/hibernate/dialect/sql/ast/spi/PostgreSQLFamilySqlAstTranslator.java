@@ -1,18 +1,11 @@
 package org.hibernate.dialect.sql.ast.spi;
 
 import org.hibernate.SPI;
-import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.jdbc.Expectation;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.OptionalTableUpdate;
-import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
-import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
-import org.hibernate.sql.ast.spi.query.from.QueryPartTableReference;
-import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
-import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
-import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 
@@ -28,54 +21,6 @@ public abstract class PostgreSQLFamilySqlAstTranslator<T extends JdbcOperation> 
 	@SPI(IMPLEMENT)
 	protected PostgreSQLFamilySqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request) {
 		super( request );
-	}
-
-	@Override
-	protected ColumnReference getUpdateTargetRowIdentifier() {
-		final var statement = getCurrentDmlStatement();
-		if ( statement.getMutationTarget() != null ) {
-			final var key = statement.getMutationTarget().getIdentifierTableMapping().getKeyDetails();
-			return new ColumnReference( statement.getTargetTable(), key.getKeyColumn( 0 ) );
-		}
-		// In a multi-table update, each table is restricted by its own key.
-		if ( statement instanceof UpdateStatement update ) {
-			final var restriction = update.getRestriction();
-			if ( restriction instanceof InSubQueryPredicate in ) {
-				return firstKeyColumn( in.getTestExpression() );
-			}
-			if ( restriction instanceof InListPredicate in ) {
-				return firstKeyColumn( in.getTestExpression() );
-			}
-		}
-		return null;
-	}
-
-	private static ColumnReference firstKeyColumn(Expression key) {
-		return (key instanceof SqlTuple tuple ? tuple.getExpressions().get( 0 ) : key).getColumnReference();
-	}
-
-	private boolean supportsInsertSourceRowNumber() {
-		return getDialect().getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS );
-	}
-
-	@Override
-	protected ColumnReference getInsertSourceRowIdentifier() {
-		return supportsInsertSourceRowNumber()
-				? new ColumnReference( "src_", "rn_", false, null, getIntegerType() )
-				: null;
-	}
-
-	@Override
-	protected void renderTransformedInsertTable(QueryPartTableReference source) {
-		if ( supportsInsertSourceRowNumber() ) {
-			// Correlate the transformation with each result row, even for a constant projection.
-			appendSql( "(select src_.*,row_number() over () rn_ from " );
-			super.renderTransformedInsertTable( source );
-			appendSql( ") src_" );
-		}
-		else {
-			super.renderTransformedInsertTable( source );
-		}
 	}
 
 	@Override

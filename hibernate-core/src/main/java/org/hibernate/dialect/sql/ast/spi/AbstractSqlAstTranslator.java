@@ -39,7 +39,6 @@ import org.hibernate.spi.StandardStack;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
 import org.hibernate.metamodel.mapping.CollectionPart;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer.AdditionalWrite;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer.Equality;
 import org.hibernate.metamodel.mapping.OpaqueColumnValueTransformer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
@@ -1463,7 +1462,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected final void renderUpdateStatementDirect(UpdateStatement statement) {
 		visitUpdateClause( statement );
-		renderSetClause( assignmentsWithAdditionalWrites( statement ) );
+		renderSetClause( statement.getAssignments() );
 		renderFromClauseAfterUpdateSet( statement );
 		renderMutationWhereClause( statement.getRestriction(), MutationKind.UPDATE );
 	}
@@ -1491,7 +1490,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final @Nullable String previousTargetAlias = setAssignmentJoinEmulationTargetAlias;
 		try {
 			setAssignmentJoinEmulationTargetAlias = targetAlias;
-			renderSetClause( assignmentsWithAdditionalWrites( statement ) );
+			renderSetClause( statement.getAssignments() );
 		}
 		finally {
 			setAssignmentJoinEmulationTargetAlias = previousTargetAlias;
@@ -1526,7 +1525,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql(" set");
 
 		boolean first = true;
-		for ( var assignment : assignmentsWithAdditionalWrites( statement ) ) {
+		for ( var assignment : statement.getAssignments() ) {
 			if (!first) {
 				appendSql(',');
 			}
@@ -1997,6 +1996,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			renderInsertCommand();
 			renderDmlTargetTableExpression( statement.getTargetTable() );
 			renderInsertTargetColumnList( statement.getTargetColumns() );
+			appendSql( WHITESPACE );
 		} );
 	}
 
@@ -2011,14 +2011,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( targetColumn.getColumnExpression() );
 			separator = COMMA_SEPARATOR_CHAR;
 		}
-		// The additional columns follow the target columns, in the same order as in renderTransformedInsertSource()
-		for ( ColumnReference targetColumn : targetColumns ) {
-			for ( var write : additionalWrites( targetColumn ) ) {
-				appendSql( separator );
-				appendSql( write.getColumn().getSelectionExpression() );
-			}
-		}
-		appendSql( ") " );
+		appendSql( CLOSE_PARENTHESIS );
 	}
 
 	protected boolean isIntegerDivisionEmulationRequired(BinaryArithmeticExpression expression) {
@@ -2065,27 +2058,19 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private void renderTransformedInsertSource(InsertSelectStatement statement) {
 		final var columns = statement.getTargetColumns();
 		if ( statement.getSourceSelectStatement() == null ) {
-			final List<Values> values = new ArrayList<>();
+			final var values = new ArrayList<Values>( statement.getValuesList().size() );
 			for ( var row : statement.getValuesList() ) {
-				final List<Expression> expressions = new ArrayList<>();
+				final var expressions = new ArrayList<Expression>( columns.size() );
 				for ( int i = 0; i < columns.size(); i++ ) {
-					expressions.add( transformWrite( columns.get( i ), row.getExpressions().get( i ), null ) );
-				}
-				for ( int i = 0; i < columns.size(); i++ ) {
-					for ( var write : additionalWrites( columns.get( i ) ) ) {
-						expressions.add( write.write( row.getExpressions().get( i ) ) );
-					}
+					expressions.add( transformWrite( columns.get( i ), row.getExpressions().get( i ) ) );
 				}
 				values.add( new Values( expressions ) );
 			}
 			visitValuesList( values );
 		}
 		else {
-			// Transform after DISTINCT, grouping, and set operations have evaluated
-			// the source values. A randomized transformation, such as encryption,
-			// must not affect duplicate removal.
-			final List<String> aliases = new ArrayList<>();
-			final var rowIdentifier = getInsertSourceRowIdentifier();
+			// Apply the write transformation after DISTINCT, grouping, and set operations.
+			final var aliases = new ArrayList<String>( columns.size() );
 			appendSql( "select " );
 			for ( int i = 0; i < columns.size(); i++ ) {
 				if ( i > 0 ) {
@@ -2095,40 +2080,19 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				aliases.add( alias );
 				final var column = columns.get( i );
 				final var value = new ColumnReference( "src_", alias, false, null, column.getJdbcMapping() );
-				transformWrite( column, value, rowIdentifier ).accept( this );
-			}
-			for ( int i = 0; i < columns.size(); i++ ) {
-				final var column = columns.get( i );
-				for ( var write : additionalWrites( column ) ) {
-					appendSql( ',' );
-					write.write( new ColumnReference( "src_", aliases.get( i ), false, null, column.getJdbcMapping() ) )
-							.accept( this );
-				}
+				transformWrite( column, value ).accept( this );
 			}
 			appendSql( " from " );
-			renderTransformedInsertTable( new QueryPartTableReference(
-					new SelectStatement( statement.getSourceSelectStatement() ),
-					"src_",
-					aliases,
-					false,
-					sessionFactory
-			) );
+			renderQueryPartTableReferenceWithSelectListAliases(
+					new QueryPartTableReference(
+							new SelectStatement( statement.getSourceSelectStatement() ),
+							"src_",
+							aliases,
+							false,
+							sessionFactory
+					)
+			);
 		}
-	}
-
-	protected void renderTransformedInsertTable(QueryPartTableReference source) {
-		renderQueryPartTableReferenceWithSelectListAliases( source );
-	}
-
-	/// A column of the table rendered by [#renderTransformedInsertTable] which
-	/// distinguishes rows even when the inserted values are identical.
-	protected @Nullable ColumnReference getInsertSourceRowIdentifier() {
-		return null;
-	}
-
-	/// A column identifying the row being updated for a correlated transformation.
-	protected @Nullable ColumnReference getUpdateTargetRowIdentifier() {
-		return null;
 	}
 
 	private static boolean hasValueTransformer(List<ColumnReference> columns) {
@@ -2140,71 +2104,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return false;
 	}
 
-	private Expression transformWrite(ColumnReference column, Expression value) {
-		return column.getValueTransformer() == null ? value
-				: transformWrite( column, value, getUpdateTargetRowIdentifier() );
-	}
-
-	private static Expression transformWrite(
-			ColumnReference column,
-			Expression value,
-			@Nullable ColumnReference rowIdentifier
-	) {
+	private static Expression transformWrite(ColumnReference column, Expression value) {
 		final var transformer = column.getValueTransformer();
 		if ( transformer instanceof OpaqueColumnValueTransformer opaque ) {
 			throw new SemanticException( "Cannot assign " + opaque.getValueDescription() + " in bulk DML" );
 		}
-		if ( transformer instanceof SqlColumnValueTransformer sql ) {
-			return rowIdentifier == null ? sql.write( value ) : sql.write( value, rowIdentifier );
-		}
-		return value;
-	}
-
-	private static List<AdditionalWrite> additionalWrites(ColumnReference column) {
-		return column.getValueTransformer() instanceof SqlColumnValueTransformer transformer
-				? transformer.getAdditionalWrites()
-				: List.of();
-	}
-
-	/// Additional assignments precede the assignment of the column, since MySQL
-	/// evaluates assignments in order and a later assignment sees the new value.
-	private static List<Assignment> assignmentsWithAdditionalWrites(UpdateStatement statement) {
-		final List<Assignment> assignments = statement.getAssignments();
-		List<Assignment> result = null;
-		for ( int i = 0; i < assignments.size(); i++ ) {
-			final var assignment = assignments.get( i );
-			final var columns = assignment.getAssignable().getColumnReferences();
-			final List<Assignment> additionalAssignments = new ArrayList<>();
-			for ( int j = 0; j < columns.size(); j++ ) {
-				final var column = columns.get( j );
-				for ( var write : additionalWrites( column ) ) {
-					final Expression value;
-					if ( columns.size() == 1 ) {
-						value = assignment.getAssignedValue();
-					}
-					else {
-						final var tuple = getSqlTuple( assignment.getAssignedValue() );
-						if ( tuple == null ) {
-							throw new UnsupportedOperationException(
-									"A tuple assignment with additional writes requires individual value expressions" );
-						}
-						value = tuple.getExpressions().get( j );
-					}
-					additionalAssignments.add( new Assignment(
-							new ColumnReference( column.getQualifier(), write.getColumn() ),
-							write.write( value )
-					) );
-				}
-			}
-			if ( !additionalAssignments.isEmpty() && result == null ) {
-				result = new ArrayList<>( assignments.subList( 0, i ) );
-			}
-			if ( result != null ) {
-				result.addAll( additionalAssignments );
-				result.add( assignment );
-			}
-		}
-		return result == null ? assignments : result;
+		return transformer instanceof SqlColumnValueTransformer sql ? sql.write( value ) : value;
 	}
 
 	private void renderInsertSelectSourceWithProposedRowAlias(InsertSelectStatement statement) {
@@ -2227,13 +2132,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	private void renderProposedRowAlias(List<ColumnReference> targetColumns) {
 		appendSql( " as excluded" );
-		char separator = OPEN_PARENTHESIS;
-		for ( var targetColumn : targetColumns ) {
-			appendSql( separator );
-			appendSql( targetColumn.getColumnExpression() );
-			separator = COMMA_SEPARATOR_CHAR;
-		}
-		appendSql( CLOSE_PARENTHESIS );
+		renderInsertTargetColumnList( targetColumns );
 	}
 
 	protected final void renderInsertStatementAsMerge(InsertSelectStatement statement) {
@@ -2364,7 +2263,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql( " when matched then update set" );
 		char separator = ' ';
 		int column = 0;
-		for ( var assignment : assignmentsWithAdditionalWrites( statement ) ) {
+		for ( var assignment : statement.getAssignments() ) {
 			final var columnReferences = assignment.getAssignable().getColumnReferences();
 			for ( int j = 0; j < columnReferences.size(); j++ ) {
 				appendSql( separator );
@@ -2380,7 +2279,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private QueryPartTableReference updateSourceAsSubquery(UpdateStatement statement, boolean correlated) {
 		final var inlineView = new QuerySpec( !correlated );
 		final var selectClause = inlineView.getSelectClause();
-		final var assignments = assignmentsWithAdditionalWrites( statement );
+		final var assignments = statement.getAssignments();
 		final var columnNames = new ArrayList<String>( assignments.size() );
 		for ( var assignment : assignments ) {
 			final var columnReferences = assignment.getAssignable().getColumnReferences();
@@ -2508,7 +2407,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		char separator = '(';
 		try {
 			clauseStack.push( Clause.SET );
-			for ( var assignment : assignmentsWithAdditionalWrites( statement ) ) {
+			for ( var assignment : statement.getAssignments() ) {
 				final var columnReferences = assignment.getAssignable().getColumnReferences();
 				for ( var columnReference : columnReferences ) {
 					appendSql( separator );
@@ -2529,7 +2428,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private QueryPartTableReference updateSourceAsInlineView(UpdateStatement statement) {
 		final var inlineView = new QuerySpec( true );
 		final var selectClause = inlineView.getSelectClause();
-		final var assignments = assignmentsWithAdditionalWrites( statement );
+		final var assignments = statement.getAssignments();
 		final var columnNames = new ArrayList<String>( assignments.size() );
 		for ( var assignment : assignments ) {
 			final var columnReferences = assignment.getAssignable().getColumnReferences();
@@ -12066,12 +11965,23 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		visitTableUpdate( tableUpdate );
 	}
 
+	/// The alias to use for the target table and its columns in a model update.
+	@SPI(IMPLEMENT)
+	protected @Nullable String getTableUpdateAlias(String tableName) {
+		return null;
+	}
+
 	private void visitTableUpdate(LogicalTableUpdate<? extends MutationOperation> tableUpdate) {
 		applySqlComment( tableUpdate.getMutationComment() );
 
+		final var tableName = tableUpdate.getMutatingTable().getTableName();
+		final var alias = getTableUpdateAlias( tableName );
 		sqlBuffer.append( "update " );
-		appendSql( tableUpdate.getMutatingTable().getTableName() );
-		registerAffectedTable( tableUpdate.getMutatingTable().getTableName() );
+		appendSql( tableName );
+		if ( alias != null ) {
+			renderTableReferenceAlias( alias, TableReferenceAliasContext.UPDATE_TARGET );
+		}
+		registerAffectedTable( tableName );
 
 		clauseStack.push( Clause.SET );
 		try {
@@ -12083,7 +11993,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				else {
 					sqlBuffer.append( ',' );
 				}
-				sqlBuffer.append( columnValueBinding.getColumnReference().getColumnExpression() );
+				columnValueBinding.getColumnReference().appendColumnForWrite( this, alias );
 				sqlBuffer.append( '=' );
 				renderDirectColumnValue( columnValueBinding.getValueExpression() );
 			} );
@@ -12102,16 +12012,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				else {
 					sqlBuffer.append( " and " );
 				}
-				renderKeyRestriction( columnValueBinding );
+				renderKeyRestriction( columnValueBinding, alias );
 			} );
 
 			if ( tableUpdate.getNumberOfOptimisticLockBindings() > 0 ) {
 				tableUpdate.forEachOptimisticLockBinding( (position, columnValueBinding) -> {
 					sqlBuffer.append( " and " );
-					if ( renderTenantRestriction( columnValueBinding, null ) ) {
+					if ( renderTenantRestriction( columnValueBinding, alias ) ) {
 						return;
 					}
-					renderRestrictionColumn( columnValueBinding.getColumnReference() );
+					renderColumnRead( columnValueBinding.getColumnReference(), alias );
 					renderRestrictionValue( columnValueBinding );
 				} );
 			}
@@ -12132,22 +12042,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	private void renderKeyRestriction(ColumnValueBinding binding) {
-		final var column = binding.getColumnReference();
+	private void renderKeyRestriction(ColumnValueBinding binding, @Nullable String alias) {
+		final var column = alias == null
+				? binding.getColumnReference()
+				: new ColumnReference( alias, binding.getSelectableMapping() );
 		final var value = binding.getValueExpression();
 		if ( !renderEqualityComparison( column, ComparisonOperator.EQUAL, value ) ) {
-			renderRestrictionColumn( column );
+			renderColumnRead( column, alias );
 			appendSql( '=' );
 			value.accept( this );
-		}
-	}
-
-	private void renderRestrictionColumn(ColumnReference column) {
-		if ( column.getValueTransformer() != null ) {
-			renderColumnRead( column, null );
-		}
-		else {
-			appendSql( column.getColumnExpression() );
 		}
 	}
 
@@ -12261,7 +12164,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		sqlBuffer.append( " where " );
 
 		tableDelete.forEachKeyBinding( (columnPosition, columnValueBinding) -> {
-			renderKeyRestriction( columnValueBinding );
+			renderKeyRestriction( columnValueBinding, null );
 
 			if ( columnPosition < tableDelete.getNumberOfKeyBindings() - 1 ) {
 				sqlBuffer.append( " and " );
@@ -12278,7 +12181,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					}
 					return;
 				}
-				renderRestrictionColumn( columnValueBinding.getColumnReference() );
+				renderColumnRead( columnValueBinding.getColumnReference(), null );
 				renderRestrictionValue( columnValueBinding );
 
 				if ( columnPosition < tableDelete.getNumberOfOptimisticLockBindings() - 1 ) {

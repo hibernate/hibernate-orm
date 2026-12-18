@@ -3,6 +3,8 @@ package org.hibernate.mapping;
 import java.util.function.Supplier;
 
 import org.hibernate.boot.spi.MetadataBuildingContext;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.metamodel.mapping.ColumnValueTransformerFactory;
 import org.hibernate.metamodel.mapping.internal.ListIndexTransformer;
 import org.hibernate.resource.beans.spi.ManagedBean;
 import org.hibernate.type.CollectionType;
@@ -77,14 +79,19 @@ public non-sealed class List extends IndexedCollection {
 	private void applyIndexBase() {
 		if ( getIndex().getSelectables().get( 0 ) instanceof Column column ) {
 			if ( baseIndex != 0 ) {
-				final var types = getBuildingContext().getBootstrapContext().getTypeConfiguration();
-				column.setValueTransformerFactory(
-						new ListIndexTransformer( baseIndex, types.getBasicTypeForJavaType( Integer.class ) )
-				);
+				column.setValueTransformerFactory( new IndexTransformerFactory( baseIndex ) );
 			}
-			else if ( column.getValueTransformerFactory() instanceof ListIndexTransformer ) {
+			else if ( column.getValueTransformerFactory() instanceof IndexTransformerFactory ) {
 				column.setValueTransformerFactory( null );
 			}
+		}
+	}
+
+	private record IndexTransformerFactory(int base) implements ColumnValueTransformerFactory {
+		@Override
+		public ListIndexTransformer forSessionFactory(SessionFactoryImplementor factory) {
+			final var type = factory.getTypeConfiguration().getBasicTypeForJavaType( Integer.class );
+			return new ListIndexTransformer( base, type );
 		}
 	}
 }

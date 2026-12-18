@@ -22,29 +22,13 @@ public final class AggregateColumn extends Column {
 	private final Component component;
 
 	public AggregateColumn(Column column, Component component) {
-		setLength( column.getLength() );
-		setPrecision( column.getPrecision() );
-		setScale( column.getScale() );
-		setArrayLength( column.getArrayLength() );
+		copy( column );
 		setValue( column.getValue() );
 		setTypeIndex( column.getTypeIndex() );
 		setName( column.getQuotedName() );
-		setNullable( column.isNullable() );
 		setUnique( column.isUnique() );
 		setUniqueKeyName( column.getUniqueKeyName() );
-		setSqlType( column.getSqlType() );
-		setSqlTypeCode( column.getSqlTypeCode() );
 		uniqueInteger = column.uniqueInteger; //usually useless
-		for ( CheckConstraint constraint : column.getCheckConstraints() ) {
-			addCheckConstraint( constraint );
-		}
-		setComment( column.getComment() );
-		setCollation( column.getCollation() );
-		setDefaultValue( column.getDefaultValue() );
-		setGeneratedAs( column.getGeneratedAs() );
-		setAssignmentExpression( column.getAssignmentExpression() );
-		setCustomRead( column.getCustomRead() );
-		setCustomWrite( column.getCustomWrite() );
 		this.component = component;
 	}
 

@@ -47,10 +47,4 @@ public non-sealed interface SqlColumnValueTransformer extends ColumnValueTransfo
 	/// is wrapped by its JDBC type when rendered. Return the value unchanged
 	/// if no transformation is needed.
 	Expression write(Expression value);
-
-	/// Write a value in a bulk statement when a column identifying the
-	/// source row is available for correlation.
-	default Expression write(Expression value, ColumnReference rowIdentifier) {
-		return write( value );
-	}
 }

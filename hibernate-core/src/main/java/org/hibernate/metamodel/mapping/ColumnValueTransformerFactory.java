@@ -3,14 +3,16 @@ package org.hibernate.metamodel.mapping;
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.mapping.Column;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
 import static org.hibernate.SPI.Role.USE;
 
-/// Supplies the [ColumnValueTransformer] for a column when building the
-/// runtime mapping of a session factory. A transformer which needs no
-/// factory-specific state may be supplied directly.
+/// Supplies a [ColumnValueTransformer] when building the runtime mapping
+/// of a session factory. Register the factory at boot time using
+/// [Column#setValueTransformerFactory]. For a transformer shared by all
+/// session factories, use [Column#setValueTransformer] instead.
 ///
 /// @since 8.1
 @Incubating(since = "8.1")

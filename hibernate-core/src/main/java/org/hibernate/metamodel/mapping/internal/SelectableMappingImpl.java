@@ -5,9 +5,6 @@ import jakarta.annotation.Nonnull;
 import java.util.Locale;
 
 import jakarta.annotation.Nullable;
-import org.hibernate.dialect.Dialect;
-import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.hibernate.mapping.AggregateColumn;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Selectable;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
@@ -17,8 +14,6 @@ import org.hibernate.metamodel.mapping.SelectablePath;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
-import static org.hibernate.sql.Template.TEMPLATE;
-import static org.hibernate.sql.Template.renderTransformerReadFragment;
 
 /**
  * @author Christian Beikov
@@ -155,7 +150,7 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 
 			isNullable = !forceNotNullable && column.isNullable();
 			isLob = column.isSqlTypeLob( creationContext.getMetadata() );
-			valueTransformer = valueTransformer( selectable, creationContext.getSessionFactory() );
+			valueTransformer = column.getValueTransformer( creationContext.getSessionFactory() );
 			selectablePath = parentPath == null
 					? null
 					: parentPath.append( column.getQuotedName( dialect ) );
@@ -178,32 +173,6 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 				selectable.isFormula(),
 				jdbcMapping
 		);
-	}
-
-	static @Nullable ColumnValueTransformer valueTransformer(
-			Selectable selectable,
-			SessionFactoryImplementor factory
-	) {
-		if ( !(selectable instanceof Column column) ) {
-			return null;
-		}
-		final var transformer = column.getValueTransformer( factory );
-		if ( transformer == null && column.hasCustomRead() ) {
-			// AggregateSupport supplies the read template for an aggregate component.
-			final var dialect = factory.getJdbcServices().getDialect();
-			return new SqlColumnTransformer(
-					customReadExpression( column, dialect ),
-					column instanceof AggregateColumn ? null : column.getCustomWrite()
-			);
-		}
-		return transformer;
-	}
-
-	private static @Nullable String customReadExpression(Column column, Dialect dialect) {
-		final var expression = column.getCustomReadExpression();
-		return expression == null || expression.contains( TEMPLATE )
-				? expression
-				: renderTransformerReadFragment( expression, dialect, column.getQuotedName( dialect ) );
 	}
 
 	@Override

@@ -5,6 +5,7 @@ import java.util.function.Consumer;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
+import org.hibernate.metamodel.mapping.OpaqueColumnValueTransformer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
@@ -13,6 +14,7 @@ import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.TenantIdColumnValueBinding;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.DefaultExpression;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.ParameterizedSqlExpression;
 import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpression;
 import org.hibernate.type.descriptor.jdbc.AggregateJdbcType;
@@ -69,38 +71,33 @@ public final class ColumnValueBindingBuilder {
 		final var aggregate = jdbcType instanceof AggregateJdbcType aggregateJdbcType
 				? aggregateJdbcType.getEmbeddableMappingType()
 				: null;
-		if ( aggregate != null && plainParameter && aggregate.getAggregateWriteExpression() != null ) {
-			writeExpression = aggregate.getAggregateWriteExpression();
-		}
+		final List<ColumnValueParameter> parameters;
 		if ( aggregate != null && !aggregate.shouldBindAggregateMapping() ) {
-			final var parameters = new ColumnValueParameterList(
+			final var components = new ColumnValueParameterList(
 					mutatingTableReference,
 					parameterUsage,
 					aggregate.getJdbcTypeCount()
 			);
-			aggregate.forEachSelectable( parameters );
-			parameters.forEach( parameterConsumer );
-			return new ColumnValueBinding(
-					column,
-					selectableMapping,
-					new ParameterizedSqlExpression( writeExpression, parameters, jdbcMapping ),
-					parameters
-			);
+			aggregate.forEachSelectable( components );
+			parameters = components;
 		}
+		else {
+			parameters = List.of( new ColumnValueParameter( column, parameterUsage, selectableMapping ) );
+		}
+		parameters.forEach( parameterConsumer );
 
-		final var parameter = new ColumnValueParameter( column, parameterUsage, selectableMapping );
-		parameterConsumer.accept( parameter );
-		if ( "?".equals( writeExpression ) ) {
-			final var binding = new ColumnValueBinding( column, selectableMapping, parameter );
-			return parameterUsage == ParameterUsage.SET ? binding.forAssignment() : binding;
+		final Expression value;
+		if ( !plainParameter ) {
+			value = new ParameterizedSqlExpression( writeExpression, parameters, jdbcMapping );
 		}
-		final var parameters = List.of( parameter );
-		return new ColumnValueBinding(
-				column,
-				selectableMapping,
-				new ParameterizedSqlExpression( writeExpression, parameters, jdbcMapping ),
-				parameters
-		);
+		else if ( aggregate != null ) {
+			value = aggregate.createAggregateWriteExpression( parameters );
+		}
+		else {
+			value = parameters.get( 0 );
+		}
+		final var binding = new ColumnValueBinding( column, selectableMapping, value, parameters );
+		return plainParameter && parameterUsage == ParameterUsage.SET ? binding.forAssignment() : binding;
 	}
 
 	/// All additional bindings share the parameter of the value being written.
@@ -109,17 +106,15 @@ public final class ColumnValueBindingBuilder {
 			MutatingTableReference mutatingTableReference,
 			Consumer<ColumnValueBinding> consumer
 	) {
-		final var transformer = binding.getColumnReference().getValueTransformer();
-		final var parameters = binding.getParameters();
-		if ( transformer != null && parameters.size() == 1 ) {
-			final var parameter = parameters.get( 0 );
-			if ( parameter.getUsage() == ParameterUsage.SET ) {
+		if ( binding.getColumnReference().getValueTransformer() instanceof OpaqueColumnValueTransformer transformer ) {
+			final var parameters = binding.getParameters();
+			if ( parameters.size() == 1 && parameters.get( 0 ).getUsage() == ParameterUsage.SET ) {
 				for ( var additional : transformer.getAdditionalWrites() ) {
 					final var mapping = additional.getColumn();
 					consumer.accept( new ColumnValueBinding(
 							new ColumnReference( mutatingTableReference, mapping ),
 							mapping,
-							additional.write( parameter ),
+							additional.write( parameters.get( 0 ) ),
 							parameters,
 							binding.isAttributeInsertable()
 					) );

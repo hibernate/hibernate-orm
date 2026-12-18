@@ -60,6 +60,7 @@ This section describes changes to contracts (classes, interfaces, methods, etc.)
 `SelectableMapping.getWriteExpression()` and the `Selectable.getWriteExpr()` overloads have been removed.
 `Column.getReadExpr()` and `AbstractEntityPersister.getDiscriminatorColumnReaders()` have also been removed.
 At boot time, `Selectable.getCustomReadExpression()` and `Selectable.getCustomWriteExpression()` return the configured SQL templates, if any.
+The new column transformation contracts are in `org.hibernate.metamodel.mapping.transform.spi`.
 Use `Column.setValueTransformer()` to supply a transformer shared by all session factories built from the mapping.
 Use `Column.setValueTransformerFactory()` when the transformer depends on the session factory.
 At runtime, `SelectableMapping.getValueTransformer()` exposes the column transformation.

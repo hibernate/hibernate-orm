@@ -5,9 +5,9 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.Incubating;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
 import org.hibernate.sql.spi.mutation.jdbc.JdbcValueDescriptor;
 
 import java.io.Serializable;

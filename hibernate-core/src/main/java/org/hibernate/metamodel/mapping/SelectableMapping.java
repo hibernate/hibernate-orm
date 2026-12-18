@@ -5,6 +5,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.Incubating;
 import org.hibernate.annotations.ColumnTransformer;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
 
 /**
  * Mapping of a selectable (column/formula)

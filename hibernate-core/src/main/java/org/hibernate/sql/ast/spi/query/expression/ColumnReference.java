@@ -6,10 +6,10 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 import org.hibernate.Incubating;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectablePath;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
 import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.query.from.TableReference;

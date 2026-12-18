@@ -3,6 +3,7 @@ package org.hibernate.orm.test.mapping.readwrite;
 import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorType;
 import jakarta.persistence.Entity;
@@ -26,8 +27,8 @@ import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
-import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
 import org.hibernate.metamodel.mapping.internal.SqlTypedMappingImpl;
+import org.hibernate.metamodel.mapping.transform.spi.SqlColumnValueTransformer;
 import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -281,12 +282,14 @@ public class ColumnValueTransformerTest {
 	/// Stores `value + 1000`, where the offset is a JDBC parameter.
 	static class OffsetTransformer implements SqlColumnValueTransformer {
 		@Override
-		public Expression read(ColumnReference column) {
+		@Nonnull
+		public Expression read(@Nonnull ColumnReference column) {
 			return new OffsetExpression( column, '-' );
 		}
 
 		@Override
-		public Expression write(Expression value) {
+		@Nonnull
+		public Expression write(@Nonnull Expression value) {
 			return new OffsetExpression( value, '+' );
 		}
 	}

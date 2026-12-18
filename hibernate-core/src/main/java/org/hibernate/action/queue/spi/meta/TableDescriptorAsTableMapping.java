@@ -5,10 +5,10 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.spi.mutation.TableMapping;

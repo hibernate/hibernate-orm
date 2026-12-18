@@ -1,4 +1,4 @@
-package org.hibernate.metamodel.mapping;
+package org.hibernate.metamodel.mapping.transform.spi;
 
 import java.util.List;
 
@@ -45,12 +45,12 @@ public sealed interface ColumnValueTransformer
 		}
 
 		/// The column to compare, given the untransformed column reference.
-		default ColumnReference column(ColumnReference column) {
+		default @Nonnull ColumnReference column(@Nonnull ColumnReference column) {
 			return column;
 		}
 
 		/// A nonempty list of equivalent representations. Equality holds if any
 		/// one matches. Each representation must preserve nulls.
-		List<Expression> values(Expression value);
+		@Nonnull List<Expression> values(@Nonnull Expression value);
 	}
 }

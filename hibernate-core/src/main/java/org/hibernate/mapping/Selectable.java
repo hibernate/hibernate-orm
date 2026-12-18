@@ -3,8 +3,8 @@ package org.hibernate.mapping;
 import org.hibernate.Incubating;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
-import org.hibernate.metamodel.mapping.ColumnValueTransformerFactory;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformerFactory;
 import org.hibernate.type.spi.TypeConfiguration;
 
 import jakarta.annotation.Nullable;

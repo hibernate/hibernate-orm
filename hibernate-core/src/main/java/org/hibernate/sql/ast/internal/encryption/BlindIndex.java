@@ -6,9 +6,9 @@ import java.util.List;
 
 import jakarta.annotation.Nullable;
 
-import org.hibernate.metamodel.mapping.ColumnValueTransformer.Equality;
-import org.hibernate.metamodel.mapping.OpaqueColumnValueTransformer.AdditionalWrite;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer.Equality;
+import org.hibernate.metamodel.mapping.transform.spi.OpaqueColumnValueTransformer.AdditionalWrite;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.sqm.sql.internal.SqmParameterInterpretation;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;

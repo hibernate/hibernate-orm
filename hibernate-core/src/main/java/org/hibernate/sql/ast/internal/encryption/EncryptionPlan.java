@@ -15,9 +15,9 @@ import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer.Equality;
-import org.hibernate.metamodel.mapping.OpaqueColumnValueTransformer;
-import org.hibernate.metamodel.mapping.OpaqueColumnValueTransformer.AdditionalWrite;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer.Equality;
+import org.hibernate.metamodel.mapping.transform.spi.OpaqueColumnValueTransformer;
+import org.hibernate.metamodel.mapping.transform.spi.OpaqueColumnValueTransformer.AdditionalWrite;
 
 /// Immutable mapping decisions for one session factory. The boot model and
 /// its JDBC types never retain key versions, slots, or runtime indexes.

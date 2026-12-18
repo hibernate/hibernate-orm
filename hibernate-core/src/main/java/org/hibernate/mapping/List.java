@@ -4,8 +4,8 @@ import java.util.function.Supplier;
 
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.hibernate.metamodel.mapping.ColumnValueTransformerFactory;
-import org.hibernate.metamodel.mapping.internal.ListIndexTransformer;
+import org.hibernate.metamodel.mapping.transform.internal.ListIndexTransformer;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformerFactory;
 import org.hibernate.resource.beans.spi.ManagedBean;
 import org.hibernate.type.CollectionType;
 import org.hibernate.type.ListType;

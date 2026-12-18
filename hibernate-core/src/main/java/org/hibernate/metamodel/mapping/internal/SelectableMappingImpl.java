@@ -7,10 +7,10 @@ import java.util.Locale;
 import jakarta.annotation.Nullable;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Selectable;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectablePath;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;

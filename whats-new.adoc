@@ -208,5 +208,11 @@ See the link:{userGuideBase}#basic-temporal-preservation[user guide] for details
 [[direct-proxy-method-calls]]
 == Direct method calls from initialized proxies
 
-Once a lazy proxy is initialized, calling a method of the entity through the proxy no longer uses reflection or allocates an argument array: the proxy class calls the method of the loaded entity directly.
-This applies to proxies which extend the entity class, and not to methods the proxy itself handles, such as `equals()` and `hashCode()` of entities which do not override them, or the identifier setter.
+Once a lazy proxy which extends the entity class is initialized, calling a public method of the entity through the proxy no longer uses reflection or allocates an argument array: the proxy class calls the method of the loaded entity directly.
+Some calls deliberately keep the previous dispatch through the interceptor:
+
+* methods which are not public,
+* methods inherited from a generic superclass, which the proxy overrides with a specialized signature,
+* `equals()` and `hashCode()`, and the identifier setter,
+* every method of an entity with a virtual embedded identifier,
+* calls through a proxy whose interceptor is a subclass of `ByteBuddyInterceptor`.

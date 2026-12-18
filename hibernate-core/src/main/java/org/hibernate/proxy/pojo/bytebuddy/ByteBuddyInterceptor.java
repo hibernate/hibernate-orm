@@ -3,13 +3,11 @@ package org.hibernate.proxy.pojo.bytebuddy;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
-import org.hibernate.Internal;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.proxy.ProxyConfiguration;
 import org.hibernate.proxy.pojo.BasicLazyInitializer;
 import org.hibernate.type.CompositeType;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.isPublic;
 
 public class ByteBuddyInterceptor
@@ -57,7 +55,7 @@ public class ByteBuddyInterceptor
 				returnValue = method.invoke( target, args );
 			}
 
-			return replaceTargetByProxy( returnValue, target, proxy );
+			return ProxyConfiguration.replaceTargetByProxy( returnValue, target, proxy );
 		}
 		catch (InvocationTargetException ite) {
 			throw ite.getTargetException();
@@ -65,43 +63,32 @@ public class ByteBuddyInterceptor
 	}
 
 	/**
-	 * The loaded entity, if a proxy may call the method with the given name on it directly
+	 * The loaded entity, if the proxy may call the method with the given name on it directly
 	 * instead of going through {@link #intercept}, or {@code null} if it must not.
 	 * <p>
 	 * Before initialization, {@link #invoke} answers some methods without loading the entity.
 	 * Calls to the identifier setter also update the identifier held by this initializer,
 	 * and methods of a virtual embedded identifier run against the identifier.
+	 * A subclass may override {@link #intercept} or {@link #call}, which a direct call would
+	 * bypass, so subclasses keep interception unless they override this method as well.
 	 *
 	 * @see DirectEntityMethodCall
 	 */
-	@Internal
-	public final Object getTargetForDirectCall(String methodName) {
-		final boolean requiresInterception = isUninitialized()
+	@Override
+	public Object getTargetForDirectCall(String methodName) {
+		final boolean requiresInterception = isSubclass()
+				|| isUninitialized()
 				|| componentIdType != null
 				|| isIdentifierSetter( methodName );
 		return requiresInterception ? null : getImplementation();
 	}
 
-	private boolean isIdentifierSetter(String methodName) {
-		return setIdentifierMethod != null && setIdentifierMethod.getName().equals( methodName );
+	private boolean isSubclass() {
+		return getClass() != ByteBuddyInterceptor.class;
 	}
 
-	/**
-	 * Hands out the proxy instead of the entity when a method returns {@code this},
-	 * so that the entity does not escape its proxy.
-	 */
-	@Internal
-	public static Object replaceTargetByProxy(Object returnValue, Object target, Object proxy) {
-		if ( returnValue == target ) {
-			final var returnValueClass = returnValue.getClass();
-			if ( returnValueClass.isInstance( proxy ) ) {
-				return proxy;
-			}
-			else {
-				CORE_LOGGER.narrowingProxy( returnValueClass );
-			}
-		}
-		return returnValue;
+	private boolean isIdentifierSetter(String methodName) {
+		return setIdentifierMethod != null && setIdentifierMethod.getName().equals( methodName );
 	}
 
 	@Override

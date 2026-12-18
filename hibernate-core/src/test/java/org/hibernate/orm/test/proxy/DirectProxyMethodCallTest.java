@@ -2,6 +2,7 @@ package org.hibernate.orm.test.proxy;
 
 import java.io.IOException;
 import java.util.Locale;
+import java.util.Objects;
 
 import org.hibernate.Hibernate;
 import org.hibernate.LazyInitializationException;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.Transient;
 
 import static java.lang.StackWalker.Option.RETAIN_CLASS_REFERENCE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,13 +35,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Jira("https://hibernate.atlassian.net/browse/HHH-21402")
 @DomainModel(annotatedClasses = {
 		DirectProxyMethodCallTest.Book.class,
-		DirectProxyMethodCallTest.Novel.class
+		DirectProxyMethodCallTest.Novel.class,
+		DirectProxyMethodCallTest.Edition.class
 })
 @SessionFactory(useCollectingStatementInspector = true)
 public class DirectProxyMethodCallTest {
 
 	private static final long BOOK_ID = 1L;
 	private static final long NOVEL_ID = 2L;
+	private static final long EDITION_ID = 3L;
+	private static final String EDITION_ISBN = "978-0-441-17271-9";
 	private static final StackWalker STACK_WALKER = StackWalker.getInstance( RETAIN_CLASS_REFERENCE );
 
 	private static Class<?> lastCaller;
@@ -49,6 +54,7 @@ public class DirectProxyMethodCallTest {
 		scope.inTransaction( session -> {
 			session.persist( new Book( BOOK_ID, "Dune", 412 ) );
 			session.persist( new Novel( NOVEL_ID, "Solaris", 204 ) );
+			session.persist( new Edition( EDITION_ID, EDITION_ISBN ) );
 		} );
 	}
 
@@ -125,16 +131,52 @@ public class DirectProxyMethodCallTest {
 	}
 
 	@Test
-	void inheritedNonPublicAndDefaultMethodsAreCalledDirectly(SessionFactoryScope scope) {
+	void inheritedPublicAndDefaultMethodsAreCalledDirectly(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final Book book = initializedReference( session, BOOK_ID );
 
-			assertThat( book.shelfLabel() ).isEqualTo( "DUNE" );
-			assertThat( lastCaller ).isSameAs( book.getClass() );
 			assertThat( book.catalogNumber() ).isEqualTo( "B-1" );
 			assertThat( lastCaller ).isSameAs( book.getClass() );
 			assertThat( book.citation() ).isEqualTo( "\"Dune\"" );
 			assertThat( lastCaller ).isSameAs( book.getClass() );
+		} );
+	}
+
+	@Test
+	void nonPublicMethodsKeepInterceptorDispatch(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final Book book = initializedReference( session, BOOK_ID );
+
+			assertThat( book.shelfLabel() ).isEqualTo( "DUNE" );
+			assertThat( lastCaller ).isNotSameAs( book.getClass() );
+			assertThat( book.shelfMark() ).isEqualTo( "S-1" );
+			assertThat( lastCaller ).isNotSameAs( book.getClass() );
+		} );
+	}
+
+	@Test
+	void methodsSpecializedFromGenericSuperclassKeepInterceptorDispatch(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final Book book = initializedReference( session, BOOK_ID );
+
+			book.setLabel( "Science fiction" );
+			assertThat( lastCaller ).isNotSameAs( book.getClass() );
+			assertThat( book.getLabel() ).isEqualTo( "Science fiction" );
+			assertThat( lastCaller ).isNotSameAs( book.getClass() );
+		} );
+	}
+
+	@Test
+	void overriddenEqualsAndHashCodeRunOnEntity(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final Edition edition = session.getReference( Edition.class, EDITION_ID );
+			Hibernate.initialize( edition );
+
+			assertThat( edition.equals( new Edition( 4L, EDITION_ISBN ) ) ).isTrue();
+			assertThat( lastCaller ).isNotSameAs( edition.getClass() );
+			assertThat( edition.hashCode() ).isEqualTo( EDITION_ISBN.hashCode() );
+			assertThat( edition.describe() ).isEqualTo( "ISBN " + EDITION_ISBN );
+			assertThat( lastCaller ).isSameAs( edition.getClass() );
 		} );
 	}
 
@@ -203,9 +245,11 @@ public class DirectProxyMethodCallTest {
 	}
 
 	@MappedSuperclass
-	public abstract static class CatalogItem {
+	public abstract static class CatalogItem<L> {
 		@Id
 		private Long id;
+		@Transient
+		private L label;
 
 		protected CatalogItem() {
 		}
@@ -223,14 +267,29 @@ public class DirectProxyMethodCallTest {
 			this.id = id;
 		}
 
-		String catalogNumber() {
+		public L getLabel() {
+			recordCaller();
+			return label;
+		}
+
+		public void setLabel(L label) {
+			recordCaller();
+			this.label = label;
+		}
+
+		public String catalogNumber() {
 			recordCaller();
 			return "B-" + id;
+		}
+
+		String shelfMark() {
+			recordCaller();
+			return "S-" + id;
 		}
 	}
 
 	@Entity(name = "Book")
-	public static class Book extends CatalogItem implements Citable {
+	public static class Book extends CatalogItem<String> implements Citable {
 		private String title;
 		private int pages;
 
@@ -298,6 +357,41 @@ public class DirectProxyMethodCallTest {
 		public String genre() {
 			recordCaller();
 			return "novel";
+		}
+	}
+
+	@Entity(name = "Edition")
+	public static class Edition {
+		@Id
+		private Long id;
+		private String isbn;
+
+		protected Edition() {
+		}
+
+		public Edition(Long id, String isbn) {
+			this.id = id;
+			this.isbn = isbn;
+		}
+
+		public String describe() {
+			recordCaller();
+			return "ISBN " + isbn;
+		}
+
+		@Override
+		public boolean equals(Object other) {
+			recordCaller();
+			return other instanceof Edition edition && Objects.equals( isbn, edition.getIsbn() );
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hashCode( isbn );
+		}
+
+		public String getIsbn() {
+			return isbn;
 		}
 	}
 }

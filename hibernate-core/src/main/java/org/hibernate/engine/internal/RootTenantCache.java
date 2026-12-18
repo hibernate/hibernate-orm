@@ -30,9 +30,9 @@ public final class RootTenantCache {
 				// Natural-id cache key generation accepts a session, not an explicit tenant.
 				// Use the provider's region invalidation protocol instead of a root key.
 				final var cache = persister.getNaturalIdCacheAccessStrategy();
-				final var lock = cache.lockRegion();
+				final var lock = cache.lockRegion( session );
 				session.getTransactionCompletionCallbacks().registerCallback(
-						(success, source) -> cache.unlockRegion( lock ) );
+						(success, source) -> cache.unlockRegion( lock, source ) );
 				cache.removeAll( session );
 			}
 		}

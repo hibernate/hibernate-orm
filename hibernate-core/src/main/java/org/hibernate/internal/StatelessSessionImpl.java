@@ -2022,9 +2022,10 @@ public class StatelessSessionImpl
 			final var cache = naturalIdMapping.getCacheAccess();
 			if ( cache != null ) {
 				// The previous natural id is unknown, so invalidate every resolution.
-				final var lock = cache.lockRegion();
+				final var lock = cache.lockRegion( this );
 				cache.removeAll( this );
-				transactionCompletionCallbacks.registerCallback( (success, session) -> cache.unlockRegion( lock ) );
+				transactionCompletionCallbacks.registerCallback(
+						(success, session) -> cache.unlockRegion( lock, session ) );
 			}
 		}
 	}

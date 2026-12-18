@@ -193,6 +193,42 @@ public interface CachedDomainDataAccess {
 	void unlockRegion(@Nullable SoftLock lock);
 
 	/**
+	 * Lock the entire region on behalf of the given session, before a bulk
+	 * operation which invalidates it.
+	 *
+	 * @implNote The default implementation calls {@link #lockRegion()}.
+	 *
+	 * @param session The session performing the bulk operation
+	 *
+	 * @return A representation of our lock on the region; or {@code null}.
+	 *
+	 * @throws CacheException Propagated from underlying cache provider
+	 *
+	 * @since 8.1
+	 */
+	@Nullable
+	default SoftLock lockRegion(@Nonnull SharedSessionContractImplementor session) {
+		return lockRegion();
+	}
+
+	/**
+	 * Called on behalf of the given session after we have finished the
+	 * attempted invalidation of the entire region
+	 *
+	 * @implNote The default implementation calls {@link #unlockRegion(SoftLock)}.
+	 *
+	 * @param lock The lock previously obtained from {@link #lockRegion(SharedSessionContractImplementor)}
+	 * @param session The session which performed the bulk operation
+	 *
+	 * @throws CacheException Propagated from underlying cache provider
+	 *
+	 * @since 8.1
+	 */
+	default void unlockRegion(@Nullable SoftLock lock, @Nonnull SharedSessionContractImplementor session) {
+		unlockRegion( lock );
+	}
+
+	/**
 	 * Forcibly evict an item from the cache immediately without regard for transaction
 	 * isolation and/or locking.  This behavior is exactly Hibernate legacy behavior, but
 	 * it is also required by JPA - so we cannot remove it.

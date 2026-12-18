@@ -147,27 +147,30 @@ public class BulkOperationCleanupAction implements Executable, Serializable {
 	public static void schedule(
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull EntityPersister... affectedQueryables) {
-		final var action = new BulkOperationCleanupAction( session, affectedQueryables );
-		if ( session.isEventSource() ) {
-			session.asEventSource().getActionQueue().addAction( action );
-		}
-		else {
-			action.getAfterTransactionCompletionProcess().doAfterTransactionCompletion( true, session );
-		}
+		schedule( session, new BulkOperationCleanupAction( session, affectedQueryables ) );
 	}
 
 	public static void schedule(
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull Set<String> affectedQueryables) {
-		final var action = new BulkOperationCleanupAction( session, affectedQueryables );
+		schedule( session, new BulkOperationCleanupAction( session, affectedQueryables ) );
+	}
+
+	private static void schedule(
+			@Nonnull SharedSessionContractImplementor session,
+			@Nonnull BulkOperationCleanupAction action) {
 		if ( session.isEventSource() ) {
 			session.asEventSource().getActionQueue().addAction( action );
+		}
+		else if ( session.isTransactionInProgress() ) {
+			// a stateless session must also hold the regions until its transaction completes
+			session.getTransactionCompletionCallbacks()
+					.registerCallback( action.getAfterTransactionCompletionProcess() );
 		}
 		else {
 			action.getAfterTransactionCompletionProcess().doAfterTransactionCompletion( true, session );
 		}
 	}
-
 
 	/**
 	 * Check whether we should consider an entity as affected by the query.  This
@@ -237,17 +240,17 @@ public class BulkOperationCleanupAction implements Executable, Serializable {
 		@Override
 		public void doAfterTransactionCompletion(boolean success, @Nonnull SharedSessionContractImplementor session) {
 			for ( var cleanup : entityCleanups ) {
-				cleanup.release();
+				cleanup.release( session );
 			}
 			entityCleanups.clear();
 
 			for ( var cleanup : naturalIdCleanups ) {
-				cleanup.release();
+				cleanup.release( session );
 			}
 			naturalIdCleanups.clear();
 
 			for ( var cleanup : collectionCleanups ) {
-				cleanup.release();
+				cleanup.release( session );
 			}
 			collectionCleanups.clear();
 		};
@@ -271,12 +274,12 @@ public class BulkOperationCleanupAction implements Executable, Serializable {
 				@Nonnull EntityDataAccess cacheAccess,
 				@Nonnull SharedSessionContractImplementor session) {
 			this.cacheAccess = cacheAccess;
-			cacheLock = cacheAccess.lockRegion();
+			cacheLock = cacheAccess.lockRegion( session );
 			cacheAccess.removeAll( session );
 		}
 
-		private void release() {
-			cacheAccess.unlockRegion( cacheLock );
+		private void release(@Nonnull SharedSessionContractImplementor session) {
+			cacheAccess.unlockRegion( cacheLock, session );
 		}
 	}
 
@@ -288,12 +291,12 @@ public class BulkOperationCleanupAction implements Executable, Serializable {
 				@Nonnull CollectionDataAccess cacheAccess,
 				@Nonnull SharedSessionContractImplementor session) {
 			this.cacheAccess = cacheAccess;
-			cacheLock = cacheAccess.lockRegion();
+			cacheLock = cacheAccess.lockRegion( session );
 			cacheAccess.removeAll( session );
 		}
 
-		private void release() {
-			cacheAccess.unlockRegion( cacheLock );
+		private void release(@Nonnull SharedSessionContractImplementor session) {
+			cacheAccess.unlockRegion( cacheLock, session );
 		}
 	}
 
@@ -305,12 +308,12 @@ public class BulkOperationCleanupAction implements Executable, Serializable {
 				@Nonnull NaturalIdDataAccess naturalIdCacheAccessStrategy,
 				@Nonnull SharedSessionContractImplementor session) {
 			this.naturalIdCacheAccessStrategy = naturalIdCacheAccessStrategy;
-			cacheLock = naturalIdCacheAccessStrategy.lockRegion();
+			cacheLock = naturalIdCacheAccessStrategy.lockRegion( session );
 			naturalIdCacheAccessStrategy.removeAll( session );
 		}
 
-		private void release() {
-			naturalIdCacheAccessStrategy.unlockRegion( cacheLock );
+		private void release(@Nonnull SharedSessionContractImplementor session) {
+			naturalIdCacheAccessStrategy.unlockRegion( cacheLock, session );
 		}
 	}
 

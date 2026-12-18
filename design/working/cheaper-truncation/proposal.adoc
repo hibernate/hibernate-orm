@@ -1,0 +1,183 @@
+= Cheaper schema truncation on Oracle and DB2
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-18
+Issue:: HHH-21486 (investigation). A change to `hibernate-core` main code
+probably needs its own issue; see <<open-questions>>.
+Status:: Design proposal, awaiting Steve's acceptance of a direction
+Approval:: Not accepted. No specification exists yet.
+Evidence:: `design/working/test-suite-slimming/ledger.adoc`, sections
+"Truncation cost on Oracle" and "Oracle: the 20ms sleep before every schema
+statement"
+
+== Summary
+
+On Oracle, almost all of the truncation cost is a deliberate 20ms sleep
+before every schema statement, not the statements.
+Removing or narrowing that sleep is a small change and takes
+`ASTParserLoadingTest` from 455 seconds to 31 on local Oracle.
+
+DB2 has no such sleep. Its truncation cost has not been measured, so this
+proposal recommends measuring before designing anything for it.
+
+== Background
+
+`SchemaManager.truncate()` runs `SchemaTruncatorImpl`. For Oracle and DB2
+(`ConstraintControlMode.PER_CONSTRAINT`, `TruncateMode.PER_TABLE`) it
+executes, for every table in the model whether or not it holds rows:
+
+. one statement per foreign key to disable it,
+. one `truncate table` per table,
+. one statement per sequence or generator table to reset it,
+. one statement per foreign key to enable it again.
+
+For the `ASTParserLoadingTest` model that is about 146 statements per call.
+About 1,900 test files call `truncate()` or `dropData()` after or before
+every test.
+
+Every statement goes through `GenerationTargetToDatabase.accept`, which
+contains:
+
+[source,java]
+----
+if ( ddlTransactionIsolator.getJdbcContext().getDialect().throttleDdl() ) {
+	Thread.sleep( 20 );
+}
+----
+
+Only `OracleDialect.throttleDdl()` returns true. The sleep was added in
+`e56ca7b9406` (HHH-20077, March 2026) with the comment "temporary workaround
+DELETE ME". `Dialect.throttleDdl()` is `@Incubating` and deprecated for
+removal; its Javadoc says the delay is "to accommodate database-side
+propagation". `SchemaSupportContractTests.oracleRetainsDdlThrottlingWorkaround`
+asserts that Oracle still returns true.
+
+== Measurements
+
+`ASTParserLoadingTest` (106 tests, 105 truncations) run alone, one fork,
+local containers.
+
+[cols="3,1",options="header"]
+|===
+|Configuration |Class wall time
+
+|Oracle Free 23.26, as on `main` |455s
+|Oracle Free 23.26, sleep turned off |30.6s
+|PostgreSQL |10.3s
+|===
+
+Statement cost on Oracle without the sleep, for a throwaway schema of the
+same shape (50 tables, 42 foreign keys, 12 sequences, 5 tables with rows):
+
+[cols="3,1",options="header"]
+|===
+|Operation |Time
+
+|Whole cleanup as done today (146 statements) |about 150ms
+|Check 50 tables for rows |10 to 20ms
+|Truncate only the 5 non-empty tables, with their 5 foreign keys |60 to 70ms
+|`delete from` all 50 tables, one transaction |30ms
+|===
+
+What this establishes:
+
+* On Oracle the sleep is roughly 93% of the class's time. With it gone, the
+  remaining truncation cost is about 150ms per test.
+* The sleep is applied to every schema statement, so it also slows schema
+  creation and drop for every test class on Oracle, and for applications
+  that use schema export against Oracle. That share is not measured.
+
+Not measured:
+
+* DB2. The same classes are slow there on CI (134s for
+  `ASTParserLoadingTest`), with no sleep involved.
+* The effect on a whole Oracle CI job.
+* Whether the condition the sleep works around still occurs, and on which
+  Oracle variant. CI runs Oracle Free, 19c, 21c, 26ai, Autonomous and RAC.
+
+== Goals
+
+* Remove the avoidable per-test cleanup cost on Oracle.
+* Find out what DB2's cost is made of before changing anything for it.
+* Keep the observable behavior of `SchemaManager.truncate()`: all mapped
+  tables empty, sequences and generator tables reset, foreign keys enabled
+  afterward.
+
+== Constraints
+
+* `SchemaManager.truncate()` is public API used by applications.
+* `Dialect.throttleDdl()` is incubating and already deprecated for removal,
+  so removing it is within its stated contract.
+* The sleep was added for a reason that is not written down. Removing it may
+  bring back an intermittent failure on some Oracle variant.
+* No test-only special cases in main code, and no changes to the 1,900 test
+  files.
+
+== Alternatives
+
+=== A. Remove the sleep
+
+Delete the sleep, `Dialect.throttleDdl()`, the Oracle override and the
+contract test.
+
+* For: smallest change; fixes schema creation and drop as well as
+  truncation; it is what the code's own comment asks for.
+* Against: if the original problem still exists, it returns as flaky
+  failures, possibly only on RAC or Autonomous.
+* Verification: full Oracle runs on every Oracle CI job, more than once,
+  since the failure it guards against is presumably intermittent.
+
+=== B. Narrow the sleep to where it is needed
+
+Keep a workaround, but only for the case that needs it: for example only
+after statements of the kind that caused the failure, or only on the
+variant that showed it, or as a retry on the specific Oracle error instead
+of an unconditional delay.
+
+* For: keeps the protection; a retry costs nothing when nothing fails.
+* Against: needs the original failure to be known. Without that it cannot
+  be designed.
+
+=== C. Keep the sleep, issue fewer statements
+
+Skip tables that hold no rows, and disable only the foreign keys that
+reference a table being truncated.
+
+* For: helps any database where the statements themselves are expensive,
+  which may include DB2. With the sleep kept, it would cut 146 sleeps per
+  cleanup to roughly 15 plus 50 cheap queries.
+* Against: more logic in `SchemaTruncatorImpl`; adds one query per table;
+  sequences must still be reset even when their table is empty, because a
+  rolled-back test can advance a sequence without leaving rows. On Oracle
+  without the sleep it saves only about 80ms per cleanup.
+
+=== D. Use `delete` instead of `truncate`
+
+* For: fastest in the measurement.
+* Against: changes what `truncate()` does. Row triggers fire, large tables
+  become slow for applications, and cyclic foreign keys still need
+  constraint handling. Not recommended.
+
+== Recommendation
+
+. Ask Gavin what the sleep was for. That decides between A and B.
+. If nobody can name the failure, do A and verify on all Oracle CI jobs.
+  If it is known and still real, do B as a targeted retry.
+. Measure DB2 before proposing anything for it: the same single-class run
+  with statement timing, against a local DB2 container or one CI run.
+  Consider C only if that shows the statements themselves are the cost.
+. Do not do D.
+
+[[open-questions]]
+== Open questions
+
+. What failure did the sleep work around, and on which Oracle variant? Gavin
+  added it.
+. Should the change go under HHH-21486 or a new issue? It changes main code
+  and is user-visible as faster schema export on Oracle.
+. Is a local DB2 run acceptable for the measurement, or should it be a CI
+  run with temporary instrumentation as in phase 1?
+. If A is chosen, how many clean runs of the Oracle CI jobs are enough to
+  accept that the workaround is no longer needed?

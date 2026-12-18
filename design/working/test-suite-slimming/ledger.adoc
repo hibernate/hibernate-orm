@@ -459,6 +459,118 @@ Established:
 Not measured: DB2, where the same classes are slow on CI; and the other
 three top Oracle classes, which use the same per-test cleanup.
 
+[[ddl-throttle]]
+== Oracle: the 20ms sleep before every schema statement
+
+Found on 2026-12-18 while preparing the truncation proposal.
+
+`GenerationTargetToDatabase.accept` sleeps 20ms before each statement when
+`Dialect.throttleDdl()` is true. Only `OracleDialect` returns true. The sleep
+came in with `e56ca7b9406` (HHH-20077, 2026-03-05) marked
+"temporary workaround DELETE ME"; `throttleDdl()` is deprecated for removal.
+Its Javadoc gives the reason as "database-side propagation". Which database
+or failure needed it is not recorded.
+
+Verification: `ASTParserLoadingTest` alone on local Oracle Free 23.26, one
+fork, with `throttleDdl()` temporarily returning false (uncommitted,
+reverted).
+
+[cols="2,1",options="header"]
+|===
+|Configuration |Class wall time
+
+|As on `main` (sleep on) |455s
+|Sleep off |30.6s
+|PostgreSQL, for comparison |10.3s
+|===
+
+106 tests, all passed in each run.
+
+The earlier conclusion that truncation statements cost about 28ms each on
+Oracle was wrong about the cause. The statements themselves are fast; the
+time is the sleep. On this Mac each `Thread.sleep(20)` takes about 27ms.
+
+Statement cost without the sleep, from a PL/SQL script against a throwaway
+schema shaped like the test model (50 tables with an index each, 42 foreign
+keys, 12 sequences, 5 tables holding rows), same container: disable a
+foreign key 0.5ms, truncate a table 1.6ms, enable a foreign key 1.2ms,
+restart a sequence under 0.1ms. A whole cleanup is about 150ms.
+Alternatives in the same script: checking 50 tables for rows 10 to 20ms;
+truncating only the 5 non-empty tables with their foreign keys 60 to 70ms;
+`delete from` all 50 tables in one transaction 30ms.
+
+The sleep applies to all schema statements on Oracle, so schema creation
+and drop for every test class pay it too. That share has not been measured.
+
+[[ci-variance]]
+== CI duration variance: runner instance type
+
+Requested by Steve on 2026-12-18. Read-only, from GitHub Actions job logs.
+
+=== Fast and slow runs compared
+
+Four pairs of jobs on `main`, one fast and one slow for each of oracle, db2,
+mssql and sybase, between 13 and 15 December.
+In each slow run every Gradle task is slower by about the same factor, not
+one task or one test: for oracle, `hibernate-core:test` 35 to 75 minutes and
+`hibernate-envers:test` 4.5 to 9.8. Test counts are the same. There are no
+long silences or hangs in the slow runs.
+
+The jobs run on a RunsOn fleet (`runs-on/fleet=linux-standard/env=ibm`) of
+spot instances, and the job log records the instance type.
+
+=== Duration by instance type
+
+101 successful oracle, db2, mssql and sybase jobs from 58 runs on `main`,
+1 November to 17 December. Median minutes, with the number of jobs.
+
+[cols="2,1,1,1,1",options="header"]
+|===
+|Instance type |oracle |db2 |mssql |sybase
+
+|m8i family (`m8ine`, `m8i-flex`, `m8ib`, `m8in`, `m8i`), 4 vCPU
+|46 (15) |50 (17) |20 (12) |21 (12)
+
+|`c6a.2xlarge`, `c5a.2xlarge`, 8 vCPU
+|42 (2) |51 (2) |24 (5) |26 (4)
+
+|`m6a.xlarge`, 4 vCPU
+|69 (5) |53 (4) |31 (6) |31 (5)
+
+|`m5a.xlarge`, 4 vCPU
+|96 (1) |83 (2) |52 (4) |52 (5)
+|===
+
+Established:
+
+* Every one of the 12 jobs that ran on `m5a.xlarge` was slow: mssql 50 to
+  56 minutes, sybase 49 to 53, db2 82 to 83, oracle 96. No job on any other
+  instance type reached those times for mssql or sybase.
+* `m5a.xlarge` does not appear in the sample before 10 November. That is
+  when the mssql and sybase durations became bimodal.
+* The m8i family supplied 27 of 27 sampled jobs before 10 November and 32
+  of 50 from 10 November to 9 December. From 10 December it supplied 3 of
+  24; the rest ran on `m6a`, `m5a` and `c6a`. That is when oracle and db2
+  durations rose.
+* Core count is not the explanation: the fast m8i instances and the slow
+  `m5a` both have 4 vCPUs.
+
+Conclusion: the intermittent 50 minute mssql and sybase runs, and most of
+the December rise in oracle and db2, follow the instance type the fleet
+happens to allocate, not the tests. An earlier reading in this
+investigation, that tests added on 10 and 11 December caused the rise, is
+withdrawn: those tests account for roughly 650 fork-seconds on Oracle, a
+few minutes of wall-clock.
+
+Not established: why the fleet stopped receiving m8i instances around 10
+December (spot availability or a fleet configuration change). The fleet is
+configured outside this repository. `3fcb383999d` of 9 December moved runner
+selection to repository custom properties, but the label used by these jobs
+is the same before and after.
+
+Sample sizes are small for some cells; the `m5a` result is the only one
+that is unambiguous.
+
 == Environment notes
 
 * The local podman machine uses the `libkrun` provider. It is listed only

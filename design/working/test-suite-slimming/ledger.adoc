@@ -570,6 +570,92 @@ temporal tables work on Oracle Free 23.26.
 All temporary edits were reverted. The privilege grant remains in the local
 container.
 
+=== CI experiment: Oracle without the sleep
+
+Requested by Steve on 2026-12-18. `OracleDialect.throttleDdl()` returning
+false, `TemporalEntityOracleNativeTest` still disabled, per-class reporting
+at 20s re-enabled. Temporary commits `f6f38aec85a`, `efc1785567b`,
+`6fcacb9523f` on PR 14492; run 50329150911, compared with run 50213446760
+(sleep on). Both ran on GitHub-hosted runners. One run each.
+
+[cols="2,1,1,1,1,1",options="header"]
+|===
+|Job |Job before |Job after |`hibernate-core:test` before / after |Classes over 20s before / after |Failed tests
+
+|oracle |58m |44m |46m / 33m |82 / 48 |0
+|Oracle 19c |43m |26m |34m / 19m |93 / 36 |0
+|Oracle 21c |45m |28m |36m / 21m |100+ / 39 |0
+|Oracle 26ai |44m |28m |35m / 20m |98 / 39 |0
+|Oracle 19c Autonomous |60m |42m |48m / 33m |100+ / 84 |0
+|Oracle 26ai Autonomous |54m |37m |43m / 28m |100+ / 60 |0
+|Oracle 26ai RAC |68m |52m |57m / 42m |100+ / 100+ |0
+|db2 (control) |35m |35m |24m / 25m |28 / 28 |0
+|mssql (control) |29m |25m |21m / 17m |27 / 20 |0
+|h2 (control) |16m |14m |9m / 8m |11 / 9 |0
+|===
+
+"100+" means the list was cut at 100 entries.
+
+On the oracle job: `ASTParserLoadingTest` 405s to 110s, `SetOperationTest`
+290s to 73s, `BulkManipulationTest` 226s to 72s,
+`DeferredCollectionSetterTest` 201s to 128s.
+
+Established:
+
+* All seven Oracle jobs passed with no failed tests, including Autonomous
+  and RAC.
+* Each Oracle job was 14 to 17 minutes shorter. The controls moved by 0 to
+  4 minutes, which is the run-to-run noise for this comparison.
+
+Not established: that the sleep is unnecessary. One clean run does not rule
+out an intermittent failure, and the native temporal strategy is not
+tested.
+
+Other results in that run: `edb` failed in 2 minutes resolving
+`org.tinfour:TinfourCore` for `hibernate-spatial`, a dependency repository
+failure unrelated to the change. `spanner`, `spannerpgsql` and the JDK 17
+jobs were still queued when read.
+
+=== Why some Oracle jobs are still slow
+
+From the same run (50329150911), sleep off.
+
+Runners: none of the Oracle jobs in this pull request run used a RunsOn
+fleet. `oracle` ran on a GitHub-hosted runner (Azure, `ubuntu-26.04`) with
+the database in a container on the same machine. The six Test Pilot jobs
+ran on Oracle's own runners ("Oracle Test Pilot runner", machine names
+`inst-...-hibernateorm-instance-pools`) against databases provided by Test
+Pilot. On `main` the `oracle` job uses the IBM fleet through
+`RUNNER_DB_ORACLE`; see <<ci-variance>> for that.
+
+In every job `hibernate-core:test` is about 75 to 80 percent of the job.
+The same classes lead the list on every variant, and their times scale
+together. Seconds per class:
+
+[cols="3,1,1,1,1",options="header"]
+|===
+|Class |19c |19c Autonomous |26ai Autonomous |26ai RAC
+
+|`DeferredCollectionSetterTest` |147 |253 |230 |285
+|`ASTParserLoadingTest` |66 |170 |107 |265
+|`PessimisticRefreshLockingTest` |91 |186 |183 |211
+|`BulkManipulationTest` |49 |115 |84 |182
+|`SetOperationTest` |30 |111 |64 |173
+|`InverseManyToManyMutationTest` |84 |134 |138 |158
+|===
+
+Reading: the slow variants are not slow in different places. Classes that
+clean up after every test cost roughly 1.7 times as much on Autonomous and
+2 to 4 times as much on RAC as on 19c. For `ASTParserLoadingTest`
+(105 cleanups of about 146 statements) that is about 4ms per cleanup
+statement on 19c and about 17ms on RAC.
+
+Hypothesis, not verified: schema statements are inherently more expensive
+on RAC and Autonomous, so the number of statements per cleanup still
+matters there after the sleep is gone. This is the case for alternative C
+in the truncation proposal (skip empty tables, touch only the foreign keys
+involved).
+
 [[ci-variance]]
 == CI duration variance: runner instance type
 

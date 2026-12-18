@@ -226,6 +226,37 @@ tasks.withType( Test.class ).configureEach { test ->
             excludeTestsMatching project.property('excludeTests').toString()
         }
     }
+
+    // Report, without failing, the test classes which exceed the per-class time budget
+    def classBudgetSeconds = org.hibernate.orm.env.TestClassBudget.resolveBudgetSeconds(
+            project.db,
+            project.findProperty( org.hibernate.orm.env.TestClassBudget.BUDGET_PROPERTY )?.toString()
+    )
+    if ( classBudgetSeconds > 0 ) {
+        def classBudget = new org.hibernate.orm.env.TestClassBudget( classBudgetSeconds )
+        test.afterSuite { descriptor, result ->
+            if ( descriptor.className != null ) {
+                // only the outermost class-level suite; anything nested is already part of its duration
+                def nested = false
+                for ( def ancestor = descriptor.parent; ancestor != null; ancestor = ancestor.parent ) {
+                    if ( ancestor.className != null ) {
+                        nested = true
+                        break
+                    }
+                }
+                if ( !nested ) {
+                    classBudget.record(
+                            descriptor.className,
+                            result.endTime - result.startTime,
+                            result.testCount > result.skippedTestCount
+                    )
+                }
+            }
+            if ( descriptor.parent == null ) {
+                classBudget.report().each { line -> test.logger.warn( line ) }
+            }
+        }
+    }
 }
 
 test {

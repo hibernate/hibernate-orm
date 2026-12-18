@@ -1,10 +1,13 @@
 package org.hibernate.sql.results.graph.collection.internal;
 
 import java.util.IdentityHashMap;
+import java.util.function.Supplier;
 
+import org.hibernate.cascade.spi.CascadingActions;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.FetchOptions;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.loader.ast.spi.CascadingFetchProfile;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.results.graph.AssemblerCreationState;
@@ -14,6 +17,8 @@ import org.hibernate.sql.results.graph.InitializerParent;
 import jakarta.annotation.Nullable;
 
 import static java.util.Collections.newSetFromMap;
+import static org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl.hasCascadeRefreshParents;
+import static org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl.secondaryLoad;
 
 /**
  * Base support for CollectionInitializer implementations that don't join data
@@ -22,6 +27,9 @@ import static java.util.Collections.newSetFromMap;
  */
 public abstract class AbstractNonJoinCollectionInitializer<Data extends AbstractCollectionInitializer.CollectionInitializerData>
 		extends AbstractCollectionInitializer<Data> {
+
+	private final boolean cascadeRefresh;
+	private final boolean refreshCascadeInterrupted;
 
 	public AbstractNonJoinCollectionInitializer(
 			NavigablePath collectionPath,
@@ -40,6 +48,10 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 				fetchOptions,
 				creationState
 		);
+		cascadeRefresh =
+				collectionAttributeMapping.getAttributeMetadata().getCascadeStyle()
+						.doCascade( CascadingActions.REFRESH );
+		refreshCascadeInterrupted = cascadeRefresh && !hasCascadeRefreshParents( parent );
 	}
 
 	protected void resolveInstance(Data data, boolean isEager) {
@@ -193,7 +205,7 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 	}
 
 	protected void addNonLazyCollection(Data data, PersistentCollection<?> collection) {
-		if ( hasLocalFetchOptions() ) {
+		if ( hasLocalFetchOptions() || isBeyondRefreshCascade( data ) ) {
 			var nonLazyCollections = data.nonLazyCollections;
 			if ( nonLazyCollections == null ) {
 				nonLazyCollections = data.nonLazyCollections = newSetFromMap( new IdentityHashMap<>() );
@@ -210,13 +222,30 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 		return fetchOptions.hasOptions();
 	}
 
+	/**
+	 * Whether a refresh is in progress which does not cascade to this collection,
+	 * though the collection cascades refresh. The persistence context initializes
+	 * its collections when the refresh has loaded everything else, as if the
+	 * refresh did cascade to them, so this initializer has to initialize the
+	 * collection by itself.
+	 */
+	private boolean isBeyondRefreshCascade(Data data) {
+		if ( !cascadeRefresh ) {
+			return false;
+		}
+		final var influencers = data.getRowProcessingState().getSession().getLoadQueryInfluencers();
+		return influencers.isInternalFetchProfileSuspended( CascadingFetchProfile.REFRESH )
+			|| refreshCascadeInterrupted
+				&& influencers.getEnabledCascadingFetchProfile() == CascadingFetchProfile.REFRESH;
+	}
+
 	@Override
 	public void endLoading(Data data) {
 		super.endLoading( data );
 		final var nonLazyCollections = data.nonLazyCollections;
 		if ( nonLazyCollections != null ) {
-			withFetchOptions(
-					data.getRowProcessingState().getSession(),
+			final var session = data.getRowProcessingState().getSession();
+			final Supplier<?> initialization =
 					() -> {
 						for ( var collection : nonLazyCollections ) {
 							// A collection which is also join fetched by some other initializer
@@ -225,6 +254,13 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 								collection.forceInitialization();
 							}
 						}
+						return null;
+					};
+			secondaryLoad(
+					!refreshCascadeInterrupted,
+					session,
+					() -> {
+						withFetchOptions( session, initialization );
 						return null;
 					}
 			);

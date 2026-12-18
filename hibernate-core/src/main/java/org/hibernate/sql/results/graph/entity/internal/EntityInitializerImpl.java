@@ -533,7 +533,7 @@ public class EntityInitializerImpl
 		return cascadeStyle.getCascadeStyle().doCascade( CascadingActions.REFRESH );
 	}
 
-	static boolean hasCascadeRefreshParents(@Nullable InitializerParent<?> parent) {
+	public static boolean hasCascadeRefreshParents(@Nullable InitializerParent<?> parent) {
 		// A cascading association cannot restart refresh after a non-cascading ancestor.
 		while ( parent != null && !parent.isResultInitializer() ) {
 			final var modelPart = parent.getInitializedPart();
@@ -557,7 +557,7 @@ public class EntityInitializerImpl
 	 * the association, so in that case it is performed outside the refresh
 	 * fetch profile.
 	 */
-	static <T> T secondaryLoad(
+	public static <T> T secondaryLoad(
 			boolean affectedByRefreshCascade,
 			SharedSessionContractImplementor session,
 			Supplier<T> loader) {

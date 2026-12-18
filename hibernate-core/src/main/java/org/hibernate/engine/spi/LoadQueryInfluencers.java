@@ -58,6 +58,9 @@ public class LoadQueryInfluencers implements Serializable {
 	@Nullable
 	private CascadingFetchProfile enabledCascadingFetchProfile;
 
+	@Nullable
+	private CascadingFetchProfile suspendedCascadingFetchProfile;
+
 	//Lazily initialized!
 	@Nullable
 	private HashSet<String> enabledFetchProfileNames;
@@ -313,12 +316,15 @@ public class LoadQueryInfluencers implements Serializable {
 
 	public <T> T fromInternalFetchProfile(@Nonnull CascadingFetchProfile profile, @Nonnull Supplier<T> supplier) {
 		final var previous = enabledCascadingFetchProfile;
+		final var previousSuspended = suspendedCascadingFetchProfile;
 		enabledCascadingFetchProfile = profile;
+		suspendedCascadingFetchProfile = null;
 		try {
 			return supplier.get();
 		}
 		finally {
 			enabledCascadingFetchProfile = previous;
+			suspendedCascadingFetchProfile = previousSuspended;
 		}
 	}
 
@@ -331,12 +337,24 @@ public class LoadQueryInfluencers implements Serializable {
 			return supplier.get();
 		}
 		enabledCascadingFetchProfile = null;
+		suspendedCascadingFetchProfile = profile;
 		try {
 			return supplier.get();
 		}
 		finally {
 			enabledCascadingFetchProfile = profile;
+			suspendedCascadingFetchProfile = null;
 		}
+	}
+
+	/**
+	 * Whether the action in progress is being performed
+	 * {@linkplain #withoutInternalFetchProfile outside} the given cascading
+	 * fetch-profile. Work which is deferred until after the action would be
+	 * done with the fetch-profile in effect again.
+	 */
+	public boolean isInternalFetchProfileSuspended(@Nonnull CascadingFetchProfile profile) {
+		return suspendedCascadingFetchProfile == profile;
 	}
 
 	/**

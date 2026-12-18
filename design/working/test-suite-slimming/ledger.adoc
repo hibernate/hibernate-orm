@@ -7,8 +7,9 @@
 [horizontal]
 Date:: 2026-12-17
 Issue:: https://hibernate.atlassian.net/browse/HHH-21486[HHH-21486]
-Status:: Phase 1 specification drafted, not approved
-Branch:: `build-performance` (created from `main` at `7008fa4aa3e`; nothing committed)
+Status:: Phase 1 specification approved 2026-12-17; P1-1 to P1-6 done; awaiting Steve's acceptance
+Branch:: `build-performance`, worktree at `/Volumes/Development/worktrees/hibernate/hibernate-orm/build-performance`
+Pull request:: https://github.com/hibernate/hibernate-orm/pull/14492 (draft)
 
 == Scope
 
@@ -33,8 +34,16 @@ Workstream B waits for CI data.
 |Open-question decisions recorded in the proposal, "Accepted direction".
 
 |2026-12-17
-|Proposed, not yet approved: narrow "fix the obvious outliers" to diagnosis
-only. See the specification, "Deviation from the accepted direction".
+|Narrow "fix the obvious outliers" to diagnosis only. Approved with the
+specification.
+
+|2026-12-17
+|Phase 1 specification approved by Steve, as amended with P1-6 (per-class
+timing on CI through a temporary commit on a draft pull request).
+
+|2026-12-17
+|CI threshold for P1-6 set to 20 seconds with the listing cap raised to 100,
+chosen after P1-3 showed jobs of 15 to 85 minutes.
 |===
 
 == Evidence
@@ -67,6 +76,27 @@ recompile before tests.
 |33,515
 |Test task 359s; tests executing 242s. Agrees with R2: of 60 classes over
 2s, one differs by more than 30%.
+
+|R4
+|H2, 14 forks, `--profile`, worktree
+|`eae487dd1fd`
+|7m41s
+|33,438
+|Quiet machine. Included a cold compile (73s main, 89s test).
+
+|R5
+|As R4, HTML reports off
+|`eae487dd1fd`
+|4m04s
+|33,438
+|
+
+|R6
+|As R4, HTML and XML reports off
+|`eae487dd1fd`
+|2m59s
+|33,438
+|
 |===
 
 All three: 2 failures, both in the untracked `InformixUpsertTypeTest`.
@@ -116,26 +146,333 @@ The figures that matter are reproduced in the proposal.
 
 |- |Proposal |Direction accepted
 |- |Phase 1 specification |Drafted, awaiting approval
-|P1-1 |`AGENTS.md` guidance |Not started
-|P1-2 |Warn-only class budget |Not started
-|P1-3 |CI timing data |Not started
-|P1-4 |Non-test time attribution |Not started
-|P1-5 |Slow class diagnosis |Not started
-|P1-6 |Per-class timing on CI (temporary commit, draft PR) |Not started
+|P1-1 |`AGENTS.md` guidance |Done, commit `eae487dd1fd`
+|P1-2 |Warn-only class budget |Done, commit `eae487dd1fd`. Acceptance met; see <<p1-2-results>>
+|P1-3 |CI timing data |Done; see <<p1-3-results>>
+|P1-4 |Non-test time attribution |Done; see <<p1-4-results>>
+|P1-5 |Slow class diagnosis |Done; see <<p1-5-results>>
+|P1-6 |Per-class timing on CI (temporary commit, draft PR) |Done except sybase, whose job never started; see <<p1-6-results>>. Temporary commit removed locally, not yet pushed
 |===
+
+[[p1-2-results]]
+== P1-2 results
+
+* `:local-build-plugins:test`, `TestClassBudgetTest`: 11 tests, 0 failures.
+* `./gradlew formatChecks`: successful.
+* R4 (below) logged the warning block with 17 classes over 10 seconds and
+  the task outcome was successful.
+* Not separately run: `-Ptest.classBudgetSeconds=0`. Covered by unit test
+  only.
+* Calibration: on a quiet machine at 14 forks, 17 classes exceed 10 seconds,
+  5 exceed 20 seconds, 45 exceed 5 seconds. Ten seconds lists a workable
+  number of classes. No change to the default is proposed.
+
+[[p1-4-results]]
+== P1-4 results: non-test time
+
+Three H2 runs in the worktree at `eae487dd1fd`, quiet machine, 14 forks,
+all successful, 33,438 tests.
+
+[cols="1,3,1,1,1",options="header"]
+|===
+|Id |Reports |Test task |Tests executing |After last test
+
+|R4 |HTML and XML (default) |288s |148s |about 105s
+|R5 |XML only |234s |144s |about 62s
+|R6 |None |171s |136s |about 13s
+|===
+
+* HTML report generation: about 55 seconds.
+* JUnit XML result writing: about 60 seconds.
+* Together about 115 seconds, 40% of the default test task.
+* The remaining time before the first test is about 30 seconds from the
+  start of the test run, in every run. Not attributed further; consistent
+  with starting 14 worker JVMs.
+* Size on disk after R5: 950 MB of XML results, 569 MB of HTML report (R4),
+  490 MB of binary results. The volume is captured test output, not test
+  count alone.
+* Each configuration was run once. The step between runs is large compared
+  with the roughly 2% run-to-run variation seen between R2 and R3.
+
+Correction to an earlier statement: R1 was described as inflated by machine
+load. R4, on a quiet machine, used the same 2,200 fork-seconds as R1.
+The higher fork-seconds on H2 come from running 14 forks on 14 cores, not
+from other load. H2 at 14 forks finishes sooner in wall-clock (148s) than
+PostgreSQL at 4 forks (244s) while using more than twice the CPU time.
+
+[[p1-3-results]]
+== P1-3 results: CI job durations
+
+Source: GitHub Actions, workflow `ci.yml` (id 7519553), `push` runs on `main`
+of `hibernate/hibernate-orm`, successful jobs only.
+All database jobs run on GitHub Actions; Jenkins was not needed.
+
+Median job duration in minutes, eight successful runs per period (August:
+10 to 31; October: 10 to 31; December: 15 to 17).
+Job names changed in October when the workflow was restructured; rows pair
+the old and new name for the same database.
+
+[cols="2,1,1,1",options="header"]
+|===
+|Job |August |October |December
+
+|oracle |46 |40 |84
+|db2 |26 |43 |82
+|sybase |29 |20 |52
+|mssql |26 |21 |29
+|mysql |23 |19 |25
+|edb |19 |14 |21
+|mariadb |19 |17 |19
+|postgis |- |17 |17
+|h2 |19 |15 |16
+|hsqldb |16 |15 |13
+|Oracle 26ai RAC (Test Pilot) |44 |48 |72
+|Oracle 19c Autonomous (Test Pilot) |37 |42 |62
+|===
+
+In every database job the "Run build script" step is nearly all of the
+duration; database start is 0.5 to 3 minutes.
+
+Per-run series, every third run from 26 October to 17 December (124 runs):
+
+* h2, postgis, mysql: flat throughout, within 10 to 28 minutes.
+* oracle and db2: 37 to 57 minutes until 10 December. From 11 December,
+  oracle 55 to 96 and db2 56 to 102, with a few runs back near 45 to 55.
+  This is a step, not a gradual rise.
+* sybase and mssql: bimodal since about 10 November. Most runs take 20 to
+  30 minutes; some take 47 to 56. The two often, but not always, go slow in
+  the same run.
+
+Established: the growth in test count since September has not lengthened
+the h2, postgis or mysql jobs.
+Not established: what changed around 10 to 11 December for oracle and db2,
+and what makes sybase and mssql runs slow intermittently. About 50 commits
+merged on 10 and 11 December, mostly collection-fetch pagination and
+set-operation work and the Oracle JSON and LOB work (HHH-21270); no single
+commit has been identified. P1-6 is intended to show which classes carry
+the time on those databases.
+
+New jobs added in the period, each a full extra job: eight "Temporal
+preservation" jobs (13 to 61 minutes each in the one December sample).
+
+[[p1-5-results]]
+== P1-5 results: slowest classes
+
+Times are fork-seconds on PostgreSQL (R2). "Setup" is time outside test
+methods.
+
+[cols="3,1,4,2",options="header"]
+|===
+|Class |Time |Cause |Added by
+
+|`stateless.StatelessOptimisticProtectionTest`
+|20.9
+|139 parameterized tests at a median of 155ms each. The per-test cost
+matches the concurrency tests below, but the wait was not located in this
+class; likely in a shared helper. Not confirmed.
+|Steve, 2026-11-04
+
+|`jdbc.env.TransactionConcurrencyConformanceTest`
+|10.9
+|66 tests which each wait 200ms for a timeout to show that a second
+transaction is blocked. The cost is by design.
+|Steve, 2026-11-04
+
+|`locking.ForceIncrementCompositionTest`
+|15.1
+|12 of 88 tests wait for a 1 second lock timeout, the smallest whole-second
+value. The other 76 tests total about 2 seconds.
+|Steve, 2026-11-04
+
+|`sql.exec.SmokeTests`
+|11.0
+|One test, `testQueryConcurrency`, runs 50 rounds of 400 queries: 10.9
+seconds on PostgreSQL, 2.7 on H2. The other 16 tests take 0.2 seconds.
+|Andrea, 2019
+
+|`where.annotations.RestrictedToOneEnhancedTest`
+|19.7
+|11.4 seconds of setup for 22 tests. A `@BytecodeEnhanced` subclass of the
+40-entity `RestrictedToOneTest` model.
+|Gavin, 2026-09-20
+
+|`where.annotations.AssociationRestrictedToOneEnhancedTest`
+|10.5
+|9 seconds of setup for one test; same pattern.
+|Gavin, 2026-09
+
+|`type.temporal.ZonedDateTimeTest`, `OffsetDateTimeTest`
+|15.1, 11.7
+|`@ParameterizedClass` over value, JVM zone, JDBC zone and remapping
+dialect; about half the time is setup repeated per parameter set. Tests
+themselves are about 15ms.
+|Steve, 2025-11 (in this form)
+
+|`locking.PessimisticRefreshLockingTest`
+|13.6
+|`@ParameterizedClass` over reload mode and isolation, 255 tests at about
+30ms, plus 5.6 seconds of per-configuration setup. Includes 750ms lock
+timeouts.
+|Steve, 2026-10-29
+
+|`boot.database.qualfiedTableNaming.DefaultCatalogAndSchemaTest`
+|13.2
+|`@ParameterizedClass` over catalog and schema options; 8.6 seconds of setup
+for 132 fast tests. On H2 at 14 forks it is the slowest class at 49 seconds.
+|Andrea, 2021
+|===
+
+Whether a fix without loss of coverage looks possible:
+
+* `SmokeTests.testQueryConcurrency`: yes, by reducing the round count. Old
+  test, low risk, about 10 seconds on PostgreSQL.
+* The two `*RestrictedToOneEnhancedTest` classes: probably, by enhancing a
+  smaller model. For Gavin.
+* The `@ParameterizedClass` classes: possibly, by sharing setup across
+  parameter sets where the parameters allow it. Needs design per class.
+* The concurrency and lock-timeout classes: only by running fewer
+  parameter combinations; each wait is already at or near its floor.
+
+[[p1-6-results]]
+== P1-6 results: per-class timing on CI
+
+Source: pull request 14492, workflow run 50213446760, head `5ba661293d4`,
+budget 20 seconds, listing cap 100. All database jobs passed. The sybase
+job had not finished when the results were read on 2026-12-17.
+The jobs used the pull request's own `ci/build.sh`; every database job
+logged a report.
+
+Job duration and number of `hibernate-core` classes over 20 seconds:
+
+[cols="2,1,1",options="header"]
+|===
+|Job |Duration |Classes over 20s
+
+|h2 |16m |11
+|hsqldb |15m |7
+|edb |16m |9
+|mariadb |17m |9
+|postgis |20m |14
+|mysql |22m |14
+|spanner |21m |14
+|spannerpgsql |26m |20
+|mssql |29m |27
+|db2 |35m |28
+|oracle |58m |82
+|Oracle 19c (Test Pilot) |43m |93
+|Oracle 26ai RAC (Test Pilot) |68m |172
+|===
+
+In this run db2 (35m) and oracle (58m) were well below the December medians
+on `main` (82m and 84m). Job duration varies widely between runs for the
+same code.
+
+Slowest classes, seconds per job (`.` means under 20 seconds):
+
+[cols="4,1,1,1,1,1,1",options="header"]
+|===
+|Class |h2 |postgis |mysql |mssql |db2 |oracle
+
+|`hql.ASTParserLoadingTest` |. |. |30 |73 |134 |405
+|`query.hql.set.SetOperationTest` |. |. |. |41 |96 |290
+|`hql.BulkManipulationTest` |. |. |42 |45 |72 |226
+|`collection.DeferredCollectionSetterTest` |. |. |26 |52 |93 |201
+|`locking.PessimisticRefreshLockingTest` |38 |39 |52 |95 |95 |148
+|`action.queue.InverseManyToManyMutationTest` |. |22 |25 |34 |61 |129
+|`query.criteria.CountQueryTests` |. |. |. |25 |46 |128
+|`stateless.StatelessOptimisticProtectionTest` |30 |37 |154 |172 |52 |29
+|`jdbc.env.TransactionConcurrencyConformanceTest` |. |21 |43 |110 |. |.
+|`where.annotations.RestrictedToOneEnhancedTest` |23 |50 |44 |107 |80 |35
+|`boot.database.qualfiedTableNaming.DefaultCatalogAndSchemaTest` |88 |68 |50 |46 |51 |38
+|`type.temporal.ZonedDateTimeTest` |44 |45 |38 |68 |46 |83
+|`bulkid.OracleInlineMutationStrategyIdTest` |. |25 |53 |80 |57 |50
+|===
+
+Also: `bulkid.OracleInlineMutationStrategyIdTest` takes 619 seconds on
+spannerpgsql, and the `where.annotations` matrix classes are the slowest
+group on spanner and spannerpgsql (up to 171 seconds each).
+
+Established:
+
+* The slow classes differ by database. The local PostgreSQL ranking does
+  not predict Oracle or DB2.
+* On Oracle the top four classes take 1,122 seconds between them, and 82
+  classes exceed 20 seconds, against 11 on H2.
+* The four slowest Oracle classes all clean up with a schema truncate after
+  every test (`SchemaManager.truncate()` or `dropData()` in `@AfterEach`).
+  `ASTParserLoadingTest` takes 405 seconds for 106 tests on Oracle, about
+  3.8 seconds a test; on local PostgreSQL the whole class took 6 seconds.
+* `DeferredCollectionSetterTest` was added on 7 December, and
+  `ASTParserLoadingTest` and `SetOperationTest` gained tests between 4 and
+  12 December.
+* 1,902 test files in `hibernate-core` combine per-test setup or teardown
+  with `dropData()` or `truncate()`.
+* `SchemaTruncatorImpl` has not changed since 2025.
+
+Hypothesis from this data: per-test truncation of a model with many tables
+is expensive on Oracle and DB2, so each test added to such a class costs
+seconds there. Verified for Oracle; see <<truncation-verification>>.
+
+The sybase job never started. It was still queued for a runner more than
+ten hours after the run began (job 154866427318, label
+`runs-on/fleet=linux-standard/env=ibm`). There is no sybase data.
+
+Not explained: the bimodal sybase and mssql durations, and the wide
+run-to-run variation of the oracle and db2 jobs.
+
+[[truncation-verification]]
+== Truncation cost on Oracle: verified
+
+Requested by Steve on 2026-12-18, beyond the phase 1 verification scope.
+
+Method: a temporary, uncommitted timing probe around the
+`SchemaManager.truncate()` call in `ASTParserLoadingTest.cleanUpTestData`,
+then the class run alone, one fork, against local containers started with
+`./db.sh`. The probe was reverted afterward.
+
+[cols="2,1,1,1",options="header"]
+|===
+|Database |Class wall time |In truncation |Per truncation
+
+|Oracle Free 23.26 (`-Pdb=oracle`) |455s |437s (96%) |4.2s
+|PostgreSQL (`-Pdb=postgresql`) |10.3s |1.5s (15%) |14ms
+|===
+
+106 tests, 105 truncations, all tests passed on both.
+
+What one truncation executes on Oracle, counted from the SQL in the test
+output and divided by 105: 50 `truncate table` statements, 42 foreign key
+constraints disabled and then re-enabled, and 12 sequence restarts.
+That is about 146 DDL statements, roughly 28ms each.
+`SchemaTruncatorImpl` truncates every table in the model whether or not the
+test wrote to it. Oracle uses `TruncateMode.PER_TABLE`; PostgreSQL uses
+`MULTI_TABLE`, a single statement.
+
+Established:
+
+* On Oracle, truncation is 96% of this class's time. The test bodies take
+  about 18 seconds in total.
+* The local figure (455s) matches CI (405s on the oracle job).
+* The cost per test is proportional to the size of the mapped model, not to
+  what the test does.
+
+Not measured: DB2, where the same classes are slow on CI; and the other
+three top Oracle classes, which use the same per-test cleanup.
 
 == Environment notes
 
 * The local podman machine uses the `libkrun` provider. It is listed only
   with `CONTAINERS_MACHINE_PROVIDER=libkrun`.
-* The podman machine and the `postgres` container were started for R2 and R3
-  and left running.
-* The main checkout was on `nightly-fixes` when the specification was
-  drafted; `build-performance` has not been checked out anywhere.
+* Starting one database with `./db.sh` stopped the other: starting
+  `postgresql` took the `oracle` container down.
+* The podman machine and the `postgres` container are running.
+* Three of the four authorized full H2 runs have been used (R4 to R6).
 
 == Remaining work
 
-. Steve's approval of the phase 1 specification, including its four open
-  points.
-. Phase 1 items P1-1 to P1-6.
+. Push the branch without the temporary commit. It has been removed
+  locally; the fork still has it until the next push.
+. Commit and push this ledger after the temporary commit is removed, not
+  before: a push cancels the in-progress CI run.
+. Summary and phase 2 recommendation to Steve; his acceptance of phase 1.
 . Phase 2 specification from the phase 1 findings.

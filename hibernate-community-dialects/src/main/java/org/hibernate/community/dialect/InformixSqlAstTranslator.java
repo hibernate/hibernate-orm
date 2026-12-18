@@ -51,6 +51,10 @@ import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
 
+import org.hibernate.metamodel.mapping.SqlTypedMapping;
+import org.hibernate.query.sqm.sql.internal.SqmParameterInterpretation;
+import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
+import org.hibernate.type.SqlTypes;
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.isNullLiteral;
 
@@ -212,11 +216,86 @@ public class InformixSqlAstTranslator<T extends JdbcOperation> extends SqlAstTra
 				renderComparisonEmulateIntersect( lhs, operator, rhs );
 				break;
 			default:
+				if ( renderTextComparison( lhs, operator, rhs ) ) {
+					break;
+				}
 				renderComparisonOperand( lhs );
 				appendSql( operator.sqlText() );
 				renderComparisonOperand( rhs );
 				break;
 		}
+	}
+
+	/**
+	 * Informix does not allow {@code text} columns in comparison expressions
+	 * such as {@code =}, but supports them as the subject of a {@code like} predicate.
+	 * Equality is therefore rendered as a {@code like} predicate with a pattern
+	 * in which the wildcard and escape characters of the compared value are escaped.
+	 *
+	 * @return whether the comparison was rendered
+	 */
+	private boolean renderTextComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
+		if ( operator != ComparisonOperator.EQUAL && operator != ComparisonOperator.NOT_EQUAL
+			|| isNullLiteral( lhs ) || isNullLiteral( rhs ) ) {
+			return false;
+		}
+		final Expression column;
+		final Expression value;
+		if ( !isValue( lhs ) && isTextType( lhs ) ) {
+			column = lhs;
+			value = rhs;
+		}
+		else if ( !isValue( rhs ) && isTextType( rhs ) ) {
+			column = rhs;
+			value = lhs;
+		}
+		else {
+			return false;
+		}
+		column.accept( this );
+		appendSql( operator == ComparisonOperator.EQUAL ? " like " : " not like " );
+		appendSql( "replace(replace(replace(" );
+		appendSql( "cast(" );
+		value.accept( this );
+		appendSql( " as lvarchar)" );
+		appendSql( ",'\\','\\\\'),'%','\\%'),'_','\\_') escape '\\'" );
+		return true;
+	}
+
+	private static boolean isValue(Expression expression) {
+		return expression instanceof JdbcParameter
+			|| expression instanceof SqmParameterInterpretation
+			|| expression instanceof Literal;
+	}
+
+	private boolean isTextType(Expression expression) {
+		final var expressionType = expression.getExpressionType();
+		if ( expressionType == null || expressionType.getJdbcTypeCount() != 1 ) {
+			return false;
+		}
+		final var jdbcType = expressionType.getSingleJdbcMapping().getJdbcType();
+		if ( isLongVarcharCode( jdbcType.getJdbcTypeCode() )
+			|| isLongVarcharCode( jdbcType.getDdlTypeCode() ) ) {
+			return true;
+		}
+		if ( expressionType instanceof SqlTypedMapping typedMapping ) {
+			// Character columns exceeding the capacity of lvarchar are declared as text
+			final Long length = typedMapping.getLength();
+			return length != null
+				&& length > getDialect().getTypeSizingProfile().maxVarcharLength()
+				&& switch ( jdbcType.getDdlTypeCode() ) {
+					case SqlTypes.VARCHAR, SqlTypes.NVARCHAR -> true;
+					default -> false;
+				};
+		}
+		return false;
+	}
+
+	private static boolean isLongVarcharCode(int typeCode) {
+		return switch ( typeCode ) {
+			case SqlTypes.LONG32VARCHAR, SqlTypes.LONG32NVARCHAR, SqlTypes.LONGVARCHAR, SqlTypes.LONGNVARCHAR -> true;
+			default -> false;
+		};
 	}
 
 	private void renderComparisonOperand(Expression expression) {

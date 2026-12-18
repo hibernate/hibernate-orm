@@ -21,7 +21,7 @@ public class TestClassBudget {
 	public static final int DEFAULT_H2_BUDGET_SECONDS = 10;
 
 	/// The maximum number of classes listed in a report.
-	public static final int MAX_LISTED = 20;
+	public static final int MAX_LISTED = 100;
 
 	private final int budgetSeconds;
 	private final Map<String, Long> millisByClass = new HashMap<>();

@@ -65,6 +65,7 @@ import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.CollectionPart;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.ManagedMappingType;
+import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.internal.DiscriminatedAssociationAttributeMapping;
 import org.hibernate.metamodel.mapping.internal.EmbeddedCollectionPart;
@@ -135,6 +136,7 @@ import java.util.StringTokenizer;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
+import static java.util.Collections.addAll;
 import static java.util.Collections.emptyList;
 import static org.hibernate.internal.util.StringHelper.getNonEmptyOrConjunctionIfBothNonEmpty;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
@@ -170,7 +172,7 @@ public abstract class AbstractCollectionPersister
 
 	private final Map<Operation, CollectionLookupLoader> lookupLoaders = new ConcurrentHashMap<>();
 	private final EnumSet<Operation> customLookupSql = EnumSet.noneOf( Operation.class );
-	private boolean hasStaticRowRestrictions;
+	private final EnumSet<Operation> lookupsRequiringSqlAst = EnumSet.noneOf( Operation.class );
 
 	protected final String qualifiedTableName;
 	private final CollectionTableMapping tableMapping;
@@ -790,7 +792,7 @@ public abstract class AbstractCollectionPersister
 
 	@Override
 	public void postInstantiate() throws MappingException {
-		hasStaticRowRestrictions = attributeMapping.hasRowRestrictions( new LoadQueryInfluencers( factory ) );
+		initializeLookupOperations();
 		collectionLoader =
 				hasNamedQueryLoader()
 						// We pass null as metamodel because we did the initialization during construction already
@@ -1564,11 +1566,42 @@ public abstract class AbstractCollectionPersister
 		}
 	}
 
+	private void initializeLookupOperations() {
+		if ( attributeMapping.hasRowRestrictions( new LoadQueryInfluencers( factory ) ) ) {
+			lookupsRequiringSqlAst.addAll( EnumSet.allOf( Operation.class ) );
+		}
+		else {
+			checkLookupColumns( attributeMapping.getKeyDescriptor(), Operation.values() );
+			checkLookupColumns( attributeMapping.getElementDescriptor(), Operation.ELEMENT_EXISTS );
+			final var index = attributeMapping.getIndexDescriptor();
+			if ( index != null ) {
+				if ( isMap() ) {
+					checkLookupColumns( index, Operation.INDEX_EXISTS );
+				}
+				else {
+					// Size is one more than the highest logical index.
+					checkLookupColumns( index, Operation.INDEX_EXISTS, Operation.SIZE );
+				}
+			}
+		}
+	}
+
+	private void checkLookupColumns(ModelPart part, Operation... operations) {
+		part.forEachSelectable( (i, column) -> {
+			if ( column.getValueTransformer() != null ) {
+				addAll( lookupsRequiringSqlAst, operations );
+			}
+		} );
+	}
+
 	/**
-	 * The loader for a lookup whose statement does not apply every restriction on
-	 * the rows of this collection, or {@code null} if the statement does.
+	 * Use the SQL AST when the plain statement would omit a row restriction
+	 * or a transformation of a column read by this lookup.
 	 */
-	private @Nullable CollectionLookupLoader restrictedLookupLoader(Operation operation, SharedSessionContractImplementor session) {
+	private @Nullable CollectionLookupLoader lookupLoader(
+			Operation operation,
+			SharedSessionContractImplementor session
+	) {
 		// An explicit SQL override owns this operation, including its parameter contract,
 		// though it cannot read the collection as of a changeset.
 		if ( customLookupSql.contains( operation ) && !readsHistory( session ) ) {
@@ -1578,14 +1611,13 @@ public abstract class AbstractCollectionPersister
 		if ( attributeMapping.isAffectedByRowRestrictions( influencers, true ) ) {
 			return new CollectionLookupLoader( attributeMapping, operation, influencers );
 		}
-		return hasStaticRowRestrictions
+		return lookupsRequiringSqlAst.contains( operation )
 				? lookupLoaders.computeIfAbsent( operation,
 						op -> new CollectionLookupLoader( attributeMapping, op, new LoadQueryInfluencers( factory ) ) )
 				: null;
 	}
 
-	// The direct JDBC lookups below use the stored index. Queries built by
-	// CollectionLookupLoader already apply the order column's transformer.
+	// A custom SQL override expects the stored index.
 	private int baseIndex() {
 		return hasIndex() && !isMap() ? attributeMapping.getIndexMetadata().getListIndexBase() : 0;
 	}
@@ -1604,7 +1636,7 @@ public abstract class AbstractCollectionPersister
 
 	@Override
 	public int getSize(@Nonnull Object key, @Nonnull SharedSessionContractImplementor session) {
-		final var loader = restrictedLookupLoader( Operation.SIZE, session );
+		final var loader = lookupLoader( Operation.SIZE, session );
 		if ( loader != null ) {
 			return loader.size( key, session );
 		}
@@ -1659,7 +1691,7 @@ public abstract class AbstractCollectionPersister
 	}
 
 	private boolean exists(Operation operation, @Nonnull Object key, @Nullable Object indexOrElement, @Nonnull Type indexOrElementType, @Nonnull String sql, @Nonnull SharedSessionContractImplementor session) {
-		final var loader = restrictedLookupLoader( operation, session );
+		final var loader = lookupLoader( operation, session );
 		if ( loader != null ) {
 			return loader.exists( key, indexOrElement, session );
 		}

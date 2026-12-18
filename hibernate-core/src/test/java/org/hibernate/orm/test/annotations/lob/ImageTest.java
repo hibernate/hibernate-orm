@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.annotations.lob;
 
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.dialect.SybaseDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -8,6 +9,7 @@ import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SettingProvider;
 import org.hibernate.type.WrapperArrayHandling;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,7 @@ import static org.assertj.core.api.AssertionsForClassTypes.fail;
 )
 @SessionFactory
 @ServiceRegistry(
+		settings = @Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"),
 		settingProviders = @SettingProvider(
 				settingName = AvailableSettings.WRAPPER_ARRAY_HANDLING,
 				provider = ImageTest.WrapperArrayHandlingProvider.class)

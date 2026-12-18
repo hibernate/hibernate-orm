@@ -274,6 +274,7 @@ import static java.util.Collections.emptyMap;
 import static java.util.Collections.emptySet;
 import static java.util.Collections.unmodifiableList;
 import static java.util.function.Function.identity;
+import static org.hibernate.engine.internal.CacheHelper.evictMissingEntity;
 import static org.hibernate.engine.internal.CacheHelper.fromSharedCache;
 import static org.hibernate.engine.internal.CacheHelper.readingFromCache;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asPersistentAttributeInterceptable;
@@ -4680,7 +4681,12 @@ public abstract class AbstractEntityPersister
 			CORE_LOGGER.fetchingEntity( infoString( this, id, getFactory() ) );
 		}
 
-		return loadByKey( this, session, () -> loadWithLoader( id, optionalObject, lockOptions, readOnly, session ) );
+		final Object entity =
+				loadByKey( this, session, () -> loadWithLoader( id, optionalObject, lockOptions, readOnly, session ) );
+		if ( entity == null ) {
+			evictMissingEntity( session, this, id );
+		}
+		return entity;
 	}
 
 	@Nullable

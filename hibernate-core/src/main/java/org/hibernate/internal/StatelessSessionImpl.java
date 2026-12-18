@@ -501,8 +501,11 @@ public class StatelessSessionImpl
 				}
 			}
 		}
-		if ( persister.getTemporalMapping() != null && getSessionFactoryOptions().getTemporalTableStrategy() != NATIVE
-				&& getTransactionCoordinator().isTransactionActive() ) {
+		// A row reloaded later in this transaction is uncommitted and must not be cached.
+		if ( getTransactionCoordinator().isTransactionActive()
+				&& ( persister.canWriteToCache()
+						|| persister.getTemporalMapping() != null
+								&& getSessionFactoryOptions().getTemporalTableStrategy() != NATIVE ) ) {
 			temporaryPersistenceContext.registerInsertedKey( persister, id );
 		}
 		recreateCollections( entity, id, persister );

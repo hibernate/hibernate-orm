@@ -571,6 +571,43 @@ With `hibernate.hbm2ddl.auto=update`, a `Set` collection table which already has
 Hibernate 7.4 to 8.0 gets a second unique key with the new name.
 Drop the previous constraints if you do not need them.
 
+[[informix-binary-and-long-types]]
+=== Informix binary and long character types
+
+`InformixDialect` no longer maps binary and long character data to the legacy `byte` and `text` types.
+These types cannot be indexed, compared or cast. The dialect now uses `binaryvar`, `blob` and `clob`:
+
+|===
+|JDBC type code |Before |Now
+
+|`BINARY`, `VARBINARY` with a length of at most 253
+|`byte`
+|`binaryvar`
+
+|`BINARY`, `VARBINARY` with a length above 253 (including the default length of 255)
+|`byte`
+|`blob`
+
+|`LONG32VARBINARY`
+|`byte`
+|`blob`
+
+|`LONG32VARCHAR`, `LONG32NVARCHAR`
+|`text`
+|`clob`
+|===
+
+A `VARCHAR` column longer than 32739 characters is now `clob` instead of `text`.
+
+Existing schemas with `byte` or `text` columns fail schema validation. Either migrate the columns, or keep the
+previous types for specific columns with `@Column(columnDefinition = "byte")` or `@Column(columnDefinition = "text")`,
+or for all columns with a custom dialect subclass which overrides `columnType( int )` and re-registers the
+`BINARY`, `VARBINARY` and `VARCHAR` DDL types.
+
+Columns of type `blob` and `clob` need an sbspace on the Informix server.
+Note that `blob` columns still cannot be indexed, so a `byte[]` identifier or natural id with the default length
+requires an explicit `@Column(length = ...)` of at most 253.
+
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // Dependency changes

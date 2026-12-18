@@ -45,6 +45,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DomainModel(annotatedClasses = {
 		IdColumnTransformerTest.Book.class,
 		IdColumnTransformerTest.Review.class,
+		// Register the dependent before the entity it derives its identifier from.
+		IdColumnTransformerTest.CoverImage.class,
 		IdColumnTransformerTest.Cover.class
 })
 @SessionFactory(useCollectingStatementObserver = true)
@@ -195,15 +197,24 @@ class IdColumnTransformerTest {
 			cover.book = session.getReference( Book.class, 3 );
 			session.persist( cover );
 			assertThat( cover.id ).isEqualTo( 3 );
+			final var image = new CoverImage();
+			image.cover = cover;
+			session.persist( image );
+			assertThat( image.id ).isEqualTo( 3 );
 		} );
 		scope.inTransaction( session -> {
 			assertThat( session.createNativeQuery( "select cover_id from book_cover", Integer.class )
+					.getSingleResult() ).isEqualTo( 13 );
+			assertThat( session.createNativeQuery( "select image_id from cover_image", Integer.class )
 					.getSingleResult() ).isEqualTo( 13 );
 			final var observer = scope.getCollectingStatementObserver();
 			observer.clear();
 			final var cover = session.find( Cover.class, 3 );
 			observer.assertQuery( 0 ).containsPattern( "\\.code=\\w+\\.cover_id" );
 			assertThat( cover.book ).isSameAs( session.find( Book.class, 3 ) );
+			final var image = session.find( CoverImage.class, 3 );
+			assertThat( image.cover ).isSameAs( cover );
+			session.remove( image );
 			session.remove( cover );
 		} );
 	}
@@ -294,6 +305,18 @@ class IdColumnTransformerTest {
 		@OneToOne
 		@JoinColumn(name = "cover_id")
 		Book book;
+	}
+
+	@Entity(name = "CoverImage")
+	@Table(name = "cover_image")
+	static class CoverImage {
+		@Id
+		Integer id;
+
+		@MapsId
+		@OneToOne
+		@JoinColumn(name = "image_id")
+		Cover cover;
 	}
 
 	@Entity(name = "Review")

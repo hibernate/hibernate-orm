@@ -1,9 +1,6 @@
 package org.hibernate.query.sqm.internal;
 
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.Iterator;
-import java.util.Set;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -13,13 +10,9 @@ import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.dialect.sql.ast.spi.SetOperationSupport;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.sqm.tree.spi.domain.AbstractSqmPluralJoin;
-import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
-import org.hibernate.query.sqm.tree.spi.expression.SqmAliasedNodeRef;
-import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
 import org.hibernate.query.sqm.tree.spi.expression.SqmLiteral;
 import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
-import org.hibernate.query.sqm.tree.spi.from.SqmFromClause;
 import org.hibernate.query.sqm.tree.spi.from.SqmJoin;
 import org.hibernate.query.sqm.tree.spi.select.SqmQueryGroup;
 import org.hibernate.query.sqm.tree.spi.select.SqmQueryPart;
@@ -57,15 +50,7 @@ public final class CollectionFetchPaginationHelper {
 	public static boolean isEligibleForDerivedTable(SqmQueryPart<?> queryPart, Dialect dialect) {
 		return dialect.getSubquerySupport().supports( OFFSET )
 			&& ( !isPercentFetch( queryPart ) || canRenderPercentFetchInSubquery( dialect ) )
-			&& ( queryPart instanceof SqmQueryGroup<?> group
-					? canPaginateQueryGroup( group, dialect )
-					: canPaginateInDerivedTable( queryPart.getFirstQuerySpec() ) );
-	}
-
-	/// Whether the pagination of a query which fetches collections can be pushed
-	/// into a derived table which holds the query without its fetched collections.
-	private static boolean canPaginateInDerivedTable(@Nonnull SqmQuerySpec<?> querySpec) {
-		return !ordersByPluralFetchBeforeOwner( querySpec );
+			&& ( !( queryPart instanceof SqmQueryGroup<?> group ) || canPaginateQueryGroup( group, dialect ) );
 	}
 
 	/// Whether the pagination of a set operation whose operands fetch collections
@@ -185,69 +170,5 @@ public final class CollectionFetchPaginationHelper {
 	private static boolean canRenderPercentFetchInSubquery(Dialect dialect) {
 		return dialect.getFetchClauseSupport().supports( FetchClauseType.PERCENT_ONLY )
 			|| dialect.getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS );
-	}
-
-	private static Set<SqmPath<?>> collectNonPluralPaths(SqmFromClause fromClause) {
-		final var nonPluralPaths = new HashSet<SqmPath<?>>();
-		for ( var root : fromClause.getRoots() ) {
-			collectPaths( root, nonPluralPaths );
-		}
-		return nonPluralPaths;
-	}
-
-	private static void collectPaths(@Nonnull SqmFrom<?, ?> from, @Nonnull HashSet<SqmPath<?>> paths) {
-		paths.add( from );
-		for ( var sqmJoin : from.getSqmJoins() ) {
-			// A fetched plural join is moved out of the derived table, along
-			// with every join below it, wherever it occurs in the from clause
-			if ( !( sqmJoin instanceof AbstractSqmPluralJoin<?, ?, ?> pluralJoin && pluralJoin.isFetched() ) ) {
-				collectPaths( sqmJoin, paths );
-			}
-		}
-		for ( var sqmTreat : from.getSqmTreats() ) {
-			collectPaths( sqmTreat, paths );
-		}
-	}
-
-	// Ordering by an element of a fetched collection cannot be moved inside the derived table.
-	private static boolean ordersByPluralFetchBeforeOwner(SqmQuerySpec<?> sqmQuerySpec) {
-		final var allowedPaths = collectNonPluralPaths( sqmQuerySpec.getFromClause() );
-		final var referencedPaths = new ArrayList<SqmPath<?>>();
-		final var pathVisitor = new SqmPathVisitor( referencedPaths::add );
-		boolean referencesPluralFetch = false;
-		for ( var sortSpecification : sqmQuerySpec.getSortSpecifications() ) {
-			referencedPaths.clear();
-			final SqmExpression<?> sortExpression = sortSpecification.getSortExpression();
-			if ( sortExpression instanceof SqmAliasedNodeRef aliasedNodeRef ) {
-				final var sqmSelection =
-						sqmQuerySpec.getSelectClause().getSelections().get( aliasedNodeRef.getPosition() - 1 );
-				sqmSelection.accept( pathVisitor );
-			}
-			else {
-				sortExpression.accept( pathVisitor );
-			}
-			for ( SqmPath<?> referencedPath : referencedPaths ) {
-				if ( isPluralFetchPath( referencedPath, allowedPaths ) ) {
-					referencesPluralFetch = true;
-					break;
-				}
-				else {
-					if ( referencesPluralFetch ) {
-						return true;
-					}
-				}
-			}
-		}
-		return referencesPluralFetch;
-	}
-
-	private static boolean isPluralFetchPath(SqmPath<?> referencedPath, Set<SqmPath<?>> allowedPaths) {
-		if ( referencedPath instanceof SqmFrom<?,?> ) {
-			return !allowedPaths.contains( referencedPath );
-		}
-		else {
-			assert referencedPath.getLhs() != null;
-			return !allowedPaths.contains( referencedPath.getLhs() );
-		}
 	}
 }

@@ -321,6 +321,10 @@ even when Hibernate returns each root entity only once. Fetching multiple bags i
 `MultipleBagFetchException`; see <<collections-bag>> for bag semantics.
 Choose the collections needed by the operation, and consider batch or subselect fetching for the others.
 
+An HQL or Criteria query may not order its results by an element of a join fetched collection.
+To return one result per element, use a separate ordinary join and order by that join.
+To order the elements within each collection, use <<collections-unidirectional-ordered-list-order-by-example,`@OrderBy`>> in the mapping.
+
 Avoid applying offset/limit pagination to a query that fetches a collection.
 Limiting joined SQL rows does not provide a complete page of owners with complete collections;
 Hibernate may fetch all matching rows and apply the limit in memory.

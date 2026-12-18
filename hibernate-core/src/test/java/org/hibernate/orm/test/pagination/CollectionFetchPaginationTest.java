@@ -15,7 +15,6 @@ import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Nulls;
 
 import org.hibernate.Hibernate;
-import org.hibernate.HibernateException;
 import org.hibernate.ScrollMode;
 import org.hibernate.cfg.QuerySettings;
 import org.hibernate.graph.GraphSemantic;
@@ -44,7 +43,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -567,20 +565,18 @@ public class CollectionFetchPaginationTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void fetchJoinWithCollectionOrderMaxResultsAsStreamMaterializes(SessionFactoryScope scope) {
-		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
-		scope.inTransaction( s -> {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInSelect.class)
+	void pageOrderedByLastAuthorName(SessionFactoryScope scope) {
+		final var sql = scope.getCollectingStatementObserver();
+		scope.inTransaction( session -> {
 			sql.clear();
-			var query = s.createSelectionQuery(
-					"from Book b left join fetch b.authors a where b.isbn like 'isbn-%' "
-							+ "order by a.name desc, b.title",
+			var query = session.createSelectionQuery(
+					"from Book b left join fetch b.authors where b.isbn like 'isbn-%' "
+							+ "order by (select max(a.name) from b.authors a) desc, b.title",
 					Book.class
 			).setMaxResults( 2 );
-			// The fallback honors the same explicit pagination policy as list execution.
-			assertThrows( HibernateException.class, query::getResultList );
-			assertThrows( HibernateException.class, query::getResultStream );
-			try ( var stream = query.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, true ).getResultStream() ) {
+			try ( var stream = query.getResultStream() ) {
 				var books = stream.toList();
 				assertEquals( 2, books.size() );
 				assertEquals( "isbn-4", books.get( 0 ).getIsbn() );

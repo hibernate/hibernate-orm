@@ -63,12 +63,13 @@ class MaxResultsZeroWithCollectionFetchTest {
 	@ValueSource(strings = {
 			"from Owner o order by o.id",
 			"from Owner o order by o.id limit 1",
-			"from Owner o join fetch o.children c order by c.id",
-			"from Owner o join fetch o.children c order by o.name, o.id, c.name",
+			"from Owner o join o.children c join fetch o.children order by c.id",
+			"from Owner o join o.children c join fetch o.children order by o.name, o.id, c.name",
 			"from Owner o join fetch o.children order by o.id",
 			"from Owner o join fetch o.children order by o.id limit 1",
 			"from Owner o join fetch o.children order by o.id limit 1 offset 1"
 	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void noResults(String hql, SessionFactoryScope scope) {
 		for ( boolean inMemory : new boolean[] { false, true } ) {
 			scope.inTransaction( session -> assertThat(
@@ -108,11 +109,12 @@ class MaxResultsZeroWithCollectionFetchTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void scrollableResultIsEmpty(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			try ( var results =
 					session.createSelectionQuery(
-									"from Owner o join fetch o.children c order by o.name, o.id, c.name",
+									"from Owner o join o.children c join fetch o.children order by o.name, o.id, c.name",
 									Owner.class
 							)
 							.setMaxResults( 0 )

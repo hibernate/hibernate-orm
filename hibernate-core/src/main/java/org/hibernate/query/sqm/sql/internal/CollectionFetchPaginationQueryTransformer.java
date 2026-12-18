@@ -93,8 +93,7 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.LEFT;
  * expression which guards a formula or custom read expression, since the
  * formula must not be evaluated for the rows which the case expression excludes.
  * <p>
- * Predicates may not reference fetched collection elements. An ordering
- * expression which references them stays in the outer query.
+ * Ordering specified by a collection mapping applies only to the outer query.
  * <p>
  * For tuple and constructor queries with collection fetch profiles, the same
  * separation preserves the original query rows even without pagination. Only
@@ -1117,23 +1116,24 @@ public class CollectionFetchPaginationQueryTransformer {
 					new ArrayList<>( originalSortSpecifications.size() );
 			for ( var sort : originalSortSpecifications ) {
 				final var sortExpression = sort.getSortExpression();
-				if ( sortExpression instanceof SqlSelectionExpression selectionExpression ) {
-					if ( !sqlAstReferencesAnyAlias( selectionExpression.getSelection(), outerAliases, primaryAlias ) ) {
-						final var expression = selectionExpression.getSelection().getExpression();
-						var selected = projection.find( expression );
-						if ( selected == null ) {
-							selected = projection.append( expression, "hib_gen_" + projection.size() );
-							querySpec.getSelectClause().addSqlSelection( selected.selection() );
-						}
-						innerSortSpecifications.add(
-								sort.withSortExpression( new SqlSelectionExpression( selected.selection() ) )
-						);
+				final var expression = sortExpression instanceof SqlSelectionExpression reference
+						? reference.getSelection().getExpression()
+						: sortExpression;
+				if ( sqlAstReferencesAnyAlias( expression, outerAliases, primaryAlias ) ) {
+					continue;
+				}
+				// Refer to a subquery by its position in the inner select list.
+				// DB2 cannot resolve the correlation if we repeat it in order by.
+				if ( sortExpression instanceof SqlSelectionExpression || containsSubquery( expression ) ) {
+					var selected = projection.find( expression );
+					if ( selected == null ) {
+						selected = projection.append( expression, "hib_gen_" + projection.size() );
+						querySpec.getSelectClause().addSqlSelection( selected.selection() );
 					}
+					innerSortSpecifications.add( sort.withSortExpression( new SqlSelectionExpression( selected.selection() ) ) );
 				}
 				else {
-					if ( !referencesMovedAlias( sort, outerAliases, primaryAlias ) ) {
-						innerSortSpecifications.add( sort );
-					}
+					innerSortSpecifications.add( sort );
 				}
 			}
 			sortSpecifications.clear();
@@ -1205,16 +1205,6 @@ public class CollectionFetchPaginationQueryTransformer {
 		for ( var selection : originalSelections ) {
 			outer.getSelectClause().addSqlSelection( rewriter.rewriteSelection( selection ) );
 		}
-	}
-
-	private static boolean referencesMovedAlias(
-			SortSpecification sortSpecification,
-			Set<String> outerAliases,
-			String primaryAlias) {
-		// outerAliases contains the aliases introduced by moved fetch joins. If a sort
-		// expression touches one of them, it cannot stay on the inner query after the
-		// join is detached there.
-		return sqlAstReferencesAnyAlias( sortSpecification.getSortExpression(), outerAliases, primaryAlias );
 	}
 
 	private static @Nullable TableGroup primaryRoot(List<TableGroup> roots) {

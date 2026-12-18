@@ -1,0 +1,141 @@
+= Test suite slimming: working ledger
+:toc: left
+:sectnums:
+
+== Metadata
+
+[horizontal]
+Date:: 2026-12-17
+Issue:: https://hibernate.atlassian.net/browse/HHH-21486[HHH-21486]
+Status:: Phase 1 specification drafted, not approved
+Branch:: `build-performance` (created from `main` at `7008fa4aa3e`; nothing committed)
+
+== Scope
+
+Reduce `hibernate-core` test time and count without losing coverage.
+See link:proposal.adoc[] and link:specification.adoc[].
+
+== Decisions
+
+[cols="1,4",options="header"]
+|===
+|Date |Decision
+
+|2026-12-17
+|Direction accepted by Steve: phase 1 is guidance plus a warn-only budget,
+CI data, attribution of non-test time, and obvious outliers only.
+Workstream B waits for CI data.
+
+|2026-12-17
+|Keep the `AGENTS.md` guidance (Steve).
+
+|2026-12-17
+|Open-question decisions recorded in the proposal, "Accepted direction".
+
+|2026-12-17
+|Proposed, not yet approved: narrow "fix the obvious outliers" to diagnosis
+only. See the specification, "Deviation from the accepted direction".
+|===
+
+== Evidence
+
+=== Measurement runs
+
+[cols="1,2,1,1,1,3",options="header"]
+|===
+|Id |Configuration |Revision |Build |Tests |Notes
+
+|R1
+|H2, 14 forks
+|`7c2033fdc4f`
+|9m13s
+|33,442
+|Machine under other load. Absolute numbers void. Included a one-off
+recompile before tests.
+
+|R2
+|PostgreSQL (pgvector image via `./db.sh postgresql`), 4 forks, `--profile`
+|`7c2033fdc4f`
+|6m10s
+|33,515
+|Quiet machine. Test task 354s; tests executing 244s.
+
+|R3
+|As R2
+|`7c2033fdc4f`
+|6m13s
+|33,515
+|Test task 359s; tests executing 242s. Agrees with R2: of 60 classes over
+2s, one differs by more than 30%.
+|===
+
+All three: 2 failures, both in the untracked `InformixUpsertTypeTest`.
+R2 and R3 skipped 2,606 tests.
+
+Raw per-class and per-test CSV files were written to a temporary scratch
+directory and are not preserved in the repository.
+The figures that matter are reproduced in the proposal.
+
+=== Established facts
+
+* 9,091 test source files in `hibernate-core`; 5,413 contain tests.
+* New test files per month: 246, 252, 418, 241 for September to December 2026
+  (December partial), against 50 to 110 earlier in 2026.
+* Only 8 of 1,159 files added since 1 September appear in a near-duplicate
+  pair.
+* Per-class overhead outside test methods: 185 of about 900 fork-seconds on
+  PostgreSQL. Median class 0.05s.
+* 27 classes over 5s: 266 fork-seconds (29%).
+* 166 concrete-extends-concrete test classes: 5,119 tests, 101 fork-seconds.
+* `where.annotations`: 4,577 tests, 78 fork-seconds. `type.temporal`: 2,593
+  tests, 77 fork-seconds.
+* Tests added since 1 September: 14,703 tests, 393 fork-seconds (43%).
+* `SessionFactoryScope.dropData()` calls `SchemaManager.truncate()`. The test
+  extension runs schema `CREATE_DROP` per `SessionFactory`.
+
+=== Hypotheses
+
+* The roughly 65s after the last test is result and report generation and
+  scales with test count. Not verified. (P1-4)
+* Per-class schema cost is materially higher on slow-DDL CI databases. Not
+  measured. (P1-3)
+
+=== Unresolved
+
+* Why `StatelessOptimisticProtectionTest`, `ForceIncrementCompositionTest`
+  and `SmokeTests` are slow. (P1-5)
+* CI job durations and their trend. (P1-3)
+* Whether JaCoCo can run over the affected packages in reasonable time.
+  (Phase 2)
+
+== Progress
+
+[cols="1,3,1",options="header"]
+|===
+|Id |Item |State
+
+|- |Proposal |Direction accepted
+|- |Phase 1 specification |Drafted, awaiting approval
+|P1-1 |`AGENTS.md` guidance |Not started
+|P1-2 |Warn-only class budget |Not started
+|P1-3 |CI timing data |Not started
+|P1-4 |Non-test time attribution |Not started
+|P1-5 |Slow class diagnosis |Not started
+|P1-6 |Per-class timing on CI (temporary commit, draft PR) |Not started
+|===
+
+== Environment notes
+
+* The local podman machine uses the `libkrun` provider. It is listed only
+  with `CONTAINERS_MACHINE_PROVIDER=libkrun`.
+* The podman machine and the `postgres` container were started for R2 and R3
+  and left running.
+* The main checkout was on `nightly-fixes` when the specification was
+  drafted; `build-performance` has not been checked out anywhere.
+
+== Remaining work
+
+. Steve's approval of the phase 1 specification, including its four open
+  points.
+. Phase 1 items P1-1 to P1-6.
+. Phase 2 specification from the phase 1 findings.

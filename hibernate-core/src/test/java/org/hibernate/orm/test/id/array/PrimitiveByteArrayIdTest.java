@@ -3,11 +3,11 @@ package org.hibernate.orm.test.id.array;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -28,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @SkipForDialect(dialectClass = MySQLDialect.class, majorVersion = 5, reason = "BLOB/TEXT column 'id' used in key specification without a key length")
 @SkipForDialect(dialectClass = OracleDialect.class, reason = "ORA-02329: column of datatype LOB cannot be unique or a primary key")
-@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix maps byte arrays of default length to blob, which does not support unique / primary constraints")
 @DomainModel(
 		annotatedClasses = PrimitiveByteArrayIdTest.DemoEntity.class
 )
@@ -117,6 +116,7 @@ public class PrimitiveByteArrayIdTest {
 	@Table(name = "DemoEntity")
 	public static class DemoEntity {
 		@Id
+		@Column(length = 10)
 		public byte[] id;
 		public String name;
 	}

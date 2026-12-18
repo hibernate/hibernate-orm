@@ -99,6 +99,19 @@ public class JoinedColumnTransformerTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void bulkUpdateWithReadOnlyTransformer(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThat( session.createMutationQuery(
+					"update Sub set name = 'revised', extra = 'updated' where id.code = 'A'"
+			).executeUpdate() ).isEqualTo( 1 );
+			final var sub = session.find( Sub.class, new PK( "A", 1 ) );
+			assertThat( sub.name ).isEqualTo( "revised" );
+			assertThat( sub.extra ).isEqualTo( "updated" );
+		} );
+	}
+
+	@Test
 	public void testIdClass(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final IdClassSub sub = session.createSelectionQuery( "from IdClassSub", IdClassSub.class )

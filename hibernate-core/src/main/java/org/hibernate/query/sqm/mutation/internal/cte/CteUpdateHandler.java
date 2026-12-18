@@ -48,6 +48,8 @@ import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
+import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.matchingIdColumn;
+
 /**
  *
  * @author Christian Beikov
@@ -179,7 +181,7 @@ public class CteUpdateHandler extends AbstractCteMutationHandler implements Upda
 				final var keyColumns = entityPersister.getKeyColumns( i );
 				final var existsKeyColumns = new ArrayList<ColumnReference>( keyColumns.length );
 				final SelectableConsumer collectKeyColumn = (index, selectable) ->
-						existsKeyColumns.add( new ColumnReference( existsTableReference, selectable ) );
+						existsKeyColumns.add( matchingIdColumn( existsTableReference, selectable ) );
 				collectKeyColumn.accept( entityPersister.getIdentifierMapping(), tableExpression, keyColumns );
 
 				// Copy the subquery contents into a root query
@@ -264,14 +266,8 @@ public class CteUpdateHandler extends AbstractCteMutationHandler implements Upda
 							tableExpression
 					);
 					final List<ColumnReference> columnReferences = new ArrayList<>( idSelectCte.getCteTable().getCteColumns().size() );
-					tableColumnsVisitationSupplier.get().accept(
-							(index, selectable) -> columnReferences.add(
-									new ColumnReference(
-											dmlTableReference,
-											selectable
-									)
-							)
-					);
+					tableColumnsVisitationSupplier.get().accept( (index, selectable) ->
+							columnReferences.add( matchingIdColumn( dmlTableReference, selectable ) ) );
 					final MutationStatement dmlStatement = new UpdateStatement(
 							dmlTableReference,
 							assignmentList,

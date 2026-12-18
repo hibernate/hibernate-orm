@@ -27,7 +27,6 @@ import org.hibernate.query.sqm.spi.SqmParameterMappingModelResolutionAccess;
 import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
-import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
@@ -51,6 +50,7 @@ import java.util.function.Function;
 
 import static java.util.Collections.singletonList;
 import static org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter.omittingLockingAndPaging;
+import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.matchingIdColumn;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createIdTableSelectQuerySpec;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createMatchingIdsIntoIdTableInsert;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createSessionUidParameter;
@@ -181,7 +181,6 @@ public class TableBasedSoftDeleteHandler
 						rootTableReference,
 						predicateCollector,
 						jdbcParameterBindings,
-						converter,
 						executionContext
 				);
 			}
@@ -251,7 +250,7 @@ public class TableBasedSoftDeleteHandler
 		final var keyDetails = entityDescriptor.getSoftDeleteTableDetails().getKeyDetails();
 		final List<Expression> idExpressions = new ArrayList<>( keyDetails.getColumnCount() );
 		keyDetails.forEachKeyColumn( (position, column) ->
-				idExpressions.add( new ColumnReference( targetTableReference, column ) ) );
+				idExpressions.add( matchingIdColumn( targetTableReference, column ) ) );
 		return idExpressions.size() == 1
 				? idExpressions.get( 0 )
 				: new SqlTuple( idExpressions,
@@ -264,20 +263,14 @@ public class TableBasedSoftDeleteHandler
 			NamedTableReference rootTableReference,
 			PredicateCollector predicateCollector,
 			JdbcParameterBindings jdbcParameterBindings,
-			MultiTableSqmMutationConverter converter,
 			SqmJdbcExecutionContextAdapter executionContext) {
 		// Build the matching-ids subquery (shared across all UPDATE statements)
 		final var matchingIdSubQuery = new QuerySpec( false, 1 );
 		matchingIdSubQuery.getFromClause().addRoot( deletingTableGroup );
 
 		final var keyDetails = targetEntityDescriptor.getIdentifierTableDetails().getKeyDetails();
-		keyDetails.forEachKeyColumn( (position, column) -> {
-			final var columnReference =
-					converter.getSqlExpressionResolver()
-							.resolveSqlExpression( rootTableReference, column );
-			matchingIdSubQuery.getSelectClause()
-					.addSqlSelection( new SqlSelectionImpl( position, columnReference ) );
-		} );
+		keyDetails.forEachKeyColumn( (position, column) -> matchingIdSubQuery.getSelectClause()
+				.addSqlSelection( new SqlSelectionImpl( position, matchingIdColumn( rootTableReference, column ) ) ) );
 		matchingIdSubQuery.applyPredicate( predicateCollector.getPredicate() );
 
 		// Create one UPDATE per concrete soft-delete table
@@ -291,13 +284,7 @@ public class TableBasedSoftDeleteHandler
 					false
 			);
 
-			final List<Expression> idExpressions = new ArrayList<>( keyDetails.getColumnCount() );
-			keyDetails.forEachKeyColumn( (position, column) ->
-					idExpressions.add( new ColumnReference( targetTable, column ) ) );
-			final var idExpression =
-					idExpressions.size() == 1
-							? idExpressions.get( 0 )
-							: new SqlTuple( idExpressions, entityDescriptor.getIdentifierMapping() );
+			final var idExpression = createIdExpression( entityDescriptor, targetTable );
 
 			final var softDeleteAssignment =
 					entityDescriptor.getSoftDeleteMapping()

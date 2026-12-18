@@ -73,6 +73,8 @@ import jakarta.annotation.Nullable;
 
 import static java.util.Collections.singletonList;
 import static org.hibernate.internal.util.collections.ArrayHelper.toStringArray;
+import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.matchingIdColumn;
+import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.storedIdEquality;
 
 /**
  * @author Steve Ebersole
@@ -273,22 +275,37 @@ public class SqmMutationStrategyHelper {
 		return columns.size() == 1 ? columns.get( 0 ) : new SqlTuple( columns, key.getKeyPart() );
 	}
 
-	/**
-	 * A subquery which selects the columns to which the key of the given collection
-	 * refers, for the entities whose identifiers are selected by the given subquery.
-	 * When the key refers to the identifier, that is the given subquery itself.
-	 */
-	public static QuerySpec createCollectionKeySubQuery(
+	/// Compare a collection's foreign key directly with the matching IDs when
+	/// they share a representation. Otherwise select the referenced owner values.
+	public static Predicate collectionKeyRestriction(
+			Expression key,
 			PluralAttributeMapping attributeMapping,
 			EntityMappingType entityDescriptor,
-			QuerySpec idSubQuery) {
-		return attributeMapping.getKeyDescriptor().getTargetPart().isEntityIdentifierMapping()
-				? idSubQuery
-				: createCollectionKeySubQuery(
-						attributeMapping,
-						entityDescriptor,
-						key -> new InSubQueryPredicate( key, idSubQuery, false )
-				);
+			QuerySpec idSubQuery
+	) {
+		final var target = attributeMapping.getKeyDescriptor().getTargetPart();
+		if ( target.isEntityIdentifierMapping() ) {
+			final var column = key.getColumnReference();
+			final var equality = column == null
+					? null
+					: storedIdEquality( target.getSelectable( 0 ).getValueTransformer() );
+			if ( equality == null ) {
+				return new InSubQueryPredicate( key, idSubQuery, false );
+			}
+			final var other = storedIdEquality( column.getValueTransformer() );
+			if ( other != null && equality.canCompareDirectlyWith( other ) ) {
+				return new InSubQueryPredicate( column.withoutValueTransformer(), idSubQuery, false );
+			}
+		}
+		final var keySubQuery = createCollectionKeySubQuery(
+				attributeMapping,
+				entityDescriptor,
+				id -> {
+					final var column = id.getColumnReference();
+					return new InSubQueryPredicate( column == null ? id : matchingIdColumn( column ), idSubQuery, false );
+				}
+		);
+		return new InSubQueryPredicate( key, keySubQuery, false );
 	}
 
 	/**

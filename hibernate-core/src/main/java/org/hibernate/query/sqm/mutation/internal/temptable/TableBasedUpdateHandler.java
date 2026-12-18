@@ -69,6 +69,7 @@ import java.util.function.Supplier;
 
 import static org.hibernate.internal.util.collections.CollectionHelper.mapOfSize;
 import static org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter.omittingLockingAndPaging;
+import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.matchingIdColumn;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createIdTableSelectQuerySpec;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createMatchingIdsIntoIdTableInsert;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createSessionUidParameter;
@@ -515,7 +516,7 @@ public class TableBasedUpdateHandler
 		final var existsKeyColumnCollector = new TableKeyExpressionCollector( getEntityDescriptor() );
 		tableKeyColumnVisitationSupplier.get().accept( (columnIndex, selection) -> {
 			assert selection.getContainingTableExpression().equals( targetTableExpression );
-			existsKeyColumnCollector.apply( new ColumnReference( existsTableReference, selection ) );
+			existsKeyColumnCollector.apply( matchingIdColumn( existsTableReference, selection ) );
 		} );
 		existsSubQuerySpec.applyPredicate(
 				new ComparisonPredicate(
@@ -563,7 +564,7 @@ public class TableBasedUpdateHandler
 		tableKeyColumnVisitationSupplier.get().accept(
 				(columnIndex, selection) -> {
 					assert selection.getContainingTableExpression().equals( dmlTableReference.getTableExpression() );
-					keyColumnCollector.apply( new ColumnReference( dmlTableReference, selection ) );
+					keyColumnCollector.apply( matchingIdColumn( dmlTableReference, selection ) );
 				}
 		);
 		return keyColumnCollector.buildKeyExpression();

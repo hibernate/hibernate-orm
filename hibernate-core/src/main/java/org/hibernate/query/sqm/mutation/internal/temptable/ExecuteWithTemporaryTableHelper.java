@@ -46,6 +46,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
+import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.createMatchingIdSelection;
 
 /**
  * @author Steve Ebersole
@@ -93,7 +94,6 @@ public final class ExecuteWithTemporaryTableHelper {
 					new ColumnReference(
 							idTableReference,
 							temporaryTableColumn.getColumnName(),
-							// id columns cannot be formulas and cannot have custom read and write expressions
 							false,
 							null,
 							temporaryTableColumn.getJdbcMapping()
@@ -101,28 +101,13 @@ public final class ExecuteWithTemporaryTableHelper {
 			);
 		}
 
-		final var matchingIdSelection = new QuerySpec( true, 1 );
-		idTableInsert.setSourceSelectStatement( matchingIdSelection );
-
-		matchingIdSelection.getFromClause().addRoot( mutatingTableGroup );
-		matchingIdSelection.getSelectClause().makeDistinct( mutatingTableGroup.hasRealJoins() );
-
-		mutatingEntityDescriptor.getIdentifierMapping().forEachSelectable(
-				(selectionIndex, selection) -> {
-					matchingIdSelection.getSelectClause().addSqlSelection(
-							new SqlSelectionImpl(
-									selectionIndex,
-									sqmConverter.getSqlExpressionResolver().resolveSqlExpression(
-											mutatingTableGroup.resolveTableReference(
-													mutatingTableGroup.getNavigablePath(),
-													selection.getContainingTableExpression()
-											),
-											selection
-									)
-							)
-					);
-				}
+		final var matchingIdSelection = createMatchingIdSelection(
+				mutatingEntityDescriptor,
+				mutatingTableGroup,
+				true,
+				suppliedPredicate
 		);
+		idTableInsert.setSourceSelectStatement( matchingIdSelection );
 
 		if ( idTable.getSessionUidColumn() != null ) {
 			final int jdbcPosition = matchingIdSelection.getSelectClause().getSqlSelections().size();
@@ -130,8 +115,6 @@ public final class ExecuteWithTemporaryTableHelper {
 					new SqlSelectionImpl( jdbcPosition, sessionUidParameter )
 			);
 		}
-
-		matchingIdSelection.applyPredicate( suppliedPredicate );
 
 		return createTemporaryTableInsert( idTableInsert, jdbcParameterBindings, executionContext );
 	}

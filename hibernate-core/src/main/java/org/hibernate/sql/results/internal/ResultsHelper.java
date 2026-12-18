@@ -17,6 +17,7 @@ import org.hibernate.sql.results.spi.RowReader;
 import org.hibernate.sql.results.spi.RowTransformer;
 
 import static org.hibernate.engine.internal.CacheHelper.canUseCollectionCache;
+import static org.hibernate.engine.internal.CacheHelper.putFromLoad;
 import static org.hibernate.engine.internal.CacheHelper.usingCache;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
@@ -207,12 +208,14 @@ public class ResultsHelper {
 				boolean put = false;
 				try {
 					eventListenerManager.cachePutStart();
-					put = cache.putFromLoad(
+					put = putFromLoad(
 							session,
+							cache,
 							cacheKey,
 							collectionDescriptor.getCacheEntryStructure().structure( entry ),
 							version,
-							minimalPutsEnabled
+							minimalPutsEnabled,
+							cacheStoreMode
 					);
 				}
 				finally {

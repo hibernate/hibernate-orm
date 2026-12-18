@@ -131,11 +131,14 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 			}
 			writeLock.lock();
 			final var item = (Lockable) getStorageAccess().getFromCache( key, session );
-			if ( isWritable( session, version, item ) ) {
-				if ( minimalPutOverride && version == null && item != null ) {
-					// we didn't have a version to check, so we don't know for
-					// sure whether the cached item is stale, but 'minimal puts'
-					// is enabled, so we just assume it's not stale
+			final long txTimestamp = session.getCacheTransactionSynchronization().getCachingTimestamp();
+			if ( version == null && session.getCacheMode().isRefreshEnabled() ) {
+				return refreshUnversioned( session, key, value, item, txTimestamp );
+			}
+			if ( item == null || item.isWriteable( txTimestamp, version, getVersionComparator() ) ) {
+				// Minimal puts may skip a cached value, but a released soft lock
+				// must be replaced on the next eligible load.
+				if ( minimalPutOverride && version == null && item != null && item.getValue() != null ) {
 					if ( traceEnabled ) {
 						L2CACHE_LOGGER.cachePutFromLoadSkippedDueToMinimalPut(
 								getRegion().getName(),
@@ -146,13 +149,10 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 					return false;
 				}
 				else {
-					getStorageAccess().putIntoCache(
-							key,
-							new Item( value, version,
-									session.getCacheTransactionSynchronization()
-											.getCachingTimestamp() ),
-							session
-					);
+					// A later refresh must account for when we actually published this load.
+					final long writableAfter = version == null ? nextTimestamp() : Long.MIN_VALUE;
+					final var entry = new Item( value, version, txTimestamp, writableAfter );
+					getStorageAccess().putIntoCache( key, entry, session );
 					return true;
 				}
 			}
@@ -173,13 +173,90 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 		}
 	}
 
-	private boolean isWritable(
+	private boolean refreshUnversioned(
 			@Nonnull SharedSessionContractImplementor session,
-			@Nullable Object version,
-			@Nullable Lockable item) {
-		return item == null
-			|| item.isWriteable( session.getCacheTransactionSynchronization().getCachingTimestamp(),
-									version, getVersionComparator() );
+			@Nonnull Object key,
+			@Nonnull Object value,
+			@Nullable Lockable item,
+			long txTimestamp
+	) {
+		if ( item instanceof Item cached ) {
+			// A transaction may refresh its own load. Otherwise the entry must
+			// have been published before this transaction started.
+			if ( cached.version != null
+					|| txTimestamp != cached.timestamp && txTimestamp <= cached.writableAfter ) {
+				return false;
+			}
+		}
+		else if ( item instanceof SoftLockImpl lock
+				&& lock.refreshTransaction != null && txTimestamp <= lock.timeout ) {
+			// The last refresh by the same transaction supersedes the earlier one.
+			// Between transactions we cannot order the two reads. Invalidate instead.
+			if ( lock.refreshTransaction != txTimestamp || lock.wasLockedConcurrently() ) {
+				invalidateConcurrentRefresh( session, key, lock );
+				return false;
+			}
+		}
+		else if ( item != null && !item.isWriteable( txTimestamp, null, getVersionComparator() ) ) {
+			return false;
+		}
+
+		if ( session.isTransactionInProgress() ) {
+			// The row might include this transaction's own uncommitted changes.
+			// Keep the value local until commit, even on a cache miss.
+			final var lock = new SoftLockImpl( nextTimestamp() + getTimeout(), uuid, nextLockId(), null );
+			lock.refreshTransaction = txTimestamp;
+			getStorageAccess().putIntoCache( key, lock, session );
+			session.getTransactionCompletionCallbacks()
+					.registerCallback( (success, completing) -> afterRefresh( completing, key, value, lock, success ) );
+		}
+		else {
+			getStorageAccess().putIntoCache( key, new Item( value, null, txTimestamp, nextTimestamp() ), session );
+		}
+		return true;
+	}
+
+	private void invalidateConcurrentRefresh(
+			SharedSessionContractImplementor session,
+			Object key,
+			SoftLockImpl lock
+	) {
+		// Share the lock until both transactions have completed.
+		lock.lock( nextTimestamp() + getTimeout(), uuid, nextLockId() );
+		if ( session.isTransactionInProgress() ) {
+			getStorageAccess().putIntoCache( key, lock, session );
+			session.getTransactionCompletionCallbacks()
+					.registerCallback( (success, completing) -> unlockItem( completing, key, lock ) );
+		}
+		else {
+			decrementLock( session, key, lock );
+		}
+	}
+
+	private void afterRefresh(
+			SharedSessionContractImplementor session,
+			Object key,
+			Object value,
+			SoftLockImpl lock,
+			boolean success
+	) {
+		writeLock.lock();
+		try {
+			final var item = getStorageAccess().getFromCache( key, session );
+			if ( item instanceof SoftLockImpl current && current.isUnlockable( lock ) ) {
+				if ( success && !current.wasLockedConcurrently() ) {
+					// Timestamp publication, since transactions can read in the
+					// opposite order to the one in which they started.
+					getStorageAccess().putIntoCache( key, new Item( value, null, nextTimestamp() ), session );
+				}
+				else {
+					decrementLock( session, key, current );
+				}
+			}
+		}
+		finally {
+			writeLock.unlock();
+		}
 	}
 
 	/**
@@ -344,15 +421,23 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 		private static final long serialVersionUID = 1L;
 		private final Object value;
 		private final Object version;
+		// A load's transaction timestamp determines who can read the entry.
+		// Its publication can be later and limits writes.
 		private final long timestamp;
+		private final long writableAfter;
 
 		/**
 		 * Creates an unlocked item wrapping the given value with a version and creation timestamp.
 		 */
 		Item(@Nonnull Object value, @Nullable Object version, long timestamp) {
+			this( value, version, timestamp, version == null ? timestamp : Long.MIN_VALUE );
+		}
+
+		private Item(@Nonnull Object value, @Nullable Object version, long timestamp, long writableAfter) {
 			this.value = value;
 			this.version = version;
 			this.timestamp = timestamp;
+			this.writableAfter = writableAfter;
 		}
 
 		@Override
@@ -414,6 +499,7 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 		private final UUID sourceUuid;
 		private final long lockId;
 		private final Object version;
+		private Long refreshTransaction;
 
 		private long timeout;
 		private boolean concurrent;
@@ -524,6 +610,7 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 		 */
 		public void unlock(long timestamp) {
 			if ( --multiplicity == 0 ) {
+				refreshTransaction = null;
 				unlockTimestamp = timestamp;
 			}
 		}

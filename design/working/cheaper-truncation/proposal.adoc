@@ -4,10 +4,10 @@
 == Metadata
 
 Date:: 2026-12-18
-Issue:: HHH-21486 (investigation). A change to `hibernate-core` main code
-probably needs its own issue; see <<open-questions>>.
-Status:: Design proposal, awaiting Steve's acceptance of a direction
-Approval:: Not accepted. No specification exists yet.
+Issue:: HHH-21486 (investigation); HHH-21493 (removal of the sleep)
+Status:: Alternative A decided by Steve on 2026-12-18 and implemented on
+the branch. A direction for the remaining cleanup cost (alternative C) is
+not accepted; no specification exists.
 Evidence:: `design/working/test-suite-slimming/ledger.adoc`, sections
 "Truncation cost on Oracle" and "Oracle: the 20ms sleep before every schema
 statement"
@@ -160,24 +160,37 @@ reference a table being truncated.
   become slow for applications, and cyclic foreign keys still need
   constraint handling. Not recommended.
 
-== Recommendation
+== Decision: A
 
-. Ask Gavin what the sleep was for. That decides between A and B.
-. If nobody can name the failure, do A and verify on all Oracle CI jobs.
-  If it is known and still real, do B as a targeted retry.
-. Measure DB2 before proposing anything for it: the same single-class run
-  with statement timing, against a local DB2 container or one CI run.
-  Consider C only if that shows the statements themselves are the cost.
-. Do not do D.
+Steve decided on 2026-12-18 that the sleep is removed. HHH-21493 removes
+`Dialect.throttleDdl()`, the `OracleDialect` override, the sleep in
+`GenerationTargetToDatabase` and the contract test assertion. It is on the
+branch.
+
+Evidence (details in the ledger):
+
+* CI run 50329150911: all seven Oracle jobs, including Autonomous and RAC,
+  passed with no failed tests and were 14 to 17 minutes shorter.
+* The disabled `TemporalEntityOracleNativeTest`, the likely reason for the
+  sleep, fails identically with the sleep on and off, so the sleep did not
+  serve that purpose.
+
+B is not pursued. If native temporal tables on Oracle turn out to need a
+wait, it belongs around the flashback archive statements.
+
+== Remaining question: C
+
+After A, the same classes still lead every Oracle job, and cleanup
+statements cost roughly 2 to 4 times as much on Autonomous and RAC as on
+19c. `ASTParserLoadingTest` after A: 66s on 19c, 170s on 19c Autonomous,
+265s on RAC. DB2 is not measured.
+
+C (skip tables with no rows, touch only the foreign keys involved) is the
+candidate. It needs its own acceptance and specification. D is rejected.
 
 [[open-questions]]
 == Open questions
 
-. What failure did the sleep work around, and on which Oracle variant? Gavin
-  added it.
-. Should the change go under HHH-21486 or a new issue? It changes main code
-  and is user-visible as faster schema export on Oracle.
+. Proceed with C?
 . Is a local DB2 run acceptable for the measurement, or should it be a CI
   run with temporary instrumentation as in phase 1?
-. If A is chosen, how many clean runs of the Oracle CI jobs are enough to
-  accept that the workaround is no longer needed?

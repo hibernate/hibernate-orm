@@ -616,6 +616,9 @@ Other results in that run: `edb` failed in 2 minutes resolving
 failure unrelated to the change. `spanner`, `spannerpgsql` and the JDK 17
 jobs were still queued when read.
 
+Decision: on 2026-12-18 Steve decided the sleep is removed, together with
+the `Dialect.throttleDdl()` hook. Issue HHH-21493; one commit on the branch.
+
 === Why some Oracle jobs are still slow
 
 From the same run (50329150911), sleep off.

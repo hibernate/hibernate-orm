@@ -32,6 +32,8 @@ public class ListInitializer extends AbstractImmediateCollectionInitializer<Abst
 	private final DomainResultAssembler<Integer> listIndexAssembler;
 	private final DomainResultAssembler<?> elementAssembler;
 
+	// the base to subtract from an index which is read as stored
+	private final int indexBase;
 
 	public ListInitializer(
 			NavigablePath navigablePath,
@@ -44,7 +46,8 @@ public class ListInitializer extends AbstractImmediateCollectionInitializer<Abst
 			FetchOptions fetchOptions,
 			AssemblerCreationState creationState,
 			Fetch listIndexFetch,
-			Fetch elementFetch) {
+			Fetch elementFetch,
+			int indexBase) {
 		super(
 				navigablePath,
 				attributeMapping,
@@ -58,6 +61,7 @@ public class ListInitializer extends AbstractImmediateCollectionInitializer<Abst
 		//noinspection unchecked
 		listIndexAssembler = (DomainResultAssembler<Integer>) listIndexFetch.createAssembler( this, creationState );
 		elementAssembler = elementFetch.createAssembler( this, creationState );
+		this.indexBase = indexBase;
 	}
 
 	@Override
@@ -84,10 +88,11 @@ public class ListInitializer extends AbstractImmediateCollectionInitializer<Abst
 		}
 		final Object element = elementAssembler.assemble( rowProcessingState );
 		if ( element != null ) {
-			for ( int i = loadingState.size(); i <= index; ++i ) {
+			final int position = index - indexBase;
+			for ( int i = loadingState.size(); i <= position; ++i ) {
 				loadingState.add( i, null );
 			}
-			loadingState.set( index, element );
+			loadingState.set( position, element );
 		}
 		// else if the element is null, then NotFoundAction must be IGNORE
 	}
@@ -114,7 +119,7 @@ public class ListInitializer extends AbstractImmediateCollectionInitializer<Abst
 			if ( index != null ) {
 				final var list = getCollectionInstance( data );
 				assert list != null;
-				initializer.resolveInstance( list.get( index ), rowProcessingState );
+				initializer.resolveInstance( list.get( index - indexBase ), rowProcessingState );
 			}
 		}
 	}

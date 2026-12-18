@@ -18,14 +18,17 @@ public class ListInitializerProducer implements CollectionInitializerProducer {
 	private final PluralAttributeMapping attributeMapping;
 	private final Fetch listIndexFetch;
 	private final Fetch elementFetch;
+	private final int indexBase;
 
 	public ListInitializerProducer(
 			PluralAttributeMapping attributeMapping,
 			Fetch listIndexFetch,
-			Fetch elementFetch) {
+			Fetch elementFetch,
+			int indexBase) {
 		this.attributeMapping = attributeMapping;
 		this.listIndexFetch = listIndexFetch;
 		this.elementFetch = elementFetch;
+		this.indexBase = indexBase;
 	}
 
 	@Override
@@ -50,7 +53,8 @@ public class ListInitializerProducer implements CollectionInitializerProducer {
 				fetchOptions,
 				creationState,
 				listIndexFetch,
-				elementFetch
+				elementFetch,
+				indexBase
 		);
 	}
 }

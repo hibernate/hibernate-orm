@@ -975,7 +975,11 @@ public class OneToManyPersister extends AbstractCollectionPersister {
 		final var indexDescriptor = attributeMapping.getIndexDescriptor();
 		if ( indexDescriptor != null ) {
 			indexDescriptor.decompose(
-					collection.getIndex( rowValue, rowPosition, this ),
+					// the row is inserted by an update of the row of its element
+					getRowMutationIndex(
+							collection.getIndex( rowValue, rowPosition, this ),
+							getCollectionTableMapping().getUpdateDetails()
+					),
 					0,
 					jdbcValueBindings,
 					null,
@@ -1037,7 +1041,10 @@ public class OneToManyPersister extends AbstractCollectionPersister {
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull JdbcValueBindings jdbcValueBindings) {
 		getAttributeMapping().getIndexDescriptor().decompose(
-				collection.getIndex( entry, entryPosition, this ),
+				getRowMutationIndex(
+						collection.getIndex( entry, entryPosition, this ),
+						getCollectionTableMapping().getUpdateDetails()
+				),
 				0,
 				jdbcValueBindings,
 				null,

@@ -1,5 +1,6 @@
 package org.hibernate.collection.spi;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.Incubating;
 import org.hibernate.engine.FetchTiming;
 import org.hibernate.metamodel.CollectionClassification;
@@ -72,7 +73,12 @@ public class InitializerProducerBuilder {
 			);
 		}
 
-		return new ArrayInitializerProducer( attributeMapping, indexFetch, elementFetch );
+		return new ArrayInitializerProducer(
+				attributeMapping,
+				indexFetch,
+				elementFetch,
+				storedIndexBase( attributeMapping, creationState )
+		);
 	}
 
 	public static CollectionInitializerProducer createBagInitializerProducer(
@@ -141,7 +147,24 @@ public class InitializerProducerBuilder {
 			);
 		}
 
-		return new ListInitializerProducer( attributeMapping, indexFetch, elementFetch );
+		return new ListInitializerProducer(
+				attributeMapping,
+				indexFetch,
+				elementFetch,
+				storedIndexBase( attributeMapping, creationState )
+		);
+	}
+
+	/**
+	 * The base to subtract from the index of a list or array which is read
+	 * as it is stored, or zero if the Java index is read.
+	 */
+	private static int storedIndexBase(
+			@Nonnull PluralAttributeMapping attributeMapping,
+			@Nonnull DomainResultCreationState creationState) {
+		return creationState.isListIndexReadAsStored()
+				? attributeMapping.getIndexMetadata().getListIndexBase()
+				: 0;
 	}
 
 	public static CollectionInitializerProducer createMapInitializerProducer(

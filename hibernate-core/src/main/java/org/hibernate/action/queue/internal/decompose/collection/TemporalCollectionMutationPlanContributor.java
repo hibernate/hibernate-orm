@@ -54,6 +54,7 @@ public class TemporalCollectionMutationPlanContributor implements CollectionMuta
 					bindTemporalEndingValue( context.persister(), valueBindings, session );
 					bindDeleteRestrictions(
 							context.persister(),
+							context.tableDescriptor().updateDetails(),
 							collection,
 							key,
 							rowValue,

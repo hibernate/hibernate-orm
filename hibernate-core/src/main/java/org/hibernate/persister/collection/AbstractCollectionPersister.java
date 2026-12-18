@@ -1092,6 +1092,14 @@ public abstract class AbstractCollectionPersister
 		}
 
 		if ( hasIndex() ) {
+			if ( baseIndex() != 0 ) {
+				// the result of a native SQL query is read as the stored index
+				final var selection = sqlSelections.get( i );
+				sqlSelections.set( i,
+						new SqlSelectionImpl( selection.getValuesArrayPosition(),
+								castNonNull( selection.getExpression().getColumnReference() )
+										.withoutValueTransformer() ) );
+			}
 			for ( String indexAlias : castNonNull( indexColumnAliases ) ) {
 				sqlSelections.set( i,
 						sqlSelection( columnSuffix, indexAlias, i, sqlSelections ) );
@@ -1620,6 +1628,13 @@ public abstract class AbstractCollectionPersister
 	// A custom SQL override expects the stored index.
 	private int baseIndex() {
 		return hasIndex() && !isMap() ? attributeMapping.getIndexMetadata().getListIndexBase() : 0;
+	}
+
+	@Nonnull
+	@Override
+	public Object getRowMutationIndex(@Nonnull Object index, @Nonnull MutationDetails details) {
+		final int base = details.getCustomSql() == null ? 0 : baseIndex();
+		return base == 0 ? index : (Integer) index + base;
 	}
 
 	/**

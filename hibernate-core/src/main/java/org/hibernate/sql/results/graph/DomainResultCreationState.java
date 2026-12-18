@@ -208,6 +208,18 @@ public interface DomainResultCreationState {
 		return false;
 	}
 
+	/**
+	 * Whether the index of a list or array is read as it is stored, including
+	 * its {@linkplain org.hibernate.annotations.ListIndexBase base}, as it is
+	 * from the result of a native SQL query. Generated SQL selects the Java
+	 * index instead.
+	 *
+	 * @since 8.1
+	 */
+	default boolean isListIndexReadAsStored() {
+		return false;
+	}
+
 	boolean isResolvingCircularFetch();
 
 	void setResolvingCircularFetch(boolean resolvingCircularFetch);

@@ -90,7 +90,13 @@ public class NaturalIdReadWriteAccess extends AbstractReadWriteAccess implements
 		try {
 			writeLock().lock();
 			final var item = (Lockable) getStorageAccess().getFromCache( key, session );
-			if ( item == null ) {
+			// A lock released before this transaction began is left over from
+			// the removal of an earlier row with the same natural id.
+			if ( item == null || item.isWriteable(
+					session.getCacheTransactionSynchronization().getCachingTimestamp(),
+					null,
+					getVersionComparator()
+			) ) {
 				put( session, key, value );
 				return true;
 			}

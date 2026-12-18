@@ -64,6 +64,51 @@ class CacheWriteIsolationTest {
 		scope.inTransaction( session -> assertNull( session.find( Item.class, 2 ) ) );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21497")
+	void statelessUpdateOfNaturalId(SessionFactoryScope scope) {
+		scope.inStatelessTransaction( session -> {
+			var item = session.get( NamedItem.class, 1 );
+			item.code = "b";
+			session.update( item );
+		} );
+		scope.inTransaction( session -> assertNull( session.bySimpleNaturalId( NamedItem.class ).load( "a" ) ) );
+		scope.inTransaction( session -> assertNotNull( session.bySimpleNaturalId( NamedItem.class ).load( "b" ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21497")
+	void statelessDeleteThenReuseOfNaturalId(SessionFactoryScope scope) {
+		scope.inStatelessTransaction( session -> {
+			session.delete( session.get( NamedItem.class, 1 ) );
+			session.insert( new NamedItem( 2, "a" ) );
+		} );
+		checkResolvesToSecondItem( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21497")
+	void removalBlocksDelayedNaturalIdPut(SessionFactoryScope scope) {
+		scope.inTransaction( reader -> {
+			scope.inTransaction( writer -> writer.remove( writer.find( NamedItem.class, 1 ) ) );
+			// A load which read the row before it was removed reaches the cache only now.
+			var persister =
+					scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( NamedItem.class );
+			var cache = persister.getNaturalIdCacheAccessStrategy();
+			assertFalse( cache.putFromLoad( reader, cache.generateCacheKey( "a", persister, reader ), 1, null ) );
+		} );
+		scope.inTransaction( session -> session.persist( new NamedItem( 2, "a" ) ) );
+		checkResolvesToSecondItem( scope );
+	}
+
+	private static void checkResolvesToSecondItem(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var found = session.bySimpleNaturalId( NamedItem.class ).load( "a" );
+			assertNotNull( found );
+			assertEquals( 2, found.id );
+		} );
+	}
+
 	@Entity(name = "CachedItem")
 	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 	static class Item {

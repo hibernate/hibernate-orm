@@ -3,18 +3,25 @@ package org.hibernate.orm.test.query.resultmapping.dynamic;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.EntityResult;
+import jakarta.persistence.FieldResult;
 import jakarta.persistence.Id;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.SqlResultSetMapping;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.sql.EntityMapping;
 import jakarta.persistence.sql.ResultSetMapping;
+import org.hibernate.LockMode;
+import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.query.NativeQuery;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.hibernate.testing.orm.junit.SkipForDialect;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SessionFactory
 public class RepeatedEntityResultMappingTests {
 
-	@BeforeAll
+	@BeforeEach
 	void setUp(SessionFactoryScope factoryScope) {
 		factoryScope.inTransaction( session -> {
 			session.persist( new Grantee( "STEM", Focus.EDUCATION ) );
@@ -34,7 +41,7 @@ public class RepeatedEntityResultMappingTests {
 		} );
 	}
 
-	@AfterAll
+	@AfterEach
 	void tearDown(SessionFactoryScope factoryScope) {
 		factoryScope.dropData();
 	}
@@ -119,6 +126,58 @@ public class RepeatedEntityResultMappingTests {
 		} );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21468")
+	void testRepeatedEntityResultsByName(SessionFactoryScope factoryScope) {
+		factoryScope.inTransaction( session -> {
+			var row = session.createNativeQuery( TWO_GRANTEES, "twoGrantees", Object[].class )
+					.getSingleResult();
+			assertThat( row ).extracting( value -> ( (Grantee) value ).name )
+					.containsExactly( "STEM", "Workforce" );
+			assertThat( row ).extracting( value -> ( (Grantee) value ).focus )
+					.containsExactly( Focus.EDUCATION, Focus.ARTS );
+		} );
+	}
+
+	private static final String TWO_GRANTEES = "select g1.name as name1, g1.focus as focus1,"
+			+ " g2.name as name2, g2.focus as focus2 from Grantee g1, Grantee g2"
+			+ " where g1.name = 'STEM' and g2.name = 'Workforce'";
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21468")
+	@SkipForDialect(dialectClass = SQLServerDialect.class, reason = "FOR UPDATE requires a cursor")
+	void testTupleLockModes(SessionFactoryScope factoryScope) {
+		factoryScope.inTransaction( session -> {
+			var mapping = ResultSetMapping.tuple(
+					granteeMapping( "name1", "focus1" ).withLockMode( LockModeType.PESSIMISTIC_WRITE ),
+					granteeMapping( "name2", "focus2" ).withLockMode( LockModeType.PESSIMISTIC_READ )
+			);
+			var tuple = session.createNativeQuery( TWO_GRANTEES + " for update", mapping ).getSingleResult();
+			assertLockModes( session, tuple.get( 0 ), tuple.get( 1 ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21468")
+	@SkipForDialect(dialectClass = SQLServerDialect.class, reason = "FOR UPDATE requires a cursor")
+	void testCompoundLockModes(SessionFactoryScope factoryScope) {
+		factoryScope.inTransaction( session -> {
+			var mapping = ResultSetMapping.compound(
+					granteeMapping( "name1", "focus1" ).withLockMode( LockModeType.PESSIMISTIC_WRITE ),
+					granteeMapping( "name2", "focus2" ).withLockMode( LockModeType.PESSIMISTIC_READ )
+			);
+			var row = session.createNativeQuery( TWO_GRANTEES + " for update", mapping ).getSingleResult();
+			assertLockModes( session, row[0], row[1] );
+		} );
+	}
+
+	private static void assertLockModes(SessionImplementor session, Object first, Object second) {
+		assertThat( ( (Grantee) first ).name ).isEqualTo( "STEM" );
+		assertThat( ( (Grantee) second ).name ).isEqualTo( "Workforce" );
+		assertThat( session.getCurrentLockMode( second ) ).isEqualTo( LockMode.PESSIMISTIC_READ );
+		assertThat( session.getCurrentLockMode( first ) ).isEqualTo( LockMode.PESSIMISTIC_WRITE );
+	}
+
 	private static NativeQuery<?> createThreeGranteeQuery(
 			SessionImplementor session,
 			jakarta.persistence.sql.ResultSetMapping<?> mapping) {
@@ -153,6 +212,16 @@ public class RepeatedEntityResultMappingTests {
 	}
 
 	@Entity(name = "Grantee")
+	@SqlResultSetMapping(name = "twoGrantees", entities = {
+			@EntityResult(entityClass = Grantee.class, fields = {
+					@FieldResult(name = "name", column = "name1"),
+					@FieldResult(name = "focus", column = "focus1")
+			}),
+			@EntityResult(entityClass = Grantee.class, fields = {
+					@FieldResult(name = "name", column = "name2"),
+					@FieldResult(name = "focus", column = "focus2")
+			})
+	})
 	public static class Grantee {
 		@Id
 		String name;

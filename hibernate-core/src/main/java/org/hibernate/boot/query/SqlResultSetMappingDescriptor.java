@@ -114,8 +114,8 @@ public class SqlResultSetMappingDescriptor implements NamedResultSetMappingDescr
 				entityResults.length + constructorResults.length + columnResults.length
 		);
 
-		for ( final var entityResult : entityResults ) {
-			resultDescriptors.add( new EntityResultDescriptor( entityResult ) );
+		for ( int i = 0; i < entityResults.length; i++ ) {
+			resultDescriptors.add( new EntityResultDescriptor( entityResults[i], i ) );
 		}
 
 		for ( final var constructorResult : constructorResults ) {
@@ -268,16 +268,20 @@ public class SqlResultSetMappingDescriptor implements NamedResultSetMappingDescr
 
 		private final Map<String, AttributeFetchDescriptor> explicitFetchMappings;
 
-		public EntityResultDescriptor(EntityResult entityResult) {
+		/// @param entityResult The entity result declaration
+		/// @param position The position of the declaration among the entity results of the mapping,
+		/// used to give each entity result - even for the same entity - its own path.
+		public EntityResultDescriptor(EntityResult entityResult, int position) {
 			entityName = entityResult.entityClass().getName();
-			navigablePath = new NavigablePath( entityName );
+			navigablePath = new NavigablePath( entityName, "_r" + position );
 			discriminatorColumn = entityResult.discriminatorColumn();
 			lockMode = entityResult.lockMode();
-			explicitFetchMappings = extractFetchMappings( navigablePath, entityResult );
+			explicitFetchMappings = extractFetchMappings( navigablePath, entityName, entityResult );
 		}
 
 		private static Map<String, AttributeFetchDescriptor> extractFetchMappings(
 				NavigablePath navigablePath,
+				String entityName,
 				EntityResult entityResult) {
 			final var fields = entityResult.fields();
 			final Map<String, AttributeFetchDescriptor> explicitFetchMappings = mapOfSize( fields.length );
@@ -289,7 +293,7 @@ public class SqlResultSetMappingDescriptor implements NamedResultSetMappingDescr
 				}
 				else {
 					explicitFetchMappings.put( fieldName,
-							AttributeFetchDescriptor.from( navigablePath, navigablePath.getFullPath(), fieldResult ) );
+							AttributeFetchDescriptor.from( navigablePath, entityName, fieldResult ) );
 				}
 			}
 			return explicitFetchMappings;
@@ -317,6 +321,7 @@ public class SqlResultSetMappingDescriptor implements NamedResultSetMappingDescr
 			);
 
 			return new ResultMementoEntityJpa(
+					navigablePath,
 					entityDescriptor,
 					lockMode == LockModeType.OPTIMISTIC
 							? LockMode.NONE

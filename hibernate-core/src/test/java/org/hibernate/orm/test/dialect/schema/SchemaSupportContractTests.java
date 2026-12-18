@@ -31,7 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Verifies the focused schema contracts and stock Dialect behavior.
 ///
@@ -66,13 +65,6 @@ class SchemaSupportContractTests {
 			assertSame( maintainedDialect.getIfExistsSupport(), maintainedDialect.getIfExistsSupport() );
 			assertSame( maintainedDialect.getSchemaDropSupport(), maintainedDialect.getSchemaDropSupport() );
 		}
-	}
-
-	@Test
-	@SuppressWarnings("removal")
-	void oracleRetainsDdlThrottlingWorkaround() {
-		assertFalse( dialect.throttleDdl() );
-		assertTrue( new OracleDialect().throttleDdl() );
 	}
 
 	@Test

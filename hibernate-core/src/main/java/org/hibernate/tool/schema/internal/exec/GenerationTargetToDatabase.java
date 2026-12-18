@@ -67,15 +67,6 @@ public class GenerationTargetToDatabase implements GenerationTarget {
 
 	@Override
 	public void accept(String command) {
-		if ( ddlTransactionIsolator.getJdbcContext().getDialect().throttleDdl() ) {
-			try {
-				Thread.sleep( 20 );
-			}
-			catch (InterruptedException ignore) {
-				Thread.currentThread().interrupt();
-			}
-		}
-
 		getSqlStatementLogger().logStatement( command, FormatStyle.NONE.getFormatter() );
 		try {
 			final var statement = jdbcStatement();

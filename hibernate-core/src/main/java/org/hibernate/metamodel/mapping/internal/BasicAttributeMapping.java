@@ -141,8 +141,13 @@ public class BasicAttributeMapping
 			SelectableMapping selectableMapping) {
 		String attributeName = null;
 		int stateArrayPosition = 0;
+		var transformer = selectableMapping.getValueTransformer();
 		AttributeMetadata attributeMetadata;
 		if ( original instanceof SingleAttributeIdentifierMapping mapping ) {
+			// A foreign key stores the same representation as the identifier it references.
+			if ( transformer == null && !selectableMapping.isFormula() ) {
+				transformer = original.getValueTransformer();
+			}
 			attributeName = mapping.getAttributeName();
 			attributeMetadata = new SimpleAttributeMetadata(
 					castNonNull( propertyAccess ),
@@ -174,7 +179,7 @@ public class BasicAttributeMapping
 				selectableMapping.getSelectionExpression(),
 				selectableMapping.getSelectablePath(),
 				selectableMapping.isFormula(),
-				selectableMapping.getValueTransformer(),
+				transformer,
 				selectableMapping.getLength(),
 				selectableMapping.getArrayLength(),
 				selectableMapping.getPrecision(),

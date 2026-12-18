@@ -50,9 +50,11 @@ public class UpdateVersionSelectDelegate extends AbstractGeneratedValuesMutation
 			for ( var property : generatedProperties ) {
 				select.addColumn( property.asBasicValuedModelPart().getSelectionExpression() );
 			}
-			tableMapping.getKeyMapping().forEachKeyColumn( (i, column) -> select.addRestriction( column.getColumnName() ) );
-			persister.getRowLocator()
-					.applyNullRestrictions( tableMapping.getTableName(), select::addColumnIsNullRestriction );
+			persister.getRowLocator().applyIdentifierRestrictions(
+					tableMapping,
+					select::addRestriction,
+					select::addColumnIsNullRestriction
+			);
 			generatedValuesSelect = select.toStatementString();
 		}
 		else {

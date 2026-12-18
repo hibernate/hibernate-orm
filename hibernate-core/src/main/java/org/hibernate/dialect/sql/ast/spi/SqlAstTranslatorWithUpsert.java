@@ -155,9 +155,7 @@ public class SqlAstTranslatorWithUpsert<T extends JdbcOperation> extends Abstrac
 			if ( i > 0 ) {
 				appendSql( " and " );
 			}
-			renderColumnRead( keyBinding.getColumnReference(), "t" );
-			appendSql( "=" );
-			renderColumnRead( keyBinding.getColumnReference(), "s" );
+			renderMergeKeyComparison( keyBinding.getColumnReference() );
 		}
 		// todo : optimistic locks?
 

@@ -281,7 +281,7 @@ import static org.hibernate.engine.internal.ManagedTypeHelper.processIfPersisten
 import static org.hibernate.event.jpa.internal.EntityCallbacksFactory.buildCallbacks;
 import static org.hibernate.generator.EventType.FORCE_INCREMENT;
 import static org.hibernate.dialect.generated.spi.GeneratedValuesSupport.Capability.UPDATE_RETURNING;
-import static org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslator.renderVersionColumn;
+import static org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslator.renderColumnRead;
 import static org.hibernate.generator.EventType.INSERT;
 import static org.hibernate.generator.EventType.UPDATE;
 import static org.hibernate.generator.values.internal.GeneratedValuesHelper.getGeneratedValuesDelegate;
@@ -1650,45 +1650,16 @@ public abstract class AbstractEntityPersister
 		assert pkColumnNames.length == fkColumnNames.length;
 		assert pkColumnNames.length == identifierMapping.getJdbcTypeCount();
 
-		identifierMapping.forEachSelectable(
-				(columnIndex, selection) -> {
-					final var sqlExpressionResolver = creationState.getSqlExpressionResolver();
-
-					final String rootPkColumnName = pkColumnNames[ columnIndex ];
-					final var pkColumnExpression = sqlExpressionResolver.resolveSqlExpression(
-							createColumnReferenceKey(
-									rootTableReference,
-									rootPkColumnName,
-									selection.getJdbcMapping()
-							),
-							sqlAstProcessingState -> new ColumnReference(
-									rootTableReference.getIdentificationVariable(),
-									rootPkColumnName,
-									false,
-									null,
-									selection.getJdbcMapping()
-							)
-					);
-
-					final String fkColumnName = fkColumnNames[ columnIndex ];
-					final var fkColumnExpression = sqlExpressionResolver.resolveSqlExpression(
-							createColumnReferenceKey(
-									joinedTableReference,
-									fkColumnName,
-									selection.getJdbcMapping()
-							),
-							sqlAstProcessingState -> new ColumnReference(
-									joinedTableReference.getIdentificationVariable(),
-									fkColumnName,
-									false,
-									null,
-									selection.getJdbcMapping()
-							)
-					);
-
-					conjunction.add( new ComparisonPredicate( pkColumnExpression, ComparisonOperator.EQUAL, fkColumnExpression ) );
-				}
-		);
+		// Both tables store the same key. Keep these physical column references
+		// separate from the transformed expressions used for selections and restrictions.
+		identifierMapping.forEachSelectable( (i, selection) -> {
+			final var jdbcMapping = selection.getJdbcMapping();
+			conjunction.add( new ComparisonPredicate(
+					new ColumnReference( rootTableReference, pkColumnNames[i], jdbcMapping ),
+					ComparisonOperator.EQUAL,
+					new ColumnReference( joinedTableReference, fkColumnNames[i], jdbcMapping )
+			) );
+		} );
 
 		for ( var restriction : joinTableRestrictionTemplates.entrySet() ) {
 			if ( joinedTableReference.containsAffectedTableName( restriction.getKey() ) ) {
@@ -2479,7 +2450,7 @@ public abstract class AbstractEntityPersister
 		final var tableName = getVersionedTableName();
 		final var select = new SimpleSelect( getFactory() ).setTableName( tableName );
 		if ( isVersioned() ) {
-			select.addColumn( renderVersionColumn( this ), VERSION_COLUMN_ALIAS );
+			select.addColumn( renderColumnRead( getFactory(), getVersionMapping() ), VERSION_COLUMN_ALIAS );
 		}
 		else {
 			select.addColumns( rootTableKeyColumnNames );
@@ -2487,10 +2458,11 @@ public abstract class AbstractEntityPersister
 		if ( getFactory().getSessionFactoryOptions().isCommentsEnabled() ) {
 			select.setComment( "get version " + getEntityName() );
 		}
-		findTableMapping( tableName, 0 ).getKeyMapping().forEachKeyColumn(
-				(index, column) -> select.addRestriction( column.getColumnName() ) );
-		// the current row, when the table holds other rows of the instance
-		getRowLocator().applyNullRestrictions( tableName, select::addColumnIsNullRestriction );
+		getRowLocator().applyIdentifierRestrictions(
+				findTableMapping( tableName, 0 ),
+				select::addRestriction,
+				select::addColumnIsNullRestriction
+		);
 		return select.setCurrentRead( true ).toStatementString();
 	}
 
@@ -3405,6 +3377,20 @@ public abstract class AbstractEntityPersister
 
 	@Nonnull
 	public abstract String[] getConstraintOrderedTableNameClosure();
+
+	@Override
+	public void visitConstraintOrderedTables(@Nonnull ConstraintOrderedTableConsumer consumer) {
+		final var tableNames = getConstraintOrderedTableNameClosure();
+		final var keyColumnNames = getConstraintOrderedTableKeyColumnClosure();
+		for ( int i = 0; i < tableNames.length; i++ ) {
+			final var tableName = tableNames[i];
+			final var columns = keyColumnNames[i];
+			consumer.consume(
+					tableName,
+					() -> columnConsumer -> columnConsumer.accept( getIdentifierMapping(), tableName, columns )
+			);
+		}
+	}
 
 	public abstract boolean needsDiscriminator();
 

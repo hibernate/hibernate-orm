@@ -1,0 +1,298 @@
+package org.hibernate.orm.test.columntransformer;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.PrimaryKeyJoinColumn;
+import jakarta.persistence.SecondaryTable;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+
+import org.hibernate.Hibernate;
+import org.hibernate.MappingException;
+import org.hibernate.annotations.ColumnTransformer;
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.sql.Update;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
+import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.ServiceRegistryScope;
+import org.hibernate.testing.orm.junit.SessionFactory;
+import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static jakarta.persistence.GenerationType.IDENTITY;
+import static jakarta.persistence.GenerationType.SEQUENCE;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@DomainModel(annotatedClasses = {
+		IdColumnTransformerTest.Book.class,
+		IdColumnTransformerTest.Review.class,
+		IdColumnTransformerTest.Cover.class
+})
+@SessionFactory(useCollectingStatementObserver = true)
+class IdColumnTransformerTest {
+	@BeforeEach
+	void setUp(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var book = new Book();
+			book.id = 3;
+			book.title = "Hibernate";
+			book.summary = "First edition";
+			book.tags.add( "ORM" );
+			session.persist( book );
+		} );
+	}
+
+	@AfterEach
+	void cleanUp(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void assignedIdentifier(SessionFactoryScope scope) {
+		final var observer = scope.getCollectingStatementObserver();
+		scope.inTransaction( session -> {
+			for ( var sql : new String[] {
+					"select code from library_book",
+					"select book_code from book_details",
+					"select owner_id from book_tags"
+			} ) {
+				assertThat( session.createNativeQuery( sql, Integer.class ).getSingleResult() ).isEqualTo( 13 );
+			}
+			observer.clear();
+			final var book = session.find( Book.class, 3 );
+			observer.assertQuery( 0 ).contains( ".code - 10" ).containsPattern( "where .*\\.code=.*\\+ 10" );
+			assertThat( book.id ).isEqualTo( 3 );
+			assertThat( book.summary ).isEqualTo( "First edition" );
+			assertThat( Hibernate.contains( book.tags, "ORM" ) ).isTrue();
+			assertThat( Hibernate.isInitialized( book.tags ) ).isFalse();
+			assertThat( book.tags ).containsExactly( "ORM" );
+			assertThat( session.find( Book.class, 13 ) ).isNull();
+			book.title = "Revised";
+			book.summary = "Second edition";
+		} );
+		observer.assertQueries().anySatisfy( sql -> assertThat( sql )
+				.contains( "update library_book" ).containsPattern( "where .*code=.*\\+ 10" ) );
+		observer.assertQueries().filteredOn( sql -> sql.contains( "merge into book_details" ) )
+				.allSatisfy( sql -> assertThat( sql ).contains( "t.book_code=s.book_code" ) );
+		scope.inTransaction( session -> {
+			final var book = session.createSelectionQuery( "from Book where id = :id", Book.class )
+					.setParameter( "id", 3 ).getSingleResult();
+			assertThat( book.id ).isEqualTo( 3 );
+			assertThat( book.title ).isEqualTo( "Revised" );
+			assertThat( book.summary ).isEqualTo( "Second edition" );
+			final var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( Book.class );
+			observer.clear();
+			assertThat( persister.getCurrentVersion( book.id, session ) ).isEqualTo( 1 );
+			observer.assertQuery( 0 ).containsPattern( "where code=.*\\+ 10" );
+			session.remove( book );
+		} );
+		observer.assertQueries().anySatisfy( sql -> assertThat( sql )
+				.contains( "delete from library_book" ).containsPattern( "where .*code=.*\\+ 10" ) );
+		scope.inSession( session -> assertThat( session.find( Book.class, 3 ) ).isNull() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void numberedParametersInSimpleUpdate(SessionFactoryScope scope) {
+		final var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( Book.class );
+		final var update = new Update( (position, type) -> "$" + position )
+				.setTableName( "library_book" )
+				.addAssignment( "title" );
+		persister.getRowLocator().applyIdentifierRestrictions(
+				persister.getIdentifierTableMapping(),
+				update::addRestriction,
+				update::addColumnIsNullRestriction
+		);
+		update.addRestriction( "revision" );
+		assertThat( update.toStatementString() )
+				.containsSubsequence( "title=$1 where code=", "$2", " + 10 and revision=$3" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void identifierList(SessionFactoryScope scope) {
+		final var observer = scope.getCollectingStatementObserver();
+		observer.clear();
+		scope.inSession( session -> assertThat( session.createSelectionQuery(
+				"select b.id from Book b where b.id in :ids",
+				Integer.class
+		).setParameterList( "ids", List.of( 3, 4 ) ).getResultList() ).containsExactly( 3 ) );
+		observer.assertQuery( 0 ).containsPattern( "\\.code in \\(.*\\+ 10,.*\\+ 10" );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void bulkMutation(boolean hasDetails, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			if ( !hasDetails ) {
+				assertThat( session.createNativeMutationQuery( "delete from book_details" ).executeUpdate() ).isEqualTo( 1 );
+			}
+			assertThat( session.createMutationQuery( "update Book set title = 'Revised', summary = 'Edited' where id = 3" )
+					.executeUpdate() ).isEqualTo( 1 );
+			final var book = session.find( Book.class, 3 );
+			assertThat( book.title ).isEqualTo( "Revised" );
+			assertThat( book.summary ).isEqualTo( "Edited" );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.createMutationQuery( "delete Book where id = 3" ).executeUpdate() ).isEqualTo( 1 );
+			assertThat( session.find( Book.class, 3 ) ).isNull();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void differentKeyTransformations(SessionFactoryScope scope) {
+		final var observer = scope.getCollectingStatementObserver();
+		observer.clear();
+		scope.inSession( session -> session.createSelectionQuery(
+				"select r.id from Review r where r.id = r.book.id",
+				Integer.class
+		).getResultList() );
+		observer.assertQuery( 0 ).containsPattern( "where .*\\.review_id - 20.*=.*\\.book_id - 10" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void derivedIdentifier(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var cover = new Cover();
+			cover.book = session.getReference( Book.class, 3 );
+			session.persist( cover );
+			assertThat( cover.id ).isEqualTo( 3 );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.createNativeQuery( "select cover_id from book_cover", Integer.class )
+					.getSingleResult() ).isEqualTo( 13 );
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
+			final var cover = session.find( Cover.class, 3 );
+			observer.assertQuery( 0 ).containsPattern( "\\.code=\\w+\\.cover_id" );
+			assertThat( cover.book ).isSameAs( session.find( Book.class, 3 ) );
+			session.remove( cover );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void sequenceAndForeignKey(SessionFactoryScope scope) {
+		final var id = scope.fromTransaction( session -> {
+			final var review = new Review();
+			review.book = session.getReference( Book.class, 3 );
+			session.persist( review );
+			return review.id;
+		} );
+		scope.inTransaction( session -> {
+			final var stored = session.createNativeQuery(
+					"select review_id, book_id from book_review",
+					Object[].class
+			).getSingleResult();
+			assertThat( ( (Number) stored[0] ).intValue() ).isEqualTo( id + 20 );
+			assertThat( ( (Number) stored[1] ).intValue() ).isEqualTo( 13 );
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
+			assertThat( session.createSelectionQuery(
+					"select r.id from Review r join r.book b where b.id = :id",
+					Integer.class
+			).setParameter( "id", 3 ).getSingleResult() ).isEqualTo( id );
+			observer.assertQuery( 0 ).containsPattern( "\\.code=\\w+\\.book_id" );
+			assertThat( session.createSelectionQuery(
+					"select r.id from Review r where r.book.id = :id",
+					Integer.class
+			).setParameter( "id", 3 ).getSingleResult() ).isEqualTo( id );
+			observer.assertQuery( 1 ).containsPattern( "where .*\\.book_id=.*\\+ 10" );
+			final var review = session.find( Review.class, id );
+			assertThat( review.book ).isSameAs( session.find( Book.class, 3 ) );
+			session.remove( review );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsIdentityColumns.class)
+	void rejectIdentity(ServiceRegistryScope scope) {
+		assertThatThrownBy( () -> new MetadataSources( scope.getRegistry() )
+				.addAnnotatedClass( IdentityBook.class ).buildMetadata().buildSessionFactory().close() )
+				.isInstanceOf( MappingException.class )
+				.hasMessageContaining( "IdentityBook.id" )
+				.hasMessageContaining( "generated on execution" )
+				.hasMessageContaining( "@ColumnTransformer" );
+	}
+
+	@Entity(name = "Book")
+	@Table(name = "library_book")
+	@SecondaryTable(name = "book_details", pkJoinColumns = @PrimaryKeyJoinColumn(name = "book_code"))
+	static class Book {
+		@Id
+		@Column(name = "code")
+		@ColumnTransformer(read = "code - 10", write = "? + 10")
+		int id;
+
+		@Version
+		int revision;
+
+		String title;
+
+		@Column(table = "book_details")
+		String summary;
+
+		@ElementCollection
+		@CollectionTable(name = "book_tags", joinColumns = @JoinColumn(name = "owner_id"))
+		Set<String> tags = new HashSet<>();
+	}
+
+	@Entity(name = "Cover")
+	@Table(name = "book_cover")
+	static class Cover {
+		@Id
+		Integer id;
+
+		@MapsId
+		@OneToOne
+		@JoinColumn(name = "cover_id")
+		Book book;
+	}
+
+	@Entity(name = "Review")
+	@Table(name = "book_review")
+	static class Review {
+		@Id
+		@GeneratedValue(strategy = SEQUENCE)
+		@Column(name = "review_id")
+		@ColumnTransformer(read = "review_id - 20", write = "? + 20")
+		Integer id;
+
+		@ManyToOne
+		@JoinColumn(name = "book_id")
+		Book book;
+	}
+
+	@Entity(name = "IdentityBook")
+	static class IdentityBook {
+		@Id
+		@GeneratedValue(strategy = IDENTITY)
+		@Column(name = "code")
+		@ColumnTransformer(read = "code - 10", write = "? + 10")
+		int id;
+	}
+}

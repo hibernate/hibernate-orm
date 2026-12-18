@@ -6,6 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.Internal;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.sql.spi.ParameterMarkerStrategy;
@@ -68,7 +70,11 @@ public class Update implements RestrictionRenderingContext {
 	}
 
 	public Update addRestriction(String column) {
-		restrictions.add( new ComparisonRestriction( column ) );
+		return addRestriction( new ComparisonRestriction( column ) );
+	}
+
+	public Update addRestriction(@Nonnull Restriction restriction) {
+		restrictions.add( restriction );
 		return this;
 	}
 

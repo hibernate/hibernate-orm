@@ -7,6 +7,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 import jakarta.annotation.Nullable;
+import org.hibernate.MappingException;
 import org.hibernate.cache.MutableCacheKeyBuilder;
 import org.hibernate.engine.FetchStyle;
 import org.hibernate.engine.FetchTiming;
@@ -16,6 +17,7 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.spi.IndexedConsumer;
 import org.hibernate.metamodel.mapping.BasicEntityIdentifierMapping;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.JdbcMapping;
@@ -59,6 +61,7 @@ public class BasicEntityIdentifierMappingImpl implements BasicEntityIdentifierMa
 
 	private final String rootTable;
 	private final String pkColumnName;
+	private final @Nullable ColumnValueTransformer valueTransformer;
 	private final @Nullable Long length;
 	private final @Nullable Integer arrayLength;
 	private final @Nullable Integer precision;
@@ -107,6 +110,13 @@ public class BasicEntityIdentifierMappingImpl implements BasicEntityIdentifierMa
 
 		idRole = entityPersister.getNavigableRole().append( EntityIdentifierMapping.ID_ROLE_NAME );
 		sessionFactory = creationProcess.getCreationContext().getSessionFactory();
+		final var transformer = bootEntityDescriptor.getIdentifier().getSelectables().get( 0 )
+				.getValueTransformer( sessionFactory );
+		valueTransformer = transformer == null ? null : SqlColumnTransformer.forIdentifier( transformer );
+		if ( valueTransformer != null && entityPersister.isIdentifierAssignedByInsert() ) {
+			throw new MappingException( "Identifier '" + entityPersister.getEntityName() + "." + attributeName
+					+ "' is generated on execution and may not use '@ColumnTransformer'" );
+		}
 
 		unsavedStrategy = UnsavedValueFactory.getUnsavedIdentifierValue(
 				bootEntityDescriptor.getIdentifier(),
@@ -296,6 +306,11 @@ public class BasicEntityIdentifierMappingImpl implements BasicEntityIdentifierMa
 	@Override
 	public String getSelectionExpression() {
 		return pkColumnName;
+	}
+
+	@Override
+	public @Nullable ColumnValueTransformer getValueTransformer() {
+		return valueTransformer;
 	}
 
 	@Override

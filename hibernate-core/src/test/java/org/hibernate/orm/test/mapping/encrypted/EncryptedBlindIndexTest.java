@@ -100,6 +100,15 @@ class EncryptedBlindIndexTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void rejectComparisonOfEncryptedColumns(SessionFactoryScope scope) {
+		assertThatThrownBy( () -> scope.inSession( session -> session.createSelectionQuery(
+				"select a.id from Account a, Account b where a.email = b.email",
+				Integer.class
+		).getResultList() ) ).hasMessageContaining( "encrypted attribute" );
+	}
+
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void equalityUsesBlindIndex(SessionFactoryScope scope) {
 		persistAccounts( scope );

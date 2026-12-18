@@ -94,17 +94,17 @@ public class TenantIdLoader {
 				.setLockMode( lock ? LockMode.PESSIMISTIC_WRITE : LockMode.NONE );
 		for ( var table : persister.getTableMappings() ) {
 			if ( tableName.equals( table.getTableName() ) ) {
-				for ( var column : table.getKeyMapping().getKeyColumns() ) {
-					select.addRestriction( column.getColumnName() );
-				}
+				persister.getRowLocator().applyIdentifierRestrictions(
+						table,
+						select::addRestriction,
+						select::addColumnIsNullRestriction
+				);
 				break;
 			}
 		}
 		if ( restrictTenant ) {
 			select.addRestriction( selectable.getSelectionExpression() );
 		}
-		// Select only the current row when history shares the entity's physical table.
-		persister.getRowLocator().applyNullRestrictions( tableName, select::addColumnIsNullRestriction );
 		return select.toStatementString();
 	}
 

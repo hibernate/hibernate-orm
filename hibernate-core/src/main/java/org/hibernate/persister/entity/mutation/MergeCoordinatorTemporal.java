@@ -51,11 +51,11 @@ public class MergeCoordinatorTemporal extends AbstractTemporalUpdateCoordinator 
 		final var select = new SimpleSelect( factory() )
 				.setTableName( tableMapping.getTableName() )
 				.addColumn( "1" );
-		for ( var column : tableMapping.getKeyMapping().getKeyColumns() ) {
-			select.addRestriction( column.getColumnName() );
-		}
-		entityPersister().getRowLocator()
-				.applyNullRestrictions( tableMapping.getTableName(), select::addColumnIsNullRestriction );
+		entityPersister().getRowLocator().applyIdentifierRestrictions(
+				tableMapping,
+				select::addRestriction,
+				select::addColumnIsNullRestriction
+		);
 		return select.toStatementString();
 	}
 

@@ -2,6 +2,7 @@ package org.hibernate.metamodel.mapping;
 
 import java.util.List;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
@@ -35,6 +36,14 @@ public sealed interface ColumnValueTransformer
 	@SPI({ USE, IMPLEMENT, SUPPLY })
 	@FunctionalInterface
 	interface Equality {
+		/// May the two untransformed columns be compared directly? This requires
+		/// the same stored representation and must be symmetric. For example,
+		/// an identifier and a foreign key may share a representation, whereas
+		/// two encrypted columns cannot be compared by their ciphertext.
+		default boolean canCompareDirectlyWith(@Nonnull Equality other) {
+			return false;
+		}
+
 		/// The column to compare, given the untransformed column reference.
 		default ColumnReference column(ColumnReference column) {
 			return column;

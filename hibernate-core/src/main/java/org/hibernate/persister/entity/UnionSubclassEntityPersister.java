@@ -472,22 +472,6 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 	}
 
 	@Override
-	public void visitConstraintOrderedTables(@Nonnull ConstraintOrderedTableConsumer consumer) {
-		for ( int i = 0; i < constraintOrderedTableNames.length; i++ ) {
-			final String tableName = constraintOrderedTableNames[i];
-			final int tablePosition = i;
-			consumer.consume(
-					tableName,
-					() -> columnConsumer -> columnConsumer.accept(
-							tableName,
-							constraintOrderedKeyColumnNames[tablePosition],
-							getIdentifierMapping()::getJdbcMapping
-					)
-			);
-		}
-	}
-
-	@Override
 	protected void visitMutabilityOrderedTables(@Nonnull MutabilityOrderedTableConsumer consumer) {
 		consumer.consume(
 				tableName,

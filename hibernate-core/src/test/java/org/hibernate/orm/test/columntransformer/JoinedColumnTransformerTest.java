@@ -2,6 +2,7 @@ package org.hibernate.orm.test.columntransformer;
 
 import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -23,7 +24,7 @@ import jakarta.persistence.PrimaryKeyJoinColumns;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The read expression of a {@link ColumnTransformer} on a column of a composite
+ * The read expression of a {@link ColumnTransformer} on a column of an
  * id must refer to the key column of a {@code JOINED} subclass table, when a
  * {@link PrimaryKeyJoinColumn} renames it.
  * <p>
@@ -33,6 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DomainModel(annotatedClasses = {
 		JoinedColumnTransformerTest.Base.class,
 		JoinedColumnTransformerTest.Sub.class,
+		JoinedColumnTransformerTest.SimpleBase.class,
+		JoinedColumnTransformerTest.SimpleSub.class,
 		JoinedColumnTransformerTest.IdClassBase.class,
 		JoinedColumnTransformerTest.IdClassSub.class
 })
@@ -45,6 +48,10 @@ public class JoinedColumnTransformerTest {
 		scope.inTransaction( session -> {
 			session.persist( new Sub( new PK( "a", 1 ), "name", "extra" ) );
 			session.persist( new IdClassSub( "b", 2, "extra" ) );
+			final var sub = new SimpleSub();
+			sub.id = 3;
+			sub.extra = "extra";
+			session.persist( sub );
 		} );
 	}
 
@@ -72,6 +79,26 @@ public class JoinedColumnTransformerTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	public void testSimpleId(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThat( session.createNativeQuery( "select sub_code from SimpleSub", Integer.class )
+					.getSingleResult() ).isEqualTo( 13 );
+			final var sub = session.find( SimpleSub.class, 3 );
+			assertThat( sub.id ).isEqualTo( 3 );
+			assertThat( sub.extra ).isEqualTo( "extra" );
+			sub.extra = "updated";
+		} );
+		scope.inTransaction( session -> {
+			final var sub = session.createSelectionQuery( "from SimpleSub where id = 3", SimpleSub.class )
+					.getSingleResult();
+			assertThat( sub.id ).isEqualTo( 3 );
+			assertThat( sub.extra ).isEqualTo( "updated" );
+			session.remove( sub );
+		} );
+	}
+
+	@Test
 	public void testIdClass(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final IdClassSub sub = session.createSelectionQuery( "from IdClassSub", IdClassSub.class )
@@ -79,6 +106,21 @@ public class JoinedColumnTransformerTest {
 			assertThat( sub.code ).isEqualTo( "B" );
 			assertThat( session.find( IdClassSub.class, new IdClassBase.Key( "B", 2 ) ) ).isNotNull();
 		} );
+	}
+
+	@Entity(name = "SimpleBase")
+	@Inheritance(strategy = InheritanceType.JOINED)
+	static class SimpleBase {
+		@Id
+		@Column(name = "code")
+		@ColumnTransformer(read = "code - 10", write = "? + 10")
+		int id;
+	}
+
+	@Entity(name = "SimpleSub")
+	@PrimaryKeyJoinColumn(name = "sub_code")
+	static class SimpleSub extends SimpleBase {
+		String extra;
 	}
 
 	@Embeddable

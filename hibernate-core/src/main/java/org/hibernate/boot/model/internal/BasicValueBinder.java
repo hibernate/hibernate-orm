@@ -35,6 +35,7 @@ import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Component;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Table;
+import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
 import org.hibernate.models.spi.MemberDetails;
 import org.hibernate.models.spi.ModelsContext;
 import org.hibernate.models.spi.TypeDetails;
@@ -1185,6 +1186,12 @@ public class BasicValueBinder implements JdbcTypeIndicators {
 
 		linkWithValue();
 
+		if ( referencedEntityName != null ) {
+			// A derived identifier (@MapsId or @IdClass) has its own basic
+			// mapping for the join column. Its name may still be deferred.
+			getMetadataCollector().addSecondPass( this::inheritIdentifierTransformer );
+		}
+
 		if ( !getMetadataCollector().isInSecondPass() ) {
 			//Defer this to the second pass
 			getMetadataCollector().addSecondPass( new SetBasicValueTypeSecondPass( this ) );
@@ -1195,6 +1202,18 @@ public class BasicValueBinder implements JdbcTypeIndicators {
 		}
 
 		return basicValue;
+	}
+
+	private void inheritIdentifierTransformer(Map<String, PersistentClass> persistentClasses) {
+		final var target = persistentClasses.get( referencedEntityName );
+		if ( target != null && target.getIdentifier().getColumnSpan() == 1 ) {
+			final var transformer = target.getIdentifier().getSelectables().get( 0 ).getValueTransformerFactory();
+			if ( transformer != null && basicValue.getColumn().getValueTransformerFactory() == null ) {
+				basicValue.getColumns().get( 0 ).setValueTransformerFactory(
+						factory -> SqlColumnTransformer.forIdentifier( transformer.forSessionFactory( factory ) )
+				);
+			}
+		}
 	}
 
 	private void linkWithValue() {

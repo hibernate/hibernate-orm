@@ -17,7 +17,7 @@ import static org.hibernate.Timeouts.NO_WAIT_MILLI;
 import static org.hibernate.Timeouts.SKIP_LOCKED_MILLI;
 import static org.hibernate.Timeouts.WAIT_FOREVER;
 import static org.hibernate.Timeouts.WAIT_FOREVER_MILLI;
-import static org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslator.renderVersionColumn;
+import static org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslator.renderColumnRead;
 import static org.hibernate.pretty.MessageHelper.infoString;
 
 /**
@@ -65,13 +65,15 @@ public abstract class AbstractSelectLockingStrategy implements LockingStrategy {
 				new SimpleSelect( factory )
 						.setLockOptions( lockOptions )
 						.setTableName( lockable.getRootTableName() )
-						.addColumn( lockable.getRootTableIdentifierColumnNames()[0] )
-						.addRestriction( lockable.getRootTableIdentifierColumnNames() );
+						.addColumn( lockable.getRootTableIdentifierColumnNames()[0] );
+		lockable.getRowLocator().applyIdentifierRestrictions(
+				lockable.getIdentifierTableMapping(),
+				select::addRestriction,
+				select::addColumnIsNullRestriction
+		);
 		if ( lockable.isVersioned() ) {
-			select.addRestriction( renderVersionColumn( lockable ) );
+			select.addRestriction( renderColumnRead( factory, lockable.getVersionMapping() ) );
 		}
-		lockable.getRowLocator()
-				.applyNullRestrictions( lockable.getRootTableName(), select::addColumnIsNullRestriction );
 		if ( factory.getSessionFactoryOptions().isCommentsEnabled() ) {
 			select.setComment( lockMode + " lock " + lockable.getEntityName() );
 		}

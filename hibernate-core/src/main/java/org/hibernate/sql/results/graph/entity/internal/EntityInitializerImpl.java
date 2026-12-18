@@ -79,6 +79,7 @@ import org.hibernate.type.descriptor.java.MutabilityPlan;
 import jakarta.annotation.Nullable;
 
 import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
+import static org.hibernate.engine.internal.CacheHelper.putFromLoad;
 import static org.hibernate.engine.internal.CacheHelper.writingToCache;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asPersistentAttributeInterceptable;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isPersistentAttributeInterceptable;
@@ -2023,12 +2024,14 @@ public class EntityInitializerImpl
 		final var cachePutEvent = eventMonitor.beginCachePutEvent();
 		try {
 			eventListenerManager.cachePutStart();
-			cacheContentChanged = cacheAccess.putFromLoad(
+			cacheContentChanged = putFromLoad(
 					session,
+					cacheAccess,
 					cacheKey,
 					data.concreteDescriptor.getCacheEntryStructure().structure( cacheEntry ),
 					version,
-					minimalPutsEnabled
+					minimalPutsEnabled,
+					fetchOptions.cacheStoreMode()
 			);
 		}
 		finally {

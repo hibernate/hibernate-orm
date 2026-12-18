@@ -1,6 +1,8 @@
 package org.hibernate.engine.internal;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+import jakarta.persistence.CacheStoreMode;
 import org.hibernate.cache.MutableCacheKeyBuilder;
 import org.hibernate.cache.spi.access.CachedDomainDataAccess;
 import org.hibernate.cache.spi.access.CollectionDataAccess;
@@ -17,6 +19,8 @@ import org.hibernate.type.descriptor.java.JavaType;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import static org.hibernate.CacheMode.fromJpaModes;
+
 /**
  * @author Steve Ebersole
  * @author Sanne Grinovero
@@ -27,6 +31,34 @@ public final class CacheHelper {
 	}
 
 	public record CacheLock(@Nonnull EntityDataAccess cache, Object cacheKey, SoftLock lock) {
+	}
+
+	/**
+	 * Put a value read from the database into the cache, with the store
+	 * mode of the fetch, if any, in effect. The cache access reads the
+	 * store mode from the session.
+	 */
+	public static boolean putFromLoad(
+			@Nonnull SharedSessionContractImplementor session,
+			@Nonnull CachedDomainDataAccess cacheAccess,
+			@Nonnull Object cacheKey,
+			@Nonnull Object value,
+			@Nullable Object version,
+			boolean minimalPuts,
+			@Nullable CacheStoreMode cacheStoreMode) {
+		final var cacheMode = session.getCacheMode();
+		if ( cacheStoreMode == null || cacheStoreMode == cacheMode.getJpaStoreMode() ) {
+			return cacheAccess.putFromLoad( session, cacheKey, value, version, minimalPuts );
+		}
+		else {
+			session.setCacheMode( fromJpaModes( cacheMode.getJpaRetrieveMode(), cacheStoreMode ) );
+			try {
+				return cacheAccess.putFromLoad( session, cacheKey, value, version, minimalPuts );
+			}
+			finally {
+				session.setCacheMode( cacheMode );
+			}
+		}
 	}
 
 	/**

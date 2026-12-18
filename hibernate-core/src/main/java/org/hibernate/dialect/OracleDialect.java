@@ -1871,9 +1871,4 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 		return new OracleTemporalTableSupport( this );
 	}
 
-	@Override
-	public boolean throttleDdl() {
-		return true;
-	}
-
 }

@@ -3,6 +3,7 @@ package org.hibernate.orm.test.columntransformer;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -23,14 +24,19 @@ import org.hibernate.Hibernate;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.boot.MetadataSources;
+import org.hibernate.dialect.OracleDialect;
 import org.hibernate.sql.Update;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.testing.orm.junit.VersionMatchMode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +47,7 @@ import static jakarta.persistence.GenerationType.IDENTITY;
 import static jakarta.persistence.GenerationType.SEQUENCE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hibernate.cfg.QuerySettings.IN_CLAUSE_PARAMETER_PADDING;
 
 @DomainModel(annotatedClasses = {
 		IdColumnTransformerTest.Book.class,
@@ -49,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 		IdColumnTransformerTest.CoverImage.class,
 		IdColumnTransformerTest.Cover.class
 })
+@ServiceRegistry(settings = @Setting(name = IN_CLAUSE_PARAMETER_PADDING, value = "true"))
 @SessionFactory(useCollectingStatementObserver = true)
 class IdColumnTransformerTest {
 	@BeforeEach
@@ -140,8 +148,25 @@ class IdColumnTransformerTest {
 		scope.inSession( session -> assertThat( session.createSelectionQuery(
 				"select b.id from Book b where b.id in :ids",
 				Integer.class
-		).setParameterList( "ids", List.of( 3, 4 ) ).getResultList() ).containsExactly( 3 ) );
-		observer.assertQuery( 0 ).containsPattern( "\\.code in \\(.*\\+ 10,.*\\+ 10" );
+		).setParameterList( "ids", List.of( 1, 2, 3 ) ).getResultList() ).containsExactly( 3 ) );
+		observer.assertQuery( 0 ).contains( ".code in (" ).containsToken( "\\+ 10", 4 );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	@RequiresDialect(value = OracleDialect.class, majorVersion = 23, versionMatchMode = VersionMatchMode.OLDER)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void splitIdentifierList(boolean negated, SessionFactoryScope scope) {
+		final var observer = scope.getCollectingStatementObserver();
+		observer.clear();
+		final var ids = IntStream.rangeClosed( 1, 1001 ).boxed().toList();
+		final var operator = negated ? " not in " : " in ";
+		final var matches = scope.fromSession( session -> session.createSelectionQuery(
+				"select b.id from Book b where b.id" + operator + ":ids",
+				Integer.class
+		).setParameterList( "ids", ids ).getResultList() );
+		assertThat( matches ).isEqualTo( negated ? List.of() : List.of( 3 ) );
+		observer.assertQuery( 0 ).containsToken( operator, 2 ).contains( negated ? " and " : " or " );
 	}
 
 	@ParameterizedTest

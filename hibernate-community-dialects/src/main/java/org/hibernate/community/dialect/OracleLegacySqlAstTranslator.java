@@ -42,6 +42,7 @@ import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.Over;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer;
+import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.FromClause;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
@@ -408,6 +409,56 @@ public class OracleLegacySqlAstTranslator<T extends JdbcOperation> extends Abstr
 			}
 		}
 		super.renderOver( over );
+	}
+
+	@Override
+	protected void renderInListPredicate(InListPredicate predicate) {
+		final var lhs = unwrapSingleElementTuple( predicate.getTestExpression() );
+		if ( predicate.getListExpressions().isEmpty() || !isLobComparisonType( lhs.getExpressionType() ) ) {
+			super.renderInListPredicate( predicate );
+		}
+		else {
+			renderLobInListPredicate( lhs, predicate );
+		}
+	}
+
+	private static boolean isLobComparisonType(JdbcMappingContainer expressionType) {
+		if ( expressionType == null || expressionType.getJdbcTypeCount() != 1 ) {
+			return false;
+		}
+		return switch ( expressionType.getSingleJdbcMapping().getJdbcType().getDdlTypeCode() ) {
+			case SqlTypes.CLOB, SqlTypes.NCLOB, SqlTypes.BLOB -> true;
+			// Some mappings can also turn into LOBs if the size is big enough
+			case SqlTypes.VARCHAR,
+					SqlTypes.NVARCHAR,
+					SqlTypes.LONG32VARCHAR,
+					SqlTypes.LONG32NVARCHAR,
+					SqlTypes.VARBINARY,
+					SqlTypes.LONG32VARBINARY -> expressionType instanceof SqlTypedMapping sqlTypedMapping
+							&& sqlTypedMapping.isLob();
+			default -> false;
+		};
+	}
+
+	private void renderLobInListPredicate(Expression lhs, InListPredicate predicate) {
+		// In Oracle, LOBs are not "comparable", so we have to compare with every list element separately
+		final var operator = predicate.isNegated() ? ComparisonOperator.NOT_EQUAL : ComparisonOperator.EQUAL;
+		final String junction = predicate.isNegated() ? " and " : " or ";
+		appendSql( OPEN_PARENTHESIS );
+		String separator = "";
+		for ( var expression : predicate.getListExpressions() ) {
+			appendSql( separator );
+			renderComparison( lhs, operator, unwrapSingleElementTuple( expression ) );
+			separator = junction;
+		}
+		appendSql( CLOSE_PARENTHESIS );
+	}
+
+	private static Expression unwrapSingleElementTuple(Expression expression) {
+		final var tuple = SqlTupleContainer.getSqlTuple( expression );
+		return tuple != null && tuple.getExpressions().size() == 1
+				? tuple.getExpressions().get( 0 )
+				: expression;
 	}
 
 	@Override

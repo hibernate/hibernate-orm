@@ -15,6 +15,7 @@ import org.hibernate.engine.spi.VersionValue;
 import org.hibernate.spi.IndexedConsumer;
 import org.hibernate.mapping.KeyValue;
 import org.hibernate.mapping.RootClass;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
 import org.hibernate.metamodel.mapping.JdbcMapping;
@@ -115,6 +116,11 @@ public class EntityVersionMappingImpl implements EntityVersionMapping, FetchOpti
 	@Override
 	public String getSelectionExpression() {
 		return columnExpression;
+	}
+
+	@Override
+	public @Nullable ColumnValueTransformer getValueTransformer() {
+		return getVersionAttribute().getValueTransformer();
 	}
 
 	@Override

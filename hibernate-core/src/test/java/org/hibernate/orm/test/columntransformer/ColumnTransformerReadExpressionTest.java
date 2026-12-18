@@ -15,8 +15,12 @@ import org.junit.jupiter.api.Test;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.OptimisticLockException;
+import jakarta.persistence.Version;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Only a reference to the column is qualified with the table alias
@@ -26,7 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 @DomainModel(annotatedClasses = {
 		ColumnTransformerReadExpressionTest.Greeting.class,
-		ColumnTransformerReadExpressionTest.Product.class
+		ColumnTransformerReadExpressionTest.Product.class,
+		ColumnTransformerReadExpressionTest.VersionedProduct.class
 })
 @SessionFactory
 public class ColumnTransformerReadExpressionTest {
@@ -36,6 +41,8 @@ public class ColumnTransformerReadExpressionTest {
 		scope.inTransaction( session -> {
 			session.persist( new Greeting( 1L, "Hello" ) );
 			session.persist( new Product() );
+			session.persist( new VersionedProduct( 1 ) );
+			session.persist( new VersionedProduct( 2 ) );
 		} );
 	}
 
@@ -89,6 +96,67 @@ public class ColumnTransformerReadExpressionTest {
 			assertEquals( "edited", product.description );
 			session.remove( product );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void transformedVersion(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var product = session.find( VersionedProduct.class, 1 );
+			assertEquals( 0, product.version );
+			product.description = "edited";
+		} );
+		scope.inTransaction( session -> {
+			final var product = session.find( VersionedProduct.class, 1 );
+			assertEquals( "edited", product.description );
+			assertEquals( 1, product.version );
+			session.lock( product, LockModeType.OPTIMISTIC_FORCE_INCREMENT );
+		} );
+		scope.inTransaction( session -> {
+			final var product = session.find( VersionedProduct.class, 1 );
+			assertEquals( 2, product.version );
+			final var persister = scope.getSessionFactory().getMappingMetamodel()
+					.getEntityDescriptor( VersionedProduct.class );
+			assertEquals( 2, persister.getCurrentVersion( product.id, session ) );
+			assertEquals( 12, session.createNativeQuery(
+					"select stored_version from VersionedProduct where id = 1",
+					Integer.class
+			).getSingleResult() );
+			session.remove( product );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void staleTransformedVersion(SessionFactoryScope scope) {
+		assertThrows( OptimisticLockException.class, () -> scope.inTransaction( session -> {
+			final var product = session.find( VersionedProduct.class, 2 );
+			assertEquals( 1, session.createMutationQuery(
+					"update versioned VersionedProduct set description = 'bulk' where id = 2"
+			).executeUpdate() );
+			product.description = "stale";
+			session.flush();
+		} ) );
+	}
+
+	@Entity(name = "VersionedProduct")
+	static class VersionedProduct {
+		@Id
+		int id;
+
+		@Version
+		@Column(name = "stored_version")
+		@ColumnTransformer(read = "stored_version - 10", write = "? + 10")
+		int version;
+
+		String description;
+
+		VersionedProduct() {
+		}
+
+		VersionedProduct(int id) {
+			this.id = id;
+		}
 	}
 
 	@Entity(name = "Product")

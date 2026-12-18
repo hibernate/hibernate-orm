@@ -434,6 +434,12 @@ public class DomainResultCreationStateImpl
 	}
 
 	@Override
+	public boolean isListIndexReadAsStored() {
+		// the query selects the order column itself
+		return true;
+	}
+
+	@Override
 	public boolean isResolvingCircularFetch() {
 		return resolvingCircularFetch;
 	}

@@ -33,7 +33,11 @@ public final class SoftDeleteCollectionMutationPlanContributor implements Collec
 	public DeleteRowPlan buildDeleteRowPlan(DeleteRowPlanContext context, Supplier<DeleteRowPlan> standardPlanSupplier) {
 		final var builder = createUpdateBuilder(
 				context.persister(), context.tableDescriptor(), context.factory(), context.sqlWhereString() );
-		return CollectionMutationPlanSupport.buildDeleteRowPlan( context, builder );
+		return CollectionMutationPlanSupport.buildDeleteRowPlan(
+				context,
+				builder,
+				context.tableDescriptor().updateDetails()
+		);
 	}
 
 	@Override

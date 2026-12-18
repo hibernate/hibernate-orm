@@ -1270,7 +1270,11 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 		final var indexDescriptor = attributeMapping.getIndexDescriptor();
 		if ( indexDescriptor != null ) {
 			indexDescriptor.decompose(
-					collection.getIndex( rowValue, rowPosition, persister ),
+					// the row is inserted by an update of the row of its element
+					persister.getRowMutationIndex(
+							collection.getIndex( rowValue, rowPosition, persister ),
+							persister.getCollectionTableDescriptor().updateDetails()
+					),
 					(valueIndex, jdbcValue, jdbcValueMapping) -> {
 						if ( jdbcValueMapping.isUpdateable() ) {
 							jdbcValueBindings.bindAssignment( valueIndex, jdbcValue, jdbcValueMapping );
@@ -1340,7 +1344,10 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 			SharedSessionContractImplementor session,
 			JdbcValueBindings jdbcValueBindings) {
 		persister.getAttributeMapping().getIndexDescriptor().decompose(
-				collection.getIndex( entry, entryPosition, persister ),
+				persister.getRowMutationIndex(
+						collection.getIndex( entry, entryPosition, persister ),
+						persister.getCollectionTableDescriptor().updateDetails()
+				),
 				(valueIndex, jdbcValue, jdbcValueMapping) -> {
 					if ( jdbcValueMapping.isUpdateable() ) {
 						jdbcValueBindings.bindValue(

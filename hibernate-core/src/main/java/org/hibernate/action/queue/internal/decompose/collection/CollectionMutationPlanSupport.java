@@ -1,6 +1,7 @@
 package org.hibernate.action.queue.internal.decompose.collection;
 
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionJdbcOperations.DeleteRowPlan;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationPlanContributor.DeleteRowPlanContext;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationPlanContributor.RemoveOperationContext;
@@ -22,6 +23,7 @@ import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.builder.RestrictedTableMutationBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
 import org.hibernate.sql.spi.mutation.MutationOperation;
+import org.hibernate.sql.spi.mutation.TableMapping.MutationDetails;
 
 final class CollectionMutationPlanSupport {
 	private CollectionMutationPlanSupport() {
@@ -36,13 +38,17 @@ final class CollectionMutationPlanSupport {
 		);
 	}
 
-	static DeleteRowPlan buildDeleteRowPlan(DeleteRowPlanContext context, RestrictedTableMutationBuilder<?, ?> builder) {
+	/// @param details the details of the statement produced by the given builder
+	static DeleteRowPlan buildDeleteRowPlan(
+			DeleteRowPlanContext context,
+			RestrictedTableMutationBuilder<?, ?> builder,
+			@Nonnull MutationDetails details) {
 		final var persister = context.persister();
 		applyRowDeleteRestrictions( persister, builder );
 		return new DeleteRowPlan(
 				builder.buildMutation().createMutationOperation( null, context.factory() ),
 				(collection, key, row, position, session, bindings) ->
-						bindDeleteRestrictions( persister, collection, key, row, position, session, bindings )
+						bindDeleteRestrictions( persister, details, collection, key, row, position, session, bindings )
 		);
 	}
 
@@ -100,8 +106,10 @@ final class CollectionMutationPlanSupport {
 		}
 	}
 
+	/// @param details the details of the statement the restrictions are bound to
 	static void bindDeleteRestrictions(
 			CollectionPersister persister,
+			@Nonnull MutationDetails details,
 			PersistentCollection<?> collection,
 			Object key,
 			Object rowValue,
@@ -132,7 +140,7 @@ final class CollectionMutationPlanSupport {
 		if ( indexDescriptor != null && hasPhysicalIndexColumn( persister ) ) {
 			final Object indexValue = rowValue instanceof SnapshotIndexed<?> ? actualKey : rowValue;
 			indexDescriptor.decompose(
-					indexValue,
+					( (CollectionMutationTarget) persister ).getRowMutationIndex( indexValue, details ),
 					jdbcValueBindings::bindUpdateRestriction,
 					session
 			);

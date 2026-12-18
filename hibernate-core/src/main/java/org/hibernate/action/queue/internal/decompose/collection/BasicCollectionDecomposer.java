@@ -1514,7 +1514,10 @@ public class BasicCollectionDecomposer implements CollectionDecomposer {
 			}
 			else if ( indexDescriptor != null ) {
 				indexDescriptor.decompose(
-						collection.getIndex( rowValue, rowPosition, persister ),
+						persister.getRowMutationIndex(
+								collection.getIndex( rowValue, rowPosition, persister ),
+								tableDescriptor.insertDetails()
+						),
 						(valueIndex, value, jdbcValueMapping) -> {
 							if ( persister.getIndexColumnIsSettable()[valueIndex] ) {
 								jdbcValueBindings.bindAssignment( valueIndex, value, jdbcValueMapping );
@@ -1742,7 +1745,7 @@ public class BasicCollectionDecomposer implements CollectionDecomposer {
 			// This identifies which row in the collection table to update
 			final Object indexValue = collection.getIndex( rowValue, rowPosition, persister );
 			indexDescriptor.decompose(
-					indexValue,
+					persister.getRowMutationIndex( indexValue, tableDescriptor.updateDetails() ),
 					jdbcValueBindings::bindUpdateRestriction,
 					session
 			);
@@ -1783,7 +1786,7 @@ public class BasicCollectionDecomposer implements CollectionDecomposer {
 			// For UPDATE_ORDER values, rowPosition is the NEW position
 			// Use it directly rather than calling getIndex which may give incorrect results
 			indexDescriptor.decompose(
-					rowPosition,
+					persister.getRowMutationIndex( rowPosition, tableDescriptor.updateDetails() ),
 					jdbcValueBindings::bindUpdateAssignment,
 					session
 			);
@@ -1810,7 +1813,7 @@ public class BasicCollectionDecomposer implements CollectionDecomposer {
 			// For UPDATE_ORDER restrictions, rowPosition is the OLD snapshot position
 			// Use it directly rather than calling getIndex which looks at current collection state
 			indexDescriptor.decompose(
-					rowPosition,
+					persister.getRowMutationIndex( rowPosition, tableDescriptor.updateDetails() ),
 					jdbcValueBindings::bindUpdateRestriction,
 					session
 			);
@@ -1822,7 +1825,8 @@ public class BasicCollectionDecomposer implements CollectionDecomposer {
 			final var context = new DeleteRowPlanContext( persister, tableDescriptor, persister.getSqlWhereString(), factory );
 			return mutationPlanContributor.buildDeleteRowPlan( context,
 					() -> CollectionMutationPlanSupport.buildDeleteRowPlan( context,
-							createDeleteBuilder( tableDescriptor.deleteDetails(), factory ) ) );
+							createDeleteBuilder( tableDescriptor.deleteDetails(), factory ),
+							tableDescriptor.deleteDetails() ) );
 		}
 		else {
 			return null;

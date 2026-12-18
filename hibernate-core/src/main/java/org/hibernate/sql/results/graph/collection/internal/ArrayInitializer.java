@@ -30,6 +30,8 @@ public class ArrayInitializer extends AbstractImmediateCollectionInitializer<Abs
 	private final DomainResultAssembler<Integer> listIndexAssembler;
 	private final DomainResultAssembler<?> elementAssembler;
 
+	// the base to subtract from an index which is read as stored
+	private final int indexBase;
 
 	public ArrayInitializer(
 			NavigablePath navigablePath,
@@ -42,7 +44,8 @@ public class ArrayInitializer extends AbstractImmediateCollectionInitializer<Abs
 			FetchOptions fetchOptions,
 			AssemblerCreationState creationState,
 			Fetch listIndexFetch,
-			Fetch elementFetch) {
+			Fetch elementFetch,
+			int indexBase) {
 		super(
 				navigablePath,
 				arrayDescriptor,
@@ -56,6 +59,7 @@ public class ArrayInitializer extends AbstractImmediateCollectionInitializer<Abs
 		//noinspection unchecked
 		listIndexAssembler = (DomainResultAssembler<Integer>) listIndexFetch.createAssembler( this, creationState );
 		elementAssembler = elementFetch.createAssembler( this, creationState );
+		this.indexBase = indexBase;
 	}
 
 	@Override
@@ -85,11 +89,12 @@ public class ArrayInitializer extends AbstractImmediateCollectionInitializer<Abs
 			// If element is null, then NotFoundAction must be IGNORE
 			return;
 		}
-		for ( int i = loadingState.size(); i <= index; ++i ) {
+		final int position = index - indexBase;
+		for ( int i = loadingState.size(); i <= position; ++i ) {
 			loadingState.add( i, null );
 		}
 
-		loadingState.set( index, element );
+		loadingState.set( position, element );
 	}
 
 	@Override
@@ -126,7 +131,7 @@ public class ArrayInitializer extends AbstractImmediateCollectionInitializer<Abs
 			if ( index != null ) {
 				final var arrayHolder = getCollectionInstance( data );
 				assert arrayHolder != null;
-				initializer.resolveInstance( get( arrayHolder.getArray(), index ), rowProcessingState );
+				initializer.resolveInstance( get( arrayHolder.getArray(), index - indexBase ), rowProcessingState );
 			}
 		}
 	}

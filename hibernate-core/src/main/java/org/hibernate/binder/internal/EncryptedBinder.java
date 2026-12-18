@@ -83,7 +83,11 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		final int typeCode = storage.getJdbcType().getDdlTypeCode();
 		column.setSqlTypeCode( typeCode );
 		if ( sized ) {
-			final var size = Size.length( column.getLength() );
+			final var size = dialect.getSizeStrategy().resolveSize(
+					storage.getJdbcType(),
+					storage.getJavaTypeDescriptor(),
+					Size.length( column.getLength() )
+			);
 			column.setSqlType( types.getDdlTypeRegistry().getTypeName( typeCode, size, storage ) );
 		}
 		final var table = value.getTable();
@@ -123,11 +127,17 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 			MetadataBuildingContext context) {
 		final var collector = context.getMetadataCollector();
 		final var dialect = collector.getDatabase().getDialect();
+		final var types = context.getBootstrapContext().getTypeConfiguration();
+		final var binaryType = types.getBasicTypeRegistry().resolve( StandardBasicTypes.BINARY );
+		final var size = dialect.getSizeStrategy().resolveSize(
+				binaryType.getJdbcType(),
+				binaryType.getJavaTypeDescriptor(),
+				Size.length( 32 )
+		);
 		final var indexColumn = new Column( name );
 		indexColumn.setSqlTypeCode( VARBINARY );
 		indexColumn.setLength( 32 );
-		indexColumn.setSqlType( context.getBootstrapContext().getTypeConfiguration().getDdlTypeRegistry()
-				.getTypeName( VARBINARY, Size.length( 32 ), null ) );
+		indexColumn.setSqlType( types.getDdlTypeRegistry().getTypeName( VARBINARY, size, null ) );
 		indexColumn.setNullable( column.isNullable() );
 		// The SQL type is explicit, so the value of the attribute does not determine it
 		indexColumn.setValue( value );

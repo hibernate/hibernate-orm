@@ -528,6 +528,48 @@ configuration and does not run on CI. If the sleep exists for native
 temporal tables (flashback archive), no enabled test exercises that case.
 Not tested: Oracle 19c, 21c, Autonomous, RAC.
 
+=== The disabled Oracle native temporal test
+
+Requested by Steve on 2026-12-18. `TemporalEntityOracleNativeTest` with
+`@Disabled` temporarily removed, alone, one fork, local Oracle Free 23.26.
+The test users were granted `flashback archive administer` in the local
+container; without it the test cannot create its archive (ORA-55612).
+
+[cols="2,1,1",options="header"]
+|===
+|Configuration |Runs |Result
+
+|Sleep on (as on `main`) |5 |2 of 2 tests fail, every run
+|Sleep off |10 |2 of 2 tests fail, every run
+|===
+
+The failures are identical in all 15 runs, and there are two separate
+ones:
+
+* The first test's schema is created without error, including
+  `create flashback archive fba_history` and four tables that use it. The
+  test then fails on its first insert with ORA-01400, cannot insert NULL
+  into `TEMPORALENTITY5.EFFECTIVE_FROM`. That is not a schema timing
+  problem.
+* The schema is then dropped, including `drop flashback archive
+  fba_history`, and created again for the second test. This time `create
+  flashback archive fba_history` is rejected with ORA-55605 (Incorrect
+  Flashback Archive is specified), so the tables are not created and the
+  test fails with ORA-00942.
+
+The second failure is an archive being re-created immediately after it was
+dropped. That fits the Javadoc's "database-side propagation" and the Oracle
+developer's suggestion that the sleep relates to temporal tables. It is a
+hypothesis: the delay needed, if delay is the cause, was not measured.
+
+Established: the 20ms sleep does not prevent that failure on this database.
+With or without it the test fails the same way, so this test cannot show
+that the sleep is needed, and as it stands the sleep does not make native
+temporal tables work on Oracle Free 23.26.
+
+All temporary edits were reverted. The privilege grant remains in the local
+container.
+
 [[ci-variance]]
 == CI duration variance: runner instance type
 

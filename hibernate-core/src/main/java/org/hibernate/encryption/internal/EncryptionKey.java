@@ -9,6 +9,7 @@ import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
@@ -19,16 +20,16 @@ import static org.hibernate.encryption.internal.Ciphertext.FORMAT_VERSION;
 
 /// Derive a separate set of keys for each mapped context and tenant.
 public final class EncryptionKey {
-	private static final String HMAC = "HmacSHA256";
-	private static final String TENANT_KEY_INFO = "org.hibernate.encryption.tenant:";
-	private static final String ENCRYPTION_KEY_INFO = "org.hibernate.encryption.enc.v" + FORMAT_VERSION + ":";
-	private static final String MAC_KEY_INFO = "org.hibernate.encryption.mac.v" + FORMAT_VERSION + ":";
-	private static final String INDEX_KEY_INFO = "org.hibernate.encryption.index:";
+	private static final @Nonnull String HMAC = "HmacSHA256";
+	private static final @Nonnull String TENANT_KEY_INFO = "org.hibernate.encryption.tenant:";
+	private static final @Nonnull String ENCRYPTION_KEY_INFO = "org.hibernate.encryption.enc.v" + FORMAT_VERSION + ":";
+	private static final @Nonnull String MAC_KEY_INFO = "org.hibernate.encryption.mac.v" + FORMAT_VERSION + ":";
+	private static final @Nonnull String INDEX_KEY_INFO = "org.hibernate.encryption.index:";
 
 	// Used synchronously by one key request. doFinal() resets the MAC for the next context.
-	private final Mac mac;
+	private final @Nonnull Mac mac;
 
-	private EncryptionKey(SecretKey key, @Nullable Provider provider) {
+	private EncryptionKey(@Nonnull SecretKey key, @Nullable Provider provider) {
 		try {
 			mac = provider == null ? Mac.getInstance( HMAC ) : Mac.getInstance( HMAC, provider );
 			mac.init( key );
@@ -38,12 +39,16 @@ public final class EncryptionKey {
 		}
 	}
 
-	public static EncryptionKey of(byte[] bytes, @Nullable String tenantIdentifier) {
+	public static @Nonnull EncryptionKey of(@Nonnull byte[] bytes, @Nullable String tenantIdentifier) {
 		checkLength( bytes );
 		return new EncryptionKey( new SecretKeySpec( bytes, HMAC ), null ).forTenant( tenantIdentifier );
 	}
 
-	public static EncryptionKey of(SecretKey key, Provider provider, @Nullable String tenantIdentifier) {
+	public static @Nonnull EncryptionKey of(
+			@Nonnull SecretKey key,
+			@Nonnull Provider provider,
+			@Nullable String tenantIdentifier
+	) {
 		if ( "RAW".equalsIgnoreCase( key.getFormat() ) ) {
 			final var bytes = key.getEncoded();
 			try {
@@ -58,14 +63,14 @@ public final class EncryptionKey {
 		return new EncryptionKey( key, requireNonNull( provider ) ).forTenant( tenantIdentifier );
 	}
 
-	private static void checkLength(byte[] bytes) {
+	private static void checkLength(@Nullable byte[] bytes) {
 		if ( bytes == null || bytes.length != 32 ) {
 			throw new MappingException( "@Encrypted requires a 32-byte key, but the key manager supplied "
 					+ ( bytes == null ? "no key" : "a " + bytes.length + "-byte key" ) );
 		}
 	}
 
-	private EncryptionKey forTenant(@Nullable String tenantIdentifier) {
+	private @Nonnull EncryptionKey forTenant(@Nullable String tenantIdentifier) {
 		if ( tenantIdentifier == null ) {
 			return this;
 		}
@@ -79,7 +84,7 @@ public final class EncryptionKey {
 	}
 
 	/// Derive all mapped keys before releasing the master key.
-	public EncryptionOperations operations(int version, List<String> contexts) {
+	public @Nonnull EncryptionOperations operations(int version, @Nonnull List<String> contexts) {
 		return new EncryptionOperations(
 				version,
 				derive( ENCRYPTION_KEY_INFO, contexts ),
@@ -88,16 +93,16 @@ public final class EncryptionKey {
 		);
 	}
 
-	private byte[][] derive(String purpose, List<String> contexts) {
+	private @Nonnull byte[][] derive(@Nonnull String purpose, @Nonnull List<String> contexts) {
 		return contexts.stream().map( context -> derive( purpose, context ) ).toArray( byte[][]::new );
 	}
 
-	private byte[] derive(String purpose, String context) {
+	private @Nonnull byte[] derive(@Nonnull String purpose, @Nonnull String context) {
 		return mac.doFinal( (purpose + context).getBytes( UTF_8 ) );
 	}
 
 	@Override
-	public String toString() {
+	public @Nonnull String toString() {
 		return "EncryptionKey[****]";
 	}
 }

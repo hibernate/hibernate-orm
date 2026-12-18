@@ -1,12 +1,13 @@
-package org.hibernate.sql.ast.internal.encryption;
+package org.hibernate.encryption.internal;
 
 import java.sql.Connection;
 import java.sql.SQLException;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.LockMode;
 import org.hibernate.boot.model.relational.QualifiedTableName;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
-import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.sql.SimpleSelect;
 import org.hibernate.tool.schema.spi.SchemaManagementException;
 
@@ -15,19 +16,19 @@ import org.hibernate.tool.schema.spi.SchemaManagementException;
 public enum KeyRotationPhase {
 	PREPARED, SWITCHED, UPGRADED, COMPLETE;
 
-	public static final String TABLE = "hibernate_key_upgrade";
-	public static final String LOCK_TABLE = "hibernate_key_rotation_lock";
+	public static final @Nonnull String TABLE = "hibernate_key_upgrade";
+	public static final @Nonnull String LOCK_TABLE = "hibernate_key_rotation_lock";
 
-	public static String tableName(SqlStringGenerationContext context, String table) {
+	public static @Nonnull String tableName(@Nonnull SqlStringGenerationContext context, @Nonnull String table) {
 		return context.format( new QualifiedTableName( null, null, context.toIdentifier( table ) ) );
 	}
 
 	/// Preparation does not know the key versions. The first writer or
 	/// rotation action records them atomically, even when reusing a completed cycle.
 	public static void initialize(
-			Connection connection,
-			SqlStringGenerationContext context,
-			KeyVersions versions
+			@Nonnull Connection connection,
+			@Nonnull SqlStringGenerationContext context,
+			@Nonnull KeyVersions versions
 	) throws SQLException {
 		final var table = tableName( context, TABLE );
 		// Take the write lock directly. Two first writers upgrading shared
@@ -41,11 +42,11 @@ public enum KeyRotationPhase {
 	}
 
 	/// Always validate the version pair, even if another writer initialized it.
-	public static KeyRotationPhase resolve(
-			Connection connection,
-			SqlStringGenerationContext context,
-			KeyVersions versions,
-			LockMode lockMode
+	public static @Nonnull KeyRotationPhase resolve(
+			@Nonnull Connection connection,
+			@Nonnull SqlStringGenerationContext context,
+			@Nonnull KeyVersions versions,
+			@Nonnull LockMode lockMode
 	) throws SQLException {
 		final var dialect = context.getDialect();
 		final var lock = dialect.getKeyRotationSupport().getKeyRotationLock();

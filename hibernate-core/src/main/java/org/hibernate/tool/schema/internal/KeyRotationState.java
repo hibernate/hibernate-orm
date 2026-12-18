@@ -11,17 +11,17 @@ import org.hibernate.LockMode;
 import org.hibernate.boot.model.relational.Database;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.dialect.encryption.spi.KeyRotationSupport.KeyRotationLock;
+import org.hibernate.encryption.internal.KeyRotationPhase;
 import org.hibernate.jdbc.Work;
 import org.hibernate.resource.transaction.spi.DdlTransactionIsolator;
 import org.hibernate.sql.SimpleSelect;
-import org.hibernate.sql.ast.internal.encryption.KeyRotationPhase;
 import org.hibernate.tool.schema.spi.SchemaManagementException;
 
-import static org.hibernate.sql.ast.internal.encryption.KeyRotationPhase.COMPLETE;
-import static org.hibernate.sql.ast.internal.encryption.KeyRotationPhase.LOCK_TABLE;
-import static org.hibernate.sql.ast.internal.encryption.KeyRotationPhase.PREPARED;
-import static org.hibernate.sql.ast.internal.encryption.KeyRotationPhase.SWITCHED;
-import static org.hibernate.sql.ast.internal.encryption.KeyRotationPhase.TABLE;
+import static org.hibernate.encryption.internal.KeyRotationPhase.COMPLETE;
+import static org.hibernate.encryption.internal.KeyRotationPhase.LOCK_TABLE;
+import static org.hibernate.encryption.internal.KeyRotationPhase.PREPARED;
+import static org.hibernate.encryption.internal.KeyRotationPhase.SWITCHED;
+import static org.hibernate.encryption.internal.KeyRotationPhase.TABLE;
 
 /// By default the coordinator locks row 0 on a separate connection. DDL and data
 /// batches commit independently on the schema tool connection. Writers lock

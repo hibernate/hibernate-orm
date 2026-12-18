@@ -4,6 +4,9 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Internal;
 
@@ -13,7 +16,7 @@ import org.hibernate.Internal;
 public final class EncryptionOperations {
 	private enum Operation { ENCRYPT, DECRYPT, INDEX }
 
-	private static final MethodHandle APPLY;
+	private static final @Nonnull MethodHandle APPLY;
 
 	static {
 		try {
@@ -26,9 +29,14 @@ public final class EncryptionOperations {
 	}
 
 	private final int version;
-	private final MethodHandle apply;
+	private final @Nonnull MethodHandle apply;
 
-	EncryptionOperations(int version, byte[][] keys, byte[][] macKeys, byte[][] indexKeys) {
+	EncryptionOperations(
+			int version,
+			@Nonnull byte[][] keys,
+			@Nonnull byte[][] macKeys,
+			@Nonnull byte[][] indexKeys
+	) {
 		this.version = version;
 		apply = APPLY.bindTo( new Crypto( version, keys, macKeys, indexKeys ) );
 	}
@@ -37,19 +45,19 @@ public final class EncryptionOperations {
 		return version;
 	}
 
-	public byte[] encrypt(int slot, byte[] value) {
+	public @Nullable byte[] encrypt(int slot, @Nullable byte[] value) {
 		return invoke( Operation.ENCRYPT, slot, value );
 	}
 
-	public byte[] decrypt(int slot, byte[] stored) {
+	public @Nullable byte[] decrypt(int slot, @Nullable byte[] stored) {
 		return invoke( Operation.DECRYPT, slot, stored );
 	}
 
-	public byte[] index(int slot, byte[] value) {
+	public @Nullable byte[] index(int slot, @Nullable byte[] value) {
 		return invoke( Operation.INDEX, slot, value );
 	}
 
-	private byte[] invoke(Operation operation, int slot, byte[] value) {
+	private @Nullable byte[] invoke(@Nonnull Operation operation, int slot, @Nullable byte[] value) {
 		try {
 			return (byte[]) apply.invokeExact( operation, slot, value );
 		}
@@ -63,18 +71,23 @@ public final class EncryptionOperations {
 
 	private static final class Crypto {
 		private final int version;
-		private final byte[][] keys;
-		private final byte[][] macKeys;
-		private final byte[][] indexKeys;
+		private final @Nonnull byte[][] keys;
+		private final @Nonnull byte[][] macKeys;
+		private final @Nonnull byte[][] indexKeys;
 
-		private Crypto(int version, byte[][] keys, byte[][] macKeys, byte[][] indexKeys) {
+		private Crypto(
+				int version,
+				@Nonnull byte[][] keys,
+				@Nonnull byte[][] macKeys,
+				@Nonnull byte[][] indexKeys
+		) {
 			this.version = version;
 			this.keys = keys;
 			this.macKeys = macKeys;
 			this.indexKeys = indexKeys;
 		}
 
-		private byte[] apply(Operation operation, int slot, byte[] value) {
+		private @Nullable byte[] apply(@Nonnull Operation operation, int slot, @Nullable byte[] value) {
 			return switch ( operation ) {
 				case ENCRYPT -> Ciphertext.encrypt( value, keys[slot], macKeys[slot], version );
 				case DECRYPT -> Ciphertext.decrypt( value, keys[slot], macKeys[slot], version );

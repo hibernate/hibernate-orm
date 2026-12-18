@@ -3,6 +3,7 @@ package org.hibernate.encryption.internal;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
@@ -17,18 +18,18 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
 /// the protection parameter supplied by the builder for each alias.
 /// The key store is opened when Hibernate first needs a key.
 public final class KeyStoreKeyManager extends AbstractKeyManager {
-	private static final String TENANT = "{tenant}";
+	private static final @Nonnull String TENANT = "{tenant}";
 
-	private final KeyStore.Builder builder;
+	private final @Nonnull KeyStore.Builder builder;
 	private final @Nullable String alias;
-	private final String tenantAlias;
+	private final @Nonnull String tenantAlias;
 	private final @Nullable String nextAlias;
 	private final @Nullable String nextTenantAlias;
 
 	public KeyStoreKeyManager(
-			KeyStore.Builder builder,
+			@Nonnull KeyStore.Builder builder,
 			@Nullable String alias,
-			String tenantAlias,
+			@Nonnull String tenantAlias,
 			@Nullable String nextAlias,
 			@Nullable String nextTenantAlias,
 			int version
@@ -49,7 +50,11 @@ public final class KeyStoreKeyManager extends AbstractKeyManager {
 		this.nextTenantAlias = nextTenantAlias;
 	}
 
-	private static void checkFixedAlias(@Nullable String alias, String setting, String tenantSetting) {
+	private static void checkFixedAlias(
+			@Nullable String alias,
+			@Nonnull String setting,
+			@Nonnull String tenantSetting
+	) {
 		if ( alias != null && alias.contains( TENANT ) ) {
 			throw new MappingException( "'" + setting + "' may not contain " + TENANT
 					+ ". Use '" + tenantSetting + "' instead" );
@@ -57,7 +62,7 @@ public final class KeyStoreKeyManager extends AbstractKeyManager {
 	}
 
 	@Override
-	public void supplyKey(KeyRequest request) {
+	public void supplyKey(@Nonnull KeyRequest request) {
 		final boolean next = isNextVersion( request.version() );
 		final var tenantIdentifier = request.tenantIdentifier();
 		if ( tenantIdentifier != null ) {
@@ -76,7 +81,7 @@ public final class KeyStoreKeyManager extends AbstractKeyManager {
 		supplyKey( request, name );
 	}
 
-	private void supplyKey(KeyRequest request, String alias) {
+	private void supplyKey(@Nonnull KeyRequest request, @Nonnull String alias) {
 		try {
 			final var store = builder.getKeyStore();
 			final var entry = store.getEntry( alias, builder.getProtectionParameter( alias ) );

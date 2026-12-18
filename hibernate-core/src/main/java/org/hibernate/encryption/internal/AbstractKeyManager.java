@@ -2,6 +2,7 @@ package org.hibernate.encryption.internal;
 
 import java.util.Arrays;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
@@ -28,7 +29,7 @@ abstract class AbstractKeyManager implements KeyManager {
 		return next;
 	}
 
-	static void supply(KeyRequest request, byte[] key) {
+	static void supply(@Nonnull KeyRequest request, @Nonnull byte[] key) {
 		try {
 			request.supply( key );
 		}

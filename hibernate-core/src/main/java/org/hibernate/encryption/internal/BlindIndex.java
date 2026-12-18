@@ -1,9 +1,10 @@
-package org.hibernate.sql.ast.internal.encryption;
+package org.hibernate.encryption.internal;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.metamodel.mapping.SelectableMapping;
@@ -24,27 +25,28 @@ import org.hibernate.type.descriptor.java.ObjectJavaType;
 import org.hibernate.type.internal.BasicTypeImpl;
 
 /// A blind index binds the HMAC of a value using the key for its encryption context.
-record BlindIndex(SelectableMapping column, ValueBinder<Object> binder) implements AdditionalWrite {
-	record Comparison(BlindIndex current, @Nullable BlindIndex next) implements Equality {
+record BlindIndex(@Nonnull SelectableMapping column, @Nonnull ValueBinder<Object> binder)
+		implements AdditionalWrite {
+	record Comparison(@Nonnull BlindIndex current, @Nullable BlindIndex next) implements Equality {
 		@Override
-		public ColumnReference column(ColumnReference column) {
+		public @Nonnull ColumnReference column(@Nonnull ColumnReference column) {
 			return new ColumnReference( column.getQualifier(), current.column );
 		}
 
 		@Override
-		public List<Expression> values(Expression value) {
+		public @Nonnull List<Expression> values(@Nonnull Expression value) {
 			final var index = current.write( value );
 			return next == null ? List.of( index ) : List.of( index, next.write( value ) );
 		}
 	}
 
 	@Override
-	public SelectableMapping getColumn() {
+	public @Nonnull SelectableMapping getColumn() {
 		return column;
 	}
 
 	@Override
-	public Expression write(Expression value) {
+	public @Nonnull Expression write(@Nonnull Expression value) {
 		if ( value instanceof ColumnValueParameter parameter ) {
 			return writeParameter( parameter );
 		}
@@ -55,10 +57,10 @@ record BlindIndex(SelectableMapping column, ValueBinder<Object> binder) implemen
 		return new AbstractJdbcParameter( column.getJdbcMapping() ) {
 			@Override
 			public void bindParameterValue(
-					PreparedStatement statement,
+					@Nonnull PreparedStatement statement,
 					int position,
-					JdbcParameterBindings bindings,
-					ExecutionContext executionContext
+					@Nonnull JdbcParameterBindings bindings,
+					@Nonnull ExecutionContext executionContext
 			) throws SQLException {
 				final var argument = source instanceof Literal literal
 						? literal.getLiteralValue()
@@ -69,11 +71,11 @@ record BlindIndex(SelectableMapping column, ValueBinder<Object> binder) implemen
 	}
 
 	// Share the source column's binding slot, but bind its HMAC at this position.
-	private ColumnValueParameter writeParameter(ColumnValueParameter parameter) {
+	private @Nonnull ColumnValueParameter writeParameter(@Nonnull ColumnValueParameter parameter) {
 		final var source = parameter.getColumnReference();
 		final var mapping = new BasicTypeImpl<>( ObjectJavaType.INSTANCE, column.getJdbcMapping().getJdbcType() ) {
 			@Override
-			public ValueBinder<Object> getJdbcValueBinder() {
+			public @Nonnull ValueBinder<Object> getJdbcValueBinder() {
 				return binder;
 			}
 		};

@@ -5,12 +5,12 @@ import java.util.Set;
 
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.spi.BootstrapContext;
+import org.hibernate.encryption.internal.EncryptionKeys;
+import org.hibernate.encryption.internal.EncryptionMapping;
+import org.hibernate.encryption.internal.EncryptionPlan;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.integrator.spi.Integrator;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
-import org.hibernate.sql.ast.internal.encryption.EncryptionMapping;
-import org.hibernate.sql.ast.internal.encryption.EncryptionPlan;
 
 /// Collect encrypted attributes during binding. Plan their indexes and derive
 /// shared keys when building a session factory, before creating the runtime model.

@@ -1,6 +1,7 @@
 package org.hibernate.query.internal;
 
 import org.hibernate.HibernateException;
+import org.hibernate.encryption.internal.EncryptionPlan;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
@@ -16,7 +17,6 @@ import org.hibernate.query.sqm.tree.spi.select.SqmQueryGroup;
 import org.hibernate.query.sqm.tree.spi.select.SqmQueryPart;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectableNode;
 import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
-import org.hibernate.sql.ast.internal.encryption.EncryptionPlan;
 
 /// Bulk mutations bypass tenant id generation. A statement binds just one
 /// tenant's keys, so every inserted row must belong to that tenant.

@@ -11,13 +11,13 @@ import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.ImplicitIndexNameSource;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.encryption.internal.Ciphertext;
+import org.hibernate.encryption.internal.EncryptionMapping;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.Table;
-import org.hibernate.sql.ast.internal.encryption.EncryptionMapping;
 import org.hibernate.type.StandardBasicTypes;
 
 import static org.hibernate.boot.model.process.internal.InferredBasicValueResolver.resolveSqlTypeIndicators;

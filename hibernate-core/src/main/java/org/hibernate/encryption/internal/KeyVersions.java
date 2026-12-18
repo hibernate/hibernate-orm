@@ -1,5 +1,6 @@
 package org.hibernate.encryption.internal;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
@@ -8,7 +9,7 @@ import org.hibernate.encryption.spi.KeyManager;
 /// The version numbers used by both SQL generation and schema management.
 /// Obtaining them never requires a tenant identifier or key material.
 public record KeyVersions(int current, @Nullable Integer next) {
-	public KeyVersions(KeyManager keyManager) {
+	public KeyVersions(@Nonnull KeyManager keyManager) {
 		this( keyManager.getCurrentVersion(), keyManager.getNextVersion() );
 	}
 

@@ -43,33 +43,33 @@ class LongTextComparisonTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21488")
 	void testEqualsLong32Varchar(SessionFactoryScope scope) {
-		assertEquals( scope, "from TextEntity e where e.text = :value", "abc", 1 );
-		assertEquals( scope, "from TextEntity e where :value = e.text", "abc", 1 );
+		assertEquals( scope, "from TextEntity e where e.long32Value = :value", "abc", 1 );
+		assertEquals( scope, "from TextEntity e where :value = e.long32Value", "abc", 1 );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21488")
 	void testEqualsLongColumnLength(SessionFactoryScope scope) {
-		assertEquals( scope, "from TextEntity e where e.longText = :value", "abc", 1 );
+		assertEquals( scope, "from TextEntity e where e.longLengthValue = :value", "abc", 1 );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21488")
 	void testEqualsDoesNotInterpretPatternCharacters(SessionFactoryScope scope) {
-		assertEquals( scope, "from TextEntity e where e.text = :value", "a%c", 2 );
-		assertEquals( scope, "from TextEntity e where e.text = :value", "a_c", 3 );
-		assertEquals( scope, "from TextEntity e where e.text = :value", "a\\c", 4 );
-		assertEquals( scope, "from TextEntity e where e.text = :value", "a", null );
+		assertEquals( scope, "from TextEntity e where e.long32Value = :value", "a%c", 2 );
+		assertEquals( scope, "from TextEntity e where e.long32Value = :value", "a_c", 3 );
+		assertEquals( scope, "from TextEntity e where e.long32Value = :value", "a\\c", 4 );
+		assertEquals( scope, "from TextEntity e where e.long32Value = :value", "a", null );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21489")
 	void testEqualsDoesNotInterpretBracketPatternCharacters(SessionFactoryScope scope) {
 		// Sybase ASE treats [b] as a character range, which would also match "abc"
-		assertEquals( scope, "from TextEntity e where e.text = :value", "a[b]c", 6 );
-		assertEquals( scope, "from TextEntity e where e.text = :value", "a^c", 7 );
-		assertEquals( scope, "from TextEntity e where e.longText = :value", "a%c", 2 );
-		assertEquals( scope, "from TextEntity e where e.longText = :value", "a[b]c", 6 );
+		assertEquals( scope, "from TextEntity e where e.long32Value = :value", "a[b]c", 6 );
+		assertEquals( scope, "from TextEntity e where e.long32Value = :value", "a^c", 7 );
+		assertEquals( scope, "from TextEntity e where e.longLengthValue = :value", "a%c", 2 );
+		assertEquals( scope, "from TextEntity e where e.longLengthValue = :value", "a[b]c", 6 );
 	}
 
 	@Test
@@ -77,12 +77,12 @@ class LongTextComparisonTest {
 	void testInList(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final List<Integer> ids = session.createQuery(
-					"select e.id from TextEntity e where e.text in (:v1, :v2) order by e.id",
+					"select e.id from TextEntity e where e.long32Value in (:v1, :v2) order by e.id",
 					Integer.class
 			).setParameter( "v1", "a%c" ).setParameter( "v2", "a_c" ).getResultList();
 			assertThat( ids ).containsExactly( 2, 3 );
 			final List<Integer> notIds = session.createQuery(
-					"select e.id from TextEntity e where e.text not in (:v1, :v2) order by e.id",
+					"select e.id from TextEntity e where e.long32Value not in (:v1, :v2) order by e.id",
 					Integer.class
 			).setParameter( "v1", "a%c" ).setParameter( "v2", "a_c" ).getResultList();
 			assertThat( notIds ).containsExactly( 1, 4, 5, 6, 7 );
@@ -94,12 +94,12 @@ class LongTextComparisonTest {
 	void testDistinctFrom(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final List<Integer> same = session.createQuery(
-					"select e.id from TextEntity e where e.text is not distinct from :value order by e.id",
+					"select e.id from TextEntity e where e.long32Value is not distinct from :value order by e.id",
 					Integer.class
 			).setParameter( "value", "a%c" ).getResultList();
 			assertThat( same ).containsExactly( 2 );
 			final List<Integer> different = session.createQuery(
-					"select e.id from TextEntity e where e.text is distinct from :value order by e.id",
+					"select e.id from TextEntity e where e.long32Value is distinct from :value order by e.id",
 					Integer.class
 			).setParameter( "value", "a_c" ).getResultList();
 			assertThat( different ).containsExactly( 1, 2, 4, 5, 6, 7 );
@@ -111,7 +111,7 @@ class LongTextComparisonTest {
 	void testNotEquals(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final List<Integer> ids = session.createQuery(
-					"select e.id from TextEntity e where e.text <> :value order by e.id",
+					"select e.id from TextEntity e where e.long32Value <> :value order by e.id",
 					Integer.class
 			).setParameter( "value", "abc" ).getResultList();
 			assertThat( ids ).containsExactly( 2, 3, 4, 5, 6, 7 );
@@ -138,18 +138,18 @@ class LongTextComparisonTest {
 		Integer id;
 
 		@JdbcTypeCode(LONG32VARCHAR)
-		String text;
+		String long32Value;
 
 		@Column(length = 40000)
-		String longText;
+		String longLengthValue;
 
 		TextEntity() {
 		}
 
-		TextEntity(Integer id, String text, String longText) {
+		TextEntity(Integer id, String long32Value, String longLengthValue) {
 			this.id = id;
-			this.text = text;
-			this.longText = longText;
+			this.long32Value = long32Value;
+			this.longLengthValue = longLengthValue;
 		}
 	}
 }

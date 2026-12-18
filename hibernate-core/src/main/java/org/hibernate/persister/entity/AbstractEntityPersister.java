@@ -281,6 +281,7 @@ import static org.hibernate.engine.internal.ManagedTypeHelper.processIfPersisten
 import static org.hibernate.event.jpa.internal.EntityCallbacksFactory.buildCallbacks;
 import static org.hibernate.generator.EventType.FORCE_INCREMENT;
 import static org.hibernate.dialect.generated.spi.GeneratedValuesSupport.Capability.UPDATE_RETURNING;
+import static org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslator.renderVersionColumn;
 import static org.hibernate.generator.EventType.INSERT;
 import static org.hibernate.generator.EventType.UPDATE;
 import static org.hibernate.generator.values.internal.GeneratedValuesHelper.getGeneratedValuesDelegate;
@@ -2478,7 +2479,7 @@ public abstract class AbstractEntityPersister
 		final var tableName = getVersionedTableName();
 		final var select = new SimpleSelect( getFactory() ).setTableName( tableName );
 		if ( isVersioned() ) {
-			select.addColumn( getVersionColumnName(), VERSION_COLUMN_ALIAS );
+			select.addColumn( renderVersionColumn( this ), VERSION_COLUMN_ALIAS );
 		}
 		else {
 			select.addColumns( rootTableKeyColumnNames );
@@ -3883,6 +3884,8 @@ public abstract class AbstractEntityPersister
 	private boolean supportsDatabaseDirtinessCheck() {
 		if ( !isVersioned()
 				|| isVersionPropertyGenerated()
+				// Conditional version assignments and returning clauses use the stored version.
+				|| getVersionMapping().getValueTransformer() != null
 				|| hasPartitionedSelectionMapping() && !getDialect().getGeneratedValuesSupport().supports( UPDATE_RETURNING )
 				|| getIdentifierTableMapping().getUpdateDetails().getCustomSql() != null ) {
 			return false;

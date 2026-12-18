@@ -17,6 +17,7 @@ import static org.hibernate.Timeouts.NO_WAIT_MILLI;
 import static org.hibernate.Timeouts.SKIP_LOCKED_MILLI;
 import static org.hibernate.Timeouts.WAIT_FOREVER;
 import static org.hibernate.Timeouts.WAIT_FOREVER_MILLI;
+import static org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslator.renderVersionColumn;
 import static org.hibernate.pretty.MessageHelper.infoString;
 
 /**
@@ -67,7 +68,7 @@ public abstract class AbstractSelectLockingStrategy implements LockingStrategy {
 						.addColumn( lockable.getRootTableIdentifierColumnNames()[0] )
 						.addRestriction( lockable.getRootTableIdentifierColumnNames() );
 		if ( lockable.isVersioned() ) {
-			select.addRestriction( lockable.getVersionColumnName() );
+			select.addRestriction( renderVersionColumn( lockable ) );
 		}
 		lockable.getRowLocator()
 				.applyNullRestrictions( lockable.getRootTableName(), select::addColumnIsNullRestriction );

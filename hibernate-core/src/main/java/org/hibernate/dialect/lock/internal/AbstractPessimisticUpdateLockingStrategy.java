@@ -13,6 +13,7 @@ import org.hibernate.sql.Update;
 
 import java.sql.SQLException;
 
+import static org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslator.renderVersionColumn;
 import static org.hibernate.pretty.MessageHelper.infoString;
 
 /**
@@ -68,15 +69,9 @@ public abstract class AbstractPessimisticUpdateLockingStrategy implements Lockin
 				final var versionType = lockable.getVersionType();
 				final var identifierType = lockable.getIdentifierType();
 
-				versionType.nullSafeSet( preparedStatement, version, 1, session );
-				int offset = 2;
-
-				identifierType.nullSafeSet( preparedStatement, id, offset, session );
-				offset += identifierType.getColumnSpan( factory.getRuntimeMetamodels() );
-
-				if ( lockable.isVersioned() ) {
-					versionType.nullSafeSet( preparedStatement, version, offset, session );
-				}
+				identifierType.nullSafeSet( preparedStatement, id, 1, session );
+				final int offset = 1 + identifierType.getColumnSpan( factory.getRuntimeMetamodels() );
+				versionType.nullSafeSet( preparedStatement, version, offset, session );
 
 				final int affected = jdbcCoordinator.getResultSetReturn().executeUpdate( preparedStatement, sql );
 				// todo:  should this instead check for exactly one row modified?
@@ -108,9 +103,10 @@ public abstract class AbstractPessimisticUpdateLockingStrategy implements Lockin
 		final var factory = lockable.getFactory();
 		final var update = new Update( factory );
 		update.setTableName( lockable.getRootTableName() );
-		update.addAssignment( lockable.getVersionColumnName() );
+		// Acquire the lock without changing the stored representation of the version.
+		update.addAssignment( lockable.getVersionColumnName(), lockable.getVersionColumnName() );
 		update.addRestriction( lockable.getRootTableIdentifierColumnNames() );
-		update.addRestriction( lockable.getVersionColumnName() );
+		update.addRestriction( renderVersionColumn( lockable ) );
 		lockable.getRowLocator()
 				.applyNullRestrictions( lockable.getRootTableName(), update::addColumnIsNullRestriction );
 		if ( factory.getSessionFactoryOptions().isCommentsEnabled() ) {

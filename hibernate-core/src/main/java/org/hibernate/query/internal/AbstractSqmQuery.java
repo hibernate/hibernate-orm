@@ -4,7 +4,6 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.query.QueryParameter;
 import org.hibernate.query.named.spi.NamedSelectionMemento;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.spi.QueryImplementor;
@@ -157,8 +156,7 @@ public abstract class AbstractSqmQuery<R>
 	}
 
 	protected boolean hasMultiValuedParameterBindings() {
-		return getQueryParameterBindings().hasAnyMultiValuedBindings()
-			|| getParameterMetadata().hasAnyMatching( QueryParameter::allowsMultiValuedBinding );
+		return getQueryParameterBindings().hasAnyMultiValuedBindings();
 	}
 
 

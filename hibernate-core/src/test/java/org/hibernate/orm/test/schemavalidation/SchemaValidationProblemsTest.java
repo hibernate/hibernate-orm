@@ -11,7 +11,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.StringTokenizer;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -39,7 +38,6 @@ import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
-import org.hibernate.dialect.SybaseDialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
@@ -339,41 +337,37 @@ public class SchemaValidationProblemsTest {
 		}
 	}
 
-	/// With [JdbcMetadataAccessStrategy#INDIVIDUALLY], Hibernate reads the columns of a table
-	/// from the metadata of a query result. Skip unless it reports the nullability, and the
-	/// given length if any, of the column, which the Spanner driver, for example, does not.
-	private void assumeColumnDescribedByQueryMetadata(
-			ServiceRegistryImplementor registry,
-			String table,
-			String column,
-			Integer length
-	) {
-		if ( strategy != JdbcMetadataAccessStrategy.INDIVIDUALLY ) {
-			return;
+	/// Individual extraction can only validate nullability when the driver reports it.
+	private void assumeDescriptionNullabilityKnown(ServiceRegistryImplementor registry) {
+		if ( strategy == JdbcMetadataAccessStrategy.INDIVIDUALLY ) {
+			JdbcUtils.withConnection( registry, connection -> {
+				try ( var statement = connection.createStatement();
+						var result = statement.executeQuery( "select description from fsv_item where 1=0" ) ) {
+					assumeTrue(
+							result.getMetaData().isNullable( 1 ) != ResultSetMetaData.columnNullableUnknown,
+							"Query metadata does not report nullability of description"
+					);
+				}
+			} );
 		}
-		final var dialect = dialect( registry );
-		final var described = new boolean[1];
-		JdbcUtils.withConnection( registry, connection -> {
-			try ( var statement = connection.createStatement();
-					var resultSet = statement.executeQuery( "select * from " + table + " where 1=0" ) ) {
-				final var metaData = resultSet.getMetaData();
-				for ( int i = 1; i <= metaData.getColumnCount(); i++ ) {
-					if ( column.equalsIgnoreCase( metaData.getColumnName( i ) ) ) {
-						final String typeName = new StringTokenizer( metaData.getColumnTypeName( i ), "()" ).nextToken();
-						final int reportedLength = dialect.resolveSqlTypeLength(
-								typeName,
-								metaData.getColumnType( i ),
-								metaData.getPrecision( i ),
-								metaData.getScale( i ),
-								metaData.getColumnDisplaySize( i )
-						);
-						described[0] = metaData.isNullable( i ) != ResultSetMetaData.columnNullableUnknown
-								&& ( length == null || reportedLength == length );
+	}
+
+	private Map<String, Object> matchingSchemaChecks(ServiceRegistryImplementor registry) {
+		final var checks = new HashMap<>( allChecks() );
+		if ( strategy == JdbcMetadataAccessStrategy.INDIVIDUALLY ) {
+			JdbcUtils.withConnection( registry, connection -> {
+				try ( var statement = connection.createStatement();
+						var result = statement.executeQuery( "select name, description from fsv_item where 1=0" ) ) {
+					final var metadata = result.getMetaData();
+					// ChangedItem declares lengths 100 and 255. Spanner's query metadata
+					// reports the same default for both, so only omit the length check.
+					if ( metadata.getPrecision( 1 ) == metadata.getPrecision( 2 ) ) {
+						checks.put( LENGTH_VALIDATION, false );
 					}
 				}
-			}
-		} );
-		assumeTrue( described[0], "the query metadata does not describe column [" + column + "]" );
+			} );
+		}
+		return checks;
 	}
 
 	/// The SQL type of a mapped column.
@@ -526,7 +520,7 @@ public class SchemaValidationProblemsTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
 	void nullabilityValidationReportsOnlyTheConfiguredDirection(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
-		assumeColumnDescribedByQueryMetadata( registry, "fsv_item", "description", null );
+		assumeDescriptionNullabilityKnown( registry );
 		// the existing schema has a nullable [description] which the changed mapping declares not null
 		assertThat( nullabilityProblems( changedModel, registry, NullabilityValidation.MAPPING ) )
 				.anyMatch( p -> p.contains( "[description]" ) && p.contains( "found [null], but expecting [not null]" ) );
@@ -594,16 +588,14 @@ public class SchemaValidationProblemsTest {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.DROP, existingModel, registry, true );
 		perform( Action.CREATE_ONLY, changedModel, registry, false );
-		assumeColumnDescribedByQueryMetadata( registry, "fsv_item", "name", 100 );
-		assertThatCode( () -> performWithSettings( Action.VALIDATE, changedModel, registry, allChecks(), false ) )
+		final var checks = matchingSchemaChecks( registry );
+		assertThatCode( () -> performWithSettings( Action.VALIDATE, changedModel, registry, checks, false ) )
 				.doesNotThrowAnyException();
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
 	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
-	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
-			reason = "Sybase does not create unique keys on nullable columns")
 	void plainIndexDoesNotSatisfyUniqueKey(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.CREATE_ONLY, codeIndexModel, registry, false );
@@ -620,8 +612,6 @@ public class SchemaValidationProblemsTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
 	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
-	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
-			reason = "Sybase does not create unique keys on nullable columns")
 	void plainIndexWithUniqueKeyNameIsReported(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.CREATE_ONLY, codeIndexModel, registry, false );
@@ -633,8 +623,6 @@ public class SchemaValidationProblemsTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
-	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
-			reason = "Sybase does not create unique keys on nullable columns")
 	void validationReportsUnexpectedUniqueIndex(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.CREATE_ONLY, codeUniqueKeyModel, registry, false );
@@ -1301,7 +1289,7 @@ public class SchemaValidationProblemsTest {
 	public static class CodeWithIndex {
 		@Id
 		private Long id;
-		@Column(name = "code")
+		@Column(name = "code", nullable = false)
 		private String code;
 	}
 
@@ -1310,7 +1298,7 @@ public class SchemaValidationProblemsTest {
 	public static class CodeWithUniqueKey {
 		@Id
 		private Long id;
-		@Column(name = "code")
+		@Column(name = "code", nullable = false)
 		private String code;
 	}
 
@@ -1319,7 +1307,7 @@ public class SchemaValidationProblemsTest {
 	public static class CodeWithSameNameUniqueKey {
 		@Id
 		private Long id;
-		@Column(name = "code")
+		@Column(name = "code", nullable = false)
 		private String code;
 	}
 
@@ -1380,9 +1368,9 @@ public class SchemaValidationProblemsTest {
 	public static class Pair {
 		@Id
 		private Long id;
-		@Column(name = "pair_first")
+		@Column(name = "pair_first", nullable = false)
 		private String first;
-		@Column(name = "pair_second")
+		@Column(name = "pair_second", nullable = false)
 		private String second;
 	}
 
@@ -1392,9 +1380,9 @@ public class SchemaValidationProblemsTest {
 	public static class PairReordered {
 		@Id
 		private Long id;
-		@Column(name = "pair_first")
+		@Column(name = "pair_first", nullable = false)
 		private String first;
-		@Column(name = "pair_second")
+		@Column(name = "pair_second", nullable = false)
 		private String second;
 	}
 
@@ -1404,9 +1392,9 @@ public class SchemaValidationProblemsTest {
 	public static class PairUnknownColumn {
 		@Id
 		private Long id;
-		@Column(name = "pair_first")
+		@Column(name = "pair_first", nullable = false)
 		private String first;
-		@Column(name = "pair_second")
+		@Column(name = "pair_second", nullable = false)
 		private String second;
 	}
 

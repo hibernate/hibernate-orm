@@ -767,11 +767,12 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 							tableInformation.getName()
 					);
 				}
+				final var identifier = existingForeignKey.getForeignKeyIdentifier();
 				reportProblem(
 						String.format(
 								"Schema validation: unexpected foreign key [%s] on columns %s in table [%s] " +
 										"referencing table [%s]",
-								existingForeignKey.getForeignKeyIdentifier().getText(),
+								identifier == null ? "<unnamed>" : identifier.getText(),
 								existingColumns,
 								table.getQualifiedTableName(),
 								referencedTable

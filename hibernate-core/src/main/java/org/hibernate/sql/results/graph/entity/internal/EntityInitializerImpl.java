@@ -551,6 +551,22 @@ public class EntityInitializerImpl
 		return true;
 	}
 
+	/**
+	 * Performs a secondary load of an association. The load starts a new
+	 * initializer tree, which cannot see that a refresh does not cascade to
+	 * the association, so in that case it is performed outside the refresh
+	 * fetch profile.
+	 */
+	static <T> T secondaryLoad(
+			boolean affectedByRefreshCascade,
+			SharedSessionContractImplementor session,
+			Supplier<T> loader) {
+		return affectedByRefreshCascade
+				? loader.get()
+				: session.getLoadQueryInfluencers()
+						.withoutInternalFetchProfile( CascadingFetchProfile.REFRESH, loader );
+	}
+
 	private static ImmutableBitSet[] toBitSetArray(BitSet[] lazySets) {
 		return Arrays.stream( lazySets )
 				.map( ImmutableBitSet::valueOfOrEmpty )

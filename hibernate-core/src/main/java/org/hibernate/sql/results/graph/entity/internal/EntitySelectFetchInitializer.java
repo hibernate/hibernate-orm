@@ -13,7 +13,6 @@ import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.FetchOptions;
 import org.hibernate.engine.spi.PersistenceContext;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.loader.ast.spi.CascadingFetchProfile;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.persister.entity.EntityPersister;
@@ -35,6 +34,7 @@ import static org.hibernate.internal.log.LoggingHelper.toLoggableString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
 import static org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl.hasCascadeRefresh;
 import static org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl.hasCascadeRefreshParents;
+import static org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl.secondaryLoad;
 import static org.hibernate.sql.results.graph.entity.internal.OwnerChangeset.resolveAtOwnerChangeset;
 
 /**
@@ -436,20 +436,12 @@ public class EntitySelectFetchInitializer<Data extends EntitySelectFetchInitiali
 	}
 
 	protected <T> T withFetchOptions(SharedSessionContractImplementor session, Supplier<T> action) {
-		final var influencers = session.getLoadQueryInfluencers();
-		final var cascadingFetchProfile = influencers.getEnabledCascadingFetchProfile();
-		if ( affectedByRefreshCascade || cascadingFetchProfile != CascadingFetchProfile.REFRESH ) {
-			return influencers.withFetchOptions( session, fetchOptions, action );
-		}
-		// The secondary load starts a new initializer tree, which cannot see
-		// that the refresh does not cascade to this association
-		influencers.setEnabledCascadingFetchProfile( null );
-		try {
-			return influencers.withFetchOptions( session, fetchOptions, action );
-		}
-		finally {
-			influencers.setEnabledCascadingFetchProfile( cascadingFetchProfile );
-		}
+		return secondaryLoad(
+				affectedByRefreshCascade,
+				session,
+				() -> session.getLoadQueryInfluencers()
+						.withFetchOptions( session, fetchOptions, action )
+		);
 	}
 
 }

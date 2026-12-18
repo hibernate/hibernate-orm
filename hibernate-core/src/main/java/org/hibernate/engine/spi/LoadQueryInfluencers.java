@@ -323,6 +323,23 @@ public class LoadQueryInfluencers implements Serializable {
 	}
 
 	/**
+	 * Perform the action outside the given cascading fetch-profile, if it is
+	 * the one in effect.
+	 */
+	public <T> T withoutInternalFetchProfile(@Nonnull CascadingFetchProfile profile, @Nonnull Supplier<T> supplier) {
+		if ( enabledCascadingFetchProfile != profile ) {
+			return supplier.get();
+		}
+		enabledCascadingFetchProfile = null;
+		try {
+			return supplier.get();
+		}
+		finally {
+			enabledCascadingFetchProfile = profile;
+		}
+	}
+
+	/**
 	 * Fetch-profile to apply, if one, when building the result-graph
 	 * for cascade fetching - for example, the result-graph used when
 	 * handling a {@linkplain org.hibernate.Session#merge merge} to

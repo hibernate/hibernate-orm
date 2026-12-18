@@ -216,9 +216,7 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 		String separator = "";
 		for ( ColumnValueBinding keyBinding : optionalTableUpdate.getKeyBindings() ) {
 			appendSql( separator );
-			renderColumnRead( keyBinding.getColumnReference(), "t" );
-			appendSql( '=' );
-			renderColumnRead( keyBinding.getColumnReference(), "s" );
+			renderMergeKeyComparison( keyBinding.getColumnReference() );
 			separator = " and ";
 		}
 

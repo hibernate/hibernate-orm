@@ -2,11 +2,13 @@ package org.hibernate.metamodel.mapping.internal;
 
 import java.util.List;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -27,15 +29,26 @@ public final class SqlColumnTransformer implements SqlColumnValueTransformer {
 	private final @Nullable String columnName;
 	private final @Nullable String readTemplate;
 	private final @Nullable String writeTemplate;
+	private final @Nullable Equality equality;
 
 	public SqlColumnTransformer(
 			@Nullable String columnName,
 			@Nullable String readTemplate,
 			@Nullable String writeTemplate
 	) {
+		this( columnName, readTemplate, writeTemplate, null );
+	}
+
+	private SqlColumnTransformer(
+			@Nullable String columnName,
+			@Nullable String readTemplate,
+			@Nullable String writeTemplate,
+			@Nullable Equality equality
+	) {
 		this.columnName = columnName;
 		this.readTemplate = readTemplate;
 		this.writeTemplate = writeTemplate;
+		this.equality = equality;
 	}
 
 	public SqlColumnTransformer(@Nullable String readTemplate, @Nullable String writeTemplate) {
@@ -44,6 +57,39 @@ public final class SqlColumnTransformer implements SqlColumnValueTransformer {
 
 	public static @Nullable SqlColumnTransformer forRead(@Nullable String readTemplate) {
 		return readTemplate == null ? null : new SqlColumnTransformer( readTemplate, null );
+	}
+
+	/// Only an identifier promises a canonical stored representation. Foreign
+	/// keys inherit this transformer from the identifier mapping.
+	public static @Nonnull ColumnValueTransformer forIdentifier(@Nonnull ColumnValueTransformer transformer) {
+		if ( transformer instanceof SqlColumnTransformer sql
+				&& sql.equality == null && sql.readTemplate != null && sql.hasWriteTransformation() ) {
+			return new SqlColumnTransformer(
+					sql.columnName,
+					sql.readTemplate,
+					sql.writeTemplate,
+					new KeyEquality( sql.readTemplate, sql.writeTemplate )
+			);
+		}
+		return transformer;
+	}
+
+	@Override
+	public @Nullable Equality getEqualityComparison() {
+		return equality;
+	}
+
+	// A derived identifier may resolve the same templates independently.
+	private record KeyEquality(@Nonnull String readTemplate, @Nonnull String writeTemplate) implements Equality {
+		@Override
+		public boolean canCompareDirectlyWith(@Nonnull Equality other) {
+			return equals( other );
+		}
+
+		@Override
+		public @Nonnull List<Expression> values(@Nonnull Expression value) {
+			return List.of( write( writeTemplate, value ) );
+		}
 	}
 
 	@Override
@@ -132,9 +178,11 @@ public final class SqlColumnTransformer implements SqlColumnValueTransformer {
 	}
 
 	@Override
-	public Expression write(Expression value) {
-		return hasWriteTransformation()
-				? new ParameterizedSqlExpression( writeTemplate, List.of( value ), value.getExpressionType() )
-				: value;
+	public @Nonnull Expression write(@Nonnull Expression value) {
+		return hasWriteTransformation() ? write( writeTemplate, value ) : value;
+	}
+
+	private static @Nonnull Expression write(@Nonnull String template, @Nonnull Expression value) {
+		return new ParameterizedSqlExpression( template, List.of( value ), value.getExpressionType() );
 	}
 }

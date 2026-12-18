@@ -13,7 +13,7 @@ import org.hibernate.sql.Update;
 
 import java.sql.SQLException;
 
-import static org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslator.renderVersionColumn;
+import static org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslator.renderColumnRead;
 import static org.hibernate.pretty.MessageHelper.infoString;
 
 /**
@@ -105,10 +105,12 @@ public abstract class AbstractPessimisticUpdateLockingStrategy implements Lockin
 		update.setTableName( lockable.getRootTableName() );
 		// Acquire the lock without changing the stored representation of the version.
 		update.addAssignment( lockable.getVersionColumnName(), lockable.getVersionColumnName() );
-		update.addRestriction( lockable.getRootTableIdentifierColumnNames() );
-		update.addRestriction( renderVersionColumn( lockable ) );
-		lockable.getRowLocator()
-				.applyNullRestrictions( lockable.getRootTableName(), update::addColumnIsNullRestriction );
+		lockable.getRowLocator().applyIdentifierRestrictions(
+				lockable.getIdentifierTableMapping(),
+				update::addRestriction,
+				update::addColumnIsNullRestriction
+		);
+		update.addRestriction( renderColumnRead( factory, lockable.getVersionMapping() ) );
 		if ( factory.getSessionFactoryOptions().isCommentsEnabled() ) {
 			update.setComment( lockMode + " lock " + lockable.getEntityName() );
 		}

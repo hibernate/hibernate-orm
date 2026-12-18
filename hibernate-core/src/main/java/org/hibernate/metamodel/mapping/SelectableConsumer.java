@@ -97,18 +97,8 @@ public interface SelectableConsumer {
 				return delegate.getSelectable( index );
 			}
 
-			@Nonnull
-			@Override
-			public String getSelectableName() {
-				return getDelegate().getSelectableName();
-			}
-
-			@Nonnull
-			@Override
-			public SelectablePath getSelectablePath() {
-				return getDelegate().getSelectablePath();
-			}
-
+			// Inherit the transformation, but let the selectable name and path
+			// reflect the actual key column of this table.
 			@Override
 			public @Nullable ColumnValueTransformer getValueTransformer() {
 				return getDelegate().getValueTransformer();

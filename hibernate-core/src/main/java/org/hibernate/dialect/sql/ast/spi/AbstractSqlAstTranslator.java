@@ -11350,7 +11350,20 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( equality == null || !isSingleValue( value ) ) {
 			return false;
 		}
-		final var column = equality.column( operand.getColumnReference().withoutValueTransformer() );
+		final var stored = operand.getColumnReference().withoutValueTransformer();
+		final var other = equalityComparison( value );
+		if ( other != null ) {
+			if ( !equality.canCompareDirectlyWith( other ) ) {
+				return false;
+			}
+			renderRelationalPredicate( new ComparisonPredicate(
+					stored,
+					operator,
+					value.getColumnReference().withoutValueTransformer()
+			) );
+			return true;
+		}
+		final var column = equality.column( stored );
 		final var values = equality.values( value );
 		if ( values.size() == 1 ) {
 			renderRelationalPredicate( new ComparisonPredicate( column, operator, values.get( 0 ) ) );
@@ -11370,6 +11383,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private @Nullable Equality equalityComparison(Expression operand) {
+		// A mutation parameter also describes its column, but still needs to be bound.
+		if ( operand instanceof JdbcParameter ) {
+			return null;
+		}
 		final var column = operand.getColumnReference();
 		// A column projected by a derived table is already transformed.
 		return column == null || column.getValueTransformer() == null
@@ -12040,6 +12057,17 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( '=' );
 			binding.getValueExpression().accept( this );
 		}
+	}
+
+	// The merge source has already applied the write transformation.
+	final void renderMergeKeyComparison(ColumnReference column) {
+		final var equality = equalityComparison( column );
+		final var key = equality != null && equality.canCompareDirectlyWith( equality )
+				? column.withoutValueTransformer()
+				: column;
+		renderColumnRead( key, "t" );
+		appendSql( '=' );
+		renderColumnRead( key, "s" );
 	}
 
 	private void renderKeyRestriction(ColumnValueBinding binding, @Nullable String alias) {

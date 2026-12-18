@@ -12,6 +12,7 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.internal.util.collections.CollectionHelper;
 import org.hibernate.metamodel.mapping.EntityMappingType;
+import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.results.internal.TableGroupImpl;
@@ -175,19 +176,11 @@ public class CteUpdateHandler extends AbstractCteMutationHandler implements Upda
 						tableExpression,
 						"dml_"
 				);
-				final List<ColumnReference> existsKeyColumns = new ArrayList<>( idSelectCte.getCteTable().getCteColumns().size() );
-				final String[] keyColumns = entityPersister.getKeyColumns( i );
-				entityPersister.getIdentifierMapping().forEachSelectable(
-						(selectionIndex, selectableMapping) -> {
-							existsKeyColumns.add(
-									new ColumnReference(
-											existsTableReference,
-											keyColumns[selectionIndex],
-											selectableMapping.getJdbcMapping()
-									)
-							);
-						}
-				);
+				final var keyColumns = entityPersister.getKeyColumns( i );
+				final var existsKeyColumns = new ArrayList<ColumnReference>( keyColumns.length );
+				final SelectableConsumer collectKeyColumn = (index, selectable) ->
+						existsKeyColumns.add( new ColumnReference( existsTableReference, selectable ) );
+				collectKeyColumn.accept( entityPersister.getIdentifierMapping(), tableExpression, keyColumns );
 
 				// Copy the subquery contents into a root query
 				final QuerySpec querySpec = createIdSubQuery( idSelectCte, null, factory ).asRootQuery();

@@ -14,7 +14,8 @@ import static org.hibernate.SPI.Role.USE;
 /// [org.hibernate.annotations.ColumnTransformer] or build more general
 /// expressions containing JDBC parameters which bind their own values.
 ///
-/// The [read][#read] expression applies wherever Hibernate reads the column.
+/// The [read][#read] expression produces the logical value of the column.
+/// An [equality comparison][#getEqualityComparison] may instead use its stored value.
 /// The [write][#write(Expression)] expression applies to both entity mutations
 /// and bulk assignments in HQL. The JDBC type of the column describes
 /// the value before it is written and after it is read.

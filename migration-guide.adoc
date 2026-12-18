@@ -179,6 +179,21 @@ Previously, entity writes could produce `cast(abs(?) as integer)`.
 Check mappings that rely on the previous order.
 In bulk assignments, the column transformation applies to the whole assigned expression and JDBC wrapping applies only to its parameters.
 
+[[column-transformer-id]]
+=== `@ColumnTransformer` on a simple identifier
+
+Hibernate now applies `@ColumnTransformer` to a simple `@Id` and, by default, to foreign keys referencing it.
+The read and write expressions must be deterministic inverses and preserve equality and nulls.
+Check that reading a written identifier recovers the original value and that writing a key read from any existing row reproduces the stored value.
+This also applies to rows written outside Hibernate.
+
+Hibernate can then compare a key column directly with a transformed parameter and join matching primary and foreign key columns directly.
+For example, with `read = "code - 10"` and `write = "? + 10"`, a lookup uses `where code = ? + 10` and a join uses `on b.code = r.book_id`.
+Both predicates allow the database to use indexes on the key columns.
+
+The identifier must be assigned or generated before the insert executes.
+Hibernate rejects the mapping at startup if the database generates the identifier during the insert, for example, with `GenerationType.IDENTITY`.
+
 [[parenthesized-query-pagination]]
 === Pagination of parenthesized queries
 

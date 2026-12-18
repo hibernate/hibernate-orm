@@ -24,6 +24,7 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.mutation.RowLocation.KeyValue;
 import org.hibernate.persister.state.spi.RowRestrictionCollector;
+import org.hibernate.sql.Restriction;
 import org.hibernate.sql.ast.spi.model.builder.RestrictedTableMutationBuilder;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.TableMapping;
@@ -32,6 +33,7 @@ import org.hibernate.sql.spi.mutation.TableMapping.MutationDetails;
 import static java.util.Arrays.fill;
 import static java.util.Comparator.comparingInt;
 import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
+import static org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslator.identifierRestriction;
 
 /// Locates the row of an instance of an entity in each table which holds a
 /// row of the instance, when the row is updated or deleted.
@@ -298,6 +300,20 @@ public final class RowLocator {
 				TenantIdHelper.applyTenantRestriction( persister, builder );
 			}
 		}
+	}
+
+	/// Locates the current row by identifier in a simple select or update.
+	/// Each restriction compares a key column with a parameter holding
+	/// the Java identifier, using the same equality as a query by identifier.
+	public void applyIdentifierRestrictions(
+			@Nonnull EntityTableMapping table,
+			@Nonnull Consumer<Restriction> restriction,
+			@Nonnull Consumer<String> nullRestriction
+	) {
+		for ( var column : table.getKeyMapping().getKeyColumns() ) {
+			restriction.accept( identifierRestriction( persister.getFactory(), column ) );
+		}
+		applyNullRestrictions( table.getTableName(), nullRestriction );
 	}
 
 	/// Restricts a statement which reads, locks, or updates the row of an

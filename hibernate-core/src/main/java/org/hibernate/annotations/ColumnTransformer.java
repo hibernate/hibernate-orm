@@ -42,6 +42,14 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * with the database after each {@code insert} or {@code update} by annotating the
  * persistent attribute {@link Generated @Generated(event={INSERT,UPDATE}, writable=true)}.
  * This results in a SQL {@code select} after every {@code insert} or {@code update}.
+ * <p>
+ * A simple {@link jakarta.persistence.Id @Id} may use a column transformer if
+ * the identifier is assigned or generated before execution of the {@code insert}.
+ * The read and write expressions must be deterministic inverses, preserving
+ * equality and nulls. Each identifier must have a single stored representation,
+ * including in rows written outside Hibernate. By default, foreign keys use
+ * the same transformation. This lets Hibernate apply the write expression to
+ * an identifier parameter and compare matching key columns directly in joins.
  *
  * @see ColumnTransformers
  *

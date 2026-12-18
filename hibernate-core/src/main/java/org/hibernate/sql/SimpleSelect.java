@@ -126,7 +126,11 @@ public class SimpleSelect implements RestrictionRenderingContext {
 	 * @see #addRestriction(String, ComparisonRestriction.Operator, String)
 	 */
 	public SimpleSelect addRestriction(String columnName) {
-		restrictions.add( new ComparisonRestriction( columnName ) );
+		return addRestriction( new ComparisonRestriction( columnName ) );
+	}
+
+	public SimpleSelect addRestriction(@Nonnull Restriction restriction) {
+		restrictions.add( restriction );
 		return this;
 	}
 

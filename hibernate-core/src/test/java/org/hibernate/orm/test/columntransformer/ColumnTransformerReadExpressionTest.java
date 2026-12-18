@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 		ColumnTransformerReadExpressionTest.Product.class,
 		ColumnTransformerReadExpressionTest.VersionedProduct.class
 })
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 public class ColumnTransformerReadExpressionTest {
 
 	@BeforeAll
@@ -80,10 +80,13 @@ public class ColumnTransformerReadExpressionTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
 	void arithmeticAndOptimisticLocking(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
 			assertEquals( 6, session.createSelectionQuery(
-					"select price * 2 from Product",
+					"select price * 2 from Product where price = 3",
 					Integer.class
 			).getSingleResult() );
+			observer.assertQuery( 0 ).containsPattern( "where .*\\.stored_price - 50" );
 			assertEquals( 1, session.createMutationQuery( "update Product set price = price * 2" ).executeUpdate() );
 		} );
 		scope.inTransaction( session -> {

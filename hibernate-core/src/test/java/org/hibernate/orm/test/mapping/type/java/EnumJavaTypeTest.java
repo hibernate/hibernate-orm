@@ -1,7 +1,7 @@
 package org.hibernate.orm.test.mapping.type.java;
 
+import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.type.descriptor.java.EnumJavaType;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@JiraKey("HHH-21405")
 class EnumJavaTypeTest {
 	@Test
 	void wrapsNull() {
@@ -33,6 +34,17 @@ class EnumJavaTypeTest {
 		final var javaType = new EnumJavaType<>( Status.class );
 
 		assertThat( javaType.wrap( 4_294_967_296d, null ) ).isSameAs( Status.ACTIVE );
+	}
+
+	@ParameterizedTest
+	@ValueSource(classes = { Enum.class, String.class })
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	void reportsMissingConstantsWhenReadingAnOrdinal(Class<?> javaClass) {
+		final var javaType = new EnumJavaType<>( (Class) javaClass );
+
+		assertThatThrownBy( () -> javaType.fromInteger( 0 ) )
+				.isInstanceOf( IllegalStateException.class )
+				.hasMessage( "Given Java class has no enum constants: %s", javaClass.getName() );
 	}
 
 	@ParameterizedTest

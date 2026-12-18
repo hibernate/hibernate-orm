@@ -32,10 +32,11 @@ import static org.hibernate.type.SqlTypes.VARCHAR;
  * @author Steve Ebersole
  */
 public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
-	private volatile T[] enumUniverse;
+	private final T[] enumUniverse;
 
 	public EnumJavaType(Class<T> type) {
 		super( type, ImmutableMutabilityPlan.instance() );
+		this.enumUniverse = type.getEnumConstants();
 	}
 
 	@Override
@@ -329,11 +330,9 @@ public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
 	}
 
 	private T[] getEnumUniverse() {
-		T[] constants = enumUniverse;
-		if ( constants == null ) {
-			constants = getJavaTypeClass().getEnumConstants();
-			enumUniverse = constants;
+		if ( enumUniverse == null ) {
+			throw new IllegalStateException( "Given Java class has no enum constants: " + getJavaTypeClass().getName() );
 		}
-		return constants;
+		return enumUniverse;
 	}
 }

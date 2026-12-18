@@ -10619,19 +10619,35 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final var operand = inListPredicate.getTestExpression();
 		final var equality = equalityComparison( operand );
 		if ( equality != null && inListPredicate.getListExpressions().stream().allMatch( AbstractSqlAstTranslator::isSingleValue ) ) {
-			final List<Expression> values = new ArrayList<>( inListPredicate.getListExpressions().size() );
-			for ( var expression : inListPredicate.getListExpressions() ) {
-				values.addAll( equality.values( expression ) );
-			}
-			renderInListPredicate( new InListPredicate(
-					equality.column( operand.getColumnReference().withoutValueTransformer() ),
-					values,
-					inListPredicate.isNegated(),
-					inListPredicate.getExpressionType()
-			) );
+			renderInListPredicate( new TransformedInListPredicate( inListPredicate, equality ) );
 		}
 		else {
 			renderInListPredicate( inListPredicate );
+		}
+	}
+
+	private static boolean isParameterOrLiteral(Expression expression) {
+		return isParameter( expression ) || expression instanceof Literal;
+	}
+
+	// Decide whether we may split and pad using the original operands, but
+	// count the SQL expressions after expanding each value for comparison.
+	private static final class TransformedInListPredicate extends InListPredicate {
+		private final boolean parameterList;
+
+		TransformedInListPredicate(InListPredicate predicate, Equality equality) {
+			super(
+					equality.column( predicate.getTestExpression().getColumnReference().withoutValueTransformer() ),
+					new ArrayList<>( predicate.getListExpressions().size() ),
+					predicate.isNegated(),
+					predicate.getExpressionType()
+			);
+			boolean simple = true;
+			for ( var expression : predicate.getListExpressions() ) {
+				simple &= isParameterOrLiteral( expression );
+				getListExpressions().addAll( equality.values( expression ) );
+			}
+			parameterList = simple;
 		}
 	}
 
@@ -10706,6 +10722,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 		}
 
+		final boolean transformedParameters = inListPredicate instanceof TransformedInListPredicate transformed
+				&& transformed.parameterList;
 		int bindValueCount = listExpressions.size();
 		int bindValueCountWithPadding = bindValueCount;
 
@@ -10751,9 +10769,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 			// If we encounter an expression that is not a parameter or literal, we reset the inExprLimit and
 			// bindValueMaxCount and just render through the in list expressions as they are without padding/splitting
-			if ( !( listExpression instanceof JdbcParameter
-					|| listExpression instanceof SqmParameterInterpretation
-					|| listExpression instanceof Literal ) ) {
+			if ( !transformedParameters && !isParameterOrLiteral( listExpression ) ) {
 				inExprLimit = 0;
 				bindValueCountWithPadding = bindValueCount;
 			}

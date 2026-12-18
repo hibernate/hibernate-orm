@@ -40,6 +40,7 @@ import org.hibernate.sql.ast.spi.query.from.CollectionTableGroup;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.PluralTableGroup;
 import org.hibernate.sql.ast.spi.query.from.QueryPartTableGroup;
+import org.hibernate.sql.ast.spi.query.from.RestrictedTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
 import org.hibernate.sql.ast.spi.query.from.TableGroupJoinProducer;
@@ -637,6 +638,9 @@ public class CollectionFetchPaginationQueryTransformer {
 				collectMovedPluralFetches( root, movedJoins );
 			}
 		}
+		if ( hasRestrictedTable( movedJoins ) ) {
+			return null;
+		}
 		// Aliases that will still be directly reachable from the outer query after
 		// the plural fetch joins are moved there. Anything else referenced by the
 		// outer query has to be projected through the derived table first.
@@ -877,6 +881,40 @@ public class CollectionFetchPaginationQueryTransformer {
 		final List<MovedJoin> movedJoins = new ArrayList<>();
 		collectMovedPluralFetches( primaryRoot, movedJoins );
 		return movedJoins;
+	}
+
+	/**
+	 * Whether a lateral subquery reads a table of a fetched collection or of a join below it.
+	 * Such a subquery may refer to the owner, where it would not be rewritten.
+	 */
+	private static boolean hasRestrictedTable(List<MovedJoin> movedJoins) {
+		for ( var moved : movedJoins ) {
+			if ( hasRestrictedTable( moved.join().getJoinedGroup() ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasRestrictedTable(TableGroup group) {
+		// Don't initialize a lazy table group unnecessarily for this rewrite
+		if ( group instanceof LazyTableGroup lazyTableGroup && !lazyTableGroup.isInitialized() ) {
+			return false;
+		}
+		if ( group.getPrimaryTableReference() instanceof RestrictedTableReference ) {
+			return true;
+		}
+		for ( var join : group.getTableGroupJoins() ) {
+			if ( hasRestrictedTable( join.getJoinedGroup() ) ) {
+				return true;
+			}
+		}
+		for ( var join : group.getNestedTableGroupJoins() ) {
+			if ( hasRestrictedTable( join.getJoinedGroup() ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static Set<String> collectOuterAliases(String primaryAlias, List<MovedJoin> movedJoins) {

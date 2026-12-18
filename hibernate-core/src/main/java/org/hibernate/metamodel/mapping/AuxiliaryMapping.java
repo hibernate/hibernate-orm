@@ -21,6 +21,8 @@ import org.hibernate.sql.ast.spi.query.from.LazyTableGroup;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
+import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
+import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 
@@ -92,6 +94,22 @@ public interface AuxiliaryMapping {
 			@Nonnull LazyTableGroup lazyTableGroup,
 			@Nonnull NavigablePath navigablePath,
 			@Nonnull SqlAstCreationState creationState);
+
+	/// The reference by which a join reads the given table.
+	///
+	/// It may be a lateral subquery in place of the table, which holds a restriction
+	/// not supported in the join condition.
+	///
+	/// @param originalTableName the original non-auxiliary table name
+	@Nonnull
+	default TableReference createJoinedTableReference(
+			@Nonnull TableReference tableReference,
+			@Nonnull String originalTableName,
+			@Nonnull TableGroupProducer tableGroupProducer,
+			@Nonnull NavigablePath navigablePath,
+			@Nonnull LoadQueryInfluencers influencers) {
+		return tableReference;
+	}
 
 	/// Applies the auxiliary row restriction to an entity table group.
 	///

@@ -123,6 +123,7 @@ import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelpe
 import static org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping.Cardinality.LOGICAL_ONE_TO_ONE;
 import static org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping.Cardinality.MANY_TO_ONE;
 import static org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping.Cardinality.ONE_TO_ONE;
+import static org.hibernate.sql.ast.spi.query.from.RestrictedTableReference.restrictionsOn;
 
 /**
  * @author Steve Ebersole
@@ -2449,7 +2450,11 @@ public class ToOneAttributeMapping
 						registerJoinedTableEntityNameUsage( lazyTableGroup, foreignKeyDescriptor.getTargetTable(), creationState );
 					}
 
-					join.applyPredicate( foreignKeyDescriptor.generateJoinPredicate(
+					restrictionsOn(
+							sideNature == ForeignKeyDescriptor.Nature.TARGET ? keyTableReference : targetTableReference,
+							tableGroup,
+							join
+					).applyPredicate( foreignKeyDescriptor.generateJoinPredicate(
 							targetTableReference,
 							keyTableReference,
 							creationState
@@ -2685,6 +2690,11 @@ public class ToOneAttributeMapping
 		}
 
 		final var targetRead = targetRead( lhs, navigablePath, creationState );
+		// with a predicate consumer, the restrictions go to the where clause,
+		// and only an inner or left join can be lateral
+		final boolean canBeLateral = predicateConsumer == null
+				&& requestedJoinType != SqlAstJoinType.RIGHT
+				&& requestedJoinType != SqlAstJoinType.FULL;
 		final var lazyTableGroup = new LazyTableGroup(
 				canUseInnerJoin,
 				navigablePath,
@@ -2696,6 +2706,7 @@ public class ToOneAttributeMapping
 						null,
 						sqlAliasBase,
 						targetRead,
+						canBeLateral,
 						creationState
 				),
 				this,
@@ -2803,7 +2814,7 @@ public class ToOneAttributeMapping
 			final SqlAliasBase sqlAliasBase,
 			SqlAstCreationState creationState) {
 		return createTableGroupInternal( canUseInnerJoins, navigablePath, fetched, sourceAlias,
-				sqlAliasBase, TargetRead.QUERY, creationState );
+				sqlAliasBase, TargetRead.QUERY, false, creationState );
 	}
 
 	private TableGroup createTableGroupInternal(
@@ -2813,11 +2824,13 @@ public class ToOneAttributeMapping
 			@Nullable String sourceAlias,
 			final SqlAliasBase sqlAliasBase,
 			TargetRead targetRead,
+			boolean canBeLateral,
 			SqlAstCreationState creationState) {
 		final var entityMappingType = getEntityMappingType();
 		final var influencers = creationState.getLoadQueryInfluencers();
 		final var primaryTableReference = targetRead.read( influencers,
 				() -> entityMappingType.createPrimaryTableReference( sqlAliasBase, creationState ) );
+		final var auxiliaryMapping = entityMappingType.getAuxiliaryMapping();
 
 		return new StandardTableGroup(
 				canUseInnerJoins,
@@ -2825,7 +2838,18 @@ public class ToOneAttributeMapping
 				this,
 				fetched,
 				sourceAlias,
-				primaryTableReference,
+				canBeLateral && auxiliaryMapping != null
+						? targetRead.read(
+								influencers,
+								() -> auxiliaryMapping.createJoinedTableReference(
+										primaryTableReference,
+										entityMappingType.getEntityPersister().getTableName(),
+										this,
+										navigablePath,
+										influencers
+								)
+						)
+						: primaryTableReference,
 				true,
 				sqlAliasBase,
 				entityMappingType.getRootEntityDescriptor()::containsTableReference,

@@ -4328,8 +4328,24 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private TableGroup consumeCrossJoin(SqmCrossJoin<?, ?> sqmJoin, TableGroup lhsTableGroup, boolean transitive) {
 		// A later outer join may preserve rows even when this operand has no match.
 		final var restrictions = new PredicateCollector();
-		final var tableGroup = createEntityRoot( resolveEntityPersister( sqmJoin.getReferencedPathSource() ),
-				sqmJoin, restrictions, restrictions );
+		final var entityDescriptor = resolveEntityPersister( sqmJoin.getReferencedPathSource() );
+		final var tableGroup = entityDescriptor.createJoinedTableGroup(
+				SqlAstJoinType.CROSS,
+				true,
+				sqmJoin.getNavigablePath(),
+				sqmJoin.getExplicitAlias(),
+				restrictions,
+				this
+		);
+		entityDescriptor.applyBaseRestrictions(
+				restrictions,
+				tableGroup,
+				true,
+				getLoadQueryInfluencers().getEnabledFilters(),
+				false,
+				null,
+				this
+		);
 		final var tableGroupJoin = new TableGroupJoin(
 				sqmJoin.getNavigablePath(),
 				restrictions.getPredicate() == null ? SqlAstJoinType.CROSS : SqlAstJoinType.INNER,
@@ -4348,13 +4364,13 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		final var entityDescriptor = resolveEntityPersister( sqmJoin.getReferencedPathSource() );
 		final var loadQueryInfluencers = getLoadQueryInfluencers();
 		final var correspondingSqlJoinType = sqmJoin.getSqmJoinType().getCorrespondingSqlJoinType();
-		final var tableGroup = entityDescriptor.createRootTableGroup(
+		final var tableGroup = entityDescriptor.createJoinedTableGroup(
+				correspondingSqlJoinType,
 				correspondingSqlJoinType == SqlAstJoinType.INNER
 					|| correspondingSqlJoinType == SqlAstJoinType.CROSS,
 				sqmJoin.getNavigablePath(),
 				sqmJoin.getExplicitAlias(),
-				null,
-				() -> p -> {},
+				p -> {},
 				this
 		);
 		registerSqmFromTableGroup( sqmJoin, tableGroup );

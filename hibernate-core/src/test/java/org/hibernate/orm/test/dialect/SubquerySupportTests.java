@@ -17,6 +17,7 @@ import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
+import org.hibernate.testing.orm.junit.Jira;
 
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.EXISTS_IN_SELECT;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.IN_PREDICATE_LHS;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.INSERT_VALUES;
+import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.JOIN_CONDITION;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.MUTATION_JOIN;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.MUTATION_TARGET_REFERENCE;
@@ -47,10 +49,12 @@ public class SubquerySupportTests {
 			NESTED_CORRELATION,
 			MUTATION_TARGET_REFERENCE,
 			MUTATION_JOIN,
-			IN_PREDICATE_LHS
+			IN_PREDICATE_LHS,
+			JOIN_CONDITION
 	};
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21457")
 	void constantsAndBuildersExposeIndependentImmutableFeatures() {
 		assertFeatures( SubquerySupport.NONE );
 		assertFeatures( SubquerySupport.STANDARD, STANDARD_FEATURES );
@@ -76,7 +80,8 @@ public class SubquerySupportTests {
 				NESTED_CORRELATION,
 				MUTATION_TARGET_REFERENCE,
 				MUTATION_JOIN,
-				IN_PREDICATE_LHS
+				IN_PREDICATE_LHS,
+				JOIN_CONDITION
 		);
 		assertFeatures( SubquerySupport.STANDARD, STANDARD_FEATURES );
 		assertThatExceptionOfType( UnsupportedOperationException.class )
@@ -97,27 +102,30 @@ public class SubquerySupportTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21457")
 	void maintainedProfilesPreserveIndependentProviderValues() {
 		assertFeatures( new Dialect( DatabaseVersion.make( 1 ) ) {
 		}.getSubquerySupport(), STANDARD_FEATURES );
 		assertFeatures(
 				new H2Dialect(),
 				SELECT_LIST, INSERT_VALUES, EXISTS_IN_SELECT, ORDER_BY, OFFSET, NESTED_CORRELATION,
-				MUTATION_TARGET_REFERENCE, IN_PREDICATE_LHS
+				MUTATION_TARGET_REFERENCE, IN_PREDICATE_LHS, JOIN_CONDITION
 		);
 		assertFeatures(
 				new MySQLDialect( DatabaseVersion.make( 8, 0, 13 ) ),
-				SELECT_LIST, INSERT_VALUES, EXISTS_IN_SELECT, ORDER_BY, OFFSET, MUTATION_JOIN, IN_PREDICATE_LHS
+				SELECT_LIST, INSERT_VALUES, EXISTS_IN_SELECT, ORDER_BY, OFFSET, MUTATION_JOIN, IN_PREDICATE_LHS,
+				JOIN_CONDITION
 		);
 		assertFeatures(
 				new MySQLDialect( DatabaseVersion.make( 8, 0, 14 ) ),
-				SELECT_LIST, INSERT_VALUES, EXISTS_IN_SELECT, ORDER_BY, OFFSET, MUTATION_JOIN, IN_PREDICATE_LHS, LATERAL
+				SELECT_LIST, INSERT_VALUES, EXISTS_IN_SELECT, ORDER_BY, OFFSET, MUTATION_JOIN, IN_PREDICATE_LHS,
+				JOIN_CONDITION, LATERAL
 		);
 		assertThat( new MariaDBDialect().getSubquerySupport().supports( LATERAL ) ).isFalse();
 		assertFeatures(
 				new OracleDialect( DatabaseVersion.make( 19 ) ),
 				SELECT_LIST, INSERT_VALUES, ORDER_BY, OFFSET, MUTATION_TARGET_REFERENCE, MUTATION_JOIN,
-				IN_PREDICATE_LHS, LATERAL
+				IN_PREDICATE_LHS, JOIN_CONDITION, LATERAL
 		);
 		assertOffsetAndLateral( new DB2Dialect() );
 		assertOffsetAndLateral( new PostgreSQLDialect() );

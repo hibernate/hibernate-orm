@@ -33,6 +33,7 @@ import jakarta.annotation.Nullable;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static java.util.Objects.requireNonNullElse;
+import static org.hibernate.sql.ast.spi.query.from.RestrictedTableReference.restrictionsOn;
 
 
 /**
@@ -159,6 +160,30 @@ public class OneToManyCollectionPart extends AbstractEntityCollectionPart implem
 			boolean fetched,
 			boolean addsPredicate,
 			SqlAstCreationState creationState) {
+		return createTableGroupJoin(
+				navigablePath,
+				lhs,
+				explicitSourceAlias,
+				explicitSqlAliasBase,
+				requestedJoinType,
+				fetched,
+				addsPredicate,
+				false,
+				creationState
+		);
+	}
+
+	@Override
+	TableGroupJoin createTableGroupJoin(
+			NavigablePath navigablePath,
+			TableGroup lhs,
+			@Nullable String explicitSourceAlias,
+			@Nullable SqlAliasBase explicitSqlAliasBase,
+			@Nullable SqlAstJoinType requestedJoinType,
+			boolean fetched,
+			boolean addsPredicate,
+			boolean canBeLateral,
+			SqlAstCreationState creationState) {
 		final var joinType = requireNonNullElse( requestedJoinType, SqlAstJoinType.INNER );
 		if ( lhs instanceof CollectionTableGroup ) {
 			final var sqlAliasBase = SqlAliasBase.from(
@@ -173,16 +198,19 @@ public class OneToManyCollectionPart extends AbstractEntityCollectionPart implem
 					fetched,
 					explicitSourceAlias,
 					sqlAliasBase,
+					canBeLateral,
 					creationState
 			);
 			final var tableGroupJoin = new TableGroupJoin( navigablePath, joinType, entityTableGroup );
+			final var entityTableReference = entityTableGroup.getPrimaryTableReference();
+			final var restrictions = restrictionsOn( entityTableReference, entityTableGroup, tableGroupJoin );
 			// Join on entity identifier: collection_table.child_id = entity.id
 			getAssociatedEntityMappingType().getIdentifierMapping().forEachSelectable(
-					(i, sel) -> tableGroupJoin.applyPredicate(
+					(i, sel) -> restrictions.applyPredicate(
 							new ComparisonPredicate(
 									new ColumnReference( lhs.getPrimaryTableReference(), sel ),
 									ComparisonOperator.EQUAL,
-									new ColumnReference( entityTableGroup.getPrimaryTableReference(), sel )
+									new ColumnReference( entityTableReference, sel )
 							)
 					)
 			);
@@ -262,6 +290,7 @@ public class OneToManyCollectionPart extends AbstractEntityCollectionPart implem
 				fetched,
 				explicitSourceAlias,
 				creationState.getSqlAliasBaseGenerator().createSqlAliasBase( getSqlAliasStem() ),
+				false,
 				creationState
 		);
 	}
@@ -272,6 +301,7 @@ public class OneToManyCollectionPart extends AbstractEntityCollectionPart implem
 			boolean fetched,
 			@Nullable String sourceAlias,
 			SqlAliasBase sqlAliasBase,
+			boolean canBeLateral,
 			SqlAstCreationState creationState) {
 		return createTableGroupInternal(
 				canUseInnerJoins,
@@ -279,6 +309,7 @@ public class OneToManyCollectionPart extends AbstractEntityCollectionPart implem
 				fetched,
 				sourceAlias,
 				sqlAliasBase,
+				canBeLateral,
 				creationState
 		);
 	}

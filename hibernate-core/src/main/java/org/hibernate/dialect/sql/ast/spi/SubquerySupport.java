@@ -40,7 +40,8 @@ public final class SubquerySupport {
 					Feature.NESTED_CORRELATION,
 					Feature.MUTATION_TARGET_REFERENCE,
 					Feature.MUTATION_JOIN,
-					Feature.IN_PREDICATE_LHS
+					Feature.IN_PREDICATE_LHS,
+					Feature.JOIN_CONDITION
 			)
 	);
 
@@ -101,6 +102,9 @@ public final class SubquerySupport {
 
 		/// A subquery may occur as the left operand of an `in` predicate.
 		IN_PREDICATE_LHS,
+
+		/// A subquery may occur in the condition of a join.
+		JOIN_CONDITION,
 
 		/// A correlated derived table may use native or proprietary lateral syntax.
 		LATERAL

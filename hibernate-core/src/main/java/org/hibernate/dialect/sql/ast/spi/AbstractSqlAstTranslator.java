@@ -8292,13 +8292,36 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( plan.tablePrefix() ) {
 			appendSql( "table " );
 		}
-		if ( plan.columnAliasing() == DerivedColumnAliasing.SELECT_LIST ) {
+		if ( tableReference.getColumnNames().isEmpty() ) {
+			renderQueryPartTableReferenceWithoutColumnNames( tableReference );
+		}
+		else if ( plan.columnAliasing() == DerivedColumnAliasing.SELECT_LIST ) {
 			renderQueryPartTableReferenceWithSelectListAliases( tableReference );
 		}
 		else {
 			renderQueryPartTableReferenceContents( tableReference );
 			renderDerivedTableReferenceIdentificationVariable( tableReference, plan.columnAliasing() );
 		}
+	}
+
+	/// Renders a query-part reference without declared columns, such as `select *`,
+	/// whose columns have the names of its select items.
+	private void renderQueryPartTableReferenceWithoutColumnNames(QueryPartTableReference tableReference) {
+		final boolean needsSelectAliases = this.needsSelectAliases;
+		final var columnAliases = this.columnAliases;
+		try {
+			this.needsSelectAliases = false;
+			this.columnAliases = null;
+			renderQueryPartTableReferenceContents( tableReference );
+		}
+		finally {
+			this.needsSelectAliases = needsSelectAliases;
+			this.columnAliases = columnAliases;
+		}
+		renderDerivedTableReferenceIdentificationVariable(
+				tableReference,
+				DerivedColumnAliasing.IDENTIFICATION_VARIABLE_ONLY
+		);
 	}
 
 	private void renderQueryPartTableReferenceContents(QueryPartTableReference tableReference) {

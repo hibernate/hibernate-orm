@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.matchingIdColumn;
 import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.softDeleteTargets;
 
 /**
@@ -78,9 +79,8 @@ public class CteSoftDeleteHandler extends CteDeleteHandler {
 
 		final List<ColumnReference> columnReferences = new ArrayList<>( idSelectCte.getCteTable().getCteColumns().size() );
 		final TableDetails.KeyDetails keyDetails = softDeleteTable.getKeyDetails();
-		keyDetails.forEachKeyColumn( (position, selectable) -> columnReferences.add(
-				new ColumnReference( dmlTableReference, selectable )
-		) );
+		keyDetails.forEachKeyColumn( (position, selectable) ->
+				columnReferences.add( matchingIdColumn( dmlTableReference, selectable ) ) );
 
 		final Assignment assignment = softDeleteMapping.createSoftDeleteAssignment( dmlTableReference );
 		final MutationStatement dmlStatement = new UpdateStatement(

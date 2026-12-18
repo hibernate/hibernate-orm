@@ -30,10 +30,10 @@ import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
-import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 
-import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.createCollectionKeySubQuery;
+import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.matchingIdColumn;
+import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.collectionKeyRestriction;
 
 /**
  * Bulk mutation delete handler that uses CTE and VALUES lists.
@@ -99,16 +99,13 @@ public class CteDeleteHandler extends AbstractCteMutationHandler implements Dele
 						);
 						final MutationStatement dmlStatement = new DeleteStatement(
 								dmlTableReference,
-								new InSubQueryPredicate(
+								collectionKeyRestriction(
 										columnReferences.size() == 1
 												? columnReferences.get( 0 )
 												: new SqlTuple( columnReferences, null ),
-										createCollectionKeySubQuery(
-												pluralAttribute,
-												entityDescriptor,
-												createIdSubQuery( idSelectCte, null, factory )
-										),
-										false
+										pluralAttribute,
+										entityDescriptor,
+										createIdSubQuery( idSelectCte, null, factory )
 								),
 								columnReferences
 						);
@@ -151,14 +148,8 @@ public class CteDeleteHandler extends AbstractCteMutationHandler implements Dele
 							tableExpression
 					);
 					final List<ColumnReference> columnReferences = new ArrayList<>( idSelectCte.getCteTable().getCteColumns().size() );
-					tableColumnsVisitationSupplier.get().accept(
-							(index, selectable) -> columnReferences.add(
-									new ColumnReference(
-											dmlTableReference,
-											selectable
-									)
-							)
-					);
+					tableColumnsVisitationSupplier.get().accept( (index, selectable) ->
+							columnReferences.add( matchingIdColumn( dmlTableReference, selectable ) ) );
 					final MutationStatement dmlStatement = new DeleteStatement(
 							dmlTableReference,
 							createIdSubQueryPredicate( columnReferences, idSelectCte, factory ),

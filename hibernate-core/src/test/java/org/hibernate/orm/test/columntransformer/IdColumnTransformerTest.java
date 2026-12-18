@@ -54,9 +54,11 @@ class IdColumnTransformerTest {
 		scope.inTransaction( session -> {
 			final var book = new Book();
 			book.id = 3;
+			book.isbn = "9781932394153";
 			book.title = "Hibernate";
 			book.summary = "First edition";
 			book.tags.add( "ORM" );
+			book.authors.add( "Alex" );
 			session.persist( book );
 		} );
 	}
@@ -144,18 +146,31 @@ class IdColumnTransformerTest {
 	@ValueSource(booleans = { true, false })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
 	void bulkMutation(boolean hasDetails, SessionFactoryScope scope) {
+		final var observer = scope.getCollectingStatementObserver();
 		scope.inTransaction( session -> {
 			if ( !hasDetails ) {
 				assertThat( session.createNativeMutationQuery( "delete from book_details" ).executeUpdate() ).isEqualTo( 1 );
 			}
+			observer.clear();
 			assertThat( session.createMutationQuery( "update Book set title = 'Revised', summary = 'Edited' where id = 3" )
 					.executeUpdate() ).isEqualTo( 1 );
+			observer.assertQueries().filteredOn( sql -> !sql.startsWith( "select" ) ).isNotEmpty()
+					.allSatisfy( sql -> assertThat( sql ).doesNotContain( " - 10" ) );
 			final var book = session.find( Book.class, 3 );
 			assertThat( book.title ).isEqualTo( "Revised" );
 			assertThat( book.summary ).isEqualTo( "Edited" );
 		} );
 		scope.inTransaction( session -> {
-			assertThat( session.createMutationQuery( "delete Book where id = 3" ).executeUpdate() ).isEqualTo( 1 );
+			// A restriction on the secondary table requires collecting the IDs before deleting rows.
+			final var delete = hasDetails ? "delete Book where id = 3" : "delete Book where summary = 'Edited'";
+			observer.clear();
+			assertThat( session.createMutationQuery( delete ).executeUpdate() ).isEqualTo( 1 );
+			observer.assertQueries().filteredOn( sql -> !sql.startsWith( "select" ) ).isNotEmpty()
+					.allSatisfy( sql -> assertThat( sql ).doesNotContain( " - 10" ) );
+			assertThat( session.createNativeQuery( "select owner_id from book_tags", Integer.class )
+					.getResultList() ).isEmpty();
+			assertThat( session.createNativeQuery( "select book_isbn from book_authors", String.class )
+					.getResultList() ).isEmpty();
 			assertThat( session.find( Book.class, 3 ) ).isNull();
 		} );
 	}
@@ -251,6 +266,9 @@ class IdColumnTransformerTest {
 		@Version
 		int revision;
 
+		@Column(name = "isbn", unique = true, nullable = false)
+		String isbn;
+
 		String title;
 
 		@Column(table = "book_details")
@@ -259,6 +277,11 @@ class IdColumnTransformerTest {
 		@ElementCollection
 		@CollectionTable(name = "book_tags", joinColumns = @JoinColumn(name = "owner_id"))
 		Set<String> tags = new HashSet<>();
+
+		@ElementCollection
+		@CollectionTable(name = "book_authors",
+				joinColumns = @JoinColumn(name = "book_isbn", referencedColumnName = "isbn"))
+		Set<String> authors = new HashSet<>();
 	}
 
 	@Entity(name = "Cover")

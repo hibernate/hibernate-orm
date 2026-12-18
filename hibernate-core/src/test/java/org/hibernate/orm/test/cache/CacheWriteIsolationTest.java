@@ -3,13 +3,19 @@ package org.hibernate.orm.test.cache;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 
+import org.hibernate.Session;
+import org.hibernate.SessionEventListener;
 import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
 import org.hibernate.annotations.NaturalId;
 import org.hibernate.annotations.NaturalIdCache;
 import org.hibernate.cfg.CacheSettings;
+import org.hibernate.dialect.lock.spi.Operation;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.PermitsReadWhileWriteUncommitted;
+import org.hibernate.testing.orm.junit.PermitsWriteAfterReadStatement;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -24,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /// Writes which do not go through an entity in a stateful session
 /// must not let another transaction read or store stale or uncommitted
@@ -32,6 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SessionFactory
 @ServiceRegistry(settings = @Setting(name = CacheSettings.USE_SECOND_LEVEL_CACHE, value = "true"))
 class CacheWriteIsolationTest {
+	private static final String UPDATE = "update CachedItem set quantity = 20 where id = 1";
+
 	@BeforeEach
 	void setUp(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
@@ -62,6 +71,58 @@ class CacheWriteIsolationTest {
 			session.getTransaction().rollback();
 		} );
 		scope.inTransaction( session -> assertNull( session.find( Item.class, 2 ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14983")
+	void bulkUpdateIsReadByItsOwnTransaction(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertEquals( 1, session.createMutationQuery( UPDATE ).executeUpdate() );
+			assertEquals( 20, session.find( Item.class, 1 ).quantity );
+		} );
+		scope.inTransaction( session -> assertEquals( 20, session.find( Item.class, 1 ).quantity ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21496")
+	void bulkUpdateDoesNotCacheUncommittedState(SessionFactoryScope scope) {
+		final var cache = scope.getSessionFactory().getCache();
+		cache.evictEntityData( Item.class, 1 );
+		scope.inSession( session -> {
+			session.beginTransaction();
+			assertEquals( 1, session.createMutationQuery( UPDATE ).executeUpdate() );
+			assertEquals( 20, session.find( Item.class, 1 ).quantity );
+			assertFalse( cache.containsEntity( Item.class, 1 ) );
+			session.getTransaction().rollback();
+		} );
+		scope.inTransaction( session -> assertEquals( 10, session.find( Item.class, 1 ).quantity ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21496")
+	@RequiresDialectFeature(feature = PermitsWriteAfterReadStatement.class)
+	void bulkUpdateBlocksDelayedPut(SessionFactoryScope scope) {
+		scope.getSessionFactory().getCache().evictEntityData( Item.class, 1 );
+		scope.inTransaction( reader -> {
+			beforeCachePut( reader, () -> scope.inTransaction( writer ->
+					assertEquals( 1, writer.createMutationQuery( UPDATE ).executeUpdate() ) ) );
+			assertEquals( 10, reader.find( Item.class, 1 ).quantity );
+		} );
+		scope.inTransaction( session -> assertEquals( 20, session.find( Item.class, 1 ).quantity ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21496")
+	@RequiresDialectFeature(feature = PermitsReadWhileWriteUncommitted.class)
+	void statelessBulkUpdateHoldsRegionUntilCompletion(SessionFactoryScope scope) {
+		var concurrency = scope.getSessionFactory().getJdbcServices().getJdbcEnvironment().getTransactionConcurrency();
+		assumeTrue( concurrency.getReadGuarantees( Operation.READ ).preventsDirtyReads() );
+		scope.inStatelessTransaction( writer -> {
+			assertEquals( 1, writer.createMutationQuery( UPDATE ).executeUpdate() );
+			// the committed state is about to be replaced, so this load must not cache it
+			scope.inTransaction( reader -> assertEquals( 10, reader.find( Item.class, 1 ).quantity ) );
+		} );
+		scope.inTransaction( session -> assertEquals( 20, session.find( Item.class, 1 ).quantity ) );
 	}
 
 	@Test
@@ -106,6 +167,16 @@ class CacheWriteIsolationTest {
 			var found = session.bySimpleNaturalId( NamedItem.class ).load( "a" );
 			assertNotNull( found );
 			assertEquals( 2, found.id );
+		} );
+	}
+
+	private static void beforeCachePut(Session reader, Runnable action) {
+		// Run the competing transaction after the SQL read, just before putFromLoad().
+		reader.addEventListeners( new SessionEventListener() {
+			@Override
+			public void cachePutStart() {
+				action.run();
+			}
 		} );
 	}
 

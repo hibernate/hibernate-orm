@@ -123,9 +123,9 @@ public class CollectionCacheInvalidator
 				if ( L2CACHE_LOGGER.isTraceEnabled() ) {
 					L2CACHE_LOGGER.autoEvictingCollectionCacheByRole( collectionPersister.getRole() );
 				}
-				final var softLock = cache.lockRegion();
+				final var softLock = cache.lockRegion( session );
 				session.getActionQueue()
-						.registerCallback( (success, s) -> cache.unlockRegion( softLock ) );
+						.registerCallback( (success, s) -> cache.unlockRegion( softLock, s ) );
 			}
 		} );
 	}

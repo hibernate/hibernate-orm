@@ -224,6 +224,29 @@ tasks.withType( Test.class ).configureEach { test ->
     }
 
     // Report, without failing, the test classes which exceed the per-class time budget
+    // Rendering the HTML report is costly for a large suite.
+    // On CI it is always rendered, since a job can fail after its tests passed.
+    // Elsewhere it is rendered only when the test task failed: see the FailureReport tasks below.
+    // -Ptest.htmlReport=true always renders it, -Ptest.htmlReport=false never does.
+    def htmlReport = project.findProperty( 'test.htmlReport' )?.toString()
+    if ( htmlReport != null ) {
+        test.reports.html.required = htmlReport.toBoolean()
+    }
+    else if ( org.hibernate.orm.env.CiEnvironment.isCiEnvironment() ) {
+        test.reports.html.required = true
+    }
+    else {
+        test.reports.html.required = false
+        def failureSeen = new java.util.concurrent.atomic.AtomicBoolean()
+        test.ext.failureSeen = failureSeen
+        test.afterSuite { descriptor, result ->
+            if ( result.resultType == org.gradle.api.tasks.testing.TestResult.ResultType.FAILURE ) {
+                failureSeen.set( true )
+            }
+        }
+        test.finalizedBy( "${test.name}FailureReport" )
+    }
+
     def classBudgetSeconds = org.hibernate.orm.env.TestClassBudget.resolveBudgetSeconds(
             project.db,
             project.findProperty( org.hibernate.orm.env.TestClassBudget.BUDGET_PROPERTY )?.toString()
@@ -250,6 +273,26 @@ tasks.withType( Test.class ).configureEach { test ->
             }
             if ( descriptor.parent == null ) {
                 classBudget.report().each { line -> test.logger.warn( line ) }
+            }
+        }
+    }
+}
+
+if ( project.findProperty( 'test.htmlReport' ) == null && !org.hibernate.orm.env.CiEnvironment.isCiEnvironment() ) {
+    // One task per Test task, rendering its HTML report from the binary results when it failed,
+    // whether from a failing test or for another reason such as a crashed test worker.
+    // Registered after evaluation, by name, so that no Test task is created just for this.
+    afterEvaluate {
+        tasks.withType( Test ).names.each { testTaskName ->
+            def testTask = tasks.named( testTaskName, Test )
+            tasks.register( "${testTaskName}FailureReport", TestReport ) {
+                description = "Renders the HTML report of the '${testTaskName}' task when it had failures"
+                testResults.from( testTask.flatMap { it.binaryResultsDirectory } )
+                destinationDirectory = testTask.flatMap { it.reports.html.outputLocation }
+                onlyIf { testTask.get().ext.failureSeen.get() || testTask.get().state.failure != null }
+                doLast {
+                    logger.lifecycle( "Test report: " + destinationDirectory.file( 'index.html' ).get().asFile.toURI() )
+                }
             }
         }
     }

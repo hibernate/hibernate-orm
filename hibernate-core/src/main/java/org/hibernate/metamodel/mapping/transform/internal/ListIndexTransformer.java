@@ -1,8 +1,10 @@
-package org.hibernate.metamodel.mapping.internal;
+package org.hibernate.metamodel.mapping.transform.internal;
 
 import java.util.List;
 
-import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
+import jakarta.annotation.Nonnull;
+
+import org.hibernate.metamodel.mapping.transform.spi.SqlColumnValueTransformer;
 import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -15,9 +17,9 @@ import static org.hibernate.query.sqm.BinaryArithmeticOperator.SUBTRACT;
 
 /// The order column stores the Java list or array index plus the
 /// [base][org.hibernate.annotations.ListIndexBase] of the collection.
-public record ListIndexTransformer(int base, BasicType<Integer> type) implements SqlColumnValueTransformer {
+public record ListIndexTransformer(int base, @Nonnull BasicType<Integer> type) implements SqlColumnValueTransformer {
 	@Override
-	public Expression read(ColumnReference column) {
+	public @Nonnull Expression read(@Nonnull ColumnReference column) {
 		return new BinaryArithmeticExpression( column, SUBTRACT, baseExpression(), type );
 	}
 
@@ -27,11 +29,11 @@ public record ListIndexTransformer(int base, BasicType<Integer> type) implements
 	}
 
 	@Override
-	public Expression write(Expression value) {
+	public @Nonnull Expression write(@Nonnull Expression value) {
 		return new BinaryArithmeticExpression( value, ADD, baseExpression(), type );
 	}
 
-	private Expression baseExpression() {
+	private @Nonnull Expression baseExpression() {
 		// Subtracting a negative literal would otherwise start a SQL line comment.
 		return base < 0
 				? new SelfRenderingSqlFragmentExpression( "(" + base + ")", type )
@@ -39,7 +41,7 @@ public record ListIndexTransformer(int base, BasicType<Integer> type) implements
 	}
 
 	@Override
-	public Equality getEqualityComparison() {
+	public @Nonnull Equality getEqualityComparison() {
 		// Leave the order column bare so the database can use its index.
 		return value -> List.of( write( value ) );
 	}

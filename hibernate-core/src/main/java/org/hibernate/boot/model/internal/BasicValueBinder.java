@@ -35,7 +35,7 @@ import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Component;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Table;
-import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
+import org.hibernate.metamodel.mapping.transform.internal.SqlColumnTransformer;
 import org.hibernate.models.spi.MemberDetails;
 import org.hibernate.models.spi.ModelsContext;
 import org.hibernate.models.spi.TypeDetails;

@@ -1,6 +1,6 @@
 package org.hibernate.orm.test.sql.ast;
 
-import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
+import org.hibernate.metamodel.mapping.transform.internal.SqlColumnTransformer;
 import org.hibernate.query.sqm.BinaryArithmeticOperator;
 import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;

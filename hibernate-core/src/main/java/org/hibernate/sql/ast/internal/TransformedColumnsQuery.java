@@ -11,7 +11,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
-import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
+import org.hibernate.metamodel.mapping.transform.spi.SqlColumnValueTransformer;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.expression.AggregateFunctionExpression;

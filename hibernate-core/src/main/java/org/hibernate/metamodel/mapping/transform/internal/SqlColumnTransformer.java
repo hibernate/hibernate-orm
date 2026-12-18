@@ -1,4 +1,4 @@
-package org.hibernate.metamodel.mapping.internal;
+package org.hibernate.metamodel.mapping.transform.internal;
 
 import java.util.List;
 
@@ -8,8 +8,8 @@ import jakarta.annotation.Nullable;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
-import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
+import org.hibernate.metamodel.mapping.transform.spi.SqlColumnValueTransformer;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.NestedColumnReference;
@@ -98,7 +98,7 @@ public final class SqlColumnTransformer implements SqlColumnValueTransformer {
 	}
 
 	@Override
-	public Expression read(ColumnReference column) {
+	public @Nonnull Expression read(@Nonnull ColumnReference column) {
 		if ( readTemplate == null ) {
 			return column;
 		}
@@ -114,13 +114,13 @@ public final class SqlColumnTransformer implements SqlColumnValueTransformer {
 	}
 
 	/// A table function may compute a column using other SQL AST expressions.
-	public static SqlColumnValueTransformer forRead(Expression expression) {
+	public static @Nonnull SqlColumnValueTransformer forRead(@Nonnull Expression expression) {
 		return new ComputedColumn( expression );
 	}
 
-	private record ComputedColumn(Expression expression) implements SqlColumnValueTransformer {
+	private record ComputedColumn(@Nonnull Expression expression) implements SqlColumnValueTransformer {
 		@Override
-		public Expression read(ColumnReference column) {
+		public @Nonnull Expression read(@Nonnull ColumnReference column) {
 			return expression;
 		}
 
@@ -130,28 +130,35 @@ public final class SqlColumnTransformer implements SqlColumnValueTransformer {
 		}
 
 		@Override
-		public Expression write(Expression value) {
+		public @Nonnull Expression write(@Nonnull Expression value) {
 			return value;
 		}
 	}
 
 	/// Apply a dialect's extraction template to a SQL expression.
-	public static Expression readExpression(String template, Expression base, JdbcMapping type) {
+	public static @Nonnull Expression readExpression(
+			@Nonnull String template,
+			@Nonnull Expression base,
+			@Nonnull JdbcMapping type
+	) {
 		return new ReadExpression( template, base, type );
 	}
 
-	private record ReadExpression(String template, @Nullable Expression base, JdbcMapping type)
-			implements SelfRenderingExpression {
+	private record ReadExpression(
+			@Nonnull String template,
+			@Nullable Expression base,
+			@Nonnull JdbcMapping type
+	) implements SelfRenderingExpression {
 		@Override
-		public JdbcMappingContainer getExpressionType() {
+		public @Nonnull JdbcMappingContainer getExpressionType() {
 			return type;
 		}
 
 		@Override
 		public void renderToSql(
-				SqlAppender appender,
-				SqlAstTranslator<?> walker,
-				SessionFactoryImplementor factory
+				@Nonnull SqlAppender appender,
+				@Nonnull SqlAstTranslator<?> walker,
+				@Nonnull SessionFactoryImplementor factory
 		) {
 			// A read template is a single operand, even inside arithmetic expressions.
 			appender.append( '(' );

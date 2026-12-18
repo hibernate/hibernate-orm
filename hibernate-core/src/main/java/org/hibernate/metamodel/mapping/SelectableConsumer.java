@@ -5,6 +5,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.metamodel.mapping.internal.MutableSelectableMapping;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
 
 import java.util.function.BiConsumer;
 import java.util.function.IntFunction;

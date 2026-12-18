@@ -1,4 +1,6 @@
-package org.hibernate.metamodel.mapping;
+package org.hibernate.metamodel.mapping.transform.spi;
+
+import jakarta.annotation.Nonnull;
 
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
@@ -30,7 +32,7 @@ import static org.hibernate.SPI.Role.USE;
 public non-sealed interface SqlColumnValueTransformer extends ColumnValueTransformer {
 	/// The expression reading the value stored in the given column, which is
 	/// rendered without any transformation.
-	Expression read(ColumnReference column);
+	@Nonnull Expression read(@Nonnull ColumnReference column);
 
 	/// Can the read expression introduce JDBC parameters? When it can, Hibernate
 	/// may need to project the expression once in a derived table.
@@ -47,5 +49,5 @@ public non-sealed interface SqlColumnValueTransformer extends ColumnValueTransfo
 	/// The expression writing the given value to the column. A bound parameter
 	/// is wrapped by its JDBC type when rendered. Return the value unchanged
 	/// if no transformation is needed.
-	Expression write(Expression value);
+	@Nonnull Expression write(@Nonnull Expression value);
 }

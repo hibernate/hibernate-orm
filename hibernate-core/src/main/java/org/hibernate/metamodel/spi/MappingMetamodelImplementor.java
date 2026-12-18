@@ -60,7 +60,7 @@ public interface MappingMetamodelImplementor extends MappingMetamodel, QueryPara
 	}
 
 	/// Whether any column of the mapping model has a
-	/// [value transformer][org.hibernate.metamodel.mapping.ColumnValueTransformer].
+	/// [value transformer][org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer].
 	///
 	/// @since 8.1
 	@Incubating(since = "8.1")

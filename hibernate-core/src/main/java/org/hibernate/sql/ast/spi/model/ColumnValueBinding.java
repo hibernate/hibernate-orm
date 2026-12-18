@@ -7,7 +7,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.Internal;
 import org.hibernate.metamodel.mapping.SelectableMapping;
-import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
+import org.hibernate.metamodel.mapping.transform.spi.SqlColumnValueTransformer;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.JdbcLiteral;

@@ -4,9 +4,9 @@ import jakarta.annotation.Nonnull;
 
 import org.hibernate.dialect.temptable.spi.TemporaryTableColumnDescriptor;
 import org.hibernate.engine.jdbc.Size;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
 
 import jakarta.annotation.Nullable;
 

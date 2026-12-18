@@ -1,9 +1,12 @@
-package org.hibernate.metamodel.mapping;
+package org.hibernate.metamodel.mapping.transform.spi;
 
 import java.util.List;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
+import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
@@ -22,11 +25,11 @@ import static org.hibernate.SPI.Role.USE;
 @FunctionalInterface
 public non-sealed interface OpaqueColumnValueTransformer extends ColumnValueTransformer {
 	/// A description of the logical value for query error messages.
-	String getValueDescription();
+	@Nonnull String getValueDescription();
 
 	/// Other columns of the same table to populate when binding this value
 	/// for an insert or update.
-	default List<AdditionalWrite> getAdditionalWrites() {
+	default @Nonnull List<AdditionalWrite> getAdditionalWrites() {
 		return List.of();
 	}
 
@@ -34,8 +37,8 @@ public non-sealed interface OpaqueColumnValueTransformer extends ColumnValueTran
 	@Incubating(since = "8.1")
 	@SPI({ USE, IMPLEMENT, SUPPLY })
 	interface AdditionalWrite {
-		SelectableMapping getColumn();
+		@Nonnull SelectableMapping getColumn();
 
-		Expression write(Expression value);
+		@Nonnull Expression write(@Nonnull Expression value);
 	}
 }

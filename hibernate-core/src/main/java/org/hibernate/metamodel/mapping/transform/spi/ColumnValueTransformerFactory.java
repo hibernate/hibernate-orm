@@ -1,4 +1,6 @@
-package org.hibernate.metamodel.mapping;
+package org.hibernate.metamodel.mapping.transform.spi;
+
+import jakarta.annotation.Nonnull;
 
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
@@ -20,5 +22,5 @@ import static org.hibernate.SPI.Role.USE;
 @FunctionalInterface
 public interface ColumnValueTransformerFactory {
 	/// The transformation to use in the runtime mapping of the given factory.
-	ColumnValueTransformer forSessionFactory(SessionFactoryImplementor factory);
+	@Nonnull ColumnValueTransformer forSessionFactory(@Nonnull SessionFactoryImplementor factory);
 }

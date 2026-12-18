@@ -122,6 +122,10 @@ public class HANASqlAstTranslator<T extends JdbcOperation> extends AbstractSqlAs
 	protected void renderComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
 		// In SAP HANA, LOBs are not "comparable", so we have to use a like predicate for comparison
 		final boolean isLob = isLob( lhs.getExpressionType() );
+		if ( isLob && isLikeEqualityOperandSwapNeeded( lhs, operator, rhs ) ) {
+			renderComparison( rhs, operator, lhs );
+			return;
+		}
 		if ( operator == ComparisonOperator.DISTINCT_FROM || operator == ComparisonOperator.NOT_DISTINCT_FROM ) {
 			if ( isLob ) {
 				switch ( operator ) {

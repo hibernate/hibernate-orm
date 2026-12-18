@@ -659,6 +659,41 @@ matters there after the sleep is gone. This is the case for alternative C
 in the truncation proposal (skip empty tables, touch only the foreign keys
 involved).
 
+=== Experiment: truncate only tables that hold rows
+
+Requested by Steve on 2026-12-18 as a CI experiment. Alternative C of the
+truncation proposal is not accepted; this is to see how it behaves.
+
+Change, in `SchemaTruncatorImpl` and `GenerationTargetToDatabase`:
+
+* Before truncating, each mapped table is probed with `select 1 from <table>`
+  limited to one row. Tables with no rows are not truncated.
+* A table is always truncated if it has init commands (generator tables) or
+  an identity column, since truncation has other effects there.
+* Only foreign keys whose own or referenced table is truncated are disabled
+  and re-enabled.
+* Sequences and generators are reset for every mapped table, as before.
+* Applies only with `TruncateMode.PER_TABLE` and a single database target.
+  Multi-table truncation (PostgreSQL) is unchanged, because the single
+  statement must name every referencing table.
+* If the probe fails, the table is truncated.
+
+Local results, Oracle Free 23.26, one fork, sleep already removed:
+
+[cols="2,1,1",options="header"]
+|===
+|Class |Before |After
+
+|`ASTParserLoadingTest` |30.6s |11.0s
+|`BulkManipulationTest` |not measured |10.6s
+|`DeferredCollectionSetterTest` |not measured |39.6s
+|===
+
+`ASTParserLoadingTest` issued 118 `truncate table` statements instead of
+5,250, and 5,250 probes. The `schemamanager` tests pass on Oracle. On H2
+the truncation, schema manager, `hql`, `id` and `idgen` tests pass, and
+`formatChecks` passes. No full suite run locally; CI is the test.
+
 [[ci-variance]]
 == CI duration variance: runner instance type
 

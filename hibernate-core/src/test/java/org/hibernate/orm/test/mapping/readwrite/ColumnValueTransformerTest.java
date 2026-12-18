@@ -273,7 +273,7 @@ public class ColumnValueTransformerTest {
 		@Override
 		public void bind(Offset annotation, MetadataBuildingContext context, PersistentClass entity, Property property) {
 			for ( var column : property.getValue().getColumns() ) {
-				column.setValueTransformerFactory( new OffsetTransformer() );
+				column.setValueTransformer( new OffsetTransformer() );
 			}
 		}
 	}

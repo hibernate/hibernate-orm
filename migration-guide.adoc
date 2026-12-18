@@ -60,6 +60,8 @@ This section describes changes to contracts (classes, interfaces, methods, etc.)
 `SelectableMapping.getWriteExpression()` and the `Selectable.getWriteExpr()` overloads have been removed.
 `Column.getReadExpr()` and `AbstractEntityPersister.getDiscriminatorColumnReaders()` have also been removed.
 At boot time, `Selectable.getCustomReadExpression()` and `Selectable.getCustomWriteExpression()` return the configured SQL templates, if any.
+Use `Column.setValueTransformer()` to supply a transformer shared by all session factories built from the mapping.
+Use `Column.setValueTransformerFactory()` when the transformer depends on the session factory.
 At runtime, `SelectableMapping.getValueTransformer()` exposes the column transformation.
 
 In a custom entity persister, check `isFormula()` on the discriminator mapping, if present, in place of `AbstractEntityPersister.isDiscriminatorFormula()`.
@@ -74,7 +76,9 @@ Use `getQualifier()` and `getColumnExpression()` to inspect the reference.
 To render a read, pass the reference to the SQL AST translator using `column.accept(translator)`.
 The translator calls `SqlColumnValueTransformer.read()` with the untransformed column.
 
-`SqlColumnValueTransformer.write()` receives the SQL AST expression being assigned.
+`SqlColumnValueTransformer.write()` receives the SQL AST expression being assigned, including in bulk DML.
+`OpaqueColumnValueTransformer.getAdditionalWrites()` specifies extra columns to bind during entity inserts and updates, for example, blind indexes for encrypted attributes.
+Hibernate rejects bulk assignments to opaque attributes.
 
 The SQL AST translator applies `JdbcType.appendWriteExpression()` when it renders each JDBC parameter.
 `ColumnWriteFragment` and its walker and translator methods have been removed.
@@ -83,7 +87,9 @@ Use `getSelectableMapping()` and `getParameters()` on the binding to access the 
 Use `isNull()` to recognize a null restriction.
 `ColumnValueBindingBuilder.createValueBinding()` now passes each `ColumnValueParameter` to its consumer individually.
 Use `parameters::add` in place of the removed `ColumnValueParameterList.apply()` method.
-Dialect implementations of `AggregateWriteExpressionRenderer` now receive the transformed component value from `AggregateColumnWriteExpression.getValueExpression()`.
+For a complete aggregate, `EmbeddableMappingType.createAggregateWriteExpression()` builds the SQL AST expression from the JDBC values in selectable order.
+Hibernate applies any `@ColumnTransformer` write expression to the result, including when a dialect constructs a `STRUCT` from several parameters.
+For a partial update, dialect implementations of `AggregateWriteExpressionRenderer` now receive the transformed component value from `AggregateColumnWriteExpression.getValueExpression()`.
 
 [[sqm-pagination-outcome]]
 === Pagination in custom SQM query plans

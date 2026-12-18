@@ -746,15 +746,17 @@ public sealed class Column
 	@Override
 	@Incubating(since = "8.1")
 	public @Nullable ColumnValueTransformerFactory getValueTransformerFactory() {
-		if ( valueTransformerFactory == null && ( hasCustomRead() || customWrite != null )
-				// An aggregate constructor may bind several component parameters.
-				&& assignmentExpression == null && !(this instanceof AggregateColumn) ) {
+		if ( valueTransformerFactory == null && ( hasCustomRead() || customWrite != null ) ) {
 			return this::sqlTransformer;
 		}
 		return valueTransformerFactory;
 	}
 
 	private ColumnValueTransformer sqlTransformer(SessionFactoryImplementor factory) {
+		// A dialect may have already qualified the read expression with the table placeholder.
+		if ( hasCustomRead() && customRead.contains( Template.TEMPLATE ) ) {
+			return new SqlColumnTransformer( customRead, customWrite );
+		}
 		final var dialect = factory.getJdbcServices().getDialect();
 		return new SqlColumnTransformer(
 				getQuotedName( dialect ),
@@ -763,11 +765,21 @@ public sealed class Column
 		);
 	}
 
-	/// Supply a [ColumnValueTransformer] directly or a factory for one.
+	/// Supply a transformer shared by all session factories built from this mapping.
 	///
+	/// @see #setValueTransformerFactory
 	/// @since 8.1
 	@Incubating(since = "8.1")
-	public void setValueTransformerFactory(ColumnValueTransformerFactory valueTransformerFactory) {
+	public void setValueTransformer(@Nullable ColumnValueTransformer transformer) {
+		setValueTransformerFactory( transformer == null ? null : factory -> transformer );
+	}
+
+	/// Supply a factory that resolves the transformer for each session factory.
+	///
+	/// @see #setValueTransformer
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	public void setValueTransformerFactory(@Nullable ColumnValueTransformerFactory valueTransformerFactory) {
 		this.valueTransformerFactory = valueTransformerFactory;
 	}
 

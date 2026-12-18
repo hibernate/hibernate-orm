@@ -2,7 +2,6 @@ package org.hibernate.query.sqm.mutation.internal.temptable;
 
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
-import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.dialect.temptable.internal.TemporaryTable;
 import org.hibernate.dialect.temptable.internal.TemporaryTableColumn;
@@ -18,10 +17,8 @@ import org.hibernate.id.insert.Binder;
 import org.hibernate.id.insert.InsertGeneratedIdentifierDelegate;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.metamodel.mapping.BasicEntityIdentifierMapping;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
-import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.SortDirection;
@@ -178,7 +175,7 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 								entityTableReference.getIdentificationVariable(),
 								column.getColumnName(),
 								false,
-								forStaging( column.getValueTransformer() ),
+								column.getValueTransformer(),
 								column.getJdbcMapping()
 						) );
 					}
@@ -907,53 +904,8 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 					// Copy the stored values directly.
 					insertStatement.addTargetColumnReference( columnReference.withoutValueTransformer() );
 					selectClause.addSqlSelection( new SqlSelectionImpl( stagedValue ) );
-					// Compute additional assignments from the staged value.
-					if ( !(columnReference.getValueTransformer() instanceof SqlColumnValueTransformer transformer) ) {
-						continue;
-					}
-					for ( var write : transformer.getAdditionalWrites() ) {
-						insertStatement.addTargetColumnReference(
-								new ColumnReference( columnReference.getQualifier(), write.getColumn() )
-						);
-						selectClause.addSqlSelection( new SqlSelectionImpl( write.write( transformer.read( stagedValue ) ) ) );
-					}
 				}
 			}
-		}
-	}
-
-	/// Additional columns belong to the target table, not the staging table.
-	private static @Nullable ColumnValueTransformer forStaging(@Nullable ColumnValueTransformer transformer) {
-		return transformer instanceof SqlColumnValueTransformer sql && !sql.getAdditionalWrites().isEmpty()
-				? new StagingTransformer( sql )
-				: transformer;
-	}
-
-	private record StagingTransformer(@Nonnull SqlColumnValueTransformer transformer)
-			implements SqlColumnValueTransformer {
-		@Override
-		public boolean hasParameterizedRead() {
-			return transformer.hasParameterizedRead();
-		}
-
-		@Override
-		public @Nonnull Expression read(@Nonnull ColumnReference column) {
-			return transformer.read( column );
-		}
-
-		@Override
-		public boolean hasWriteTransformation() {
-			return transformer.hasWriteTransformation();
-		}
-
-		@Override
-		public @Nonnull Expression write(@Nonnull Expression value) {
-			return transformer.write( value );
-		}
-
-		@Override
-		public @Nonnull Expression write(@Nonnull Expression value, ColumnReference rowIdentifier) {
-			return transformer.write( value, rowIdentifier );
 		}
 	}
 

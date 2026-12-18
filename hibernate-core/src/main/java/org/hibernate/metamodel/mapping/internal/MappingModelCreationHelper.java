@@ -251,7 +251,7 @@ public class MappingModelCreationHelper {
 				attrColumnName,
 				selectablePath,
 				isAttrFormula,
-				SelectableMappingImpl.valueTransformer( value.getSelectables().get( 0 ), factory ),
+				value.getSelectables().get( 0 ).getValueTransformer( factory ),
 				length,
 				arrayLength,
 				precision,

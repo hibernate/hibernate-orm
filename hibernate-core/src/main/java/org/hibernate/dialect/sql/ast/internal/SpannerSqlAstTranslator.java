@@ -45,10 +45,8 @@ import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
-import org.hibernate.sql.ast.spi.model.LogicalTableUpdate;
 import org.hibernate.sql.ast.spi.model.OptionalTableUpdate;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
-import org.hibernate.sql.ast.spi.model.TableUpdateStandard;
 import org.hibernate.sql.spi.mutation.jdbc.DeleteOrUpsertOperation;
 import org.hibernate.sql.spi.mutation.jdbc.UpsertOperation;
 
@@ -218,78 +216,9 @@ public class SpannerSqlAstTranslator<T extends JdbcOperation> extends AbstractSq
 	}
 
 	@Override
-	protected void renderStandardTableUpdate(TableUpdateStandard tableUpdate) {
-		visitSpannerTableUpdate( tableUpdate );
-		if ( tableUpdate.getWhereFragment() != null ) {
-			appendSql( " and (" );
-			appendSql( tableUpdate.getWhereFragment() );
-			appendSql( ")" );
-		}
-	}
-
-	@Override
-	protected void renderOptionalTableUpdate(OptionalTableUpdate tableUpdate) {
-		visitSpannerTableUpdate( tableUpdate );
-	}
-
-	/**
-	 * Spanner requires table aliasing in UPDATE statements to disambiguate table and column names
-	 * if they are identical (e.g., table 'Discount' and column 'discount').
-	 * This method overrides standard Hibernate rendering to inject generated aliases.
-	 */
-	private void visitSpannerTableUpdate(LogicalTableUpdate<? extends MutationOperation> tableUpdate) {
-		applySqlComment( tableUpdate.getMutationComment() );
-		final String stem = SqlAliasStemHelper.INSTANCE.generateStemFromEntityName( tableUpdate.getMutatingTable().getTableName() );
-		final String alias = stem + "1_0";
-
-		appendSql( "update " );
-		appendSql( tableUpdate.getMutatingTable().getTableName() );
-		appendSql( " " + alias );
-		registerAffectedTable( tableUpdate.getMutatingTable().getTableName() );
-
-		withClause( Clause.SET, () -> {
-			appendSql( " set" );
-			tableUpdate.forEachValueBinding( (columnPosition, columnValueBinding) -> {
-				if ( columnPosition == 0 ) {
-					appendSql( " " );
-				}
-				else {
-					appendSql( "," );
-				}
-				appendSql( alias + "." );
-				appendSql( columnValueBinding.getColumnReference().getColumnExpression() );
-				appendSql( "=" );
-				renderDirectColumnValue( columnValueBinding.getValueExpression() );
-			} );
-		} );
-
-		withClause( Clause.WHERE, () -> {
-			appendSql( " where" );
-			tableUpdate.forEachKeyBinding( (position, columnValueBinding) -> {
-				if ( position == 0 ) {
-					appendSql( " " );
-				}
-				else {
-					appendSql( " and " );
-				}
-				appendSql( alias + "." );
-				appendSql( columnValueBinding.getColumnReference().getColumnExpression() );
-				appendSql( "=" );
-				columnValueBinding.getValueExpression().accept( this );
-			} );
-
-			if ( tableUpdate.getNumberOfOptimisticLockBindings() > 0 ) {
-				tableUpdate.forEachOptimisticLockBinding( (position, columnValueBinding) -> {
-					appendSql( " and " );
-					if ( renderTenantRestriction( columnValueBinding, alias ) ) {
-						return;
-					}
-					appendSql( alias + "." );
-					appendSql( columnValueBinding.getColumnReference().getColumnExpression() );
-					renderRestrictionValue( columnValueBinding );
-				} );
-			}
-		} );
+	protected String getTableUpdateAlias(String tableName) {
+		// Spanner requires an alias to disambiguate a column with the same name as its table.
+		return SqlAliasStemHelper.INSTANCE.generateStemFromEntityName( tableName ) + "1_0";
 	}
 
 	@Override

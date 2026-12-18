@@ -3,6 +3,7 @@ package org.hibernate.orm.test.records;
 
 import java.util.List;
 
+import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.Struct;
 import org.hibernate.dialect.DB2Dialect;
 
@@ -10,6 +11,7 @@ import org.hibernate.testing.jdbc.SharedDriverManagerTypeCacheClearingIntegrator
 import org.hibernate.testing.orm.junit.BootstrapServiceRegistry;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -22,6 +24,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Tuple;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -31,8 +34,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 		integrators = SharedDriverManagerTypeCacheClearingIntegrator.class
 )
 @DomainModel(annotatedClasses = RecordStructEmbeddableTest.RecordStructHolder.class)
-@SessionFactory
-@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsUserDefinedTypes.class )
+@SessionFactory(useCollectingStatementObserver = true)
+@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsStructAggregate.class)
 public class RecordStructEmbeddableTest {
 
 	@BeforeEach
@@ -49,11 +52,15 @@ public class RecordStructEmbeddableTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
 	public void testUpdate(SessionFactoryScope scope) {
+		final var observer = scope.getCollectingStatementObserver();
 		scope.inTransaction( entityManager -> {
-			RecordStructHolder RecordStructHolder = entityManager.find( RecordStructHolder.class, 1L );
-			RecordStructHolder.setThePoint( Point.createAggregate2() );
+			final var holder = entityManager.find( RecordStructHolder.class, 1L );
+			observer.clear();
+			holder.setThePoint( Point.createAggregate2() );
 			entityManager.flush();
+			assertThat( observer.getSqlQueries().get( 0 ) ).containsOnlyOnce( "/* write point */" );
 			entityManager.clear();
 			assertStructEquals(
 					Point.createAggregate2(),
@@ -216,6 +223,7 @@ public class RecordStructEmbeddableTest {
 		@Id
 		private Long id;
 		@Struct(name = "my_point_type")
+		@ColumnTransformer(write = "/* write point */ ?")
 		private Point thePoint;
 
 		public RecordStructHolder() {

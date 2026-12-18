@@ -30,7 +30,6 @@ import org.hibernate.dialect.aggregate.internal.AggregateColumnDescriptorAdapter
 import org.hibernate.dialect.aggregate.spi.AggregateAuxiliaryObjectRequest;
 import org.hibernate.dialect.aggregate.spi.AggregateComponentAssignmentRequest;
 import org.hibernate.dialect.aggregate.spi.AggregateComponentReadRequest;
-import org.hibernate.dialect.aggregate.spi.AggregateCustomWriteRequest;
 import org.hibernate.dialect.aggregate.spi.AggregateSqlAuxiliaryObject;
 import org.hibernate.dialect.aggregate.spi.AggregateUserDefinedArrayType;
 import org.hibernate.metamodel.internal.EmbeddableHelper;
@@ -119,24 +118,19 @@ public class AggregateComponentSecondPass implements SecondPass {
 		final String aggregateAssignmentExpression =
 				aggregateColumn.getAggregateAssignmentExpressionTemplate( dialect )
 						.replace( Template.TEMPLATE + ".", "" );
-		final Namespace auxiliaryNamespace = database.getDefaultNamespace();
-		final var aggregateDescriptor = AggregateColumnDescriptorAdapter.aggregate(
-				aggregateColumn,
-				auxiliaryNamespace
-		);
-		final var componentDescriptors = AggregateColumnDescriptorAdapter.descriptors(
-				aggregatedColumns,
-				auxiliaryNamespace
-		);
-		final boolean legacyXmlFormat = context.getBuildingOptions().isXmlFormatMapperLegacyFormatEnabled();
 		if ( addAuxiliaryObjects ) {
+			final var auxiliaryNamespace = database.getDefaultNamespace();
+			final var aggregateDescriptor = AggregateColumnDescriptorAdapter.aggregate(
+					aggregateColumn,
+					auxiliaryNamespace
+			);
 			for ( var auxiliary : aggregateSupport.aggregateAuxiliaryObjects(
 					new AggregateAuxiliaryObjectRequest(
 							aggregateReadExpression,
 							aggregateDescriptor,
-							componentDescriptors,
+							aggregateDescriptor.components(),
 							typeConfiguration,
-							legacyXmlFormat
+							context.getBuildingOptions().isXmlFormatMapperLegacyFormatEnabled()
 					) ) ) {
 				if ( auxiliary instanceof AggregateSqlAuxiliaryObject sqlObject ) {
 					database.addAuxiliaryDatabaseObject( new NamedAuxiliaryDatabaseObject(
@@ -161,16 +155,8 @@ public class AggregateComponentSecondPass implements SecondPass {
 				}
 			}
 		}
-		// Hook for the dialect for allowing to flush the whole aggregate
-		aggregateColumn.setCustomWrite(
-				aggregateSupport.aggregateCustomWriteExpression( new AggregateCustomWriteRequest(
-						aggregateDescriptor,
-						componentDescriptors,
-						typeConfiguration
-				) )
-		);
 
-		// The following determines the custom read/write expression and write expression for aggregatedColumns
+		// Read and assign each component through its containing aggregate.
 		for ( var subColumn : aggregatedColumns ) {
 			final String selectableExpression = subColumn.getText( dialect );
 			final String customReadExpression;

@@ -101,15 +101,15 @@ public class ColumnValueBinding {
 		return selectableMapping.isUpdateable();
 	}
 
-	/// Apply the write transformation to a parameter being assigned to the column.
+	/// Apply the write transformation to the value being assigned to the column.
 	/// A merge can reuse a key restriction for its insert, while the restriction
 	/// itself must still bind the logical value.
 	@Internal
 	public ColumnValueBinding forAssignment() {
-		if ( valueExpression instanceof ColumnValueParameter parameter
+		if ( !parameters.isEmpty()
 				&& selectableMapping.getValueTransformer() instanceof SqlColumnValueTransformer transformer ) {
-			final var value = transformer.write( parameter );
-			if ( value != parameter ) {
+			final var value = transformer.write( valueExpression );
+			if ( value != valueExpression ) {
 				return new ColumnValueBinding(
 						columnReference,
 						selectableMapping,

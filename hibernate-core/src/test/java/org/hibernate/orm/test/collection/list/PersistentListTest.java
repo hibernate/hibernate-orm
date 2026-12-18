@@ -16,6 +16,7 @@ import org.hibernate.sql.ComparisonRestriction;
 import org.hibernate.sql.SimpleSelect;
 
 import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -46,6 +47,26 @@ public class PersistentListTest {
 		final PersistentClass orderBinding = modelScope.getEntityBinding( Order.class );
 		final List lineItemsMapping = (List) orderBinding.getProperty( "lineItems" ).getValue();
 		assertThat( lineItemsMapping.getBaseIndex() ).isEqualTo( 1 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void resettingIndexBasePreservesExplicitTransformer(DomainModelScope modelScope, SessionFactoryScope scope) {
+		final var owner = modelScope.getEntityBinding( ListOwner.class );
+		final var children = (List) owner.getProperty( "children" ).getValue();
+		final var list = children.copy();
+		final var column = list.getIndex().getColumns().get( 0 );
+		final var factory = scope.getSessionFactory();
+		final var transformer = column.getValueTransformer( factory );
+		assertThat( transformer ).isNotNull();
+
+		list.setBaseIndex( 0 );
+		assertThat( column.getValueTransformer( factory ) ).isNull();
+
+		list.setBaseIndex( 1 );
+		column.setValueTransformer( transformer );
+		list.setBaseIndex( 0 );
+		assertThat( column.getValueTransformer( factory ) ).isSameAs( transformer );
 	}
 
 	@Test

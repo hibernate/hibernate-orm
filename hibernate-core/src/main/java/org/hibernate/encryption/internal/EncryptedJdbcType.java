@@ -1,4 +1,4 @@
-package org.hibernate.sql.ast.internal.encryption;
+package org.hibernate.encryption.internal;
 
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
@@ -9,7 +9,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.dialect.Dialect;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Binding;
+import org.hibernate.encryption.internal.EncryptionKeys.Binding;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.type.descriptor.ValueBinder;
@@ -27,8 +27,8 @@ import static org.hibernate.type.SqlTypes.VARCHAR;
 /// The ciphertext is read and written as binary data of the given storage type.
 /// Binders resolve the attribute's keys in the session executing the statement.
 final class EncryptedJdbcType implements JdbcType {
-	private final EncryptionMapping mapping;
-	private final BasicType<byte[]> storage;
+	private final @Nonnull EncryptionMapping mapping;
+	private final @Nonnull BasicType<byte[]> storage;
 	private final boolean emptyIsNull;
 
 	EncryptedJdbcType(
@@ -75,11 +75,12 @@ final class EncryptedJdbcType implements JdbcType {
 	}
 
 	@Override
-	public <T> JdbcLiteralFormatter<T> getJdbcLiteralFormatter(JavaType<T> type) {
+	@Nullable
+	public <T> JdbcLiteralFormatter<T> getJdbcLiteralFormatter(@Nonnull JavaType<T> type) {
 		return null;
 	}
 
-	private byte[] bytes(Object value) {
+	private @Nullable byte[] bytes(@Nullable Object value) {
 		if ( value == null ) {
 			return null;
 		}
@@ -87,7 +88,7 @@ final class EncryptedJdbcType implements JdbcType {
 		return emptyIsNull && bytes.length == 0 ? null : bytes;
 	}
 
-	private Object decrypt(byte[] stored, WrapperOptions options) {
+	private @Nullable Object decrypt(@Nullable byte[] stored, @Nonnull WrapperOptions options) {
 		if ( stored == null ) {
 			return null;
 		}
@@ -97,24 +98,31 @@ final class EncryptedJdbcType implements JdbcType {
 	}
 
 	@Override
-	public <T> ValueExtractor<T> getExtractor(JavaType<T> type) {
+	@Nonnull
+	public <T> ValueExtractor<T> getExtractor(@Nonnull JavaType<T> type) {
 		final var extractor = storage.getJdbcValueExtractor();
 		return new ValueExtractor<>() {
 			@Override
-			public T extract(@Nonnull ResultSet rs, int index, @Nonnull WrapperOptions options)
+			public @Nullable T extract(@Nonnull ResultSet rs, int index, @Nonnull WrapperOptions options)
 					throws SQLException {
 				return type.cast( decrypt( extractor.extract( rs, index, options ), options ) );
 			}
 
 			@Override
-			public T extract(@Nonnull CallableStatement statement, int index, @Nonnull WrapperOptions options)
-					throws SQLException {
+			public @Nullable T extract(
+					@Nonnull CallableStatement statement,
+					int index,
+					@Nonnull WrapperOptions options
+			) throws SQLException {
 				return type.cast( decrypt( extractor.extract( statement, index, options ), options ) );
 			}
 
 			@Override
-			public T extract(@Nonnull CallableStatement statement, @Nonnull String name, @Nonnull WrapperOptions options)
-					throws SQLException {
+			public @Nullable T extract(
+					@Nonnull CallableStatement statement,
+					@Nonnull String name,
+					@Nonnull WrapperOptions options
+			) throws SQLException {
 				return type.cast( decrypt( extractor.extract( statement, name, options ), options ) );
 			}
 		};
@@ -122,33 +130,40 @@ final class EncryptedJdbcType implements JdbcType {
 
 	@Override
 	@Nonnull
-	public <T> ValueBinder<T> getBinder(JavaType<T> type) {
+	public <T> ValueBinder<T> getBinder(@Nonnull JavaType<T> type) {
 		return new Binder<>( Binding.CIPHERTEXT, storage.getJdbcValueBinder() );
 	}
 
 	@Nonnull
-	ValueBinder<Object> getIndexBinder(@Nonnull  BasicType<byte[]> binaryType, @Nonnull Binding binding) {
+	ValueBinder<Object> getIndexBinder(@Nonnull BasicType<byte[]> binaryType, @Nonnull Binding binding) {
 		return new Binder<>( binding, binaryType.getJdbcValueBinder() );
 	}
 
 	private final class Binder<T> implements ValueBinder<T> {
-		private final Binding binding;
-		private final ValueBinder<byte[]> binder;
+		private final @Nonnull Binding binding;
+		private final @Nonnull ValueBinder<byte[]> binder;
 
 		private Binder(@Nonnull Binding binding, @Nonnull ValueBinder<byte[]> binder) {
 			this.binding = binding;
 			this.binder = binder;
 		}
 
-		private byte[] transform(@Nonnull PreparedStatement statement, T value, @Nonnull WrapperOptions options)
-				throws SQLException {
+		private @Nullable byte[] transform(
+				@Nonnull PreparedStatement statement,
+				@Nullable T value,
+				@Nonnull WrapperOptions options
+		) throws SQLException {
 			return EncryptionKeys.operations( options.getSession(), mapping )
 					.transform( binding, bytes( value ), statement );
 		}
 
 		@Override
-		public void bind(@Nonnull PreparedStatement statement, T value, int position, @Nonnull WrapperOptions options)
-				throws SQLException {
+		public void bind(
+				@Nonnull PreparedStatement statement,
+				@Nullable T value,
+				int position,
+				@Nonnull WrapperOptions options
+		) throws SQLException {
 			bind( statement, value, position, options, ParameterContext.OTHER );
 		}
 
@@ -164,8 +179,12 @@ final class EncryptedJdbcType implements JdbcType {
 		}
 
 		@Override
-		public void bind(@Nonnull CallableStatement statement, T value, @Nonnull String name, @Nonnull WrapperOptions options)
-				throws SQLException {
+		public void bind(
+				@Nonnull CallableStatement statement,
+				@Nullable T value,
+				@Nonnull String name,
+				@Nonnull WrapperOptions options
+		) throws SQLException {
 			binder.bind( statement, transform( statement, value, options ), name, options );
 		}
 	}

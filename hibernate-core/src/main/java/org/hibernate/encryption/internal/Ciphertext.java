@@ -11,6 +11,9 @@ import javax.crypto.Mac;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Internal;
 import org.hibernate.exception.EncryptedValueException;
@@ -31,14 +34,14 @@ public final class Ciphertext {
 	// Column sizing runs at native image build time. Only encryption needs the generator.
 	@Internal
 	public static final class Holder {
-		private static final SecureRandom RANDOM = new SecureRandom();
+		private static final @Nonnull SecureRandom RANDOM = new SecureRandom();
 
 		private Holder() {
 		}
 	}
 
 	/// The two header bytes as hexadecimal digits for key rotation predicates.
-	public static String header(int keyVersion) {
+	public static @Nonnull String header(int keyVersion) {
 		final var hex = HexFormat.of();
 		return hex.toHexDigits( (byte) FORMAT_VERSION ) + hex.toHexDigits( (byte) keyVersion );
 	}
@@ -48,7 +51,12 @@ public final class Ciphertext {
 		return OFFSET + ( plaintextLength / BLOCK_SIZE + 1 ) * BLOCK_SIZE + TAG_SIZE;
 	}
 
-	static byte[] encrypt(byte[] value, byte[] key, byte[] macKey, int version) {
+	static @Nullable byte[] encrypt(
+			@Nullable byte[] value,
+			@Nonnull byte[] key,
+			@Nonnull byte[] macKey,
+			int version
+	) {
 		if ( value == null ) {
 			return null;
 		}
@@ -71,11 +79,16 @@ public final class Ciphertext {
 		}
 	}
 
-	static boolean hasVersion(byte[] stored, int version) {
+	static boolean hasVersion(@Nonnull byte[] stored, int version) {
 		return stored.length >= HEADER_SIZE && stored[0] == FORMAT_VERSION && stored[1] == (byte) version;
 	}
 
-	static byte[] decrypt(byte[] stored, byte[] key, byte[] macKey, int version) {
+	static @Nullable byte[] decrypt(
+			@Nullable byte[] stored,
+			@Nonnull byte[] key,
+			@Nonnull byte[] macKey,
+			int version
+	) {
 		if ( stored == null ) {
 			return null;
 		}
@@ -98,13 +111,14 @@ public final class Ciphertext {
 		}
 	}
 
-	private static Cipher cipher(int mode, byte[] key, byte[] iv) throws GeneralSecurityException {
+	private static @Nonnull Cipher cipher(int mode, @Nonnull byte[] key, @Nonnull byte[] iv)
+			throws GeneralSecurityException {
 		final var cipher = Cipher.getInstance( "AES/CBC/PKCS5Padding" );
 		cipher.init( mode, new SecretKeySpec( key, "AES" ), new IvParameterSpec( iv ) );
 		return cipher;
 	}
 
-	static byte[] hmac(byte[] value, byte[] key) {
+	static @Nullable byte[] hmac(@Nullable byte[] value, @Nonnull byte[] key) {
 		try {
 			return value == null ? null : mac( key ).doFinal( value );
 		}
@@ -113,7 +127,7 @@ public final class Ciphertext {
 		}
 	}
 
-	private static Mac mac(byte[] key) throws GeneralSecurityException {
+	private static @Nonnull Mac mac(@Nonnull byte[] key) throws GeneralSecurityException {
 		final var mac = Mac.getInstance( "HmacSHA256" );
 		mac.init( new SecretKeySpec( key, "HmacSHA256" ) );
 		return mac;

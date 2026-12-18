@@ -21,15 +21,15 @@ import org.hibernate.dialect.schema.spi.ExistenceCheckPlacement;
 import org.hibernate.dialect.schema.spi.IndexColumn;
 import org.hibernate.dialect.schema.spi.IndexDdlRequest;
 import org.hibernate.dialect.schema.spi.IndexNameQualification;
+import org.hibernate.encryption.internal.EncryptionMapping;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.mapping.UniqueKey;
-import org.hibernate.sql.ast.internal.encryption.EncryptionMapping;
 import org.hibernate.tool.schema.spi.SchemaManagementException;
 
 import static java.util.stream.Collectors.joining;
-import static org.hibernate.sql.ast.internal.encryption.EncryptionMapping.isUniqueIndex;
-import static org.hibernate.sql.ast.internal.encryption.EncryptionMapping.temporaryColumn;
+import static org.hibernate.encryption.internal.EncryptionMapping.isUniqueIndex;
+import static org.hibernate.encryption.internal.EncryptionMapping.temporaryColumn;
 
 /// Temporary copies of unique blind indexes. These are migration objects,
 /// never part of normal schema creation, validation, or history mappings.

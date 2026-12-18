@@ -1,4 +1,4 @@
-package org.hibernate.sql.ast.internal.encryption;
+package org.hibernate.encryption.internal;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -7,12 +7,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
 import org.hibernate.boot.Metadata;
-import org.hibernate.encryption.internal.KeySource;
-import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer.Equality;
@@ -25,12 +24,12 @@ public final class EncryptionPlan implements Extension {
 	record Attribute(
 			int slot,
 			boolean tenantSpecific,
-			String context,
+			@Nonnull String context,
 			@Nullable Equality equality,
-			List<AdditionalWrite> additionalWrites
+			@Nonnull List<AdditionalWrite> additionalWrites
 	) implements OpaqueColumnValueTransformer {
 		@Override
-		public String getValueDescription() {
+		public @Nonnull String getValueDescription() {
 			return "encrypted attribute '" + context + "'";
 		}
 
@@ -40,23 +39,23 @@ public final class EncryptionPlan implements Extension {
 		}
 
 		@Override
-		public List<AdditionalWrite> getAdditionalWrites() {
+		public @Nonnull List<AdditionalWrite> getAdditionalWrites() {
 			return additionalWrites;
 		}
 	}
 
-	final KeyVersions versions;
+	final @Nonnull KeyVersions versions;
 	final boolean separateSchemas;
-	final List<String> sharedContexts;
-	final List<String> tenantContexts;
-	private final Map<EncryptionMapping, Attribute> attributes;
-	private final Set<String> tenantEntities;
-	private final Set<String> tenantSuperclasses;
+	final @Nonnull List<String> sharedContexts;
+	final @Nonnull List<String> tenantContexts;
+	private final @Nonnull Map<EncryptionMapping, Attribute> attributes;
+	private final @Nonnull Set<String> tenantEntities;
+	private final @Nonnull Set<String> tenantSuperclasses;
 
 	public EncryptionPlan(
-			Metadata metadata,
-			SessionFactoryImplementor factory,
-			Set<EncryptionMapping> mappings
+			@Nonnull Metadata metadata,
+			@Nonnull SessionFactoryImplementor factory,
+			@Nonnull Set<EncryptionMapping> mappings
 	) {
 		versions = factory.getServiceRegistry().requireService( KeySource.class ).versions();
 		final var dialect = factory.getJdbcServices().getDialect();
@@ -99,12 +98,12 @@ public final class EncryptionPlan implements Extension {
 		this.tenantSuperclasses = Set.copyOf( tenantSuperclasses );
 	}
 
-	Attribute attribute(EncryptionMapping mapping) {
+	@Nonnull Attribute attribute(@Nonnull EncryptionMapping mapping) {
 		return attributes.get( mapping );
 	}
 
 	/// Can this mutation affect tenant-specific encrypted attributes?
-	public boolean requiresTenantValidation(String entityName, boolean polymorphic) {
+	public boolean requiresTenantValidation(@Nonnull String entityName, boolean polymorphic) {
 		return tenantEntities.contains( entityName ) || polymorphic && tenantSuperclasses.contains( entityName );
 	}
 }

@@ -1,4 +1,4 @@
-package org.hibernate.sql.ast.internal.encryption;
+package org.hibernate.encryption.internal;
 
 import java.util.List;
 
@@ -20,20 +20,20 @@ import org.hibernate.type.BasicType;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 
-import static org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Binding.CURRENT_INDEX;
-import static org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Binding.NEXT_INDEX;
-import static org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Binding.WRITE_INDEX;
+import static org.hibernate.encryption.internal.EncryptionKeys.Binding.CURRENT_INDEX;
+import static org.hibernate.encryption.internal.EncryptionKeys.Binding.NEXT_INDEX;
+import static org.hibernate.encryption.internal.EncryptionKeys.Binding.WRITE_INDEX;
 
 /// Boot mapping of an encrypted column. Each session factory resolves its own
 /// [EncryptionPlan.Attribute] with the blind indexes needed for reads and writes.
 public final class EncryptionMapping implements ColumnValueTransformerFactory {
-	private final String entityName;
-	private final String context;
+	private final @Nonnull String entityName;
+	private final @Nonnull String context;
 	private final boolean binary;
 
 	private final @Nullable Column indexColumn;
 
-	private final EncryptedJdbcType jdbcType;
+	private final @Nonnull EncryptedJdbcType jdbcType;
 
 	/// @param binary whether the plaintext is binary, rather than character, data
 	/// @param context the encryption context of the attribute
@@ -54,21 +54,21 @@ public final class EncryptionMapping implements ColumnValueTransformerFactory {
 		jdbcType = new EncryptedJdbcType( this, storage, dialect );
 	}
 
-	public JdbcType jdbcType() {
+	public @Nonnull JdbcType jdbcType() {
 		return jdbcType;
 	}
 
 	@Override
-	public ColumnValueTransformer forSessionFactory(SessionFactoryImplementor factory) {
+	public @Nonnull ColumnValueTransformer forSessionFactory(@Nonnull SessionFactoryImplementor factory) {
 		final var plan = factory.getExtension( EncryptionPlan.class );
 		assert plan != null;
 		return plan.attribute( this );
 	}
 
-	EncryptionPlan.Attribute createAttribute(
+	@Nonnull EncryptionPlan.Attribute createAttribute(
 			int slot,
 			boolean tenantSpecific,
-			SessionFactoryImplementor factory,
+			@Nonnull SessionFactoryImplementor factory,
 			boolean rotating
 	) {
 		if ( indexColumn == null ) {
@@ -96,11 +96,11 @@ public final class EncryptionMapping implements ColumnValueTransformerFactory {
 		return new EncryptionPlan.Attribute( slot, tenantSpecific, context, comparison, writes );
 	}
 
-	private SelectableMapping indexMapping(
-			String table,
-			Column column,
-			JdbcMapping type,
-			Dialect dialect
+	private @Nonnull SelectableMapping indexMapping(
+			@Nonnull String table,
+			@Nonnull Column column,
+			@Nonnull JdbcMapping type,
+			@Nonnull Dialect dialect
 	) {
 		final var value = indexColumn.getValue();
 		return new SelectableMappingImpl(
@@ -126,7 +126,7 @@ public final class EncryptionMapping implements ColumnValueTransformerFactory {
 		return indexColumn;
 	}
 
-	public static Column temporaryColumn(Column column, Dialect dialect) {
+	public static @Nonnull Column temporaryColumn(@Nonnull Column column, @Nonnull Dialect dialect) {
 		final var candidate = column.getName() + "_old";
 		final var name = candidate.length() <= dialect.getIdentifierSupport().getMaxIdentifierLength()
 				? candidate
@@ -137,17 +137,17 @@ public final class EncryptionMapping implements ColumnValueTransformerFactory {
 	}
 
 	// Unique keys, including composite natural ids, are bound in a second pass.
-	public static boolean isUniqueIndex(Table table, Column column) {
+	public static boolean isUniqueIndex(@Nonnull Table table, @Nonnull Column column) {
 		return column.isUnique()
 			|| table.getUniqueKeys().values().stream().anyMatch( key -> key.getColumns().contains( column ) )
 			|| table.getIndexes().values().stream().anyMatch( key -> key.isUnique() && key.getSelectables().contains( column ) );
 	}
 
-	public String entityName() {
+	public @Nonnull String entityName() {
 		return entityName;
 	}
 
-	public String context() {
+	public @Nonnull String context() {
 		return context;
 	}
 

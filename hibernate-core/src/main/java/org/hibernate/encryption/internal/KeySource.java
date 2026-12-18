@@ -5,6 +5,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.List;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.HibernateException;
@@ -16,8 +17,8 @@ import org.hibernate.type.descriptor.java.JavaType;
 
 /// Bind the key manager to handles which return only versions or operations.
 public final class KeySource implements Service {
-	private static final MethodHandle VERSIONS;
-	private static final MethodHandle REQUEST;
+	private static final @Nonnull MethodHandle VERSIONS;
+	private static final @Nonnull MethodHandle REQUEST;
 
 	static {
 		try {
@@ -39,18 +40,21 @@ public final class KeySource implements Service {
 		}
 	}
 
-	private final Access access;
-	private final MethodHandle versions;
-	private final MethodHandle request;
+	private final @Nonnull Access access;
+	private final @Nonnull MethodHandle versions;
+	private final @Nonnull MethodHandle request;
 
-	public KeySource(KeyManager keyManager, @Nullable CurrentTenantIdentifierResolver<Object> resolver) {
+	public KeySource(
+			@Nonnull KeyManager keyManager,
+			@Nullable CurrentTenantIdentifierResolver<Object> resolver
+	) {
 		access = new Access( resolver );
 		versions = VERSIONS.bindTo( keyManager );
 		request = REQUEST.bindTo( keyManager );
 	}
 
 	// Take a fresh snapshot for each factory or standalone rotation.
-	public KeyVersions versions() {
+	public @Nonnull KeyVersions versions() {
 		try {
 			return (KeyVersions) versions.invokeExact();
 		}
@@ -62,7 +66,11 @@ public final class KeySource implements Service {
 		}
 	}
 
-	private EncryptionOperations request(@Nullable String tenant, int version, List<String> contexts) {
+	private @Nonnull EncryptionOperations request(
+			@Nullable String tenant,
+			int version,
+			@Nonnull List<String> contexts
+	) {
 		try {
 			return (EncryptionOperations) request.invokeExact( tenant, version, contexts );
 		}
@@ -83,16 +91,17 @@ public final class KeySource implements Service {
 			this.resolver = resolver;
 		}
 
-		public Scope forSharedData() {
+		public @Nonnull Scope forSharedData() {
 			return new Scope( null );
 		}
 
 		/// Authorize the mapped identifier and retain its string representation
 		/// so that a later mutation cannot redirect a key request.
+		@Nonnull
 		public <T> Scope forTenant(
-				T id,
+				@Nullable T id,
 				@Nullable CurrentTenantIdentifierResolver<? super T> current,
-				JavaType<T> tenantType
+				@Nonnull JavaType<T> tenantType
 		) {
 			final var tenant = id == null ? null : tenantType.toString( id );
 			if ( tenant == null ) {
@@ -110,7 +119,10 @@ public final class KeySource implements Service {
 			return new Scope( tenant );
 		}
 
-		private static <T> void validate(T id, @Nullable CurrentTenantIdentifierResolver<? super T> resolver) {
+		private static <T> void validate(
+				@Nonnull T id,
+				@Nullable CurrentTenantIdentifierResolver<? super T> resolver
+		) {
 			if ( resolver != null ) {
 				resolver.validateTenantIdentifier( id );
 				if ( resolver.isRoot( id ) ) {
@@ -128,7 +140,10 @@ public final class KeySource implements Service {
 			this.tenant = tenant;
 		}
 
-		public VersionedEncryptionOperations open(KeyVersions versions, List<String> contexts) {
+		public @Nonnull VersionedEncryptionOperations open(
+				@Nonnull KeyVersions versions,
+				@Nonnull List<String> contexts
+		) {
 			final var current = request( tenant, versions.current(), contexts );
 			final var next = versions.next() == null ? null : request( tenant, versions.next(), contexts );
 			return new VersionedEncryptionOperations( current, next );

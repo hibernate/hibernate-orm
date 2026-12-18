@@ -23,12 +23,12 @@ public final class StandardKeyManager extends AbstractKeyManager {
 	}
 
 	@Override
-	public void supplyKey(KeyRequest request) {
+	public void supplyKey(@Nonnull KeyRequest request) {
 		final var value = isNextVersion( request.version() ) ? next : key;
 		supply( request, decode( value instanceof String text ? text : "" ) );
 	}
 
-	private static byte[] decode(String text) {
+	private static @Nonnull byte[] decode(@Nonnull String text) {
 		if ( text.length() == 44 ) {
 			try {
 				final byte[] bytes = Base64.getDecoder().decode( text );

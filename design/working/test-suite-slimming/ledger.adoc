@@ -502,6 +502,32 @@ truncating only the 5 non-empty tables with their foreign keys 60 to 70ms;
 The sleep applies to all schema statements on Oracle, so schema creation
 and drop for every test class pay it too. That share has not been measured.
 
+=== Temporal tests with the sleep off
+
+Requested by Steve on 2026-12-18, after an Oracle developer suggested the
+sleep relates to temporal tables.
+
+`org.hibernate.temporal*` and `org.hibernate.orm.test.temporal*` in
+`hibernate-core` on local Oracle Free 23.26, default forks, once with
+`throttleDdl()` temporarily false and once as on `main`.
+
+[cols="2,1,1,1,1",options="header"]
+|===
+|Configuration |Tests |Passed |Skipped |Class time summed
+
+|Sleep off |1,618 |1,568 |50 |585s
+|Sleep on |1,618 |1,568 |50 |689s
+|===
+
+No failures and no ORA errors in either log. One run each, so this does not
+rule out an intermittent failure.
+
+Limit: `TemporalEntityOracleNativeTest`, the only test of Oracle's native
+temporal table strategy, is `@Disabled`, so it ran in neither
+configuration and does not run on CI. If the sleep exists for native
+temporal tables (flashback archive), no enabled test exercises that case.
+Not tested: Oracle 19c, 21c, Autonomous, RAC.
+
 [[ci-variance]]
 == CI duration variance: runner instance type
 

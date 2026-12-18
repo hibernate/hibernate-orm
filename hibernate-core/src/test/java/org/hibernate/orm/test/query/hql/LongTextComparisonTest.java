@@ -30,6 +30,8 @@ class LongTextComparisonTest {
 			session.persist( new TextEntity( 3, "a_c", "a_c" ) );
 			session.persist( new TextEntity( 4, "a\\c", "a\\c" ) );
 			session.persist( new TextEntity( 5, "xyz", "xyz" ) );
+			session.persist( new TextEntity( 6, "a[b]c", "a[b]c" ) );
+			session.persist( new TextEntity( 7, "a^c", "a^c" ) );
 		} );
 	}
 
@@ -61,14 +63,58 @@ class LongTextComparisonTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21488")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21489")
+	void testEqualsDoesNotInterpretBracketPatternCharacters(SessionFactoryScope scope) {
+		// Sybase ASE treats [b] as a character range, which would also match "abc"
+		assertEquals( scope, "from TextEntity e where e.text = :value", "a[b]c", 6 );
+		assertEquals( scope, "from TextEntity e where e.text = :value", "a^c", 7 );
+		assertEquals( scope, "from TextEntity e where e.longText = :value", "a%c", 2 );
+		assertEquals( scope, "from TextEntity e where e.longText = :value", "a[b]c", 6 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21489")
+	void testInList(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final List<Integer> ids = session.createQuery(
+					"select e.id from TextEntity e where e.text in (:v1, :v2) order by e.id",
+					Integer.class
+			).setParameter( "v1", "a%c" ).setParameter( "v2", "a_c" ).getResultList();
+			assertThat( ids ).containsExactly( 2, 3 );
+			final List<Integer> notIds = session.createQuery(
+					"select e.id from TextEntity e where e.text not in (:v1, :v2) order by e.id",
+					Integer.class
+			).setParameter( "v1", "a%c" ).setParameter( "v2", "a_c" ).getResultList();
+			assertThat( notIds ).containsExactly( 1, 4, 5, 6, 7 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21489")
+	void testDistinctFrom(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final List<Integer> same = session.createQuery(
+					"select e.id from TextEntity e where e.text is not distinct from :value order by e.id",
+					Integer.class
+			).setParameter( "value", "a%c" ).getResultList();
+			assertThat( same ).containsExactly( 2 );
+			final List<Integer> different = session.createQuery(
+					"select e.id from TextEntity e where e.text is distinct from :value order by e.id",
+					Integer.class
+			).setParameter( "value", "a_c" ).getResultList();
+			assertThat( different ).containsExactly( 1, 2, 4, 5, 6, 7 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21489")
 	void testNotEquals(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final List<Integer> ids = session.createQuery(
 					"select e.id from TextEntity e where e.text <> :value order by e.id",
 					Integer.class
 			).setParameter( "value", "abc" ).getResultList();
-			assertThat( ids ).containsExactly( 2, 3, 4, 5 );
+			assertThat( ids ).containsExactly( 2, 3, 4, 5, 6, 7 );
 		} );
 	}
 

@@ -179,6 +179,14 @@ public class SybaseASELegacySqlAstTranslator<T extends JdbcOperation> extends Ab
 		}
 	}
 
+	/**
+	 * Renders the pattern of a like predicate that emulates the equality comparison of LOB values,
+	 * escaping all characters that have a special meaning in a pattern.
+	 */
+	private void renderLikeEqualityPattern(Expression pattern) {
+		renderEscapedLikeEqualityPattern( pattern, "str_replace", "%_[" );
+	}
+
 	@Override
 	protected void renderComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
 		// In Sybase ASE, XMLTYPE is not "comparable", so we have to cast the two parts to varchar for this purpose
@@ -188,12 +196,12 @@ public class SybaseASELegacySqlAstTranslator<T extends JdbcOperation> extends Ab
 				case EQUAL:
 					lhs.accept( this );
 					appendSql( " like " );
-					rhs.accept( this );
+					renderLikeEqualityPattern( rhs );
 					return;
 				case NOT_EQUAL:
 					lhs.accept( this );
 					appendSql( " not like " );
-					rhs.accept( this );
+					renderLikeEqualityPattern( rhs );
 					return;
 				default:
 					// Fall through
@@ -208,7 +216,7 @@ public class SybaseASELegacySqlAstTranslator<T extends JdbcOperation> extends Ab
 						appendSql( "case when " );
 						lhs.accept( this );
 						appendSql( " like " );
-						rhs.accept( this );
+						renderLikeEqualityPattern( rhs );
 						appendSql( " or " );
 						lhs.accept( this );
 						appendSql( " is null and " );
@@ -219,7 +227,7 @@ public class SybaseASELegacySqlAstTranslator<T extends JdbcOperation> extends Ab
 						appendSql( "case when " );
 						lhs.accept( this );
 						appendSql( " like " );
-						rhs.accept( this );
+						renderLikeEqualityPattern( rhs );
 						appendSql( " or " );
 						lhs.accept( this );
 						appendSql( " is null and " );

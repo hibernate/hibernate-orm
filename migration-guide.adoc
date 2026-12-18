@@ -605,6 +605,9 @@ or for all columns with a custom dialect subclass which overrides `columnType( i
 `BINARY`, `VARBINARY` and `VARCHAR` DDL types.
 
 Columns of type `blob` and `clob` need an sbspace on the Informix server.
+
+Binary literals are now supported in HQL on Informix and are rendered as a hexadecimal string cast to `binaryvar`,
+which limits them to 253 bytes.
 Note that `blob` columns still cannot be indexed, so a `byte[]` identifier or natural id with the default length
 requires an explicit `@Column(length = ...)` of at most 253.
 

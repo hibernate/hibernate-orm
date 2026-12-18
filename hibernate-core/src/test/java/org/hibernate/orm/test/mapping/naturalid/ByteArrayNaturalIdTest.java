@@ -26,7 +26,7 @@ import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 @SessionFactory
 @JiraKey("HHH-18409")
 @SkipForDialect(dialectClass = InformixDialect.class,
-		reason = "Blobs are not allowed in this expression (equality test with column of type BYTE)")
+		reason = "Blobs are not allowed in this expression (equality test with column of type BLOB)")
 public class ByteArrayNaturalIdTest {
 	private static final String NATURAL_ID_1 = "N1";
 

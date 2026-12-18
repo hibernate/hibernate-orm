@@ -91,6 +91,7 @@ import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.type.BasicType;
 import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.namespace.spi.NamespaceSupport;
+import org.hibernate.type.descriptor.java.PrimitiveByteArrayJavaType;
 import org.hibernate.type.descriptor.jdbc.VarcharUUIDJdbcType;
 import org.hibernate.dialect.function.CaseLeastGreatestEmulation;
 import org.hibernate.dialect.function.CommonFunctionFactory;
@@ -997,7 +998,10 @@ public class InformixDialect extends Dialect implements CurrentTemporalSupport, 
 	@Override
 	@SPI({ USE, IMPLEMENT })
 	public void appendBinaryLiteral(SqlAppender appender, byte[] bytes) {
-		throw new UnsupportedOperationException( "Informix does not support binary literals" );
+		// the binaryvar type accepts a hexadecimal string as its input format
+		appender.appendSql( "cast('" );
+		PrimitiveByteArrayJavaType.INSTANCE.appendString( appender, bytes );
+		appender.appendSql( "' as binaryvar)" );
 	}
 
 	@Override

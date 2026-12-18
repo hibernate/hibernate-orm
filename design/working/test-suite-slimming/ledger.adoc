@@ -694,6 +694,91 @@ Local results, Oracle Free 23.26, one fork, sleep already removed:
 the truncation, schema manager, `hql`, `id` and `idgen` tests pass, and
 `formatChecks` passes. No full suite run locally; CI is the test.
 
+=== CI results: truncate only tables that hold rows
+
+Run 50372214070 on `463691d7198` (sleep removed, plus the skip experiment),
+compared with run 50329150911 (sleep removed only) and run 50213446760
+(neither). One run each, GitHub-hosted and Test Pilot runners.
+
+[cols="2,1,1,1,1",options="header"]
+|===
+|Job |Neither |Sleep removed |Plus skip |Classes over 20s, last two
+
+|oracle |58m |44m |27m |48 / 22
+|Oracle 19c |43m |26m |26m |36 / 35
+|Oracle 21c |45m |28m |23m, failed |39 / 41
+|Oracle 26ai |44m |28m |25m |39 / 35
+|Oracle 19c Autonomous |60m |42m |37m |84 / 62
+|Oracle 26ai Autonomous |54m |37m |35m |60 / 61
+|Oracle 26ai RAC |68m |52m |45m |100+ / 79
+|db2 |35m |35m |32m |28 / 23
+|mssql |29m |25m |23m |20 / 18
+|h2 |16m |14m |15m |9 / 7
+|===
+
+Classes that truncate a large model, mostly empty, dropped sharply:
+`ASTParserLoadingTest` on oracle 110s to 21s, on RAC 265s to 74s, on db2
+117s to 31s; `SetOperationTest` on RAC 173s to 42s, on db2 78s to under 20s.
+Classes whose tests fill most of their tables did not change:
+`DeferredCollectionSetterTest`, `PessimisticRefreshLockingTest`,
+`InverseManyToManyMutationTest`.
+
+No failure is attributable to the skip experiment.
+
+Two jobs failed:
+
+* Oracle 21c: `TemporalEntityTest.testStateless`, the first test of its
+  class, failed with ORA-00942 (table or view does not exist) on
+  `insert into TemporalEntity1`, immediately after the schema was created.
+  The next three tests of the class passed 300ms later against the same
+  table. The class does no truncation, and the only other class mapping
+  that table ran two minutes earlier in another fork with its own schema.
+  This is a table not yet visible right after its creation, which is what
+  the removed sleep (HHH-21493) guarded against. It is the first such
+  failure in 14 Oracle job runs without the sleep. Intermittent.
+* sybase: two tests of `ValidationTests` failed with JZ00L, login failed.
+  A connection failure, not related to these changes.
+
+`spanner`, `spannerpgsql` and the JDK 17 jobs were still queued when read.
+
+=== Local trial: HTML test report only on failure
+
+Requested by Steve on 2026-12-18, local only while the truncation
+experiment runs on CI. Change in `local.java-module.gradle`: the built-in
+HTML report is off by default, and each `Test` task is finalized by a
+`<name>FailureReport` task (`TestReport`) that renders the same report from
+the binary results only if that task had a failure.
+`-Ptest.htmlReport=true` always renders it; `false` never does.
+
+Gradle decides whether to render the built-in report before tests run, so
+making `reports.html.required` depend on a failure did not work; hence the
+finalizer task.
+
+Behavior checked on `hibernate-core`: passing run, no report; failing test,
+report rendered and its location logged; forced on, rendered; forced off,
+not rendered even on failure.
+
+Full `hibernate-core` on H2, 14 forks, 33,437 tests, no failures, one run
+each, on the branch including the truncation experiment:
+
+[cols="2,1,1,1",options="header"]
+|===
+|Configuration |Test task |Tests executing |Remainder
+
+|HTML report on (previous default) |308s |166s |142s
+|HTML report only on failure |221s |184s |37s
+|===
+
+The test task is 87 seconds shorter (28%).
+
+Decision by Steve, same day: on CI the report is always rendered, because a
+job can fail after its tests passed and the workflow uploads
+`target/reports/tests/` on failure. The build detects CI with
+`CiEnvironment.isCiEnvironment()`, so CI behavior is unchanged. Locally the
+finalizer also runs when the test task failed without a failing test, such
+as a crashed test worker. Checked: local pass, no report; `CI=true` pass,
+report; local failing test, report. The crashed-worker case is not tested.
+
 [[ci-variance]]
 == CI duration variance: runner instance type
 
@@ -780,3 +865,24 @@ that is unambiguous.
   before: a push cancels the in-progress CI run.
 . Summary and phase 2 recommendation to Steve; his acceptance of phase 1.
 . Phase 2 specification from the phase 1 findings.
+
+== Pause after schema creation on Oracle (local, uncommitted)
+
+Decision (Steve, 2026-12-18): for the intermittent ORA-00942 seen on Oracle 21c
+after removing the per-statement delay, wait once after a test's schema is
+created instead of bringing the delay back.
+
+* `org.hibernate.testing.schema.SchemaCreationPause` sleeps 100ms when the
+  dialect is an `OracleDialect`. The length is a guess.
+* Called from `SessionFactoryExtension` (after schema export) and from
+  `EntityManagerFactoryExtension` (after the factory is built, when
+  `@Jpa(exportSchema)` is true).
+* Not covered: the legacy base classes (62 classes in `hibernate-core`), tests
+  that build a factory by hand, and tables created during a test.
+* Verified locally on Oracle Free 23.26: `TemporalEntityTest` (4 tests) and
+  `TreatKeywordTest` (10 tests) pass; `formatChecks` passes. That the sleep is
+  reached was not checked separately.
+* Not established: that this prevents the failure. It appeared once in 14 Oracle
+  job runs, so about 30 clean runs are needed before a fix can be told from luck.
+* Open: whether applications using `create-drop` on Oracle can hit the same
+  failure now that HHH-21493 removed the delay.

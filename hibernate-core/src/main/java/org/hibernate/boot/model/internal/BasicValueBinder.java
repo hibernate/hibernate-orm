@@ -1186,12 +1186,6 @@ public class BasicValueBinder implements JdbcTypeIndicators {
 
 		linkWithValue();
 
-		if ( referencedEntityName != null ) {
-			// A derived identifier (@MapsId or @IdClass) has its own basic
-			// mapping for the join column. Its name may still be deferred.
-			getMetadataCollector().addSecondPass( this::inheritIdentifierTransformer );
-		}
-
 		if ( !getMetadataCollector().isInSecondPass() ) {
 			//Defer this to the second pass
 			getMetadataCollector().addSecondPass( new SetBasicValueTypeSecondPass( this ) );
@@ -1204,27 +1198,34 @@ public class BasicValueBinder implements JdbcTypeIndicators {
 		return basicValue;
 	}
 
-	private void inheritIdentifierTransformer(Map<String, PersistentClass> persistentClasses) {
-		final var target = persistentClasses.get( referencedEntityName );
-		if ( target != null && target.getIdentifier().getColumnSpan() == 1 ) {
-			final var transformer = target.getIdentifier().getSelectables().get( 0 ).getValueTransformerFactory();
-			if ( transformer != null && basicValue.getColumn().getValueTransformerFactory() == null ) {
-				basicValue.getColumns().get( 0 ).setValueTransformerFactory(
-						factory -> SqlColumnTransformer.forIdentifier( transformer.forSessionFactory( factory ) )
-				);
+	private void linkWithValue() {
+		final var collector = getMetadataCollector();
+		final boolean deferred = referencedEntityName != null && !collector.isInSecondPass()
+				&& columns.getColumns().get( 0 ).isNameDeferred();
+		if ( !deferred ) {
+			linkColumns();
+		}
+		if ( referencedEntityName != null ) {
+			// Even an explicitly named join column may inherit a transformer
+			// from an identifier which is itself derived. Use FK dependency order.
+			final var secondPass = new OverriddenFkSecondPass(
+					basicValue,
+					referencedEntityName,
+					deferred ? convertToJoinColumns( columns, buildingContext ) : null
+			);
+			if ( collector.isInSecondPass() ) {
+				secondPass.doSecondPass( collector.getEntityBindingMap() );
+			}
+			else {
+				collector.addSecondPass( secondPass );
 			}
 		}
 	}
 
-	private void linkWithValue() {
-		final var collector = getMetadataCollector();
-		final var firstColumn = columns.getColumns().get(0);
-		if ( !collector.isInSecondPass() && firstColumn.isNameDeferred() && referencedEntityName != null ) {
-			collector.addSecondPass( new OverriddenFkSecondPass( basicValue, referencedEntityName, columns ) );
-		}
-		else if ( aggregateComponent != null ) {
+	private void linkColumns() {
+		if ( aggregateComponent != null ) {
 			assert columns.getColumns().size() == 1;
-			firstColumn.linkWithAggregateValue( basicValue, aggregateComponent );
+			columns.getColumns().get( 0 ).linkWithAggregateValue( basicValue, aggregateComponent );
 		}
 		else {
 			for ( var column : columns.getColumns() ) {
@@ -1485,17 +1486,18 @@ public class BasicValueBinder implements JdbcTypeIndicators {
 
 	// used for resolving FK with @MapsId and @IdClass
 	private static class OverriddenFkSecondPass implements FkSecondPass {
-		private final AnnotatedJoinColumns joinColumns;
+		private final @Nullable AnnotatedJoinColumns joinColumns;
 		private final BasicValue value;
 		private final String referencedEntityName;
 
 		public OverriddenFkSecondPass(
 				BasicValue value,
 				String referencedEntityName,
-				AnnotatedColumns columns) {
+				@Nullable AnnotatedJoinColumns joinColumns
+		) {
 			this.value = value;
 			this.referencedEntityName = referencedEntityName;
-			this.joinColumns = convertToJoinColumns( columns, value.getBuildingContext() );
+			this.joinColumns = joinColumns;
 		}
 
 		@Override
@@ -1510,8 +1512,6 @@ public class BasicValueBinder implements JdbcTypeIndicators {
 
 		@Override
 		public boolean isInPrimaryKey() {
-			// @MapsId is not itself in the primary key,
-			// so it's safe to simply process it after all the primary keys have been processed.
 			return true;
 		}
 
@@ -1522,12 +1522,23 @@ public class BasicValueBinder implements JdbcTypeIndicators {
 				// TODO: much better error message if this is something that can really happen!
 				throw new AnnotationException( "Unknown entity name '" + referencedEntityName + "'" );
 			}
-			linkJoinColumnWithValueOverridingNameIfImplicit(
-					referencedEntity,
-					referencedEntity.getKey(),
-					joinColumns,
-					value
-			);
+			if ( joinColumns != null ) {
+				linkJoinColumnWithValueOverridingNameIfImplicit(
+						referencedEntity,
+						referencedEntity.getKey(),
+						joinColumns,
+						value
+				);
+			}
+			final var identifier = referencedEntity.getIdentifier();
+			if ( identifier.getColumnSpan() == 1 && value.getColumn().getValueTransformerFactory() == null ) {
+				final var transformer = identifier.getSelectables().get( 0 ).getValueTransformerFactory();
+				if ( transformer != null ) {
+					value.getColumns().get( 0 ).setValueTransformerFactory(
+							factory -> SqlColumnTransformer.forIdentifier( transformer.forSessionFactory( factory ) )
+					);
+				}
+			}
 		}
 	}
 }

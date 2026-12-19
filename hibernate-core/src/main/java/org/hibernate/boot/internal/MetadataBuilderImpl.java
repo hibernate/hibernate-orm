@@ -66,6 +66,7 @@ import org.hibernate.dialect.array.spi.ArraySupport;
 import org.hibernate.dialect.type.spi.TimeZoneSupport;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
+import org.hibernate.id.enhanced.ImplicitDatabaseObjectNamingStrategy;
 import org.hibernate.metamodel.CollectionClassification;
 import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
@@ -101,6 +102,7 @@ import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_CHARSET_NAME;
 import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_DEFAULT_CONSTRAINT_MODE;
 import static org.hibernate.engine.config.spi.StandardConverters.BOOLEAN;
 import static org.hibernate.engine.config.spi.StandardConverters.STRING;
+import static org.hibernate.id.IdentifierGeneratorHelper.getNamingStrategy;
 import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
 import static org.hibernate.internal.util.StringHelper.nullIfEmpty;
@@ -651,6 +653,7 @@ public class MetadataBuilderImpl implements MetadataBuilderImplementor, TypeCont
 		private ImplicitNamingStrategy implicitNamingStrategy;
 		private PhysicalNamingStrategy physicalNamingStrategy;
 		private ColumnOrderingStrategy columnOrderingStrategy;
+		private final ImplicitDatabaseObjectNamingStrategy implicitDatabaseObjectNamingStrategy;
 
 		private SharedCacheMode sharedCacheMode;
 		private final AccessType defaultCacheAccessType;
@@ -720,6 +723,7 @@ public class MetadataBuilderImpl implements MetadataBuilderImplementor, TypeCont
 			physicalNamingStrategy = getPhysicalNamingStrategy( strategySelector, configService );
 
 			columnOrderingStrategy = getColumnOrderingStrategy( strategySelector, configService );
+			implicitDatabaseObjectNamingStrategy = getNamingStrategy( serviceRegistry );
 
 			useNationalizedCharacterData = configService.getSetting(
 					USE_NATIONALIZED_CHARACTER_DATA,
@@ -918,6 +922,11 @@ public class MetadataBuilderImpl implements MetadataBuilderImplementor, TypeCont
 		@Override
 		public ColumnOrderingStrategy getColumnOrderingStrategy() {
 			return columnOrderingStrategy;
+		}
+
+		@Override
+		public ImplicitDatabaseObjectNamingStrategy getImplicitDatabaseObjectNamingStrategy() {
+			return implicitDatabaseObjectNamingStrategy;
 		}
 
 		@Override

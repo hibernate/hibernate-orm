@@ -190,6 +190,7 @@ public class TableGenerator implements PersistentIdentifierGenerator {
 
 	private Type identifierType;
 	private Table table;
+	private ImplicitDatabaseObjectNamingStrategy implicitNamingStrategy;
 
 	private QualifiedName qualifiedTableName;
 	private QualifiedName physicalTableName;
@@ -336,6 +337,7 @@ public class TableGenerator implements PersistentIdentifierGenerator {
 		identifierType = creationContext.getType();
 
 		table = creationContext.getValue().getTable();
+		implicitNamingStrategy = creationContext.getImplicitDatabaseObjectNamingStrategy();
 
 		final var jdbcEnvironment = creationContext.getDatabase().getJdbcEnvironment();
 
@@ -390,12 +392,21 @@ public class TableGenerator implements PersistentIdentifierGenerator {
 		final Identifier catalog = identifierHelper.toIdentifier( getString( CATALOG, params ) );
 		final Identifier schema = identifierHelper.toIdentifier( getString( SCHEMA, params ) );
 		final String tableName = getString( TABLE_PARAM, params );
-		return tableName( params, serviceRegistry, tableName, catalog, schema, identifierHelper );
+		return tableName(
+				params,
+				serviceRegistry,
+				implicitNamingStrategy,
+				tableName,
+				catalog,
+				schema,
+				identifierHelper
+		);
 	}
 
 	private static QualifiedName tableName(
 			Properties params,
 			ServiceRegistry serviceRegistry,
+			ImplicitDatabaseObjectNamingStrategy implicitNamingStrategy,
 			String explicitTableName,
 			Identifier catalog, Identifier schema,
 			IdentifierHelper identifierHelper) {
@@ -406,7 +417,7 @@ public class TableGenerator implements PersistentIdentifierGenerator {
 							identifierHelper.toIdentifier( explicitTableName ) );
 		}
 		else {
-			return getNamingStrategy( params, serviceRegistry )
+			return getNamingStrategy( params, serviceRegistry, implicitNamingStrategy )
 					.determineTableName( catalog, schema, params, serviceRegistry );
 		}
 	}

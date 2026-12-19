@@ -5,6 +5,8 @@ import java.util.Properties;
 import org.hibernate.Incubating;
 import org.hibernate.boot.model.relational.Database;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
+import org.hibernate.id.IdentifierGeneratorHelper;
+import org.hibernate.id.enhanced.ImplicitDatabaseObjectNamingStrategy;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.RootClass;
@@ -89,6 +91,18 @@ public interface GeneratorCreationContext {
 	 */
 	default MemberDetails getMemberDetails() {
 		return null;
+	}
+
+	/**
+	 * The {@link ImplicitDatabaseObjectNamingStrategy} to use when the generator
+	 * does not specify an explicit name for its sequence or table.
+	 *
+	 * @see org.hibernate.boot.spi.MetadataBuildingOptions#getImplicitDatabaseObjectNamingStrategy()
+	 *
+	 * @since 8.1
+	 */
+	default ImplicitDatabaseObjectNamingStrategy getImplicitDatabaseObjectNamingStrategy() {
+		return IdentifierGeneratorHelper.getNamingStrategy( getServiceRegistry() );
 	}
 
 }

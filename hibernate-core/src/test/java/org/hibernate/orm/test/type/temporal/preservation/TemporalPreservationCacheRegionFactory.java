@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.cache.cfg.spi.DomainDataRegionBuildingContext;
 import org.hibernate.cache.cfg.spi.DomainDataRegionConfig;
 import org.hibernate.cache.internal.DefaultCacheKeysFactory;
@@ -38,9 +39,10 @@ public class TemporalPreservationCacheRegionFactory extends CachingRegionFactory
 	}
 
 	@Override
+	@Nonnull
 	public DomainDataRegion buildDomainDataRegion(
-			DomainDataRegionConfig config,
-			DomainDataRegionBuildingContext context
+			@Nonnull DomainDataRegionConfig config,
+			@Nonnull DomainDataRegionBuildingContext context
 	) {
 		DomainDataStorageAccess storage;
 		if ( mode == Mode.SERIALIZED ) {
@@ -69,7 +71,7 @@ public class TemporalPreservationCacheRegionFactory extends CachingRegionFactory
 		}
 
 		@Override
-		public synchronized Object getFromCache(Object key, SharedSessionContractImplementor session) {
+		public synchronized Object getFromCache(@Nonnull Object key, @Nonnull SharedSessionContractImplementor session) {
 			return read( key, "get" );
 		}
 
@@ -97,7 +99,7 @@ public class TemporalPreservationCacheRegionFactory extends CachingRegionFactory
 		}
 
 		@Override
-		public synchronized void putIntoCache(Object key, Object value, SharedSessionContractImplementor session) {
+		public synchronized void putIntoCache(@Nonnull Object key, @Nonnull Object value, @Nonnull SharedSessionContractImplementor session) {
 			try ( var bytes = new ByteArrayOutputStream(); var output = new ObjectOutputStream( bytes ) ) {
 				output.writeObject( value );
 				output.flush();
@@ -110,23 +112,23 @@ public class TemporalPreservationCacheRegionFactory extends CachingRegionFactory
 		}
 
 		@Override
-		public synchronized void putFromLoad(Object key, Object value, SharedSessionContractImplementor session) {
+		public synchronized void putFromLoad(@Nonnull Object key, @Nonnull Object value, @Nonnull SharedSessionContractImplementor session) {
 			putIntoCache( key, value, session );
 		}
 
 		@Override
-		public boolean contains(Object key) {
+		public boolean contains(@Nonnull Object key) {
 			return data.containsKey( key );
 		}
 
 		@Override
-		public synchronized boolean contains(Object key, Predicate<Object> condition) {
+		public synchronized boolean contains(@Nonnull Object key, @Nonnull Predicate<Object> condition) {
 			var value = read( key, "contains" );
 			return value != null && condition.test( value );
 		}
 
 		@Override
-		public synchronized void evictData(Object key) {
+		public synchronized void evictData(@Nonnull Object key) {
 			data.remove( key );
 			events.add( new Event( key, "evict", false ) );
 		}

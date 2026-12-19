@@ -103,7 +103,7 @@ public abstract class AbstractCachedDomainDataAccess implements CachedDomainData
 	};
 
 	@Override
-	@Nonnull
+	@Nullable
 	public SoftLock lockRegion() {
 		return REGION_LOCK;
 	}

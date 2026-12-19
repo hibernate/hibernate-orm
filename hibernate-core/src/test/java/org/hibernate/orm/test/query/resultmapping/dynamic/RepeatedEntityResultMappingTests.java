@@ -12,6 +12,7 @@ import jakarta.persistence.Tuple;
 import jakarta.persistence.sql.EntityMapping;
 import jakarta.persistence.sql.ResultSetMapping;
 import org.hibernate.LockMode;
+import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.dialect.DB2Dialect;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.engine.spi.SessionImplementor;
@@ -148,6 +149,7 @@ public class RepeatedEntityResultMappingTests {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21468")
 	@SkipForDialect(dialectClass = SQLServerDialect.class, reason = "FOR UPDATE requires a cursor")
 	@SkipForDialect(dialectClass = DB2Dialect.class, reason = "FOR UPDATE requires an updatable cursor")
+	@SkipForDialect(dialectClass = InformixDialect.class, reason = "FOR UPDATE requires an updatable cursor")
 	void testTupleLockModes(SessionFactoryScope factoryScope) {
 		factoryScope.inTransaction( session -> {
 			var mapping = ResultSetMapping.tuple(
@@ -163,6 +165,7 @@ public class RepeatedEntityResultMappingTests {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21468")
 	@SkipForDialect(dialectClass = SQLServerDialect.class, reason = "FOR UPDATE requires a cursor")
 	@SkipForDialect(dialectClass = DB2Dialect.class, reason = "FOR UPDATE requires an updatable cursor")
+	@SkipForDialect(dialectClass = InformixDialect.class, reason = "FOR UPDATE requires an updatable cursor")
 	void testCompoundLockModes(SessionFactoryScope factoryScope) {
 		factoryScope.inTransaction( session -> {
 			var mapping = ResultSetMapping.compound(

@@ -615,7 +615,7 @@ Azure SQL uses a cloud capability profile rather than a numbered SQL Server rele
 |`HSQLDialect` (2.6.1), `SQLServerDialect` (12.0), `SybaseASEDialect` (16.0), `SybaseDialect` (16.0) |None |All
 |`MariaDBDialect` (10.6), `MySQLDialect` (8.0), `OracleDialect` (19.0), `PostgreSQLDialect` (14.0), `PostgresPlusDialect` (14.0), `PostgreSQLDialect` (16.0), `PostgreSQLDialect` (17.0), `PostgreSQLDialect` (18.0), `MySQLDialect` (8.0.11), `MySQLDialect` (8.4), `OracleDialect` (21.0), `OracleDialect` (23.0), `MariaDBDialect` (11.7) |All |None
 |`SpannerDialect` (unversioned default) |`json_query()`, `json_value()` |All other functions
-|`SpannerPostgreSQLDialect` (14.0) |`json_array()`, `json_array_insert()`, `json_object()`, `json_remove()`, `json_replace()`, `json_set()` |All other functions
+|`SpannerPostgreSQLDialect` (14.0) |`json_array()`, `json_array_insert()`, `json_exists()`, `json_insert()`, `json_object()`, `json_query()`, `json_remove()`, `json_replace()`, `json_set()`, `json_value()` |All other functions
 |`SQLServerDialect` (13.0) |All except the functions in the next column |`json_arrayagg()`, `json_mergepatch()`, `json_objectagg()`
 |===
 

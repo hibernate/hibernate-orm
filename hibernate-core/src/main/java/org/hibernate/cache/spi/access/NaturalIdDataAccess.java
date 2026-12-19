@@ -3,6 +3,7 @@ package org.hibernate.cache.spi.access;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
+import org.hibernate.Internal;
 import org.hibernate.cache.CacheException;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.persister.entity.EntityPersister;
@@ -34,6 +35,15 @@ import org.hibernate.persister.entity.EntityPersister;
  */
 public interface NaturalIdDataAccess extends CachedDomainDataAccess {
 
+	/**
+	 * May we skip caching a resolution loaded from the database?
+	 * A resolution may already be cached but too new for this session to read.
+	 * A released soft lock must not prevent a load from caching the resolution.
+	 */
+	@Internal
+	default boolean contains(@Nonnull SharedSessionContractImplementor session, @Nonnull Object key) {
+		return get( session, key ) != null;
+	}
 
 	/**
 	 * To create instances of NaturalIdCacheKey for this region, Hibernate will invoke this method

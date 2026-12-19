@@ -3,6 +3,7 @@ package org.hibernate.orm.test.cache;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 
+import org.hibernate.CacheMode;
 import org.hibernate.Session;
 import org.hibernate.SessionEventListener;
 import org.hibernate.annotations.Cache;
@@ -30,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /// Writes which do not go through an entity in a stateful session
@@ -159,6 +161,63 @@ class CacheWriteIsolationTest {
 			assertFalse( cache.putFromLoad( reader, cache.generateCacheKey( "a", persister, reader ), 1, null ) );
 		} );
 		scope.inTransaction( session -> session.persist( new NamedItem( 2, "a" ) ) );
+		checkResolvesToSecondItem( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16827")
+	void skipRedundantNaturalIdRead(SessionFactoryScope scope) {
+		scope.getSessionFactory().getCache().evictNaturalIdData( NamedItem.class );
+		var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( NamedItem.class );
+		var cache = persister.getNaturalIdCacheAccessStrategy();
+		scope.inTransaction( reader -> {
+			// A later transaction populates the region before this reader reaches it.
+			scope.inTransaction( writer -> writer.find( NamedItem.class, 1, CacheMode.PUT ) );
+			var key = cache.generateCacheKey( "a", persister, reader );
+			assertNull( cache.get( reader, key ) );
+			assertTrue( cache.contains( reader, key ) );
+			reader.addEventListeners( new SessionEventListener() {
+				@Override
+				public void cacheGetStart() {
+					fail( "Populating the cache should not read the natural id resolution" );
+				}
+			} );
+			assertEquals( "a", reader.find( NamedItem.class, 1, CacheMode.PUT ).code );
+		} );
+		scope.inTransaction( session -> assertEquals( 1, session.bySimpleNaturalId( NamedItem.class ).load( "a" ).id ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16827")
+	void recacheNaturalIdAfterRollback(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.find( NamedItem.class, 1 ).code = "b";
+			session.flush();
+			session.getTransaction().markRollbackOnly();
+		} );
+		scope.inTransaction( session -> assertEquals( "a", session.find( NamedItem.class, 1, CacheMode.PUT ).code ) );
+		scope.inTransaction( session -> {
+			var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( NamedItem.class );
+			var cache = persister.getNaturalIdCacheAccessStrategy();
+			assertEquals( 1, cache.get( session, cache.generateCacheKey( "a", persister, session ) ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16827")
+	void refreshReusedNaturalId(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new NamedItem( 2, "b" ) ) );
+		scope.inTransaction( session -> {
+			// Reassign the natural id without notifying the cache.
+			session.doWork( connection -> {
+				try ( var statement = connection.createStatement() ) {
+					statement.executeUpdate( "update CachedNamedItem set code = 'c' where id = 1" );
+					statement.executeUpdate( "update CachedNamedItem set code = 'a' where id = 2" );
+				}
+			} );
+			assertEquals( "a", session.find( NamedItem.class, 2, CacheMode.REFRESH ).code );
+		} );
+		scope.getSessionFactory().getCache().evictEntityData( NamedItem.class );
 		checkResolvesToSecondItem( scope );
 	}
 

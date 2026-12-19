@@ -67,6 +67,13 @@ public class NaturalIdReadWriteAccess extends AbstractReadWriteAccess implements
 		return keysFactory.getNaturalIdValues( cacheKey );
 	}
 
+	@Override
+	public boolean contains(@Nonnull SharedSessionContractImplementor session, @Nonnull Object key) {
+		// An ordinary putFromLoad() cannot replace an unversioned item.
+		// Leave any soft lock to be checked under the write lock.
+		return getStorageAccess().getFromCache( key, session ) instanceof Item;
+	}
+
 	private void put(
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull Object key,

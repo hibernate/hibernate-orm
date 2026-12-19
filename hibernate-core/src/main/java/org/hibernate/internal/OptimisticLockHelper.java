@@ -142,7 +142,7 @@ public final class OptimisticLockHelper {
 	private static boolean isCacheInvalidationRequired(
 			EntityPersister persister,
 			SharedSessionContractImplementor session) {
-		return persister.isCacheInvalidationRequired()
+		return persister.isCacheInvalidationRequiredForUpdate()
 			// the cache has to be invalidated when CacheMode is GET or IGNORE
 			|| !session.getCacheMode().isPutEnabled();
 	}
@@ -185,7 +185,7 @@ public final class OptimisticLockHelper {
 
 		private static boolean cacheUpdateRequired(boolean success, EntityPersister persister, SharedSessionContractImplementor session) {
 			return success
-				&& !persister.isCacheInvalidationRequired()
+				&& !persister.isCacheInvalidationRequiredForUpdate()
 				&& session.getCacheMode().isPutEnabled();
 		}
 

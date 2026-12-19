@@ -190,6 +190,7 @@ class ForceIncrementExecutionTest {
 	}
 
 	@ParameterizedTest
+	@Jira("https://hibernate.atlassian.net/browse/HHH-2781")
 	@CsvSource({
 			"MANAGED, NORMAL, false, true", "MANAGED, NORMAL, false, false",
 			"MANAGED, NORMAL, true, true", "MANAGED, GET, false, true",
@@ -198,7 +199,7 @@ class ForceIncrementExecutionTest {
 	void successfulHandoffPreservesCacheOrderingAndCompletionPolicy(Status status, CacheMode mode, boolean invalidate, boolean commit) {
 		final var f = new Fixture( true );
 		when( f.entry.getStatus() ).thenReturn( status );
-		when( f.persister.isCacheInvalidationRequired() ).thenReturn( invalidate );
+		when( f.persister.isCacheInvalidationRequiredForUpdate() ).thenReturn( invalidate );
 		when( f.session.getCacheMode() ).thenReturn( mode );
 		OptimisticLockHelper.forceVersionIncrement( f.entity, f.entry, f.session );
 		final boolean update = status == Status.MANAGED && mode.isPutEnabled() && !invalidate;

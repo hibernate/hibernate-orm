@@ -718,7 +718,7 @@ We do not, therefore, require the use of `CacheMode.IGNORE`, but we strongly enc
 [[encrypted]]
 === Encrypted columns
 
-The link:{doc-javadoc-url}org/hibernate/annotations/Encrypted.html[`@Encrypted`] annotation specifies that a field is persisted as ciphertext and encrypted by the database-native AES-256 algorithm.
+The link:{doc-javadoc-url}org/hibernate/annotations/Encrypted.html[`@Encrypted`] annotation specifies that a field is persisted as ciphertext and encrypted by the AES-256-CBC algorithm.
 
 [source,java]
 @Encrypted
@@ -728,9 +728,9 @@ String secret;
 Encryption protects confidentiality and detects tampering.
 Encryption is preserved when data is replicated in an <<audit-logs,audit log>> or <<temporal-data,history table>>.
 
-The encrypted format uses a 128-bit random IV and an HMAC-SHA256 tag authenticating the format version, key version, and ciphertext.
+The encrypted format uses a 128-bit random IV and an HMAC-SHA256 tag authenticating the format version, key version, IV, and ciphertext.
 
-Encryption and decryption is performed in Java so that derived  keys and plaintext values never leave the JVM.
+Encryption and decryption are performed in Java so that derived keys and plaintext values never leave the JVM.
 This protects sensitive data and the keys themselves from exposure in database logs.
 
 ==== Master keys

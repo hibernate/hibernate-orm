@@ -2073,7 +2073,7 @@ Use entity operations to write encrypted attributes. Bulk HQL and Criteria state
 Use a version attribute for optimistic locking, since checking the previous plaintext of an encrypted attribute would require decryption in SQL.
 
 Every application reading the same encrypted data must use the same randomly generated 32-byte master key.
-Hibernate requests the master key for shared data once when building the `SessionFactory`, and only if a shared attribute is encrypted.
+When building the `SessionFactory`, Hibernate requests the master key for shared data once per configured key version, and only if a shared attribute is encrypted.
 It requests the master key for tenant-specific data when a session first needs it.
 Hibernate derives separate keys for encryption, authentication, and blind indexes.
 The session factory and its sessions use operations for encryption, decryption, and blind indexing without passing keys to JDBC.
@@ -2462,7 +2462,7 @@ To rotate keys for all tenants at once, use a connection that can see all their 
 Alternatively, call `executeKeyRotation(tenantId)` to re-encrypt data for just one tenant, leaving shared data untouched.
 In a shared schema, even a targeted rotation switches new writes for all tenants to the next version.
 Rows belonging to other tenants keep their original version until updated. A targeted rotation leaves temporary indexes in place.
-To complete online rotation run `executeKeyRotation()` with visibility of all rows before retiring the old key.
+To complete online rotation, run `executeKeyRotation()` with visibility of all rows before retiring the old key.
 
 If each tenant has its own schema or database, each has its own coordination table.
 In this case, `executeKeyRotation(tenantId)` switches new writes only for the specified tenant.
@@ -2534,7 +2534,7 @@ The named column holds the _blind index_ of the attribute, the HMAC-SHA256 of th
 Hibernate writes the blind index wherever it writes the attribute, and audit and history tables hold a copy of it.
 
 A predicate comparing the attribute with a value using `=`, `<>`, `in`, or `is distinct from` compares the blind index with the HMAC of the value instead, and so may use a database index.
-Hibernate creates an index on the blind index, or a unique constraint, when the attribute is unique or a natural id.
+Hibernate creates an index on the blind index column, or a unique constraint if the attribute is unique or a natural id.
 Loading by natural id uses the blind index.
 Hibernate computes the HMAC of a string from its UTF-8 encoding.
 Two strings compare equal only if their bytes are equal, whatever the collation of the database.

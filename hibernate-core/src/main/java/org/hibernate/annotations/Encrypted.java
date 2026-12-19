@@ -12,20 +12,20 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
 /**
  * Specifies that the annotated persistent field or property of type
- * {@link String} or {@code byte[]} must be encrypted using AES-256-CBC
+ * {@link String} or {@code byte[]} is encrypted using AES-256-CBC
  * with a random IV and an HMAC-SHA256 tag authenticating the format
- * version, key version, and ciphertext. The database column mapped by
- * the persistent attribute contains binary ciphertext, while the Java
- * attribute itself holds decrypted plaintext. The ciphertext format
- * is stronger than AES-256-GCM, at the cost of additional storage
- * overhead.
+ * version, key version, IV, and ciphertext. The database column
+ * mapped by the persistent attribute contains binary ciphertext,
+ * while the Java attribute itself holds decrypted plaintext. The
+ * ciphertext format is stronger than AES-256-GCM, at the cost of
+ * additional storage overhead.
  * <p>
  * Encryption protects confidentiality and detects tampering. Reading
  * a modified ciphertext, or a ciphertext encrypted with a different
  * key or context, fails with an error. However, copying ciphertext
  * between rows or columns sharing a key and context is not detected.
  * The context depends, by default, on the mapped table and column
- * names, and, when multi-tenancy is un use, on the tenant identifier.
+ * names, and, when multi-tenancy is in use, on the tenant identifier.
  * Encryption is preserved when data is replicated in an
  * {@linkplain Audited audit log} or {@linkplain Temporal.HistoryTable
  * history table}.
@@ -65,12 +65,12 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * </ul>
  * <p>
  * An {@code Encrypted} field can occur in a {@code =}, {@code <>},
- * or {@code in} comparison predicate of a query only if its table is
- * augmented with a {@linkplain #indexColumn blind index}. The field
- * can never occur in any other sort of comparison. Furthermore, bulk
- * operations cannot assign to an encrypted field. An index on a
- * ciphertext column is not useful, so indexes and unique constraints
- * are placed on the blind index column.
+ * {@code in}, or {@code is distinct from} comparison predicate of a
+ * query only if its table is augmented with a {@linkplain #indexColumn
+ * blind index}. The encrypted field can never occur in any other sort
+ * of comparison. Furthermore, bulk operations cannot assign to an
+ * encrypted field. An index on a ciphertext column is not useful, so
+ * indexes and unique constraints are placed on the blind index column.
  *
  * @since 8.1
  *
@@ -98,15 +98,15 @@ public @interface Encrypted {
 	String context() default "";
 
 	/**
-	 * A column holding the <em>blind index</em> of the attribute, an
-	 * HMAC-SHA256 hash of the value with a key derived for the
+	 * A column holding the <em>blind index</em> of the attribute,
+	 * an HMAC-SHA256 hash of the value with a key derived for the
 	 * {@link #context}. The blind index is used in {@code =},
-	 * {@code <>}, {@code in}, and {@code is distinct from} comparisons
-	 * without the need to decrypt the ciphertext.
+	 * {@code <>}, {@code in}, and {@code is distinct from} operator
+	 * expressions.
 	 * <p>
 	 * When an {@code indexColumn} is not explicitly specified, there
-	 * is no blind index, and the encrypted field cannot be uses in
-	 * query comparison expressions or bulk assignments.
+	 * is no blind index, and the encrypted field cannot be used in
+	 * query comparison expressions.
 	 * <p>
 	 * An encrypted attribute with a blind index may be mapped as
 	 * {@linkplain jakarta.persistence.Column#unique unique} or as a

@@ -127,7 +127,7 @@ public class UpdateCacheHandling {
 	private static boolean isCacheInvalidationRequired(
 			EntityPersister persister,
 			SharedSessionContractImplementor session) {
-		return persister.isCacheInvalidationRequired()
+		return persister.isCacheInvalidationRequiredForUpdate()
 			|| session.getCacheMode() == CacheMode.GET
 			|| session.getCacheMode() == CacheMode.IGNORE;
 	}
@@ -173,7 +173,7 @@ public class UpdateCacheHandling {
 			SharedSessionContractImplementor session) {
 		return success
 			&& cacheUpdate.cacheEntry() != null
-			&& !persister.isCacheInvalidationRequired()
+			&& !persister.isCacheInvalidationRequiredForUpdate()
 			&& session.getCacheMode().isPutEnabled();
 	}
 

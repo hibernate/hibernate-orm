@@ -955,6 +955,16 @@ public interface EntityPersister extends EntityMappingType, EntityMutationTarget
 	 * recaching updated state
 	 */
 	boolean isCacheInvalidationRequired();
+
+	/**
+	 * Should an update invalidate the cache instead of caching the updated state?
+	 * This can be necessary even when an insert can populate the cache.
+	 */
+	@Internal
+	default boolean isCacheInvalidationRequiredForUpdate() {
+		return isCacheInvalidationRequired();
+	}
+
 	/**
 	 * Should lazy properties of this entity be cached?
 	 */

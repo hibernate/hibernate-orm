@@ -402,7 +402,7 @@ public class EntityUpdateAction extends EntityAction {
 			@Nonnull EntityPersister persister,
 			@Nonnull SharedSessionContractImplementor session) {
 		// the cache has to be invalidated when CacheMode is equal to GET or IGNORE
-		return persister.isCacheInvalidationRequired()
+		return persister.isCacheInvalidationRequiredForUpdate()
 			|| session.getCacheMode() == CacheMode.GET
 			|| session.getCacheMode() == CacheMode.IGNORE;
 	}
@@ -608,7 +608,7 @@ public class EntityUpdateAction extends EntityAction {
 			@Nonnull SharedSessionContractImplementor session) {
 		return success
 			&& cacheEntry != null
-			&& !persister.isCacheInvalidationRequired()
+			&& !persister.isCacheInvalidationRequiredForUpdate()
 			&& session.getCacheMode().isPutEnabled();
 	}
 

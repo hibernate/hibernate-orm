@@ -31,7 +31,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@RequiresDialectFeature(feature = SupportsTypedArrays.class)
 @DomainModel(annotatedClasses = {
 		NativeQueryCacheSerializationTest.Commune.class,
 		NativeQueryCacheSerializationTest.Converted.class,
@@ -80,6 +79,7 @@ class NativeQueryCacheSerializationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20400")
+	@RequiresDialectFeature(feature = SupportsTypedArrays.class)
 	void entityWithBasicList(SessionFactoryScope scope) {
 		for ( int i = 0; i < 2; i++ ) {
 			final var result = execute( scope, "select c.* from Commune c", Commune.class );
@@ -131,6 +131,7 @@ class NativeQueryCacheSerializationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20400")
+	@RequiresDialectFeature(feature = SupportsTypedArrays.class)
 	void basicListThenArray(SessionFactoryScope scope) {
 		final var sql = "select c.id, c.names from Commune c";
 		assertThat( execute( scope, sql, Commune.class ).names ).containsExactly( "Paris", "Lyon" );

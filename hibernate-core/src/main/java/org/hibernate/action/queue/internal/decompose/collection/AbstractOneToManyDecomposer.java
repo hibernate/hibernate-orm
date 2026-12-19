@@ -5,7 +5,6 @@ import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationPla
 import org.hibernate.action.queue.spi.decompose.collection.OneToManyDecomposer;
 
 import org.hibernate.action.queue.internal.PreparedCollectionMutation;
-import org.hibernate.action.queue.internal.GraphBasedActionQueue;
 import org.hibernate.action.queue.spi.MutationKind;
 import org.hibernate.action.queue.spi.bind.BindPlan;
 import org.hibernate.action.queue.spi.bind.JdbcValueBindings;
@@ -980,9 +979,8 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 					persister.getCollectionTableDescriptor(),
 					ordinalBase * 1_000 + 900,
 					executionSession -> {
-						final var queue = (GraphBasedActionQueue) executionSession.getActionQueue();
 						persister.visitElementsWithChangedIndex( collection, key, snapshot, executionSession,
-								queue.getAuditMutationCollector()::indexedElementChanged );
+								(entry, element) -> executionSession.getAuditWorkQueue().indexedElementChanged( entry ) );
 					}
 			) );
 		}

@@ -62,12 +62,11 @@ public class AuditChangeSet<E, C> {
 				key -> new MutableEntityChange<>( ModificationType.MOD, handler.apply( entry.getPersister() ) ) );
 	}
 
-	/// Add a collection audit change if one has not already been captured.
+	/// Add or merge a collection audit change.
 	///
-	/// The first collection change wins because it carries the original snapshot
-	/// needed to compute the audit row diff at transaction completion. Later
-	/// collection changes for the same role and owner id are represented by the
-	/// collection wrapper's final state, not by replacing the stored snapshot.
+	/// Preserve the first snapshot, but retain the last wrapper and writer. Sessions
+	/// sharing a transaction may flush distinct wrappers for the same collection,
+	/// and a later removal must supersede an earlier update.
 	public void addCollectionChange(
 			CollectionPersister collectionPersister,
 			PersistentCollection<?> collection,
@@ -75,10 +74,8 @@ public class AuditChangeSet<E, C> {
 			Object originalSnapshot,
 			C collectionAuditHandler) {
 		final var key = new CollectionKey( collectionPersister, ownerId );
-		collectionChanges.putIfAbsent(
-				key,
-				new CollectionChange<>( collection, ownerId, originalSnapshot, collectionAuditHandler )
-		);
+		collectionChanges.compute( key, (ignored, existing) -> new CollectionChange<>(
+				collection, ownerId, existing == null ? originalSnapshot : existing.originalSnapshot(), collectionAuditHandler ) );
 	}
 
 	/// Return the merged entity audit changes in encounter order.

@@ -30,6 +30,9 @@ import org.hibernate.query.sqm.SetOperator;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.internal.ParameterMarkerStrategyStandard;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseConstant;
+import org.hibernate.sql.ast.spi.query.cte.CteColumn;
+import org.hibernate.sql.ast.spi.query.cte.CteStatement;
+import org.hibernate.sql.ast.spi.query.cte.CteTable;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
@@ -275,6 +278,45 @@ class SqlAstTranslatorPaginationTests {
 				.contains( "?" )
 				.doesNotContain( " offset " )
 				.doesNotContainPattern( "\\?\\s*\\+\\s*\\?" );
+		assertThat( new ArrayList<JdbcParameterBinder>( operation.getParameterBinders() ) )
+				.containsExactly( offset.getParameterBinder(), fetch.getParameterBinder(), offset.getParameterBinder() );
+	}
+
+	@Test
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21399" )
+	void db2ZosEmulatesCteOffsetButKeepsOuterOffset() {
+		final var dialect = new DB2zDialect();
+		final var fixture = new Fixture( dialect );
+		when( fixture.factory.getJdbcServices().getParameterMarkerStrategy() )
+				.thenReturn( ParameterMarkerStrategyStandard.INSTANCE );
+		when( fixture.factory.getQueryEngine().getSqmFunctionRegistry().findFunctionDescriptor( "cast" ) )
+				.thenReturn( new CastFunction( dialect, SqlTypes.SMALLINT ) );
+		fixture.types.getDdlTypeRegistry().addDescriptor( new DdlTypeImpl( SqlTypes.INTEGER, "integer", dialect ) );
+		final var offset = new JdbcParameterImpl( fixture.integerType );
+		final var fetch = new JdbcParameterImpl( fixture.integerType );
+		final var definition = fixture.querySpec( true, "archived_item", "a" );
+		definition.addSortSpecification( new SortSpecification(
+				new ColumnReference( "a", "id", false, null, fixture.integerType ), SortDirection.ASCENDING ) );
+		definition.setOffsetClauseExpression( offset );
+		definition.setFetchClauseExpression( fetch, FetchClauseType.ROWS_ONLY );
+
+		final var root = fixture.querySpec( true, "page", "p" );
+		root.addSortSpecification( new SortSpecification(
+				new ColumnReference( "p", "id", false, null, fixture.integerType ), SortDirection.ASCENDING ) );
+		root.setOffsetClauseExpression( fixture.literal( 3 ) );
+		final var statement = new SelectStatement( root );
+		statement.addCteStatement( new CteStatement(
+				new CteTable( "page", List.of( new CteColumn( "id", fixture.integerType ) ) ),
+				new SelectStatement( definition ) ) );
+		final var operation = dialect.getSqlAstTranslatorFactory()
+				.buildTranslator( fixture.request( statement ) )
+				.translate( null, new QueryOptionsImpl() );
+
+		assertThat( operation.getSqlString() )
+				.contains( "offset 3 rows" )
+				.containsOnlyOnce( " offset " )
+				.contains( "row_number() over(order by a.id", "cast(", ".rn<=", ".rn>" )
+				.doesNotContain( "?+?", "? + ?" );
 		assertThat( new ArrayList<JdbcParameterBinder>( operation.getParameterBinders() ) )
 				.containsExactly( offset.getParameterBinder(), fetch.getParameterBinder(), offset.getParameterBinder() );
 	}

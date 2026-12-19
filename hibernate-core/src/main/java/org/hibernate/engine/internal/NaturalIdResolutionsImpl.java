@@ -263,7 +263,6 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 			switch ( source ) {
 				case LOAD:
 					cacheFromLoad(
-							persister,
 							id,
 							cacheKey,
 							cacheAccess,
@@ -424,18 +423,16 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 	}
 
 	private void cacheFromLoad(
-			EntityPersister persister,
 			Object id,
 			Object cacheKey,
 			NaturalIdDataAccess cacheAccess,
 			EntityMappingType rootEntityDescriptor,
 			EntityPersister rootEntityPersister) {
 		final var session = session();
-		// prevent identical re-caching
-		if ( fromSharedCache( session, cacheKey, persister, cacheAccess ) == null ) {
+		final boolean refresh = session.getCacheMode().isRefreshEnabled();
+		if ( refresh || !cacheAccess.contains( session, cacheKey ) ) {
 			final boolean minimalPutsEnabled =
-					session.getFactory().getSessionFactoryOptions().isMinimalPutsEnabled()
-							&& !session.getCacheMode().isRefreshEnabled();
+					!refresh && session.getFactory().getSessionFactoryOptions().isMinimalPutsEnabled();
 			final var statistics = session.getFactory().getStatistics();
 			final var eventMonitor = session.getEventMonitor();
 			boolean put = false;

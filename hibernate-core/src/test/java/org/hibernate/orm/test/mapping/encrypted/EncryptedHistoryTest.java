@@ -11,6 +11,8 @@ import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.Temporal;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.StateManagementSettings;
+import org.hibernate.community.dialect.InformixDialect;
+import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -19,6 +21,8 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.testing.orm.junit.SkipForDialect;
+import org.hibernate.testing.orm.junit.VersionMatchMode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +41,9 @@ import static org.hibernate.testing.orm.junit.DialectContext.awaitTimestampTick;
 })
 @DomainModel(annotatedClasses = EncryptedHistoryTest.TemporalSecret.class)
 @SessionFactory
+@SkipForDialect(dialectClass = InformixDialect.class,
+		reason = "Blind index uses `byte` type which fails with: Blobs are not allowed in this expression")
+@SkipForDialect(dialectClass = MariaDBDialect.class, majorVersion = 10, minorVersion = 11, versionMatchMode = VersionMatchMode.OLDER, reason = "See https://jira.mariadb.org/browse/MDEV-39230")
 class EncryptedHistoryTest {
 	private static final String CURRENT = "select %s from encrypted_temporal_secret";
 	private static final String OPEN_REVISION = "select %s from encrypted_temporal_secret_history where superseded is null";

@@ -5,7 +5,7 @@ import java.util.List;
 
 import org.hibernate.boot.BootLogging;
 import org.hibernate.cfg.MappingSettings;
-
+import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.Logger;
@@ -15,7 +15,7 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
-
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.Entity;
@@ -39,6 +39,8 @@ public class JavaSerializationAllowedTest {
 	})
 	@DomainModel(annotatedClasses = Invoice.class)
 	@SessionFactory
+	@SkipForDialect(dialectClass = InformixDialect.class,
+			reason = "Blobs are not allowed in this expression")
 	void testWarn(MessageKeyWatcher watcher, SessionFactoryScope scope) {
 		scope.getSessionFactory();
 		assertThat( messages( watcher, "HHH160249" ) ).hasSize( 3 );

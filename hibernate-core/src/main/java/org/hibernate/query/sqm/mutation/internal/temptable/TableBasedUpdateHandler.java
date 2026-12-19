@@ -3,7 +3,6 @@ package org.hibernate.query.sqm.mutation.internal.temptable;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
 import jakarta.annotation.Nullable;
-import org.hibernate.audit.ModificationType;
 import org.hibernate.dialect.temptable.internal.TemporaryTable;
 import org.hibernate.dialect.temptable.spi.TemporaryTableStrategy;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -13,6 +12,7 @@ import org.hibernate.metamodel.mapping.MappingModelExpressible;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SoftDeleteMapping;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.state.spi.EntityMutationQuerySupport;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.results.internal.TableGroupImpl;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
@@ -61,6 +61,7 @@ import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.jboss.logging.Logger;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -72,13 +73,14 @@ import java.util.function.Supplier;
 import static org.hibernate.internal.util.collections.CollectionHelper.mapOfSize;
 import static org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter.omittingLockingAndPaging;
 import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.matchingIdColumn;
-import static org.hibernate.query.sqm.mutation.internal.temptable.AuditedTableMutationStrategy.recordBulkChange;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createIdTableSelectQuerySpec;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createMatchingIdsIntoIdTableInsert;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createSessionUidParameter;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performAfterTemporaryTableUseActions;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performBeforeTemporaryTableUseActions;
+import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.rowRestriction;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.saveIntoTemporaryTable;
+import static org.hibernate.query.sqm.mutation.internal.temptable.StateManagedTableMutationStrategy.matchingIdTable;
 import static org.hibernate.sql.ast.spi.query.predicate.Predicate.combinePredicates;
 
 /**
@@ -100,7 +102,8 @@ public class TableBasedUpdateHandler
 
 	private final CacheableSqmInterpretation<InsertSelectStatement, JdbcOperationQueryMutation> matchingIdsIntoIdTableInsert;
 	private final List<TableUpdater> tableUpdaters;
-	private final boolean audited;
+	private final @Nullable EntityMutationQuerySupport mutationQuerySupport;
+	private final int[] assignedAttributes;
 
 	public TableBasedUpdateHandler(
 			SqmUpdateStatement<?> sqmUpdate,
@@ -262,7 +265,8 @@ public class TableBasedUpdateHandler
 				)
 		);
 		this.tableUpdaters = tableUpdaters;
-		this.audited = isAuditedUpdate( sqmUpdate, entityDescriptor );
+		this.mutationQuerySupport = entityDescriptor.getMutationQuerySupport();
+		this.assignedAttributes = assignedAttributes( sqmUpdate, entityDescriptor );
 		firstJdbcParameterBindingsConsumer.set( jdbcParameterBindings );
 	}
 
@@ -557,7 +561,8 @@ public class TableBasedUpdateHandler
 			Expression keyExpression) {
 		final var sqlAst =
 				new UpdateStatement( dmlTableReference, assignments,
-						new InSubQueryPredicate( keyExpression, idTableSubQuery, false ) );
+						rowRestriction( getEntityDescriptor(), dmlTableReference,
+								new InSubQueryPredicate( keyExpression, idTableSubQuery, false ) ) );
 		return sqlAstTranslatorFactory.buildTranslator( new SqlAstTranslationRequest.QueryMutation( executionContext.getSession().getFactory(), sqlAst ) )
 				.translate( firstJdbcParameterBindings, executionContext.getQueryOptions() );
 	}
@@ -599,12 +604,9 @@ public class TableBasedUpdateHandler
 		collectTableReference( tableReferenceJoin.getJoinedTableReference(), consumer );
 	}
 
-	/// Whether the update must be recorded in the audit log, which it need not be
-	/// if it assigns only attributes excluded from audit logging.
-	private static boolean isAuditedUpdate(SqmUpdateStatement<?> sqmUpdate, EntityPersister entityDescriptor) {
-		if ( entityDescriptor.getAuditMapping() == null ) {
-			return false;
-		}
+	/// The positions of the attributes of the entity which the update assigns.
+	private static int[] assignedAttributes(SqmUpdateStatement<?> sqmUpdate, EntityPersister entityDescriptor) {
+		final var positions = new BitSet();
 		for ( var assignment : sqmUpdate.getSetClause().getAssignments() ) {
 			SqmPath<?> path = assignment.getTargetPath();
 			var lhs = path.getLhs();
@@ -614,12 +616,11 @@ public class TableBasedUpdateHandler
 			}
 			final var attribute =
 					entityDescriptor.findAttributeMapping( path.getNavigablePath().getLocalName() );
-			if ( attribute == null
-					|| !entityDescriptor.isPropertyAuditedExcluded( attribute.getStateArrayPosition() ) ) {
-				return true;
+			if ( attribute != null ) {
+				positions.set( attribute.getStateArrayPosition() );
 			}
 		}
-		return false;
+		return positions.stream().toArray();
 	}
 
 	@Override
@@ -644,6 +645,12 @@ public class TableBasedUpdateHandler
 					jdbcParameterBindings,
 					executionContext
 			);
+			final var support = rows == 0 ? null : mutationQuerySupport;
+			final var matchingIds = support == null ? null : matchingIdTable( idTable, sessionUidAccess );
+			final var session = executionContext.getSession();
+			if ( support != null ) {
+				support.beforeUpdate( getEntityDescriptor(), matchingIds, assignedAttributes, session );
+			}
 			for ( var tableUpdater : tableUpdaters ) {
 				updateTable(
 						tableUpdater,
@@ -652,8 +659,8 @@ public class TableBasedUpdateHandler
 						executionContext
 				);
 			}
-			if ( audited ) {
-				recordBulkChange( getEntityDescriptor(), ModificationType.MOD, rows, executionContext.getSession() );
+			if ( support != null ) {
+				support.afterUpdate( getEntityDescriptor(), matchingIds, assignedAttributes, session );
 			}
 			return rows;
 		}

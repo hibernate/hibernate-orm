@@ -176,6 +176,7 @@ import org.hibernate.persister.entity.mutation.UpdateCoordinator;
 import org.hibernate.action.queue.internal.decompose.entity.UpdateDecomposer;
 import org.hibernate.persister.filter.internal.FilterHelper;
 import org.hibernate.sql.ast.spi.query.predicate.SqlFragmentPredicate;
+import org.hibernate.persister.state.spi.EntityMutationQuerySupport;
 import org.hibernate.persister.state.spi.StateManagement;
 import org.hibernate.property.access.spi.PropertyAccess;
 import org.hibernate.property.access.spi.PropertyValueAccessor;
@@ -185,7 +186,7 @@ import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.sql.internal.SQLQueryParser;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
-import org.hibernate.query.sqm.mutation.internal.temptable.AuditedTableMutationStrategy;
+import org.hibernate.query.sqm.mutation.internal.temptable.StateManagedTableMutationStrategy;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableInsertStrategy;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategy;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategyProvider;
@@ -414,6 +415,8 @@ public abstract class AbstractEntityPersister
 	private final FetchStyle[] subclassPropertyFetchStyleClosure;
 
 	private final StateManagement stateManagement;
+	private @Nullable EntityMutationQuerySupport mutationQuerySupport;
+	private boolean mutationQuerySupportResolved;
 	@SuppressWarnings("NullAway.Init") // Initialized by postInstantiate().
 	private RowLocator rowLocator;
 
@@ -5992,7 +5995,7 @@ public abstract class AbstractEntityPersister
 					"Entity(" + getEntityName() + ") `sqmMultiTableMutationStrategy` interpretation",
 					() -> {
 						if ( !hasMultipleTables() && !SqmMutationStrategyHelper.hasCollectionTableDeletes( this )
-								&& getAuditMapping() == null ) {
+								&& resolveMutationQuerySupport( creationProcess.getCreationContext() ) == null ) {
 							return true;
 						}
 						sqmMultiTableMutationStrategy =
@@ -6198,9 +6201,36 @@ public abstract class AbstractEntityPersister
 		final var strategy = creationContext.getServiceRegistry()
 				.requireService( SqmMultiTableMutationStrategyProvider.class )
 				.createMutationStrategy( entityMappingDescriptor, creationContext );
-		return entityMappingDescriptor.getAuditMapping() == null
+		final var support = entityMappingDescriptor.resolveMutationQuerySupport( creationContext );
+		return support == null
 				? strategy
-				: new AuditedTableMutationStrategy( strategy, entityMappingDescriptor, creationContext );
+				: new StateManagedTableMutationStrategy( strategy, support, entityMappingDescriptor, creationContext );
+	}
+
+	/// The support for mutation queries of the hierarchy, which the root entity
+	/// obtains from its state-management strategy.
+	@Nullable
+	private EntityMutationQuerySupport resolveMutationQuerySupport(@Nonnull RuntimeModelCreationContext creationContext) {
+		final var rootPersister = getRootEntityDescriptor().getEntityPersister();
+		if ( rootPersister != this ) {
+			return rootPersister instanceof AbstractEntityPersister root
+					? root.resolveMutationQuerySupport( creationContext )
+					: rootPersister.getMutationQuerySupport();
+		}
+		if ( !mutationQuerySupportResolved ) {
+			mutationQuerySupport =
+					stateManagement.getMutationQueryIntegration()
+							.createEntityMutationQuerySupport( this, creationContext );
+			mutationQuerySupportResolved = true;
+		}
+		return mutationQuerySupport;
+	}
+
+	@Nullable
+	@Override
+	public EntityMutationQuerySupport getMutationQuerySupport() {
+		final var rootPersister = getRootEntityDescriptor().getEntityPersister();
+		return rootPersister == this ? mutationQuerySupport : rootPersister.getMutationQuerySupport();
 	}
 
 	@Nonnull

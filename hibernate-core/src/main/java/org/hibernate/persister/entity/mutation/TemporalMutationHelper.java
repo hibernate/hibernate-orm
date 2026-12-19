@@ -22,7 +22,9 @@ public class TemporalMutationHelper {
 			@Nonnull EntityPersister persister, @Nonnull Object id, @Nonnull SharedSessionContractImplementor session) {
 		final var persistenceContext = session.getPersistenceContextInternal();
 		return persistenceContext.wasInsertedDuringTransaction( persister, id )
-				|| persistenceContext.wasTemporalRevisionUpdated( session.generateEntityKey( id, persister ) );
+				|| persistenceContext.wasTemporalRevisionUpdated( session.generateEntityKey( id, persister ) )
+				|| persister.getMutationQuerySupport() instanceof EntityBulkTemporalSupport support
+						&& support.isRevisionCreatedByQuery( id, session );
 	}
 
 	/// A revision created and removed in one changeset has no period of validity.

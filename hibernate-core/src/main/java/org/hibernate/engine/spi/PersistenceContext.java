@@ -899,6 +899,14 @@ public interface PersistenceContext {
 
 	boolean wasTemporalRevisionUpdated(EntityKey key);
 
+	/// Remember that a mutation query created temporal revisions of entities
+	/// of the hierarchy with the given root entity in this transaction.
+	void registerTemporalRevisionsCreatedByQuery(@Nonnull String rootEntityName);
+
+	/// Whether a mutation query created temporal revisions of entities of the
+	/// hierarchy with the given root entity in this transaction.
+	boolean wereTemporalRevisionsCreatedByQuery(@Nonnull String rootEntityName);
+
 	/**
 	 * Checks if a certain {@link EntityKey} was registered as nullifiable on this {@link PersistenceContext}.
 	 *

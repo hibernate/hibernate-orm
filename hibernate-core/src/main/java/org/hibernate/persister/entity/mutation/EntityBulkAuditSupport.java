@@ -1,14 +1,10 @@
 package org.hibernate.persister.entity.mutation;
 
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -16,53 +12,34 @@ import jakarta.annotation.Nullable;
 import org.hibernate.Internal;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
 import org.hibernate.audit.ModificationType;
-import org.hibernate.dialect.temptable.internal.TemporaryTable;
-import org.hibernate.engine.jdbc.Size;
-import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AuditMapping;
-import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
-import org.hibernate.metamodel.mapping.SqlExpressible;
 import org.hibernate.metamodel.mapping.internal.OneToManyCollectionPart;
+import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
-import org.hibernate.type.descriptor.ValueBinder;
+import org.hibernate.persister.state.spi.MatchingIdTable;
 
-import static org.hibernate.audit.spi.AuditChangeSet.mergeModificationType;
-import static org.hibernate.dialect.temptable.internal.TemporaryTable.AUDIT_MODIFICATION_TYPE_COLUMN;
-import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.isIndexedElementCollection;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.isIndexedElementCollection;
 
-/// Writes the audit rows of the entities of an audited hierarchy which bulk
-/// mutation statements modified.
+/// Writes the audit rows of the entities of an audited hierarchy which mutation
+/// queries modified.
 ///
-/// A bulk statement saves the identifiers of the rows it modifies in an id
-/// table. They are then merged into the _audit id table_ of the hierarchy,
-/// which holds the identifier of each entity modified by a bulk statement
-/// during the transaction, with the net kind of its modification, merged
-/// by the same rules as the audit work queue merges the changes of an entity.
-/// Changes made by a session to an entity of the hierarchy after the first
-/// bulk statement are merged into the audit id table too, so that the changes
-/// to an entity are merged in the order they happened.
-///
-/// When the transaction completes, the audit rows of every entity in the audit
-/// id table are written by one statement for each audit log table and kind of
-/// modification, and the rows of the transaction are removed from the table.
+/// The entities which mutation queries modified, and then the changes a session
+/// made to them, are merged into the change table of the hierarchy by the same
+/// rules as the audit work queue merges the changes of an entity. When the
+/// transaction completes, the audit rows of every entity in the change table are
+/// written by one statement for each audit log table and kind of modification,
+/// and the rows of the transaction are removed from the change table.
 ///
 /// @author Gavin King
 /// @since 8.1
 @Internal
-public class EntityBulkAuditSupport {
-	private static final int ADD = ModificationType.ADD.ordinal();
-	private static final int MOD = ModificationType.MOD.ordinal();
-	private static final int DEL = ModificationType.DEL.ordinal();
-	/// An entity added and then removed by the transaction, which has no audit row,
-	/// but whose collections must not be recorded.
-	private static final int CANCELED = 3;
-
+public class EntityBulkAuditSupport extends EntityBulkChangeSupport {
 	/// An audit log table, with the table of the entity whose rows it records.
 	///
 	/// @param keyColumns the key columns of the table of the entity, which the audit table copies
@@ -86,211 +63,53 @@ public class EntityBulkAuditSupport {
 	private record Anchor(String tableName, List<String> keyColumns) {
 	}
 
-	private final EntityPersister rootPersister;
-	private final TemporaryTable idTable;
-	private final Function<SharedSessionContractImplementor, String> idTableSessionUidAccess;
-	private final TemporaryTable auditIdTable;
-	private final SessionFactoryImplementor factory;
-	private final List<String> keyColumns;
 	private volatile @Nullable List<AuditedTable> auditedTables;
 
 	public EntityBulkAuditSupport(
 			@Nonnull EntityPersister rootPersister,
-			@Nonnull TemporaryTable idTable,
-			@Nonnull Function<SharedSessionContractImplementor, String> idTableSessionUidAccess,
-			@Nonnull TemporaryTable auditIdTable,
-			@Nonnull SessionFactoryImplementor factory) {
-		this.rootPersister = rootPersister;
-		this.idTable = idTable;
-		this.idTableSessionUidAccess = idTableSessionUidAccess;
-		this.auditIdTable = auditIdTable;
-		this.factory = factory;
-		final List<String> keyColumns = new ArrayList<>();
-		for ( var column : auditIdTable.getColumns() ) {
-			if ( column.isPrimaryKey() && column != auditIdTable.getSessionUidColumn() ) {
-				keyColumns.add( column.getColumnName() );
-			}
-		}
-		this.keyColumns = keyColumns;
+			@Nonnull RuntimeModelCreationContext creationContext) {
+		super( rootPersister, creationContext );
 	}
 
-	@Nonnull
-	public EntityPersister getRootPersister() {
-		return rootPersister;
-	}
-
-	/// Merges the identifiers which the current bulk statement saved in the id table
-	/// into the audit id table.
-	public void recordStatement(
-			@Nonnull ModificationType modificationType,
-			@Nonnull UUID transactionUid,
+	@Override
+	public void afterUpdate(
+			@Nonnull EntityPersister entityDescriptor,
+			@Nonnull MatchingIdTable ids,
+			@Nonnull int[] assignedAttributes,
 			@Nonnull SharedSessionContractImplementor session) {
-		switch ( modificationType ) {
-			case MOD -> insertMissing( MOD, transactionUid, session );
-			case DEL -> {
-				// MOD + DEL -> DEL
-				final var update = new Sql()
-						.append( "update " ).append( auditIdTableName() )
-						.append( " set " ).append( AUDIT_MODIFICATION_TYPE_COLUMN ).append( '=' ).append( DEL )
-						.append( " where " );
-				transactionRestriction( update, null, transactionUid )
-						.append( " and " ).append( AUDIT_MODIFICATION_TYPE_COLUMN ).append( '=' ).append( MOD )
-						.append( " and " );
-				savedIn( update, auditIdTableName(), session ).executeUpdate( session );
-				insertMissing( DEL, transactionUid, session );
-				// ADD + DEL cancel out
-				final var cancel = new Sql()
-						.append( "update " ).append( auditIdTableName() )
-						.append( " set " ).append( AUDIT_MODIFICATION_TYPE_COLUMN ).append( '=' ).append( CANCELED )
-						.append( " where " );
-				transactionRestriction( cancel, null, transactionUid )
-						.append( " and " ).append( AUDIT_MODIFICATION_TYPE_COLUMN ).append( '=' ).append( ADD )
-						.append( " and " );
-				savedIn( cancel, auditIdTableName(), session ).executeUpdate( session );
+		// an update of attributes excluded from audit logging is not recorded
+		if ( !isExcludedFromAuditing( entityDescriptor, assignedAttributes ) ) {
+			session.getAuditWorkQueue().enqueueBulkChange( this, UPDATED, ids, session );
+		}
+	}
+
+	private static boolean isExcludedFromAuditing(EntityPersister entityDescriptor, int[] assignedAttributes) {
+		if ( assignedAttributes.length == 0 ) {
+			return false;
+		}
+		for ( int position : assignedAttributes ) {
+			if ( !entityDescriptor.isPropertyAuditedExcluded( position ) ) {
+				return false;
 			}
-			case ADD -> throw new UnsupportedOperationException( "Bulk insertion is not recorded here" );
 		}
+		return true;
 	}
 
-	/// Inserts the identifiers saved in the id table which the audit id table does not have.
-	private void insertMissing(int modificationType, UUID transactionUid, SharedSessionContractImplementor session) {
-		final var sql = new Sql().append( "insert into " ).append( auditIdTableName() ).append( " (" );
-		for ( String column : keyColumns ) {
-			sql.append( column ).append( ',' );
-		}
-		sql.append( AUDIT_MODIFICATION_TYPE_COLUMN ).append( ',' )
-				.append( castNonNull( auditIdTable.getSessionUidColumn() ).getColumnName() )
-				.append( ") select " );
-		for ( String column : keyColumns ) {
-			sql.append( "i." ).append( column ).append( ',' );
-		}
-		final var uidColumn = castNonNull( auditIdTable.getSessionUidColumn() );
-		sql.append( modificationType ).append( ',' )
-				.castParameter( transactionUid, uidColumn.getJdbcMapping(), uidColumn.getSize() )
-				.append( " from " ).append( idTable.getQualifiedTableName() ).append( " i" );
-		final var idTableUidColumn = idTable.getSessionUidColumn();
-		sql.append( " where " );
-		if ( idTableUidColumn != null ) {
-			sql.append( "i." ).append( idTableUidColumn.getColumnName() ).append( '=' )
-					.parameter( UUID.fromString( idTableSessionUidAccess.apply( session ) ),
-							idTableUidColumn.getJdbcMapping() )
-					.append( " and " );
-		}
-		sql.append( "not exists (select 1 from " ).append( auditIdTableName() ).append( " a where " );
-		transactionRestriction( sql, "a", transactionUid );
-		for ( String column : keyColumns ) {
-			sql.append( " and a." ).append( column ).append( "=i." ).append( column );
-		}
-		sql.append( ')' ).executeUpdate( session );
-	}
-
-	/// Restricts the rows of the target table to those whose identifiers the
-	/// current bulk statement saved in the id table.
-	private Sql savedIn(Sql sql, String qualifier, SharedSessionContractImplementor session) {
-		sql.append( "exists (select 1 from " ).append( idTable.getQualifiedTableName() ).append( " i where " );
-		final var idTableUidColumn = idTable.getSessionUidColumn();
-		String separator = "";
-		if ( idTableUidColumn != null ) {
-			sql.append( "i." ).append( idTableUidColumn.getColumnName() ).append( '=' );
-			sql.parameter( UUID.fromString( idTableSessionUidAccess.apply( session ) ),
-					idTableUidColumn.getJdbcMapping() );
-			separator = " and ";
-		}
-		for ( String column : keyColumns ) {
-			sql.append( separator ).append( "i." ).append( column ).append( '=' )
-					.append( qualifier ).append( '.' ).append( column );
-			separator = " and ";
-		}
-		return sql.append( ')' );
-	}
-
-	private Sql transactionRestriction(Sql sql, @Nullable String qualifier, UUID transactionUid) {
-		if ( qualifier != null ) {
-			sql.append( qualifier ).append( '.' );
-		}
-		sql.append( castNonNull( auditIdTable.getSessionUidColumn() ).getColumnName() ).append( '=' );
-		return sql.uid( transactionUid );
-	}
-
-	/// Merges a change which a session made to an entity of the hierarchy into
-	/// the audit id table.
-	public void recordEntityChange(
-			@Nonnull Object id,
-			@Nonnull ModificationType modificationType,
-			@Nonnull UUID transactionUid,
+	@Override
+	public void beforeDelete(
+			@Nonnull EntityPersister entityDescriptor,
+			@Nonnull MatchingIdTable ids,
 			@Nonnull SharedSessionContractImplementor session) {
-		final var select = new Sql().append( "select " ).append( AUDIT_MODIFICATION_TYPE_COLUMN )
-				.append( " from " ).append( auditIdTableName() ).append( " where " );
-		transactionRestriction( select, null, transactionUid );
-		keyRestriction( select, id, session );
-		final Integer existing = select.executeQuery( session );
-		final ModificationType merged =
-				existing == null || existing == CANCELED
-						? modificationType
-						: mergeModificationType( ModificationType.values()[existing], modificationType );
-		if ( existing == null ) {
-			if ( merged != null ) {
-				final var insert = new Sql().append( "insert into " ).append( auditIdTableName() ).append( " (" );
-				for ( String column : keyColumns ) {
-					insert.append( column ).append( ',' );
-				}
-				insert.append( AUDIT_MODIFICATION_TYPE_COLUMN ).append( ',' )
-						.append( castNonNull( auditIdTable.getSessionUidColumn() ).getColumnName() )
-						.append( ") values (" );
-				rootPersister.getIdentifierMapping().breakDownJdbcValues(
-						id,
-						(valueIndex, value, jdbcValueMapping) ->
-								insert.parameter( value, jdbcValueMapping.getJdbcMapping() ).append( ',' ),
-						session
-				);
-				insert.append( merged.ordinal() ).append( ',' ).uid( transactionUid ).append( ')' );
-				insert.executeUpdate( session );
-			}
-		}
-		else {
-			final int mergedType = merged == null ? CANCELED : merged.ordinal();
-			if ( mergedType != existing ) {
-				final var update = new Sql().append( "update " ).append( auditIdTableName() )
-						.append( " set " ).append( AUDIT_MODIFICATION_TYPE_COLUMN ).append( '=' ).append( mergedType )
-						.append( " where " );
-				transactionRestriction( update, null, transactionUid );
-				keyRestriction( update, id, session ).executeUpdate( session );
-			}
-		}
+		// the last audit rows of collections are needed before their rows are deleted
+		session.getAuditWorkQueue().enqueueBulkChange( this, DELETED, ids, session );
 	}
 
-	private Sql keyRestriction(Sql sql, Object id, SharedSessionContractImplementor session) {
-		rootPersister.getIdentifierMapping().breakDownJdbcValues(
-				id,
-				(valueIndex, value, jdbcValueMapping) ->
-						sql.append( " and " ).append( keyColumns.get( valueIndex ) ).append( '=' )
-								.parameter( value, jdbcValueMapping.getJdbcMapping() ),
-				session
-		);
-		return sql;
-	}
-
-	/// Whether the audit id table records the removal of the entity with the given
-	/// identifier by the transaction, in which case the audit rows of its collections
-	/// are written from their last audit rows.
-	public boolean isRemoved(
-			@Nonnull Object id,
-			@Nonnull UUID transactionUid,
-			@Nonnull SharedSessionContractImplementor session) {
-		final var select = new Sql().append( "select " ).append( AUDIT_MODIFICATION_TYPE_COLUMN )
-				.append( " from " ).append( auditIdTableName() ).append( " where " );
-		transactionRestriction( select, null, transactionUid );
-		keyRestriction( select, id, session );
-		final Integer existing = select.executeQuery( session );
-		return existing != null && ( existing == DEL || existing == CANCELED );
-	}
-
-	/// Writes the audit rows of the entities in the audit id table, and removes
-	/// the rows of the transaction from the audit id table.
+	/// Writes the audit rows of the entities in the change table, and removes
+	/// the rows of the transaction from the change table.
 	public void writeAuditRows(
 			@Nonnull UUID transactionUid,
 			@Nonnull SharedSessionContractImplementor session) {
-		final var auditSupport = castNonNull( rootPersister.getEntityAuditSupport() );
+		final var auditSupport = castNonNull( getRootPersister().getEntityAuditSupport() );
 		final String timestampFunction = auditSupport.getCurrentTimestampFunctionName();
 		final Object changesetId = timestampFunction == null ? session.getCurrentChangesetIdentifier() : null;
 		final var tables = auditedTables();
@@ -298,11 +117,11 @@ public class EntityBulkAuditSupport {
 		for ( var table : tables ) {
 			final var invalidatingMapping = table.invalidatingChangesetIdMapping;
 			if ( invalidatingMapping != null ) {
-				final var update = new Sql().append( "update " ).append( table.auditTableName )
+				final var update = newSql().append( "update " ).append( table.auditTableName )
 						.append( " set " ).append( invalidatingMapping.getSelectionExpression() ).append( '=' );
 				changesetId( update, timestampFunction, changesetId, invalidatingMapping )
 						.append( " where " ).append( invalidatingMapping.getSelectionExpression() ).append( " is null and " );
-				recorded( update, table.auditTableName, table.keyColumns, transactionUid, MOD, DEL );
+				recorded( update, table.auditTableName, table.keyColumns, transactionUid, UPDATED, DELETED );
 				update.executeUpdate( session );
 			}
 		}
@@ -323,7 +142,7 @@ public class EntityBulkAuditSupport {
 		for ( var collection : auditedCollections() ) {
 			final var invalidatingMapping = collection.invalidatingChangesetIdMapping;
 			if ( invalidatingMapping != null ) {
-				final var update = new Sql().append( "update " ).append( collection.auditTableName )
+				final var update = newSql().append( "update " ).append( collection.auditTableName )
 						.append( " set " ).append( invalidatingMapping.getSelectionExpression() ).append( '=' );
 				changesetId( update, timestampFunction, changesetId, invalidatingMapping )
 						.append( " where " ).append( invalidatingMapping.getSelectionExpression() ).append( " is null and " );
@@ -342,7 +161,7 @@ public class EntityBulkAuditSupport {
 			SharedSessionContractImplementor session) {
 		final String changesetColumn = collection.changesetIdMapping.getSelectionExpression();
 		final String modificationTypeColumn = collection.modificationTypeMapping.getSelectionExpression();
-		final var sql = new Sql().append( "insert into " ).append( collection.auditTableName ).append( " (" );
+		final var sql = newSql().append( "insert into " ).append( collection.auditTableName ).append( " (" );
 		for ( String column : collection.columns ) {
 			sql.append( column ).append( ',' );
 		}
@@ -364,7 +183,7 @@ public class EntityBulkAuditSupport {
 		}
 		sql.append( "n." ).append( changesetColumn ).append( ">s." ).append( changesetColumn )
 				.append( " where n." ).append( changesetColumn ).append( " is null and s." )
-				.append( modificationTypeColumn ).append( "<>" ).append( DEL ).append( " and " );
+				.append( modificationTypeColumn ).append( "<>" ).append( DELETED ).append( " and " );
 		removedOwner( sql, collection, "s", timestampFunction, changesetId );
 		sql.executeUpdate( session );
 	}
@@ -372,7 +191,7 @@ public class EntityBulkAuditSupport {
 	/// Restricts the rows of a collection audit table to the elements of entities
 	/// removed by the transaction, whose deletion audit rows have just been written.
 	private void removedOwner(
-			Sql sql,
+			MutationQuerySql sql,
 			AuditedCollection collection,
 			String qualifier,
 			@Nullable String timestampFunction,
@@ -399,18 +218,12 @@ public class EntityBulkAuditSupport {
 		changesetId( sql, timestampFunction, changesetId, rootTable.changesetIdMapping )
 				.append( " and o." )
 				.append( castNonNull( rootTable.modificationTypeMapping ).getSelectionExpression() )
-				.append( '=' ).append( DEL );
+				.append( '=' ).append( DELETED );
 		for ( int i = 0; i < collection.keyColumns.size(); i++ ) {
 			sql.append( " and " ).append( targetQualifier ).append( '.' ).append( collection.targetColumns.get( i ) )
 					.append( '=' ).append( qualifier ).append( '.' ).append( collection.keyColumns.get( i ) );
 		}
 		sql.append( ')' );
-	}
-
-	/// Removes the rows of the transaction from the audit id table.
-	public void clear(@Nonnull UUID transactionUid, @Nonnull SharedSessionContractImplementor session) {
-		final var delete = new Sql().append( "delete from " ).append( auditIdTableName() ).append( " where " );
-		transactionRestriction( delete, null, transactionUid ).executeUpdate( session );
 	}
 
 	private void copyCurrentRows(
@@ -459,7 +272,7 @@ public class EntityBulkAuditSupport {
 			sql.append( discriminatorRestriction ).append( " and " );
 		}
 		if ( modificationType == null ) {
-			recorded( sql, keySource, keyColumnsSource, transactionUid, ADD, MOD );
+			recorded( sql, keySource, keyColumnsSource, transactionUid, CREATED, UPDATED );
 		}
 		else {
 			recorded( sql, keySource, keyColumnsSource, transactionUid, modificationType.ordinal() );
@@ -498,12 +311,12 @@ public class EntityBulkAuditSupport {
 		}
 		sql.append( "n." ).append( changesetColumn ).append( ">s." ).append( changesetColumn )
 				.append( " where n." ).append( changesetColumn ).append( " is null and " );
-		recorded( sql, "s", table.keyColumns, transactionUid, DEL );
+		recorded( sql, "s", table.keyColumns, transactionUid, DELETED );
 		sql.executeUpdate( session );
 	}
 
-	private Sql insertInto(AuditedTable table) {
-		final var sql = new Sql().append( "insert into " ).append( table.auditTableName ).append( " (" );
+	private MutationQuerySql insertInto(AuditedTable table) {
+		final var sql = newSql().append( "insert into " ).append( table.auditTableName ).append( " (" );
 		for ( String column : table.keyColumns ) {
 			sql.append( column ).append( ',' );
 		}
@@ -516,63 +329,6 @@ public class EntityBulkAuditSupport {
 			sql.append( ',' ).append( modificationTypeMapping.getSelectionExpression() );
 		}
 		return sql.append( ") select " );
-	}
-
-	private static Sql changesetId(
-			Sql sql,
-			@Nullable String timestampFunction,
-			@Nullable Object changesetId,
-			SelectableMapping mapping) {
-		return timestampFunction == null
-				? sql.parameter( changesetId, mapping.getJdbcMapping() )
-				: sql.append( timestampFunction );
-	}
-
-	/// The changeset identifier as an item of a select list, where a parameter
-	/// has the type of the column it is inserted into.
-	private static Sql selectedChangesetId(
-			Sql sql,
-			@Nullable String timestampFunction,
-			@Nullable Object changesetId,
-			SelectableMapping mapping) {
-		return timestampFunction == null
-				? sql.castParameter( changesetId, mapping.getJdbcMapping(), mapping.toSize() )
-				: sql.append( timestampFunction );
-	}
-
-	/// Restricts rows to those whose key the audit id table records with one of the
-	/// given kinds of modification.
-	private Sql recorded(
-			Sql sql,
-			String qualifier,
-			List<String> rowKeyColumns,
-			UUID transactionUid,
-			int... modificationTypes) {
-		sql.append( "exists (select 1 from " ).append( auditIdTableName() ).append( " t where " );
-		transactionRestriction( sql, "t", transactionUid );
-		for ( int i = 0; i < keyColumns.size(); i++ ) {
-			sql.append( " and t." ).append( keyColumns.get( i ) )
-					.append( '=' ).append( qualifier ).append( '.' ).append( rowKeyColumns.get( i ) );
-		}
-		sql.append( " and t." ).append( AUDIT_MODIFICATION_TYPE_COLUMN );
-		if ( modificationTypes.length == 1 ) {
-			sql.append( '=' ).append( modificationTypes[0] );
-		}
-		else {
-			sql.append( " in (" );
-			for ( int i = 0; i < modificationTypes.length; i++ ) {
-				if ( i > 0 ) {
-					sql.append( ',' );
-				}
-				sql.append( modificationTypes[i] );
-			}
-			sql.append( ')' );
-		}
-		return sql.append( ')' );
-	}
-
-	private String auditIdTableName() {
-		return auditIdTable.getQualifiedTableName();
 	}
 
 	/// The audit log table of a collection of an entity of the hierarchy.
@@ -607,8 +363,8 @@ public class EntityBulkAuditSupport {
 
 	private List<AuditedCollection> buildAuditedCollections() {
 		final List<AuditedCollection> collections = new ArrayList<>();
-		final String rootEntityName = rootPersister.getEntityName();
-		factory.getMappingMetamodel().forEachCollectionDescriptor( collectionPersister -> {
+		final String rootEntityName = getRootPersister().getEntityName();
+		getFactory().getMappingMetamodel().forEachCollectionDescriptor( collectionPersister -> {
 			final var attributeMapping = collectionPersister.getAttributeMapping();
 			final var auditMapping = attributeMapping.getAuditMapping();
 			if ( auditMapping != null
@@ -696,8 +452,8 @@ public class EntityBulkAuditSupport {
 	private List<AuditedTable> buildAuditedTables() {
 		final List<AuditedTable> tables = new ArrayList<>();
 		final Set<String> tableNames = new HashSet<>();
-		addAuditedTables( rootPersister, tables, tableNames );
-		for ( var subtype : rootPersister.getSubMappingTypes() ) {
+		addAuditedTables( getRootPersister(), tables, tableNames );
+		for ( var subtype : getRootPersister().getSubMappingTypes() ) {
 			addAuditedTables( subtype.getEntityPersister(), tables, tableNames );
 		}
 		return tables;
@@ -721,7 +477,7 @@ public class EntityBulkAuditSupport {
 					// An optional table may have no row for an entity of the class which owns it.
 					final var ownTable = ownTable( persister );
 					anchor = new Anchor( ownTable.getTableName(), keyColumns( ownTable ) );
-					if ( persister != rootPersister && ownTable.isIdentifierTable() ) {
+					if ( persister != getRootPersister() && ownTable.isIdentifierTable() ) {
 						discriminatorRestriction = discriminatorRestriction( persister );
 					}
 				}
@@ -767,99 +523,5 @@ public class EntityBulkAuditSupport {
 		final List<String> columns = new ArrayList<>();
 		table.getKeyMapping().forEachKeyColumn( (position, key) -> columns.add( key.getColumnName() ) );
 		return columns;
-	}
-
-	/// A statement built from SQL text and parameter values.
-	private final class Sql {
-		private final StringBuilder text = new StringBuilder();
-		private final List<Object> values = new ArrayList<>();
-		private final List<JdbcMapping> types = new ArrayList<>();
-
-		Sql append(String string) {
-			text.append( string );
-			return this;
-		}
-
-		Sql append(char character) {
-			text.append( character );
-			return this;
-		}
-
-		Sql append(int number) {
-			text.append( number );
-			return this;
-		}
-
-		Sql parameter(@Nullable Object value, JdbcMapping jdbcMapping) {
-			values.add( value );
-			types.add( jdbcMapping );
-			text.append( factory.getParameterMarkerStrategy().createMarker( values.size(), jdbcMapping.getJdbcType() ) );
-			return this;
-		}
-
-		/// A parameter of a select list, cast to the type of the column it is inserted into,
-		/// since some databases do not infer the type of a parameter of a select list.
-		Sql castParameter(@Nullable Object value, JdbcMapping jdbcMapping, Size size) {
-			final var ddlTypeRegistry = factory.getTypeConfiguration().getDdlTypeRegistry();
-			final String castTypeName =
-					ddlTypeRegistry.getDescriptor( jdbcMapping.getJdbcType().getDdlTypeCode() )
-							.getCastTypeName( size, (SqlExpressible) jdbcMapping, ddlTypeRegistry );
-			return append( "cast(" ).parameter( value, jdbcMapping ).append( " as " ).append( castTypeName ).append( ')' );
-		}
-
-		Sql uid(UUID transactionUid) {
-			return parameter( transactionUid, castNonNull( auditIdTable.getSessionUidColumn() ).getJdbcMapping() );
-		}
-
-		int executeUpdate(SharedSessionContractImplementor session) {
-			final String sql = text.toString();
-			final var jdbcCoordinator = session.getJdbcCoordinator();
-			final var statement = jdbcCoordinator.getStatementPreparer().prepareStatement( sql );
-			try {
-				bind( statement, session );
-				return jdbcCoordinator.getResultSetReturn().executeUpdate( statement, sql );
-			}
-			catch (SQLException e) {
-				throw session.getJdbcServices().getSqlExceptionHelper()
-						.convert( e, "Could not write audit rows for a bulk mutation", sql );
-			}
-			finally {
-				jdbcCoordinator.getLogicalConnection().getResourceRegistry().release( statement );
-				jdbcCoordinator.afterStatementExecution();
-			}
-		}
-
-		/// @return the integer value of the single column of the first row, if any
-		@Nullable Integer executeQuery(SharedSessionContractImplementor session) {
-			final String sql = text.toString();
-			final var jdbcCoordinator = session.getJdbcCoordinator();
-			final var statement = jdbcCoordinator.getStatementPreparer().prepareStatement( sql );
-			try {
-				bind( statement, session );
-				final ResultSet resultSet = jdbcCoordinator.getResultSetReturn().extract( statement, sql );
-				try {
-					return resultSet.next() ? resultSet.getInt( 1 ) : null;
-				}
-				finally {
-					jdbcCoordinator.getLogicalConnection().getResourceRegistry().release( resultSet, statement );
-				}
-			}
-			catch (SQLException e) {
-				throw session.getJdbcServices().getSqlExceptionHelper()
-						.convert( e, "Could not read the audit id table", sql );
-			}
-			finally {
-				jdbcCoordinator.getLogicalConnection().getResourceRegistry().release( statement );
-				jdbcCoordinator.afterStatementExecution();
-			}
-		}
-
-		@SuppressWarnings("unchecked")
-		private void bind(PreparedStatement statement, SharedSessionContractImplementor session) throws SQLException {
-			for ( int i = 0; i < values.size(); i++ ) {
-				( (ValueBinder<Object>) types.get( i ).getJdbcValueBinder() )
-						.bind( statement, values.get( i ), i + 1, session );
-			}
-		}
 	}
 }

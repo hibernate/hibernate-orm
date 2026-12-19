@@ -17,6 +17,7 @@ import org.hibernate.jdbc.AbstractReturningWork;
 import org.hibernate.jdbc.AbstractWork;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.ModelPart;
+import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.internal.CacheableSqmInterpretation;
 import org.hibernate.query.sqm.mutation.internal.MultiTableSqmMutationConverter;
@@ -32,6 +33,7 @@ import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.exec.spi.ExecutionContext;
@@ -42,17 +44,36 @@ import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
 import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.createMatchingIdSelection;
+import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.combinePredicates;
 
 /**
  * @author Steve Ebersole
  */
 public final class ExecuteWithTemporaryTableHelper {
 	private ExecuteWithTemporaryTableHelper() {
+	}
+
+	/// Combines the given restriction of a statement which updates or deletes rows
+	/// of a table of the given entity with the null restrictions which the
+	/// state-management strategy of the entity contributes for the table.
+	public static @Nullable Predicate rowRestriction(
+			@Nonnull EntityPersister entityDescriptor,
+			@Nonnull NamedTableReference table,
+			@Nullable Predicate restriction) {
+		final var predicates = new ArrayList<Predicate>();
+		entityDescriptor.getRowLocator().forEachNullRestriction( table.getTableExpression(),
+				column -> predicates.add( new NullnessPredicate( new ColumnReference( table, column ) ) ) );
+		Predicate predicate = restriction;
+		for ( var nullRestriction : predicates ) {
+			predicate = combinePredicates( predicate, nullRestriction );
+		}
+		return predicate;
 	}
 
 	public static @Nullable JdbcParameter createSessionUidParameter(

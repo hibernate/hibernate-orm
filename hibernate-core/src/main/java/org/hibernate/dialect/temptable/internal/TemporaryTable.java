@@ -60,8 +60,8 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 	public static final String DEFAULT_ALIAS = "temptable_";
 	public static final String ENTITY_TABLE_IDENTITY_COLUMN = "HTE_IDENTITY";
 	public static final String ENTITY_ROW_NUMBER_COLUMN = "rn_";
-	public static final String AUDIT_ID_TABLE_PREFIX = "HTA_";
-	public static final String AUDIT_MODIFICATION_TYPE_COLUMN = "hta_type";
+	public static final String CHANGE_TABLE_PREFIX = "HTC_";
+	public static final String CHANGE_TYPE_COLUMN = "htc_type";
 
 	private final String contributor;
 	private final String qualifiedTableName;
@@ -188,11 +188,11 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 	}
 
 	/**
-	 * Creates the table holding the identifiers of the audited entities of a hierarchy
-	 * which bulk mutation statements modified during the current transaction, each with
-	 * the {@linkplain org.hibernate.audit.ModificationType kind} of the net modification.
+	 * Creates the table holding the identifiers of the entities of a hierarchy which
+	 * mutation queries modified during the current transaction, each with the kind
+	 * of its net change.
 	 */
-	public static TemporaryTable createAuditIdTable(
+	public static TemporaryTable createChangeTable(
 			PersistentClass persistentClass,
 			Function<String, String> temporaryTableNameAdjuster,
 			Dialect dialect,
@@ -221,7 +221,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 					final BasicType<Integer> integerType = typeConfiguration.getBasicTypeForJavaType( Integer.class );
 					columns.add( new TemporaryTableColumn(
 							temporaryTable,
-							AUDIT_MODIFICATION_TYPE_COLUMN,
+							CHANGE_TYPE_COLUMN,
 							integerType,
 							typeConfiguration.getDdlTypeRegistry().getTypeName(
 									integerType.getJdbcType().getDdlTypeCode(),

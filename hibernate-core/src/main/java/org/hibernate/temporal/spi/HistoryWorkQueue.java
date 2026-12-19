@@ -3,8 +3,11 @@ package org.hibernate.temporal.spi;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -17,8 +20,11 @@ import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.collection.mutation.CollectionHistoryWriter;
+import org.hibernate.persister.entity.mutation.EntityBulkChangeSupport;
+import org.hibernate.persister.entity.mutation.EntityBulkHistorySupport;
 import org.hibernate.persister.entity.mutation.HistoryRevisionWriter;
 import org.hibernate.persister.entity.mutation.RowLocation;
+import org.hibernate.persister.state.spi.MatchingIdTable;
 
 /// Transaction-scoped queue of the entities and collections whose revisions
 /// must be written to a [history table][org.hibernate.temporal.TemporalTableStrategy#HISTORY_TABLE].
@@ -47,12 +53,58 @@ import org.hibernate.persister.entity.mutation.RowLocation;
 /// Outside of a transaction there is no changeset to wait for, and an entity
 /// or collection is reconciled as soon as its current rows have been written.
 ///
+/// Once a mutation query modifies entities of a hierarchy, the changes to its
+/// entities are merged in the [change table][EntityBulkHistorySupport] of the
+/// hierarchy instead, and their revisions are written from there.
+///
 /// @author Gavin King
 /// @since 8.0
 @Incubating(since = "8.0")
 public class HistoryWorkQueue {
 	private final Map<EntityKey, Change> changes = new LinkedHashMap<>();
 	private final Map<CollectionKey, CollectionChange> collectionChanges = new LinkedHashMap<>();
+	/// The hierarchies modified by mutation queries
+	private final Set<EntityBulkHistorySupport> bulkChanges = new LinkedHashSet<>();
+	/// Identifies the rows of the transaction in the change tables
+	private @Nullable UUID bulkChangesUid;
+
+	/// Record the entities which a mutation query modified, whose identifiers
+	/// the query saved in the given id table.
+	///
+	/// @param support writes the revisions of the hierarchy
+	/// @param change the [change][EntityBulkChangeSupport#UPDATED] the query made to the entities
+	@Internal
+	public void enqueueBulkChange(
+			EntityBulkHistorySupport support,
+			int change,
+			MatchingIdTable ids,
+			SharedSessionContractImplementor session) {
+		var uid = bulkChangesUid;
+		if ( uid == null ) {
+			uid = UUID.randomUUID();
+			bulkChangesUid = uid;
+		}
+		// Earlier changes to entities of the hierarchy must be merged first.
+		moveEntityChanges( support, uid, session );
+		support.recordStatement( change, ids, uid, session );
+		bulkChanges.add( support );
+	}
+
+	/// Move the changes to entities of the given hierarchy into its change table.
+	private void moveEntityChanges(
+			EntityBulkHistorySupport support, UUID uid, SharedSessionContractImplementor session) {
+		final String rootEntityName = support.getRootPersister().getEntityName();
+		for ( var iterator = changes.entrySet().iterator(); iterator.hasNext(); ) {
+			final var entry = iterator.next();
+			if ( entry.getKey().getPersister().getRootEntityName().equals( rootEntityName ) ) {
+				final int change = entry.getValue().bulkChange();
+				if ( change >= 0 ) {
+					support.recordEntityChange( entry.getKey().getIdentifier(), change, uid, session );
+				}
+				iterator.remove();
+			}
+		}
+	}
 
 	/// Record the insertion of the current row of an entity.
 	public void entityInserted(Object id, HistoryRevisionWriter writer, SharedSessionContractImplementor session) {
@@ -150,6 +202,13 @@ public class HistoryWorkQueue {
 	/// Write the final revisions after all participating sessions have flushed.
 	public void writeRevisions(SharedSessionContractImplementor session) {
 		try {
+			final var uid = bulkChangesUid;
+			if ( uid != null ) {
+				// The changes made since the last mutation query follow the changes in the change table.
+				for ( var support : bulkChanges ) {
+					moveEntityChanges( support, uid, session );
+				}
+			}
 			// End every superseded revision before opening any new one,
 			// since a new revision is itself an open revision of its entity.
 			for ( var entry : changes.entrySet() ) {
@@ -176,6 +235,11 @@ public class HistoryWorkQueue {
 				change.openRows( session );
 			}
 			session.getJdbcCoordinator().executeBatch();
+			if ( uid != null ) {
+				for ( var support : bulkChanges ) {
+					support.writeRevisions( uid, session );
+				}
+			}
 		}
 		finally {
 			clear();
@@ -187,6 +251,8 @@ public class HistoryWorkQueue {
 	public void clear() {
 		changes.clear();
 		collectionChanges.clear();
+		bulkChanges.clear();
+		bulkChangesUid = null;
 	}
 
 	/// The rows of one collection which were written during the changeset.
@@ -365,6 +431,22 @@ public class HistoryWorkQueue {
 					columns,
 					rowLocation
 			);
+		}
+
+		/// The change to the entity, as merged in a change table, or -1 for no change.
+		int bulkChange() {
+			if ( !exists ) {
+				return hadRevision ? EntityBulkChangeSupport.DELETED : -1;
+			}
+			else if ( !hadRevision ) {
+				return EntityBulkChangeSupport.CREATED;
+			}
+			else if ( newRevision ) {
+				return EntityBulkChangeSupport.UPDATED;
+			}
+			else {
+				return refreshesRevision() ? EntityBulkChangeSupport.REFRESHED : -1;
+			}
 		}
 
 		boolean endsRevision() {

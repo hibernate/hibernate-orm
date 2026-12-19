@@ -24,6 +24,8 @@ import org.hibernate.persister.collection.mutation.CollectionAuditSupport;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.mutation.EntityAuditSupport;
 import org.hibernate.persister.entity.mutation.EntityBulkAuditSupport;
+import org.hibernate.persister.entity.mutation.EntityBulkChangeSupport;
+import org.hibernate.persister.state.spi.MatchingIdTable;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 
@@ -52,9 +54,9 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
  */
 public class AuditWorkQueue {
 	private final AuditChangeSet<EntityAuditSupport, CollectionAuditWriter> changeSet = new AuditChangeSet<>();
-	/// The audited hierarchies modified by bulk mutation statements
+	/// The audited hierarchies modified by mutation queries
 	private final Set<EntityBulkAuditSupport> bulkChanges = new LinkedHashSet<>();
-	/// Identifies the rows of the transaction in the audit id tables
+	/// Identifies the rows of the transaction in the change tables
 	private @Nullable UUID bulkChangesUid;
 	private Object changelog;
 	private @Nullable Session changesetSession;
@@ -74,14 +76,15 @@ public class AuditWorkQueue {
 		changeSet.addEntityChange( entityKey, modificationType, support );
 	}
 
-	/// Record the audited entities which a bulk mutation statement modified, whose
-	/// identifiers the statement saved in the id table of their hierarchy.
+	/// Record the audited entities which a mutation query modified, whose
+	/// identifiers the query saved in the given id table.
 	///
 	/// @param support writes the audit rows of the hierarchy
-	/// @param modificationType the modification of the entities by the statement
+	/// @param change the [change][EntityBulkChangeSupport#UPDATED] the query made to the entities
 	public void enqueueBulkChange(
 			EntityBulkAuditSupport support,
-			ModificationType modificationType,
+			int change,
+			MatchingIdTable ids,
 			SharedSessionContractImplementor session) {
 		var uid = bulkChangesUid;
 		if ( uid == null ) {
@@ -90,16 +93,17 @@ public class AuditWorkQueue {
 		}
 		// Earlier changes to entities of the hierarchy must be merged first.
 		moveEntityChanges( support, uid, session );
-		support.recordStatement( modificationType, uid, session );
+		support.recordStatement( change, ids, uid, session );
 		bulkChanges.add( support );
 	}
 
-	/// Move the changes to entities of the given hierarchy into its audit id table.
+	/// Move the changes to entities of the given hierarchy into its change table.
 	private void moveEntityChanges(EntityBulkAuditSupport support, UUID uid, SharedSessionContractImplementor session) {
 		final String rootEntityName = support.getRootPersister().getEntityName();
 		for ( var change : changeSet.removeEntityChanges(
 				key -> key.getPersister().getRootEntityName().equals( rootEntityName ) ) ) {
-			support.recordEntityChange( change.entityKey().getIdentifier(), change.modificationType(), uid, session );
+			support.recordEntityChange( change.entityKey().getIdentifier(), change.modificationType().ordinal(),
+					uid, session );
 		}
 	}
 
@@ -206,7 +210,7 @@ public class AuditWorkQueue {
 		}
 	}
 
-	/// An entity whose audit row was written from the identifiers saved by bulk mutation statements.
+	/// An entity whose audit row was written from the identifiers saved by mutation queries.
 	private record BulkEntityChange(
 			Class<?> entityClass,
 			String entityName,
@@ -214,7 +218,7 @@ public class AuditWorkQueue {
 			ModificationType modificationType) {
 	}
 
-	/// Write the audit rows of the hierarchies modified by bulk mutation statements.
+	/// Write the audit rows of the hierarchies modified by mutation queries.
 	///
 	/// @param tracking whether the audited entities must be reported to a tracking listener
 	/// @return the audited entities, if they must be tracked by a listener or by the changelog
@@ -244,7 +248,7 @@ public class AuditWorkQueue {
 	}
 
 	/// Read back the audited entities of the changeset in the hierarchies modified by
-	/// bulk statements, whose changes in the session were all merged into the audit id
+	/// mutation queries, whose changes in the session were all merged into the change
 	/// tables, from the audit rows just written.
 	private List<BulkEntityChange> readBulkEntityChanges(SharedSessionContractImplementor session) {
 		session.getJdbcCoordinator().executeBatch();

@@ -32,6 +32,8 @@ import org.hibernate.persister.collection.mutation.CollectionHistoryWriter;
 import org.hibernate.persister.collection.mutation.RowMutationOperations;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
+import org.hibernate.persister.state.internal.StandardStateManagement;
+import org.hibernate.persister.state.spi.StateManagement;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.generator.BeforeExecutionGenerator;
@@ -106,6 +108,14 @@ public interface CollectionPersister extends Restrictable {
 	@Nonnull
 	default PluralAttributeMapping getAttributeMapping() {
 		throw new UnsupportedOperationException( "CollectionPersister used for [" + getRole() + "] does not support SQL AST" );
+	}
+
+	/// The state-management strategy of this collection.
+	///
+	/// @since 8.1
+	@Nonnull
+	default StateManagement getStateManagement() {
+		return StandardStateManagement.INSTANCE;
 	}
 
 	/// Decomposes a prepared collection mutation into graph-native operations.

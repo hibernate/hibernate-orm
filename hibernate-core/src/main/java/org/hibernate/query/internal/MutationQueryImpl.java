@@ -361,10 +361,10 @@ public class MutationQueryImpl<T>
 	}
 
 	/// The strategy for an update or delete which first saves the identifiers of the
-	/// rows it modifies, as it must if the entity has multiple tables, or if the audit
-	/// rows of the entities it modifies are written from their identifiers.
+	/// rows it modifies, as it must if the entity has multiple tables, or if the state
+	/// management strategy of the entity maintains its own state from them.
 	private static @Nullable SqmMultiTableMutationStrategy matchingIdStrategy(EntityPersister persister) {
-		return persister.getAuditMapping() == null
+		return persister.getMutationQuerySupport() == null
 				? persister.getSqmMultiTableMutationStrategy()
 				: persister.getSqmMultiTableDeleteStrategy();
 	}

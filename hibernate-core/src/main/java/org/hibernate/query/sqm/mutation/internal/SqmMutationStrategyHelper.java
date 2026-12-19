@@ -11,7 +11,6 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.MutableBoolean;
 import org.hibernate.internal.util.MutableObject;
@@ -52,6 +51,7 @@ import org.hibernate.persister.entity.UnionSubclassEntityPersister;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.query.AbstractUpdateOrDeleteStatement;
+import org.hibernate.sql.ast.spi.query.MutationStatement;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -235,7 +235,6 @@ public class SqmMutationStrategyHelper {
 			return;
 		}
 		final SessionFactoryImplementor sessionFactory = attributeMapping.getCollectionDescriptor().getFactory();
-		final JdbcServices jdbcServices = sessionFactory.getJdbcServices();
 		// element-collection or many-to-many - delete the collection-table row
 		final NamedTableReference tableReference = new NamedTableReference(
 			separateCollectionTable,
@@ -255,17 +254,28 @@ public class SqmMutationStrategyHelper {
 			);
 		}
 		else {
-			sqlAst = new DeleteStatement(
+			final var deleteStatement = new DeleteStatement(
 				tableReference,
 				restrictionProducer.apply( tableReference, attributeMapping )
 			);
+			attributeMapping.getCollectionDescriptor().getStateManagement().getMutationQueryIntegration()
+					.interpretCollectionTableDelete( attributeMapping, deleteStatement,
+							statement -> jdbcOperationConsumer.accept( translate( statement, sessionFactory,
+									jdbcParameterBindings, queryOptions ) ) );
+			return;
 		}
-		jdbcOperationConsumer.accept(
-			jdbcServices.getJdbcEnvironment()
+		jdbcOperationConsumer.accept( translate( sqlAst, sessionFactory, jdbcParameterBindings, queryOptions ) );
+	}
+
+	private static JdbcOperationQueryMutation translate(
+			MutationStatement statement,
+			SessionFactoryImplementor sessionFactory,
+			JdbcParameterBindings jdbcParameterBindings,
+			QueryOptions queryOptions) {
+		return sessionFactory.getJdbcServices().getJdbcEnvironment()
 				.getSqlAstTranslatorFactory()
-				.buildTranslator( new SqlAstTranslationRequest.QueryMutation( sessionFactory, sqlAst ) )
-				.translate( jdbcParameterBindings, queryOptions )
-		);
+				.buildTranslator( new SqlAstTranslationRequest.QueryMutation( sessionFactory, statement ) )
+				.translate( jdbcParameterBindings, queryOptions );
 	}
 
 	public static Expression collectionKeyExpression(TableReference table, PluralAttributeMapping attribute) {

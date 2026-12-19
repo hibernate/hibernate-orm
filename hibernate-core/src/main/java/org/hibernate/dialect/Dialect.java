@@ -3679,17 +3679,6 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 		return false;
 	}
 
-	/// Whether schema-management DDL commands require a short delay before
-	/// execution to accommodate database-side propagation.
-	///
-	/// @deprecated This temporary schema-management workaround will be removed
-	/// once affected databases no longer require it.
-	@Incubating(since = "7.4")
-	@Deprecated(forRemoval = true)
-	public boolean throttleDdl() {
-		return false;
-	}
-
 	/// Whether this database supports native aggregate `filter (where ...)`
 	/// syntax.
 	///

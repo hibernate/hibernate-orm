@@ -15,6 +15,7 @@ import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.hibernate.testing.jdbc.CollectingStatementObserver;
 import org.hibernate.testing.jdbc.SQLStatementInspector;
 import org.hibernate.testing.orm.transaction.TransactionUtil;
+import org.hibernate.testing.schema.SchemaCreationPause;
 import org.hibernate.tool.schema.Action;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator.ActionGrouping;
@@ -152,6 +153,7 @@ public class SessionFactoryExtension
 						final SessionFactoryImplementor sessionFactory = (SessionFactoryImplementor) sessionFactoryBuilder.build();
 						if ( sessionFactoryConfig.exportSchema() ) {
 							prepareSchemaExport( sessionFactory, model, sessionFactoryConfig.createSecondarySchemas() );
+							SchemaCreationPause.afterSchemaCreation( sessionFactory );
 						}
 
 						return sessionFactory;

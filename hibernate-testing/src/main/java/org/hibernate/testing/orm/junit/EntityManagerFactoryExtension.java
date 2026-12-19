@@ -24,6 +24,7 @@ import org.hibernate.testing.jdbc.SQLStatementInspector;
 import org.hibernate.testing.orm.domain.DomainModelDescriptor;
 import org.hibernate.testing.orm.domain.StandardDomainModel;
 import org.hibernate.testing.orm.jpa.PersistenceUnitInfoImpl;
+import org.hibernate.testing.schema.SchemaCreationPause;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
@@ -83,7 +84,7 @@ public class EntityManagerFactoryExtension
 		setupStatementInspector( jpa, integrationSettings );
 		ServiceRegistryUtil.applySettings( integrationSettings );
 		final EntityManagerFactoryScopeImpl scope =
-				new EntityManagerFactoryScopeImpl( pui, integrationSettings );
+				new EntityManagerFactoryScopeImpl( pui, integrationSettings, jpa.exportSchema() );
 		store.put( EMF_KEY, scope );
 		return scope;
 	}
@@ -275,17 +276,24 @@ public class EntityManagerFactoryExtension
 	private static class EntityManagerFactoryScopeImpl extends AbstractEntityManagerFactoryScope {
 		private final PersistenceUnitInfo persistenceUnitInfo;
 		private final Map<String, Object> integrationSettings;
+		private final boolean exportSchema;
 
 		private EntityManagerFactoryScopeImpl(
 				PersistenceUnitInfo persistenceUnitInfo,
-				Map<String, Object> integrationSettings) {
+				Map<String, Object> integrationSettings,
+				boolean exportSchema) {
 			this.persistenceUnitInfo = persistenceUnitInfo;
 			this.integrationSettings = integrationSettings;
+			this.exportSchema = exportSchema;
 		}
 
 		protected jakarta.persistence.EntityManagerFactory createEntityManagerFactory() {
 			final PersistenceUnitInfoDescriptor descriptor = new PersistenceUnitInfoDescriptor( persistenceUnitInfo );
-			return getEntityManagerFactoryBuilder( descriptor, integrationSettings ).build();
+			final var entityManagerFactory = getEntityManagerFactoryBuilder( descriptor, integrationSettings ).build();
+			if ( exportSchema ) {
+				SchemaCreationPause.afterSchemaCreation( entityManagerFactory.unwrap( SessionFactoryImplementor.class ) );
+			}
+			return entityManagerFactory;
 		}
 	}
 }

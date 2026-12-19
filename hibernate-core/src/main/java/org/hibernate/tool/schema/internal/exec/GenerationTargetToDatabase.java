@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 
+import org.hibernate.Internal;
 import org.hibernate.engine.jdbc.internal.FormatStyle;
 import org.hibernate.engine.jdbc.spi.SqlExceptionHelper;
 import org.hibernate.engine.jdbc.spi.SqlStatementLogger;
@@ -67,15 +68,6 @@ public class GenerationTargetToDatabase implements GenerationTarget {
 
 	@Override
 	public void accept(String command) {
-		if ( ddlTransactionIsolator.getJdbcContext().getDialect().throttleDdl() ) {
-			try {
-				Thread.sleep( 20 );
-			}
-			catch (InterruptedException ignore) {
-				Thread.currentThread().interrupt();
-			}
-		}
-
 		getSqlStatementLogger().logStatement( command, FormatStyle.NONE.getFormatter() );
 		try {
 			final var statement = jdbcStatement();
@@ -87,6 +79,23 @@ public class GenerationTargetToDatabase implements GenerationTarget {
 					"Error executing DDL \"" + command + "\" via JDBC [" + stripSql(e) + "]",
 					e
 			);
+		}
+	}
+
+	/**
+	 * Whether the given table currently holds at least one row.
+	 *
+	 * @param tableName The qualified, quoted name of the table
+	 */
+	@Internal
+	public boolean hasRows(String tableName) throws SQLException {
+		final String query = "select 1 from " + tableName;
+		getSqlStatementLogger().logStatement( query, FormatStyle.NONE.getFormatter() );
+		try ( var statement = getIsolatedConnection().createStatement() ) {
+			statement.setMaxRows( 1 );
+			try ( var resultSet = statement.executeQuery( query ) ) {
+				return resultSet.next();
+			}
 		}
 	}
 

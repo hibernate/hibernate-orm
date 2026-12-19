@@ -88,6 +88,22 @@ Rules that override or supplement the XML:
 
 - Before creating a new test, check for an existing similar test case and expand
   on it when appropriate.
+- Prefer adding a test method to an existing test class that already defines
+  the mapping model the test needs, rather than creating a new test class.
+- Do not create a test class that extends another concrete test class in
+  order to re-run all of its tests under a different setting. Put only the
+  tests which that setting can affect where both configurations run them,
+  for example in a shared abstract base class, and leave the rest in a
+  single configuration.
+- Before adding a dimension to a parameterized test or parameterized class,
+  identify which tests that dimension can affect and apply it only to those.
+  Do not multiply an entire class by a dimension which most of its tests
+  ignore.
+- Do not use fixed sleeps to wait for another thread or for a timeout. Use a
+  latch, a barrier, or polling with a short interval and a bounded deadline.
+  When a real timeout must elapse, use the smallest value that is reliable.
+- Keep test classes fast. The build reports test classes that exceed a
+  per-class time budget; treat a new warning as a defect in the test.
 - Use Hibernate's testing extensions, such as `@DomainModel`, `@SessionFactory`,
   and `@ServiceRegistry`, as appropriate to the test's needs. Plain unit tests
   do not require these extensions.

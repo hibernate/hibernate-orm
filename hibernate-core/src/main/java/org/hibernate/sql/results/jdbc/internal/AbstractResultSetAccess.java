@@ -3,8 +3,8 @@ package org.hibernate.sql.results.jdbc.internal;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 
-import jakarta.annotation.Nonnull;
-import jakarta.persistence.EnumType;
+import jakarta.annotation.Nullable;
+
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.jdbc.spi.SqlExceptionHelper;
@@ -12,8 +12,6 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
-import org.hibernate.type.descriptor.jdbc.JdbcType;
-import org.hibernate.type.descriptor.jdbc.JdbcTypeIndicators;
 import org.hibernate.type.spi.TypeConfiguration;
 
 /**
@@ -102,30 +100,13 @@ public abstract class AbstractResultSetAccess implements ResultSetAccess {
 	}
 
 	@Override
-	public <J> BasicType<J> resolveType(int position, JavaType<J> explicitJavaType, TypeConfiguration typeConfiguration) {
+	public <J> BasicType<J> resolveType(
+			int position,
+			JavaType<J> explicitJavaType,
+			TypeConfiguration typeConfiguration
+	) {
 		try {
-			final var metaData = getResultSetMetaData();
-			final var registry = typeConfiguration.getJdbcTypeRegistry();
-			final String columnTypeName = metaData.getColumnTypeName( position );
-			final int columnType = metaData.getColumnType( position );
-			final int scale = metaData.getScale( position );
-			final int precision = metaData.getPrecision( position );
-			final int displaySize = metaData.getColumnDisplaySize( position );
-			final var dialect = getDialect();
-			final int length = dialect.resolveSqlTypeLength( columnTypeName, columnType, precision, scale, displaySize );
-			final var resolvedJdbcType =
-					dialect.resolveSqlTypeDescriptor( columnTypeName, columnType, length, scale, registry );
-			final var jdbcType =
-					explicitJavaType == null
-							? resolvedJdbcType
-							: jdbcType( explicitJavaType, resolvedJdbcType, length, precision, scale, typeConfiguration );
-			// If there is an explicit JavaType, then prefer its recommended JDBC type
-			final var javaType =
-					explicitJavaType == null
-							? jdbcType.getRecommendedJavaType( length, scale, typeConfiguration )
-							: explicitJavaType;
-			return typeConfiguration.getBasicTypeRegistry()
-					.resolve( (JavaType<J>) javaType, jdbcType );
+			return readColumnType( position ).resolve( explicitJavaType, typeConfiguration );
 		}
 		catch (SQLException e) {
 			throw getSqlExceptionHelper()
@@ -133,44 +114,31 @@ public abstract class AbstractResultSetAccess implements ResultSetAccess {
 		}
 	}
 
-	private <J> JdbcType jdbcType(
-			JavaType<J> javaType,
-			JdbcType resolvedJdbcType,
-			int length, int precision, int scale,
-			TypeConfiguration typeConfiguration) {
-		return javaType.getRecommendedJdbcType(
-				new JdbcTypeIndicators() {
-					@Override
-					@Nonnull
-					public TypeConfiguration getTypeConfiguration() {
-						return typeConfiguration;
-					}
+	@Override
+	public @Nullable JdbcColumnType getColumnTypeForCache(int position) {
+		try {
+			return readColumnType( position );
+		}
+		catch (SQLException e) {
+			// A mapped attribute doesn't require type discovery. If the driver can't
+			// describe the column, a later query requiring its type will miss the cache.
+			return null;
+		}
+	}
 
-					@Override
-					public long getColumnLength() {
-						return length;
-					}
-
-					@Override
-					public int getColumnPrecision() {
-						return precision;
-					}
-
-					@Override
-					public int getColumnScale() {
-						return scale;
-					}
-
-					@Override
-					public EnumType getEnumeratedType() {
-						return resolvedJdbcType.isNumber() ? EnumType.ORDINAL : EnumType.STRING;
-					}
-
-					@Override
-					public Dialect getDialect() {
-						return AbstractResultSetAccess.this.getDialect();
-					}
-				}
+	private JdbcColumnType readColumnType(int position) throws SQLException {
+		final var metadata = getResultSetMetaData();
+		final String name = metadata.getColumnTypeName( position );
+		final int code = metadata.getColumnType( position );
+		final int scale = metadata.getScale( position );
+		final int precision = metadata.getPrecision( position );
+		final int length = getDialect().resolveSqlTypeLength(
+				name,
+				code,
+				precision,
+				scale,
+				metadata.getColumnDisplaySize( position )
 		);
+		return new JdbcColumnType( name, code, length, precision, scale );
 	}
 }

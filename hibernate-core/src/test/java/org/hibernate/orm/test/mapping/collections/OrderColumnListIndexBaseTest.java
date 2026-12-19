@@ -39,7 +39,7 @@ public class OrderColumnListIndexBaseTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21499")
 	void queryByJavaIndex(EntityManagerFactoryScope scope) {
 		final var factory = scope.getEntityManagerFactory().unwrap( SessionFactory.class );
 		factory.inTransaction( session -> {

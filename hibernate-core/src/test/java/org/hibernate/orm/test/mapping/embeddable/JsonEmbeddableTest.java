@@ -306,7 +306,7 @@ public class JsonEmbeddableTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21508")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsJsonComponentUpdate.class)
 	void testTransformedAggregateMember(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.persist( new Meter() ) );

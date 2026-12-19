@@ -439,7 +439,7 @@ public class BulkManipulationTest {
 			reason = "T-SQL complains IDENTITY_INSERT is off when a value for an identity column is provided")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsTemporaryTableIdentity.class,
 			comment = "The use of the native generator leads to using identity which also needs to be supported on temporary tables")
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21501")
 	public void testInsertIntoSuperclassPropertiesFails(SessionFactoryScope factoryScope) {
 		TestData data = new TestData();
 		data.prepare( factoryScope );

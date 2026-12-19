@@ -77,7 +77,7 @@ public class ColumnTransformerReadExpressionTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21502")
 	void arithmeticAndOptimisticLocking(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var observer = scope.getCollectingStatementObserver();
@@ -102,7 +102,7 @@ public class ColumnTransformerReadExpressionTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21504")
 	void transformedVersion(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var product = session.find( VersionedProduct.class, 1 );
@@ -130,7 +130,7 @@ public class ColumnTransformerReadExpressionTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21504")
 	void staleTransformedVersion(SessionFactoryScope scope) {
 		assertThrows( OptimisticLockException.class, () -> scope.inTransaction( session -> {
 			final var product = session.find( VersionedProduct.class, 2 );

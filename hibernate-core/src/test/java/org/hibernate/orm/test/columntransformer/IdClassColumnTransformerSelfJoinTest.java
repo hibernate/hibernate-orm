@@ -55,7 +55,7 @@ public class IdClassColumnTransformerSelfJoinTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21506")
 	void upsertTransformedKey(SessionFactoryScope scope) {
 		final var item = new Item( "C", 3, 1 );
 		scope.inStatelessTransaction( session -> session.upsert( item ) );

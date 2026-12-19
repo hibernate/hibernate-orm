@@ -128,7 +128,7 @@ public class ColumnValueTransformerTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21505")
 	void mergeTransformedSecondaryColumn(SessionFactoryScope scope) {
 		final long id = scope.fromTransaction( session -> {
 			final var counter = new Counter( "a", 1, null );

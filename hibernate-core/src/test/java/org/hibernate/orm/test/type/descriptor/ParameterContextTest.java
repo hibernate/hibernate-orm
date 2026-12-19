@@ -100,7 +100,7 @@ public class ParameterContextTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21501")
 	void hqlUpdateTransformedParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.persist( new ContextEntity( 1, "a", "b" ) ) );
 		BINDINGS.clear();

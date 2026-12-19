@@ -91,7 +91,7 @@ public class ColumnTransformerTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21503")
 	void containsTransformedElement(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var integers = session.find( Staff.class, 12 ).getIntegers();
@@ -177,7 +177,7 @@ public class ColumnTransformerTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21501")
 	void hqlMutationQueries(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			assertThat( session.createMutationQuery(

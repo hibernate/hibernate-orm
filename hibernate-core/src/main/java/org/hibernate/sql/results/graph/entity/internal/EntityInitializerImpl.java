@@ -877,6 +877,18 @@ public class EntityInitializerImpl
 				initializer.resolveFromPreviousRow( rowProcessingState );
 			}
 		}
+		if ( maybeLazySet != null && rowProcessingState.needsResolveState() ) {
+			// The initializers skipped above never see this row, but a row of a fetched collection
+			// must still be read to correctly populate the query cache, since a query cache hit
+			// might find the collection uninitialized, and then initializes it from the cached rows
+			final var collectionInitializers = collectionContainingSubInitializers[subclassId];
+			for ( int i = 0; i < collectionInitializers.length; i++ ) {
+				final var initializer = collectionInitializers[i];
+				if ( initializer != null && !maybeLazySet.get( i ) ) {
+					initializer.resolveState( rowProcessingState );
+				}
+			}
+		}
 	}
 
 	protected void resolveKeySubInitializers(EntityInitializerData data) {
@@ -2207,7 +2219,9 @@ public class EntityInitializerImpl
 			if ( rowIdAssembler != null ) {
 				rowIdAssembler.resolveState( data.getRowProcessingState() );
 			}
-			if ( data.concreteDescriptor == null ) {
+			// When an already fetched collection is skipped, resolveKey() hasn't reset the
+			// descriptor, and the previous element might belong to a different subclass.
+			if ( data.concreteDescriptor == null || data.getState() == State.UNINITIALIZED ) {
 				data.concreteDescriptor = data.defaultConcreteDescriptor;
 				if ( data.concreteDescriptor == null ) {
 					data.concreteDescriptor = determineConcreteEntityDescriptor( data );

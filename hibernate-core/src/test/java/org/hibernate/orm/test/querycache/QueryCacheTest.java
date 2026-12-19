@@ -26,6 +26,7 @@ import org.hibernate.type.Type;
 import org.hibernate.testing.jdbc.ConnectionProviderDelegate;
 import org.hibernate.testing.jdbc.SharedDriverManagerConnectionProvider;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -733,6 +734,32 @@ public class QueryCacheTest {
 			assertEquals( "widget", i.getName() );
 			session.remove( i );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20144")
+	public void testCacheHitWithoutConnection(SessionFactoryScope scope) {
+		scope.getSessionFactory().getCache().evictQueryRegions();
+		final var statistics = scope.getSessionFactory().getStatistics();
+
+		scope.inTransaction( session -> {
+			final var item = new Item();
+			item.setName( "widget" );
+			item.setDescription( "A widget" );
+			session.persist( item );
+		} );
+
+		final String queryString = "select i.name from Item i";
+		scope.inSession( session -> session.createQuery( queryString, String.class ).setCacheable( true ).list() );
+
+		statistics.clear();
+		scope.inSession( session -> {
+			final var result = session.createQuery( queryString, String.class ).setCacheable( true ).list();
+			assertEquals( List.of( "widget" ), result );
+		} );
+		assertEquals( 1, statistics.getQueryCacheHitCount() );
+		assertEquals( 0, statistics.getConnectCount() );
+		assertEquals( 0, statistics.getPrepareStatementCount() );
 	}
 
 	protected Item findByDescription(SessionBuilder sessionBuilder, final String description) {

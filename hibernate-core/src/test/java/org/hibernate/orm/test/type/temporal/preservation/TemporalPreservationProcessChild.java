@@ -23,6 +23,7 @@ import org.hibernate.mapping.Component;
 import org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationProcessModel.HandoffRow;
 import org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationProcessModel.Proof;
 
+import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationProcessSupport.inspect;
@@ -215,7 +216,11 @@ public final class TemporalPreservationProcessChild {
 		evidence.setProperty( "proof.written", "1" );
 		var fault = config.getProperty( "fault", "none" );
 		if ( fault.equals( "timeout" ) || fault.equals( "nonzero" ) ) {
-			Files.writeString( Path.of( config.getProperty( "ready" ) ), "OWNED-STATE-READY" );
+			// The parent polls for this file, so it must never be visible before its content is.
+			var ready = Path.of( config.getProperty( "ready" ) );
+			var pending = ready.resolveSibling( ready.getFileName() + ".pending" );
+			Files.writeString( pending, "OWNED-STATE-READY" );
+			Files.move( pending, ready, ATOMIC_MOVE );
 			if ( fault.equals( "nonzero" ) ) {
 				throw new IllegalStateException( "INJECTED-WRITER-NONZERO" );
 			}

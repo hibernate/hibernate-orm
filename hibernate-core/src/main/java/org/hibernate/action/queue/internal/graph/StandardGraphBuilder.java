@@ -902,7 +902,7 @@ public class StandardGraphBuilder implements GraphBuilder {
 			Map<GroupNode, List<GraphEdge>> outgoing,
 			long edgeId) {
 		final List<GroupNode> updateNodes = participants.updateOccupiers();
-		if ( updateNodes.size() <= 1 ) {
+		if ( updateNodes.size() <= 1 || isNonConflictingNullSlot( slot ) ) {
 			return edgeId;
 		}
 
@@ -948,7 +948,11 @@ public class StandardGraphBuilder implements GraphBuilder {
 		}
 
 		for ( UpdateSlotChange change1 : updateSlotChanges ) {
-			final List<UpdateSlotChange> conflictingChanges = changesByOldSlot.get( change1.newSlot() );
+			final UniqueSlot newSlot = change1.newSlot();
+			if ( isNonConflictingNullSlot( newSlot ) ) {
+				continue;
+			}
+			final List<UpdateSlotChange> conflictingChanges = changesByOldSlot.get( newSlot );
 			if ( conflictingChanges != null ) {
 				for ( UpdateSlotChange change2 : conflictingChanges ) {
 					if ( change1 == change2 ) {
@@ -1156,6 +1160,11 @@ public class StandardGraphBuilder implements GraphBuilder {
 		if ( !occupies.contains( occupy ) ) {
 			occupies.add( occupy );
 		}
+	}
+
+	private boolean isNonConflictingNullSlot(UniqueSlot slot) {
+		final UniqueConstraint constraint = slot.constraint();
+		return constraint != null && constraint.nullsDistinct() && hasNullValue( slot.keyValues() );
 	}
 
 	private boolean hasNullValue(Object[] values) {

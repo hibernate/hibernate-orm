@@ -2219,7 +2219,9 @@ public class EntityInitializerImpl
 			if ( rowIdAssembler != null ) {
 				rowIdAssembler.resolveState( data.getRowProcessingState() );
 			}
-			if ( data.concreteDescriptor == null ) {
+			// When an already fetched collection is skipped, resolveKey() hasn't reset the
+			// descriptor, and the previous element might belong to a different subclass.
+			if ( data.concreteDescriptor == null || data.getState() == State.UNINITIALIZED ) {
 				data.concreteDescriptor = data.defaultConcreteDescriptor;
 				if ( data.concreteDescriptor == null ) {
 					data.concreteDescriptor = determineConcreteEntityDescriptor( data );

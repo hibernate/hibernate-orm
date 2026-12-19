@@ -177,6 +177,14 @@ public class BagInitializer extends AbstractImmediateCollectionInitializer<Abstr
 	}
 
 	@Override
+	public void resolveState(ImmediateCollectionInitializerData data) {
+		super.resolveState( data );
+		if ( collectionIdAssembler != null ) {
+			collectionIdAssembler.resolveState( data.getRowProcessingState() );
+		}
+	}
+
+	@Override
 	protected void readCollectionRow(ImmediateCollectionInitializerData data, List<Object> loadingState) {
 		final var rowProcessingState = data.getRowProcessingState();
 		if ( collectionRows != null && !acceptRow( data ) ) {

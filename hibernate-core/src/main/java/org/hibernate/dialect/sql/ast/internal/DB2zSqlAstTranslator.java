@@ -45,7 +45,7 @@ public class DB2zSqlAstTranslator<T extends JdbcOperation> extends DB2SqlAstTran
 	protected PaginationRenderingSupport getPaginationRenderingSupport() {
 		final var standard = super.getPaginationRenderingSupport();
 		// Db2 for z/OS permits OFFSET only on the outermost fullselect.
-		return request -> !request.queryPart().isRoot() && request.hasOffset()
+		return request -> !isOutermost( request.queryPart() ) && request.hasOffset()
 				? StandardPaginationRenderingSupport.WINDOW.determinePlan( request )
 				: standard.determinePlan( request );
 	}
@@ -59,7 +59,7 @@ public class DB2zSqlAstTranslator<T extends JdbcOperation> extends DB2SqlAstTran
 			boolean emulateFetchClause) {
 		// The row-number upper bound adds offset and fetch. Db2 for z/OS does not
 		// allow both operands of that addition to be untyped parameter markers.
-		final var fetch = !queryPart.isRoot() && emulateFetchClause
+		final var fetch = !isOutermost( queryPart ) && emulateFetchClause
 				&& offsetExpression != null && fetchExpression != null
 				? new TypedWindowFetch( fetchExpression )
 				: fetchExpression;
@@ -70,6 +70,10 @@ public class DB2zSqlAstTranslator<T extends JdbcOperation> extends DB2SqlAstTran
 				fetchClauseType,
 				emulateFetchClause
 		);
+	}
+
+	private boolean isOutermost(QueryPart queryPart) {
+		return queryPart.isRoot() && getCurrentStatement() == getStatement();
 	}
 
 	private record TypedWindowFetch(Expression expression) implements SelfRenderingExpression {

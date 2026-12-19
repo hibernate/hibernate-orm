@@ -186,7 +186,7 @@ public class TableBasedDeleteHandler
 						? null
 						: createMatchingIdsIntoIdTableInsert(
 								converter,
-								predicateCollector.getPredicate(),
+								rowRestriction( entityDescriptor, deletingTableGroup, predicateCollector.getPredicate() ),
 								idTable,
 								sessionUidParameter,
 								jdbcParameterBindings,

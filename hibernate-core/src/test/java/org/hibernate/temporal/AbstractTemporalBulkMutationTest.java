@@ -21,6 +21,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static jakarta.persistence.InheritanceType.SINGLE_TABLE;
+import static org.hibernate.cfg.StateManagementSettings.USE_SERVER_TRANSACTION_TIMESTAMPS;
+import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
+import static org.hibernate.testing.orm.junit.DialectContext.awaitServerTimestampTick;
 import static org.hibernate.testing.orm.junit.DialectContext.awaitTimestampTick;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -44,9 +47,17 @@ abstract class AbstractTemporalBulkMutationTest {
 			session.persist( holder );
 			session.persist( new Dog( 1, "rex" ) );
 		} );
-		awaitTimestampTick();
-		before = Instant.now();
-		awaitTimestampTick();
+		final var settings = scope.getSessionFactory().getProperties();
+		if ( getBoolean( USE_SERVER_TRANSACTION_TIMESTAMPS, settings ) ) {
+			// the row timestamps come from the database clock
+			before = awaitServerTimestampTick( scope );
+			awaitServerTimestampTick( scope );
+		}
+		else {
+			awaitTimestampTick();
+			before = Instant.now();
+			awaitTimestampTick();
+		}
 	}
 
 	@AfterEach

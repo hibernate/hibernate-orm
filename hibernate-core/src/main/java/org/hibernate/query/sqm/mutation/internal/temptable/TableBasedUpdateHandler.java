@@ -237,7 +237,7 @@ public class TableBasedUpdateHandler
 		final var executionContext = omittingLockingAndPaging( context );
 		this.matchingIdsIntoIdTableInsert = createMatchingIdsIntoIdTableInsert(
 				converterDelegate,
-				suppliedPredicate,
+				rowRestriction( entityDescriptor, updatingTableGroup, suppliedPredicate ),
 				idTable,
 				sessionUidParameter,
 				jdbcParameterBindings,

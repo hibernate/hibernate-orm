@@ -3,6 +3,7 @@ package org.hibernate.sql.results.jdbc.internal;
 import java.io.Serializable;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import jakarta.persistence.EnumType;
 
 import org.hibernate.dialect.Dialect;
@@ -15,8 +16,12 @@ import org.hibernate.type.spi.TypeConfiguration;
 /// JDBC metadata needed to resolve a column type using the reading session factory.
 /// A resolved [BasicType] may refer to a managed converter or other mapping state
 /// which cannot be serialized with the query result.
-public record JdbcColumnType(String name, int code, int length, int precision, int scale) implements Serializable {
-	public <J> BasicType<J> resolve(JavaType<J> explicitJavaType, TypeConfiguration typeConfiguration) {
+public record JdbcColumnType(@Nonnull String name, int code, int length, int precision, int scale)
+		implements Serializable {
+	public <J> @Nonnull BasicType<J> resolve(
+			@Nullable JavaType<J> explicitJavaType,
+			@Nonnull TypeConfiguration typeConfiguration
+	) {
 		final var dialect = typeConfiguration.getCurrentBaseSqlTypeIndicators().getDialect();
 		final var jdbcType = dialect.resolveSqlTypeDescriptor(
 				name,
@@ -38,7 +43,10 @@ public record JdbcColumnType(String name, int code, int length, int precision, i
 		}
 	}
 
-	private JdbcTypeIndicators indicators(JdbcType jdbcType, TypeConfiguration typeConfiguration) {
+	private @Nonnull JdbcTypeIndicators indicators(
+			@Nonnull JdbcType jdbcType,
+			@Nonnull TypeConfiguration typeConfiguration
+	) {
 		return new JdbcTypeIndicators() {
 			@Override
 			@Nonnull

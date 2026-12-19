@@ -2,6 +2,9 @@ package org.hibernate.sql.results.jdbc.internal;
 
 import java.io.Serializable;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMapping;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMetadata;
 import org.hibernate.type.BasicType;
@@ -17,21 +20,21 @@ public final class CachedJdbcValuesMetadata implements JdbcValuesMetadata, Seria
 	// The extracted value precedes any attribute conversion. Use the full type
 	// name to distinguish e.g. List<String> from List<Integer>, even after a
 	// serialization round trip which loses JavaType descriptor identity.
-	private record ValueType(String typeName, String descriptorName) implements Serializable {
-		ValueType(JavaType<?> type) {
+	private record ValueType(@Nonnull String typeName, @Nonnull String descriptorName) implements Serializable {
+		ValueType(@Nonnull JavaType<?> type) {
 			this( type.getTypeName(), type.getClass().getName() );
 		}
 
-		boolean matches(JavaType<?> type) {
+		boolean matches(@Nonnull JavaType<?> type) {
 			return typeName.equals( type.getTypeName() ) && descriptorName.equals( type.getClass().getName() );
 		}
 	}
 
 	public CachedJdbcValuesMetadata(
-			String[] columnNames,
-			JdbcColumnType[] columnTypes,
-			JdbcValuesMapping mapping,
-			ResultSetAccess resultSetAccess
+			@Nonnull String[] columnNames,
+			@Nonnull JdbcColumnType[] columnTypes,
+			@Nonnull JdbcValuesMapping mapping,
+			@Nonnull ResultSetAccess resultSetAccess
 	) {
 		this.columnNames = columnNames;
 		this.columnTypes = columnTypes;
@@ -55,11 +58,11 @@ public final class CachedJdbcValuesMetadata implements JdbcValuesMetadata, Seria
 		return valueIndexesToCacheIndexes;
 	}
 
-	private static boolean isCached(int[] indexes, int index) {
+	private static boolean isCached(@Nullable int[] indexes, int index) {
 		return index >= 0 && ( indexes == null || index < indexes.length && indexes[index] >= 0 );
 	}
 
-	boolean isCompatibleWith(JdbcValuesMapping mapping) {
+	boolean isCompatibleWith(@Nonnull JdbcValuesMapping mapping) {
 		final var required = mapping.getValueIndexesToCacheIndexes();
 		for ( var selection : mapping.getSqlSelections() ) {
 			final int index = selection.getValuesArrayPosition();
@@ -98,10 +101,10 @@ public final class CachedJdbcValuesMetadata implements JdbcValuesMetadata, Seria
 	}
 
 	@Override
-	public <J> BasicType<J> resolveType(
+	public <J> @Nonnull BasicType<J> resolveType(
 			int position,
-			JavaType<J> explicitJavaType,
-			TypeConfiguration typeConfiguration
+			@Nullable JavaType<J> explicitJavaType,
+			@Nonnull TypeConfiguration typeConfiguration
 	) {
 		final var type = columnTypes[position - 1];
 		if ( type == null ) {

@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.CacheMode;
 import org.hibernate.cache.spi.QueryKey;
@@ -571,10 +572,10 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 		}
 
 		@Override
-		public <J> BasicType<J> resolveType(
+		public <J> @Nonnull BasicType<J> resolveType(
 				int position,
-				JavaType<J> explicitJavaType,
-				TypeConfiguration typeConfiguration
+				@Nullable JavaType<J> explicitJavaType,
+				@Nonnull TypeConfiguration typeConfiguration
 		) {
 			if ( columnNames == null ) {
 				initializeArrays();
@@ -586,7 +587,7 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 					: columnType.resolve( explicitJavaType, typeConfiguration );
 		}
 
-		public CachedJdbcValuesMetadata resolveMetadataForCache(JdbcValuesMapping jdbcValuesMapping) {
+		public @Nullable CachedJdbcValuesMetadata resolveMetadataForCache(@Nonnull JdbcValuesMapping jdbcValuesMapping) {
 			return columnNames == null ? null
 					: new CachedJdbcValuesMetadata( columnNames, columnTypes, jdbcValuesMapping, resultSetAccess );
 		}

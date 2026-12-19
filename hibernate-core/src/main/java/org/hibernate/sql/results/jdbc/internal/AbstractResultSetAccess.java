@@ -3,6 +3,7 @@ package org.hibernate.sql.results.jdbc.internal;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.boot.model.naming.Identifier;
@@ -100,10 +101,10 @@ public abstract class AbstractResultSetAccess implements ResultSetAccess {
 	}
 
 	@Override
-	public <J> BasicType<J> resolveType(
+	public <J> @Nonnull BasicType<J> resolveType(
 			int position,
-			JavaType<J> explicitJavaType,
-			TypeConfiguration typeConfiguration
+			@Nullable JavaType<J> explicitJavaType,
+			@Nonnull TypeConfiguration typeConfiguration
 	) {
 		try {
 			return readColumnType( position ).resolve( explicitJavaType, typeConfiguration );
@@ -126,7 +127,7 @@ public abstract class AbstractResultSetAccess implements ResultSetAccess {
 		}
 	}
 
-	private JdbcColumnType readColumnType(int position) throws SQLException {
+	private @Nonnull JdbcColumnType readColumnType(int position) throws SQLException {
 		final var metadata = getResultSetMetaData();
 		final String name = metadata.getColumnTypeName( position );
 		final int code = metadata.getColumnType( position );

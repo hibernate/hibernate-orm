@@ -2,30 +2,78 @@ package org.hibernate.sql.results.jdbc.internal;
 
 import java.io.Serializable;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
+import org.hibernate.sql.results.jdbc.spi.JdbcValuesMapping;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMetadata;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.TypeConfiguration;
 
-
 public final class CachedJdbcValuesMetadata implements JdbcValuesMetadata, Serializable {
 	private final String[] columnNames;
-	private final BasicType<?>[] types;
+	private final JdbcColumnType[] columnTypes;
+	private final ValueType[] valueTypes;
 	private final int[] valueIndexesToCacheIndexes;
 
-	public CachedJdbcValuesMetadata(String[] columnNames, BasicType<?>[] types, int[] valueIndexesToCacheIndexes) {
+	// The extracted value precedes any attribute conversion. Use the full type
+	// name to distinguish e.g. List<String> from List<Integer>, even after a
+	// serialization round trip which loses JavaType descriptor identity.
+	private record ValueType(@Nonnull String typeName, @Nonnull String descriptorName) implements Serializable {
+		ValueType(@Nonnull JavaType<?> type) {
+			this( type.getTypeName(), type.getClass().getName() );
+		}
+
+		boolean matches(@Nonnull JavaType<?> type) {
+			return typeName.equals( type.getTypeName() ) && descriptorName.equals( type.getClass().getName() );
+		}
+	}
+
+	public CachedJdbcValuesMetadata(
+			@Nonnull String[] columnNames,
+			@Nonnull JdbcColumnType[] columnTypes,
+			@Nonnull JdbcValuesMapping mapping,
+			@Nonnull ResultSetAccess resultSetAccess
+	) {
 		this.columnNames = columnNames;
-		this.types = types;
-		this.valueIndexesToCacheIndexes = valueIndexesToCacheIndexes;
+		this.columnTypes = columnTypes;
+		this.valueIndexesToCacheIndexes = mapping.getValueIndexesToCacheIndexes();
+		this.valueTypes = new ValueType[mapping.getRowSize()];
+		for ( var selection : mapping.getSqlSelections() ) {
+			final int index = selection.getValuesArrayPosition();
+			if ( isCached( valueIndexesToCacheIndexes, index ) ) {
+				valueTypes[index] = new ValueType( selection.getJdbcJavaType() );
+				// Entity results obtain types from the mapping. A tuple reading
+				// the same SQL still needs the actual column type for discovery.
+				final int position = selection.getJdbcResultSetIndex();
+				if ( position > 0 && position <= columnTypes.length && columnTypes[position - 1] == null ) {
+					columnTypes[position - 1] = resultSetAccess.getColumnTypeForCache( position );
+				}
+			}
+		}
 	}
 
 	public int[] getValueIndexesToCacheIndexes() {
 		return valueIndexesToCacheIndexes;
 	}
 
-	public JavaType<?> getStoredJavaType(int columnIndex) {
-		final var type = types[columnIndex];
-		return type != null ? type.getJavaTypeDescriptor() : null;
+	private static boolean isCached(@Nullable int[] indexes, int index) {
+		return index >= 0 && ( indexes == null || index < indexes.length && indexes[index] >= 0 );
+	}
+
+	boolean isCompatibleWith(@Nonnull JdbcValuesMapping mapping) {
+		final var required = mapping.getValueIndexesToCacheIndexes();
+		for ( var selection : mapping.getSqlSelections() ) {
+			final int index = selection.getValuesArrayPosition();
+			if ( isCached( required, index ) ) {
+				final var stored = index < valueTypes.length ? valueTypes[index] : null;
+				if ( stored == null || !stored.matches( selection.getJdbcJavaType() ) ) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	@Override
@@ -53,22 +101,16 @@ public final class CachedJdbcValuesMetadata implements JdbcValuesMetadata, Seria
 	}
 
 	@Override
-	public <J> BasicType<J> resolveType(
+	public <J> @Nonnull BasicType<J> resolveType(
 			int position,
-			JavaType<J> explicitJavaType,
-			TypeConfiguration typeConfiguration) {
-		final var type = types[position - 1];
+			@Nullable JavaType<J> explicitJavaType,
+			@Nonnull TypeConfiguration typeConfiguration
+	) {
+		final var type = columnTypes[position - 1];
 		if ( type == null ) {
 			throw new CacheMetadataIncompleteException( "Column unavailable at position: " + position );
 		}
-		if ( explicitJavaType == null || type.getJavaTypeDescriptor() == explicitJavaType ) {
-			//noinspection unchecked
-			return (BasicType<J>) type;
-		}
-		else {
-			return typeConfiguration.getBasicTypeRegistry()
-					.resolve( explicitJavaType, type.getJdbcType() );
-		}
+		return type.resolve( explicitJavaType, typeConfiguration );
 	}
 
 	/**

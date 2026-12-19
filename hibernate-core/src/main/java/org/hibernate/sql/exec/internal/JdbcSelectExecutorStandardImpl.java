@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.CacheMode;
 import org.hibernate.cache.spi.QueryKey;
@@ -28,6 +29,7 @@ import org.hibernate.sql.results.internal.RowTransformerTupleTransformerAdapter;
 import org.hibernate.sql.results.jdbc.internal.AbstractJdbcValues;
 import org.hibernate.sql.results.jdbc.internal.CachedJdbcValuesMetadata;
 import org.hibernate.sql.results.jdbc.internal.DeferredResultSetAccess;
+import org.hibernate.sql.results.jdbc.internal.JdbcColumnType;
 import org.hibernate.sql.results.jdbc.internal.JdbcSelectSqlFinalizer;
 import org.hibernate.sql.results.jdbc.internal.JdbcValuesCacheHit;
 import org.hibernate.sql.results.jdbc.internal.JdbcValuesResultSetImpl;
@@ -515,7 +517,7 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 	static class CapturingJdbcValuesMetadata implements JdbcValuesMetadata {
 		private final ResultSetAccess resultSetAccess;
 		private String[] columnNames;
-		private BasicType<?>[] types;
+		private JdbcColumnType[] columnTypes;
 
 		public CapturingJdbcValuesMetadata(ResultSetAccess resultSetAccess) {
 			this.resultSetAccess = resultSetAccess;
@@ -524,7 +526,7 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 		private void initializeArrays() {
 			final int columnCount = resultSetAccess.getColumnCount();
 			columnNames = new String[columnCount];
-			types = new BasicType[columnCount];
+			columnTypes = new JdbcColumnType[columnCount];
 		}
 
 		@Override
@@ -570,36 +572,24 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 		}
 
 		@Override
-		public <J> BasicType<J> resolveType(
+		public <J> @Nonnull BasicType<J> resolveType(
 				int position,
-				JavaType<J> explicitJavaType,
-				TypeConfiguration typeConfiguration) {
+				@Nullable JavaType<J> explicitJavaType,
+				@Nonnull TypeConfiguration typeConfiguration
+		) {
 			if ( columnNames == null ) {
 				initializeArrays();
 			}
-			final var basicType =
-					resultSetAccess.resolveType( position, explicitJavaType, typeConfiguration );
-			types[position - 1] = basicType;
-			return basicType;
+			final var columnType = resultSetAccess.getColumnTypeForCache( position );
+			columnTypes[position - 1] = columnType;
+			return columnType == null
+					? resultSetAccess.resolveType( position, explicitJavaType, typeConfiguration )
+					: columnType.resolve( explicitJavaType, typeConfiguration );
 		}
 
-		public CachedJdbcValuesMetadata resolveMetadataForCache(JdbcValuesMapping jdbcValuesMapping) {
-			if ( columnNames == null ) {
-				return null;
-			}
-			// Fill in types from the mapping's SqlSelections for positions that
-			// were not captured during mapping resolution (e.g. entity results)
-			for ( var selection : jdbcValuesMapping.getSqlSelections() ) {
-				final int pos = selection.getValuesArrayPosition();
-				if ( types[pos] == null && selection.getExpressionType() != null ) {
-					types[pos] = (BasicType<?>) selection.getExpressionType().getSingleJdbcMapping();
-				}
-			}
-			return new CachedJdbcValuesMetadata(
-					columnNames,
-					types,
-					jdbcValuesMapping.getValueIndexesToCacheIndexes()
-			);
+		public @Nullable CachedJdbcValuesMetadata resolveMetadataForCache(@Nonnull JdbcValuesMapping jdbcValuesMapping) {
+			return columnNames == null ? null
+					: new CachedJdbcValuesMetadata( columnNames, columnTypes, jdbcValuesMapping, resultSetAccess );
 		}
 	}
 

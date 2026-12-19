@@ -2,6 +2,8 @@ package org.hibernate.sql.results.jdbc.internal;
 
 import java.sql.ResultSet;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMetadata;
 
 /**
@@ -14,6 +16,14 @@ public interface ResultSetAccess extends JdbcValuesMetadata {
 	 * The JDBC {@link ResultSet}
 	 */
 	ResultSet getResultSet();
+
+	/**
+	 * The metadata needed to repeat type discovery without a result set,
+	 * or null if this result set cannot supply it.
+	 */
+	default @Nullable JdbcColumnType getColumnTypeForCache(int position) {
+		return null;
+	}
 
 	/**
 	 * Release the JDBC {@link ResultSet}

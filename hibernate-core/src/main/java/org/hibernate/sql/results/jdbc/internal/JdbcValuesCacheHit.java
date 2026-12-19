@@ -41,7 +41,7 @@ public class JdbcValuesCacheHit extends AbstractJdbcValues {
 		this.resultCount = cachedResults.isEmpty() ? 0 : (int) cachedResults.get( cachedResults.size() - 1 );
 		this.resolvedMapping = resolvedMapping;
 		if ( metadata != null ) {
-			this.cacheCompatible = isCacheCompatible( resolvedMapping, metadata );
+			this.cacheCompatible = metadata.isCompatibleWith( resolvedMapping );
 			this.valueIndexesToCacheIndexes = metadata.getValueIndexesToCacheIndexes();
 		}
 		else {
@@ -74,27 +74,6 @@ public class JdbcValuesCacheHit extends AbstractJdbcValues {
 			}
 		}
 		return plans;
-	}
-
-	/**
-	 * Checks whether the cached data is compatible with the reader's mapping,
-	 * by verifying that the Java types of cached values match the reader's expected types.
-	 *
-	 * @param resolvedMapping the current result type's mapping
-	 * @param metadata the cached metadata containing stored Java types
-	 */
-	private static boolean isCacheCompatible(
-			JdbcValuesMapping resolvedMapping,
-			CachedJdbcValuesMetadata metadata) {
-		for ( var selection : resolvedMapping.getSqlSelections() ) {
-			final int valueIndex = selection.getValuesArrayPosition();
-			final var storedJavaType = metadata.getStoredJavaType( valueIndex );
-			if ( storedJavaType == null
-					|| selection.getExpressionType().getSingleJdbcMapping().getJavaTypeDescriptor() != storedJavaType ) {
-				return false;
-			}
-		}
-		return true;
 	}
 
 	/**

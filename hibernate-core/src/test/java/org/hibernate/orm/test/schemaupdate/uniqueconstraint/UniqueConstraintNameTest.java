@@ -11,11 +11,19 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.community.dialect.SingleStoreDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
+import org.hibernate.tool.schema.internal.SchemaCreatorImpl;
 import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 @SessionFactory
 @DomainModel(annotatedClasses = {UniqueConstraintNameTest.MyEntity.class, UniqueConstraintNameTest.MyOtherEntity.class})
@@ -25,6 +33,15 @@ public class UniqueConstraintNameTest {
 
 	@Test void test(SessionFactoryScope scope) {
 		scope.getSessionFactory();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-19006")
+	@SkipForDialect(dialectClass = SingleStoreDialect.class, reason = "SingleStore ignores unique constraints")
+	void explicitUniqueConstraintNameOnOneToOne(ServiceRegistryScope registryScope, DomainModelScope modelScope) {
+		var commands = new SchemaCreatorImpl( registryScope.getRegistry() )
+				.generateCreationCommands( modelScope.getDomainModel(), false );
+		assertThat( String.join( "\n", commands ) ).containsIgnoringCase( "my_other_entity_id_unique" );
 	}
 
 	@Entity

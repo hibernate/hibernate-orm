@@ -1367,6 +1367,16 @@ The signature of this function is `sql(pattern[, argN]*)`, where `pattern` must 
 The pattern literal is unquoted and embedded in the generated SQL.
 Occurrences of `?` in the pattern are replaced with the remaining arguments of the function.
 
+[WARNING]
+====
+The SQL pattern must come from a trusted source. Hibernate embeds it without sanitizing it.
+Ordinary bound values used in the remaining arguments retain their protection against query injection.
+However, if the SQL evaluates an argument as executable code, parameter binding does not make that argument safe for evaluation.
+
+For example, `sql('eval_sql(?)', :statement)` is unsafe for an untrusted `statement` if the application-defined `eval_sql()` function executes its argument as SQL.
+See the link:{doc-user-guide-url}#security-model-sql-fragments[security model].
+====
+
 We may use this, for example, to perform a native PostgreSQL typecast:
 [source, hql]
 ----

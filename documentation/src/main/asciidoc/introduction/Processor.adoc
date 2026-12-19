@@ -370,7 +370,22 @@ The `@CheckHQL` annotation which instructs Hibernate to validate named queries i
 ====
 
 The `@HQL` annotation has a friend named `@SQL` which lets us specify a query written in native SQL instead of in HQL.
+The Processor also supports `jakarta.persistence.query.NativeQuery` for native SQL query methods.
 In this case there's a lot less the Processor can do to check that the query is legal and well-typed.
+
+[WARNING]
+====
+The SQL declared by `@SQL` or `jakarta.persistence.query.NativeQuery` must come from trusted application code.
+Method arguments bound to query parameters are treated as data values.
+If the SQL interprets an argument as executable code, the application is responsible for making that interpretation safe.
+
+For example, SQL Server's `EXEC sys.sp_executesql @stmt = :statement` executes the supplied `statement` as SQL, even when it is passed as a bound parameter.
+See the link:{doc-user-guide-url}#security-model-sql-fragments[security model for native SQL].
+
+Hibernate does not add tenant predicates to these queries.
+For discriminator-based tenancy, use explicit tenant restrictions or effective database row-level security policies.
+See link:{doc-user-guide-url}#security-model-multitenancy[tenant isolation].
+====
 
 We imagine you're wondering whether a `static` method is really the right thing to use here.
 

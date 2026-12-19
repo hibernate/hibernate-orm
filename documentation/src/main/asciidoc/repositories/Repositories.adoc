@@ -532,13 +532,27 @@ int deleteOldBooks(int year);
 The method must be declared `void`, or return `int` or `long`.
 The return value is the number of affected records.
 
-Finally, a native SQL query may be specified using `@SQL`.
+Finally, a native SQL query may be specified using `@SQL` or `jakarta.persistence.query.NativeQuery`.
 
 [source,java]
 ----
 @SQL("select title from books where title like :pattern order by title, isbn")
 List<String> booksByTitle(String pattern);
 ----
+
+[WARNING]
+====
+The SQL declared by `@SQL` or `jakarta.persistence.query.NativeQuery` must come from trusted application code.
+Method arguments bound to query parameters are treated as data values.
+If the SQL interprets an argument as executable code, the application is responsible for making that interpretation safe.
+
+For example, SQL Server's `EXEC sys.sp_executesql @stmt = :statement` executes the supplied `statement` as SQL, even when it is passed as a bound parameter.
+See the link:{doc-user-guide-url}#security-model-sql-fragments[security model for native SQL].
+
+Hibernate does not add tenant predicates to these queries.
+For discriminator-based tenancy, use explicit tenant restrictions or effective database row-level security policies.
+See link:{doc-user-guide-url}#security-model-multitenancy[tenant isolation].
+====
 
 Unfortunately, native SQL queries cannot be validated at compile time, so if there's anything wrong with our SQL, we won't find out until we run our program.
 

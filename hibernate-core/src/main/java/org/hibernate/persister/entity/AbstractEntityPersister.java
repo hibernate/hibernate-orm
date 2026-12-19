@@ -185,6 +185,7 @@ import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.sql.internal.SQLQueryParser;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
+import org.hibernate.query.sqm.mutation.internal.temptable.AuditedTableMutationStrategy;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableInsertStrategy;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategy;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategyProvider;
@@ -5990,7 +5991,8 @@ public abstract class AbstractEntityPersister
 			creationProcess.registerInitializationCallback(
 					"Entity(" + getEntityName() + ") `sqmMultiTableMutationStrategy` interpretation",
 					() -> {
-						if ( !hasMultipleTables() && !SqmMutationStrategyHelper.hasCollectionTableDeletes( this ) ) {
+						if ( !hasMultipleTables() && !SqmMutationStrategyHelper.hasCollectionTableDeletes( this )
+								&& getAuditMapping() == null ) {
 							return true;
 						}
 						sqmMultiTableMutationStrategy =
@@ -6192,9 +6194,13 @@ public abstract class AbstractEntityPersister
 				return sqmMultiTableMutationStrategy;
 			}
 		}
-		return creationProcess.getCreationContext().getServiceRegistry()
+		final var creationContext = creationProcess.getCreationContext();
+		final var strategy = creationContext.getServiceRegistry()
 				.requireService( SqmMultiTableMutationStrategyProvider.class )
-				.createMutationStrategy( entityMappingDescriptor, creationProcess.getCreationContext() );
+				.createMutationStrategy( entityMappingDescriptor, creationContext );
+		return entityMappingDescriptor.getAuditMapping() == null
+				? strategy
+				: new AuditedTableMutationStrategy( strategy, entityMappingDescriptor, creationContext );
 	}
 
 	@Nonnull

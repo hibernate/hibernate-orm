@@ -3,6 +3,7 @@ package org.hibernate.query.sqm.mutation.internal.temptable;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
 import jakarta.annotation.Nullable;
+import org.hibernate.audit.ModificationType;
 import org.hibernate.dialect.temptable.internal.TemporaryTable;
 import org.hibernate.dialect.temptable.spi.TemporaryTableStrategy;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -28,6 +29,7 @@ import org.hibernate.query.sqm.mutation.internal.UpdateHandler;
 import org.hibernate.query.sqm.mutation.spi.AfterUseAction;
 import org.hibernate.query.sqm.spi.SqmParameterMappingModelResolutionAccess;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
@@ -70,6 +72,7 @@ import java.util.function.Supplier;
 import static org.hibernate.internal.util.collections.CollectionHelper.mapOfSize;
 import static org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter.omittingLockingAndPaging;
 import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.matchingIdColumn;
+import static org.hibernate.query.sqm.mutation.internal.temptable.AuditedTableMutationStrategy.recordBulkChange;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createIdTableSelectQuerySpec;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createMatchingIdsIntoIdTableInsert;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createSessionUidParameter;
@@ -97,6 +100,7 @@ public class TableBasedUpdateHandler
 
 	private final CacheableSqmInterpretation<InsertSelectStatement, JdbcOperationQueryMutation> matchingIdsIntoIdTableInsert;
 	private final List<TableUpdater> tableUpdaters;
+	private final boolean audited;
 
 	public TableBasedUpdateHandler(
 			SqmUpdateStatement<?> sqmUpdate,
@@ -258,6 +262,7 @@ public class TableBasedUpdateHandler
 				)
 		);
 		this.tableUpdaters = tableUpdaters;
+		this.audited = isAuditedUpdate( sqmUpdate, entityDescriptor );
 		firstJdbcParameterBindingsConsumer.set( jdbcParameterBindings );
 	}
 
@@ -594,6 +599,29 @@ public class TableBasedUpdateHandler
 		collectTableReference( tableReferenceJoin.getJoinedTableReference(), consumer );
 	}
 
+	/// Whether the update must be recorded in the audit log, which it need not be
+	/// if it assigns only attributes excluded from audit logging.
+	private static boolean isAuditedUpdate(SqmUpdateStatement<?> sqmUpdate, EntityPersister entityDescriptor) {
+		if ( entityDescriptor.getAuditMapping() == null ) {
+			return false;
+		}
+		for ( var assignment : sqmUpdate.getSetClause().getAssignments() ) {
+			SqmPath<?> path = assignment.getTargetPath();
+			var lhs = path.getLhs();
+			while ( lhs != null && lhs.getLhs() != null ) {
+				path = lhs;
+				lhs = path.getLhs();
+			}
+			final var attribute =
+					entityDescriptor.findAttributeMapping( path.getNavigablePath().getLocalName() );
+			if ( attribute == null
+					|| !entityDescriptor.isPropertyAuditedExcluded( attribute.getStateArrayPosition() ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	@Override
 	public int execute(JdbcParameterBindings jdbcParameterBindings, DomainQueryExecutionContext context) {
 		if ( LOG.isTraceEnabled() ) {
@@ -623,6 +651,9 @@ public class TableBasedUpdateHandler
 						jdbcParameterBindings,
 						executionContext
 				);
+			}
+			if ( audited ) {
+				recordBulkChange( getEntityDescriptor(), ModificationType.MOD, rows, executionContext.getSession() );
 			}
 			return rows;
 		}

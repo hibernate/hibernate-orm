@@ -12,6 +12,7 @@ import org.hibernate.audit.EntityTrackingChangesetListener;
 import org.hibernate.audit.ModificationType;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
@@ -173,6 +175,38 @@ class EntityTrackingChangesetListenerTest {
 		createCollectionOwner( scope, 33L );
 		scope.inTransaction( session -> session.find( CollectionOwner.class, 33L ).tags.add( "added" ) );
 		assertOwnerChange( 33L, ModificationType.MOD );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void testBulkMutationCallbacks(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( long id = 40; id <= 42; id++ ) {
+				var entity = new TrackedEntity();
+				entity.id = id;
+				entity.name = "Created";
+				session.persist( entity );
+			}
+		} );
+		TrackingListener.changes.clear();
+		scope.inTransaction( session -> {
+			session.find( TrackedEntity.class, 42L ).name = "Changed";
+			session.createMutationQuery( "update TrackedEntity set name = 'Bulk' where id in (40, 41)" )
+					.executeUpdate();
+			session.createMutationQuery( "delete from TrackedEntity where id = 41" ).executeUpdate();
+		} );
+		var changes = TrackingListener.changes.stream()
+				.sorted( Comparator.comparing( change -> (Long) change.entityId() ) )
+				.toList();
+		assertEquals( List.of( 40L, 41L, 42L ), changes.stream().map( EntityChange::entityId ).toList() );
+		assertEquals(
+				List.of( ModificationType.MOD, ModificationType.DEL, ModificationType.MOD ),
+				changes.stream().map( EntityChange::modificationType ).toList()
+		);
+		for ( var change : changes ) {
+			assertEquals( TrackedEntity.class, change.entityClass() );
+			assertEquals( changes.get( 0 ).changesetEntity(), change.changesetEntity() );
+		}
 	}
 
 	private void createCollectionOwner(SessionFactoryScope scope, long id) {

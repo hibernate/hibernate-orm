@@ -18,6 +18,7 @@ import org.hibernate.audit.ModificationType;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.DomainModelScope;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -293,6 +294,37 @@ class RevChangesTrackingTest {
 					.anyMatch( n -> n.contains( "Book" ) ) );
 			assertTrue( revInfo.modifiedEntityNames.stream()
 					.anyMatch( n -> n.contains( "Author" ) ) );
+		}
+	}
+
+	@Test
+	@Order(12)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void testBulkMutationsTracked(SessionFactoryScope scope) {
+		scope.getSessionFactory().inTransaction( session -> {
+			final var book = new Book();
+			book.id = 2L;
+			book.title = "Java Persistence with Hibernate";
+			session.persist( book );
+			final var author = new Author();
+			author.id = 2L;
+			author.name = "Christian Bauer";
+			session.persist( author );
+		} );
+		scope.getSessionFactory().inTransaction( session -> {
+			session.createMutationQuery( "update Book set title = 'Bulk' where id = 2" ).executeUpdate();
+			session.createMutationQuery( "delete from Author where id = 2" ).executeUpdate();
+		} );
+		try (var auditLog = AuditLogFactory.create( scope.getSessionFactory() )) {
+			final var revisions = auditLog.getChangesets( Book.class, 2L );
+			final var rev = revisions.get( revisions.size() - 1 );
+			assertEquals( Set.of( Book.class, Author.class ), auditLog.getEntityTypesModifiedAt( rev ) );
+			final var grouped = auditLog.findAllEntitiesGroupedByModificationType( rev );
+			assertTrue( grouped.get( ModificationType.ADD ).isEmpty() );
+			assertEquals( 1, grouped.get( ModificationType.MOD ).size() );
+			assertEquals( "Bulk", ( (Book) grouped.get( ModificationType.MOD ).get( 0 ) ).title );
+			assertEquals( 1, grouped.get( ModificationType.DEL ).size() );
+			assertEquals( 2, auditLog.findChangeset( TrackingRevisionInfo.class, rev ).modifiedEntityNames.size() );
 		}
 	}
 }

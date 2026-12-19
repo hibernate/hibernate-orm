@@ -41,6 +41,7 @@ import org.hibernate.query.spi.QueryImplementor;
 import org.hibernate.query.spi.QueryParameterBindings;
 import org.hibernate.query.spi.QueryParameterImplementor;
 import org.hibernate.query.spi.SelectionQueryImplementor;
+import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategy;
 import org.hibernate.query.sqm.internal.AggregatedNonSelectQueryPlanImpl;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.query.sqm.internal.MultiTableDeleteQueryPlan;
@@ -352,11 +353,20 @@ public class MutationQueryImpl<T>
 		final var entityDomainType = deleteStatement.getTarget().getModel();
 		final String entityName = entityDomainType.getHibernateEntityName();
 		final var persister = mutationTarget( entityName );
-		final var multiTableStrategy = persister.getSqmMultiTableMutationStrategy();
+		final var multiTableStrategy = matchingIdStrategy( persister );
 		return multiTableStrategy != null
 				// NOTE: MultiTableDeleteQueryPlan and SqmMultiTableMutationStrategy already handle soft-deletes internally
 				? new MultiTableDeleteQueryPlan( deleteStatement, domainParameterXref, multiTableStrategy )
 				: new SimpleDeleteQueryPlan( persister, deleteStatement, domainParameterXref );
+	}
+
+	/// The strategy for an update or delete which first saves the identifiers of the
+	/// rows it modifies, as it must if the entity has multiple tables, or if the audit
+	/// rows of the entities it modifies are written from their identifiers.
+	private static @Nullable SqmMultiTableMutationStrategy matchingIdStrategy(EntityPersister persister) {
+		return persister.getAuditMapping() == null
+				? persister.getSqmMultiTableMutationStrategy()
+				: persister.getSqmMultiTableDeleteStrategy();
 	}
 
 	private NonSelectQueryPlan buildAggregatedDeleteQueryPlan(SqmDeleteStatement<?>[] deleteStatements) {
@@ -371,7 +381,7 @@ public class MutationQueryImpl<T>
 		final var sqmUpdate = (SqmUpdateStatement<?>) getSqmStatement();
 		final String entityName = sqmUpdate.getTarget().getModel().getHibernateEntityName();
 		final var persister = mutationTarget( entityName );
-		final var multiTableStrategy = persister.getSqmMultiTableMutationStrategy();
+		final var multiTableStrategy = matchingIdStrategy( persister );
 		return multiTableStrategy == null
 				? new SimpleNonSelectQueryPlan( sqmUpdate, domainParameterXref )
 				: new MultiTableUpdateQueryPlan( sqmUpdate, domainParameterXref, multiTableStrategy );

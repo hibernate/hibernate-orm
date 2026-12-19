@@ -3,6 +3,7 @@ package org.hibernate.query.sqm.mutation.internal.temptable;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
 import jakarta.annotation.Nullable;
+import org.hibernate.audit.ModificationType;
 import org.hibernate.dialect.temptable.internal.TemporaryTable;
 import org.hibernate.dialect.temptable.spi.TemporaryTableStrategy;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
@@ -51,6 +52,7 @@ import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelpe
 import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.collectionKeyExpression;
 import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.collectionKeyRestriction;
 import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.visitCollectionTableDeletes;
+import static org.hibernate.query.sqm.mutation.internal.temptable.AuditedTableMutationStrategy.recordBulkChange;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createIdTableSelectQuerySpec;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createMatchingIdsIntoIdTableInsert;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createSessionUidParameter;
@@ -149,8 +151,10 @@ public class TableBasedDeleteHandler
 		// Deleting from the intermediate table first also isn't possible,
 		// because that is the source for deletion in other tables, hence we need an id table
 		final boolean needsIdTable =
-				// For a single-table owner we get here only when cleanup would change the restriction.
+				// For a single-table owner we get here only when cleanup would change the restriction,
+				// or when its audit rows are written from the identifiers of the deleted rows.
 				!entityDescriptor.hasMultipleTables()
+						|| entityDescriptor.getAuditMapping() != null
 						|| deletingTableGroup.hasRealJoins()
 						|| entityDescriptor != entityDescriptor.getRootEntityDescriptor()
 						|| !ColumnReferenceCheckingSqlAstWalker.canUseDirectRestriction(
@@ -420,6 +424,8 @@ public class TableBasedDeleteHandler
 				if ( rows == 0 ) {
 					return 0;
 				}
+				// The last audit rows of collections are needed before their rows are deleted.
+				recordBulkChange( getEntityDescriptor(), ModificationType.DEL, rows, executionContext.getSession() );
 				final var jdbcMutationExecutor =
 						executionContext.getSession().getFactory()
 								.getJdbcServices().getJdbcMutationExecutor();

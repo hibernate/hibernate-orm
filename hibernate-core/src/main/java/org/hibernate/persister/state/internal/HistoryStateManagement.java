@@ -1,6 +1,7 @@
 package org.hibernate.persister.state.internal;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -32,6 +33,7 @@ import org.hibernate.persister.entity.AbstractEntityPersister;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.mutation.DeleteCoordinator;
 import org.hibernate.persister.entity.mutation.DeleteCoordinatorHistory;
+import org.hibernate.persister.entity.mutation.EntityBulkHistorySupport;
 import org.hibernate.persister.entity.mutation.InsertCoordinator;
 import org.hibernate.persister.entity.mutation.InsertCoordinatorHistory;
 import org.hibernate.persister.entity.mutation.MergeCoordinatorHistory;
@@ -41,11 +43,22 @@ import org.hibernate.persister.state.spi.RowRestrictionCollector;
 import org.hibernate.persister.state.spi.StateManagement;
 import org.hibernate.persister.state.spi.StateManagementGraphIntegration;
 import org.hibernate.persister.state.spi.StateManagementLegacyIntegration;
+import org.hibernate.persister.state.spi.StateManagementMutationQueryIntegration;
+import org.hibernate.persister.state.spi.EntityMutationQuerySupport;
+import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
+import org.hibernate.sql.ast.spi.query.MutationStatement;
+import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
+import org.hibernate.sql.ast.spi.query.update.Assignment;
+import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 
 import static org.hibernate.boot.model.internal.TemporalHelper.ROW_END;
 import static org.hibernate.boot.model.internal.TemporalHelper.ROW_START;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getTableIdentifierExpression;
+import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.combinePredicates;
 import static org.hibernate.persister.state.internal.AbstractStateManagement.isInsertAllowed;
 import static org.hibernate.persister.state.internal.AbstractStateManagement.isUpdatePossible;
 import static org.hibernate.persister.state.internal.AbstractStateManagement.resolveMutationTarget;
@@ -107,6 +120,49 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 	@Override
 	public StateManagementGraphIntegration getGraphIntegration() {
 		return graphIntegration;
+	}
+
+
+	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	// Mutation query integration
+
+	private final StateManagementMutationQueryIntegration mutationQueryIntegration =
+			new StateManagementMutationQueryIntegration() {
+				@Nonnull
+				@Override
+				public EntityMutationQuerySupport createEntityMutationQuerySupport(
+						@Nonnull EntityPersister rootEntityDescriptor,
+						@Nonnull RuntimeModelCreationContext creationContext) {
+					return new EntityBulkHistorySupport( rootEntityDescriptor, creationContext );
+				}
+
+				@Override
+				public void interpretCollectionTableDelete(
+						@Nonnull PluralAttributeMapping attributeMapping,
+						@Nonnull DeleteStatement statement,
+						@Nonnull Consumer<? super MutationStatement> statements) {
+					final var temporalMapping = (TemporalMappingImpl) castNonNull( attributeMapping.getTemporalMapping() );
+					// the history table copies the columns which the restriction refers to,
+					// so the restriction applies to the history table under the same alias
+					final var historyTable = new NamedTableReference(
+							temporalMapping.getTableName(),
+							statement.getTargetTable().getIdentificationVariable()
+					);
+					final var endingColumn = new ColumnReference( historyTable, temporalMapping.getEndingColumnMapping() );
+					// end the open revisions of the rows
+					statements.accept( new UpdateStatement(
+							historyTable,
+							List.of( new Assignment( endingColumn, temporalMapping.createCurrentChangesetExpression() ) ),
+							combinePredicates( statement.getRestriction(), new NullnessPredicate( endingColumn ) )
+					) );
+					statements.accept( statement );
+				}
+			};
+
+	@Nonnull
+	@Override
+	public StateManagementMutationQueryIntegration getMutationQueryIntegration() {
+		return mutationQueryIntegration;
 	}
 
 

@@ -56,9 +56,11 @@ import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTem
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createSessionUidParameter;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performAfterTemporaryTableUseActions;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performBeforeTemporaryTableUseActions;
+import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.rowRestriction;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.saveIntoTemporaryTable;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithoutIdTableHelper.createIdMatchingSubQuerySpec;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithoutIdTableHelper.createMatchingSubQuerySpec;
+import static org.hibernate.query.sqm.mutation.internal.temptable.StateManagedTableMutationStrategy.matchingIdTable;
 
 /**
 * @author Steve Ebersole
@@ -149,8 +151,10 @@ public class TableBasedDeleteHandler
 		// Deleting from the intermediate table first also isn't possible,
 		// because that is the source for deletion in other tables, hence we need an id table
 		final boolean needsIdTable =
-				// For a single-table owner we get here only when cleanup would change the restriction.
+				// For a single-table owner we get here only when cleanup would change the restriction,
+				// or when its state management maintains its own state from the deleted identifiers.
 				!entityDescriptor.hasMultipleTables()
+						|| entityDescriptor.getMutationQuerySupport() != null
 						|| deletingTableGroup.hasRealJoins()
 						|| entityDescriptor != entityDescriptor.getRootEntityDescriptor()
 						|| !ColumnReferenceCheckingSqlAstWalker.canUseDirectRestriction(
@@ -182,7 +186,7 @@ public class TableBasedDeleteHandler
 						? null
 						: createMatchingIdsIntoIdTableInsert(
 								converter,
-								predicateCollector.getPredicate(),
+								rowRestriction( entityDescriptor, deletingTableGroup, predicateCollector.getPredicate() ),
 								idTable,
 								sessionUidParameter,
 								jdbcParameterBindings,
@@ -325,7 +329,7 @@ public class TableBasedDeleteHandler
 			} );
 			restriction = new InSubQueryPredicate( key.buildKeyExpression(), matchingIds, false );
 		}
-		return createDelete( target, restriction, bindings, context );
+		return createDelete( target, rowRestriction( getEntityDescriptor(), target, restriction ), bindings, context );
 	}
 
 	private JdbcOperationQueryMutation createDelete(
@@ -419,6 +423,11 @@ public class TableBasedDeleteHandler
 				);
 				if ( rows == 0 ) {
 					return 0;
+				}
+				final var support = getEntityDescriptor().getMutationQuerySupport();
+				if ( support != null ) {
+					support.beforeDelete( getEntityDescriptor(), matchingIdTable( idTable, sessionUidAccess ),
+							executionContext.getSession() );
 				}
 				final var jdbcMutationExecutor =
 						executionContext.getSession().getFactory()

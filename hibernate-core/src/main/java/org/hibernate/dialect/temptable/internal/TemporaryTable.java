@@ -60,6 +60,8 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 	public static final String DEFAULT_ALIAS = "temptable_";
 	public static final String ENTITY_TABLE_IDENTITY_COLUMN = "HTE_IDENTITY";
 	public static final String ENTITY_ROW_NUMBER_COLUMN = "rn_";
+	public static final String CHANGE_TABLE_PREFIX = "HTC_";
+	public static final String CHANGE_TYPE_COLUMN = "htc_type";
 
 	private final String contributor;
 	private final String qualifiedTableName;
@@ -180,6 +182,62 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 								)
 						);
 					}
+					return columns;
+				}
+		);
+	}
+
+	/**
+	 * Creates the table holding the identifiers of the entities of a hierarchy which
+	 * mutation queries modified during the current transaction, each with the kind
+	 * of its net change.
+	 */
+	public static TemporaryTable createChangeTable(
+			PersistentClass persistentClass,
+			Function<String, String> temporaryTableNameAdjuster,
+			Dialect dialect,
+			RuntimeModelCreationContext runtimeModelCreationContext) {
+		return new TemporaryTable(
+				persistentClass,
+				temporaryTableNameAdjuster,
+				TemporaryTableKind.PERSISTENT,
+				dialect,
+				runtimeModelCreationContext,
+				temporaryTable -> {
+					final var metadata = runtimeModelCreationContext.getMetadata();
+					final List<TemporaryTableColumn> columns = new ArrayList<>();
+					for ( var column : persistentClass.getKey().getColumns() ) {
+						columns.add( new TemporaryTableColumn(
+								temporaryTable,
+								column.getText( dialect ),
+								column.getType(),
+								column.getSqlType( metadata ),
+								column.getColumnSize( dialect, metadata ),
+								column.isNullable(),
+								true
+						) );
+					}
+					final var typeConfiguration = metadata.getTypeConfiguration();
+					final BasicType<Integer> integerType = typeConfiguration.getBasicTypeForJavaType( Integer.class );
+					columns.add( new TemporaryTableColumn(
+							temporaryTable,
+							CHANGE_TYPE_COLUMN,
+							integerType,
+							typeConfiguration.getDdlTypeRegistry().getTypeName(
+									integerType.getJdbcType().getDdlTypeCode(),
+									dialect.getSizeStrategy().resolveSize(
+											integerType.getJdbcType(),
+											integerType.getJavaTypeDescriptor(),
+											null,
+											null,
+											null
+									),
+									integerType
+							),
+							Size.nil(),
+							false,
+							false
+					) );
 					return columns;
 				}
 		);

@@ -322,6 +322,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 	public void afterTransactionCompletion() {
 		cleanUpInsertedKeysAfterTransaction();
 		updatedTemporalRevisions = null;
+		queriedTemporalRevisions = null;
 		// Downgrade locks
 		entityEntryContext.downgradeLocks();
 	}
@@ -2192,6 +2193,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 
 	private HashMap<String,HashSet<Object>> insertedKeysMap;
 	private HashSet<EntityKey> updatedTemporalRevisions;
+	private HashSet<String> queriedTemporalRevisions;
 
 	@Override
 	public void registerUpdatedTemporalRevision(EntityKey key) {
@@ -2204,6 +2206,19 @@ class StatefulPersistenceContext implements PersistenceContext {
 	@Override
 	public boolean wasTemporalRevisionUpdated(EntityKey key) {
 		return updatedTemporalRevisions != null && updatedTemporalRevisions.contains( key );
+	}
+
+	@Override
+	public void registerTemporalRevisionsCreatedByQuery(@Nonnull String rootEntityName) {
+		if ( queriedTemporalRevisions == null ) {
+			queriedTemporalRevisions = new HashSet<>();
+		}
+		queriedTemporalRevisions.add( rootEntityName );
+	}
+
+	@Override
+	public boolean wereTemporalRevisionsCreatedByQuery(@Nonnull String rootEntityName) {
+		return queriedTemporalRevisions != null && queriedTemporalRevisions.contains( rootEntityName );
 	}
 
 	@Override

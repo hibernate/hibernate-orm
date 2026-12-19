@@ -64,6 +64,7 @@ import org.hibernate.dialect.PostgresPlusDialect;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.query.sqm.mutation.internal.temptable.GlobalTemporaryTableStrategy;
 import org.hibernate.type.descriptor.jdbc.DateJdbcType;
 import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 
@@ -316,6 +317,8 @@ class TemporalPreservationOfflineBootTests {
 		registryBuilder.applySetting( JdbcSettings.CONNECTION_PROVIDER, new NoConnections() );
 		registryBuilder.applySetting( StateManagementSettings.TEMPORAL_TABLE_STRATEGY, "SINGLE_TABLE" );
 		registryBuilder.applySetting( "hibernate.hbm2ddl.auto", "none" );
+		// mutation queries of a temporal entity use an id table, which is otherwise created at boot
+		registryBuilder.applySetting( GlobalTemporaryTableStrategy.CREATE_ID_TABLES, false );
 		try ( var registry = registryBuilder.build() ) {
 			final var metadata = (MetadataImplementor) new MetadataSources( registry )
 					.addAnnotatedClass( WithHistory.class )

@@ -123,6 +123,13 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 		endGroup = buildEndGroup();
 	}
 
+	/// The function which yields the changeset identifier, if it is a timestamp
+	/// taken from the database, and so not bound as a parameter.
+	@Nullable
+	public String getCurrentTimestampFunctionName() {
+		return currentTimestampFunctionName;
+	}
+
 	/// Whether an update which modified the given attributes must be recorded.
 	/// An update which modified only attributes excluded from auditing is not.
 	public boolean isAuditedUpdate(@Nullable int[] dirtyAttributeIndexes, boolean hasDirtyCollection) {

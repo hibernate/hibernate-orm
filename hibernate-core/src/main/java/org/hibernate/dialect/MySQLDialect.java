@@ -451,6 +451,8 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 			case BOOLEAN, BIT -> "unsigned";
 			// MySQL doesn't let you cast to INTEGER/BIGINT/TINYINT
 			case TINYINT, SMALLINT, INTEGER, BIGINT -> "signed";
+			// MySQL doesn't let you cast to TIMESTAMP
+			case TIMESTAMP_WITH_TIMEZONE -> "datetime($p)";
 			// MySQL doesn't let you cast to TEXT/LONGTEXT
 			case CHAR, VARCHAR, LONG32VARCHAR, CLOB -> "char";
 			case NCHAR, NVARCHAR, LONG32NVARCHAR, NCLOB -> "char character set utf8mb4";

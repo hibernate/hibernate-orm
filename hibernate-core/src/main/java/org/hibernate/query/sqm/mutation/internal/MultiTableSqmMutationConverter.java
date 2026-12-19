@@ -91,10 +91,9 @@ public class MultiTableSqmMutationConverter extends BaseSqmToSqlAstConverter<Sta
 				sqmRoot.getNavigablePath(),
 				sourceAlias,
 				null,
-				() -> (predicate) -> {
-					assert this.discriminatorPredicate == null;
-					this.discriminatorPredicate = predicate;
-				},
+				// the discriminator restriction, and any row restriction of the state management
+				() -> predicate -> discriminatorPredicate =
+						SqlAstTreeHelper.combinePredicates( discriminatorPredicate, predicate ),
 				this
 		);
 

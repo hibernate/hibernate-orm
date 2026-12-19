@@ -5,6 +5,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Predicate;
+
+import jakarta.annotation.Nullable;
 
 import org.hibernate.audit.ModificationType;
 import org.hibernate.collection.spi.PersistentCollection;
@@ -97,6 +100,26 @@ public class AuditChangeSet<E, C> {
 		return List.copyOf( collectionChanges.values() );
 	}
 
+	/// Remove and return the entity audit changes whose keys satisfy the given condition.
+	public List<EntityChange<E>> removeEntityChanges(Predicate<EntityKey> condition) {
+		final List<EntityChange<E>> removed = new ArrayList<>();
+		final var iterator = entityChanges.entrySet().iterator();
+		while ( iterator.hasNext() ) {
+			final var entry = iterator.next();
+			if ( condition.test( entry.getKey() ) ) {
+				final MutableEntityChange<E> change = entry.getValue();
+				removed.add( new EntityChange<>( entry.getKey(), change.modificationType, change.entityAuditHandler ) );
+				iterator.remove();
+			}
+		}
+		return removed;
+	}
+
+	/// Remove the collection audit changes which satisfy the given condition.
+	public void removeCollectionChanges(Predicate<CollectionChange<C>> condition) {
+		collectionChanges.values().removeIf( condition );
+	}
+
 	public boolean isEmpty() {
 		return entityChanges.isEmpty() && collectionChanges.isEmpty();
 	}
@@ -117,7 +140,9 @@ public class AuditChangeSet<E, C> {
 		}
 	}
 
-	private static ModificationType mergeModificationType(
+	/// The net modification of an entity modified by the given modifications in turn,
+	/// or `null` if they cancel out.
+	public static @Nullable ModificationType mergeModificationType(
 			ModificationType existing,
 			ModificationType incoming) {
 		return switch ( existing ) {

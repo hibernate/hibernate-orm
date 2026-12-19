@@ -334,6 +334,17 @@ public final class RowLocator {
 		}
 	}
 
+	/// Calls the given consumer with each column which the null restrictions
+	/// of the table with the given name require to be null.
+	public void forEachNullRestriction(@Nonnull String tableName, @Nonnull Consumer<SelectableMapping> column) {
+		for ( int i = 0; i < nullRestrictions.size(); i++ ) {
+			final var restriction = nullRestrictions.get( i );
+			if ( restriction.tableName().equals( tableName ) ) {
+				column.accept( restriction.column() );
+			}
+		}
+	}
+
 	/// Restricts statements which update or delete the row of an instance by
 	/// its key restrictions alone.
 	///

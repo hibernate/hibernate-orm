@@ -17,6 +17,7 @@ import org.hibernate.jdbc.AbstractReturningWork;
 import org.hibernate.jdbc.AbstractWork;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.ModelPart;
+import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.internal.CacheableSqmInterpretation;
 import org.hibernate.query.sqm.mutation.internal.MultiTableSqmMutationConverter;
@@ -29,9 +30,12 @@ import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.Junction;
+import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.exec.spi.ExecutionContext;
@@ -42,17 +46,80 @@ import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
 import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.createMatchingIdSelection;
+import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.combinePredicates;
 
 /**
  * @author Steve Ebersole
  */
 public final class ExecuteWithTemporaryTableHelper {
 	private ExecuteWithTemporaryTableHelper() {
+	}
+
+	/// Combines the given restriction of a statement which updates or deletes rows
+	/// of a table of the given entity with the null restrictions which the
+	/// state-management strategy of the entity contributes for the table.
+	public static @Nullable Predicate rowRestriction(
+			@Nonnull EntityPersister entityDescriptor,
+			@Nonnull NamedTableReference table,
+			@Nullable Predicate restriction) {
+		final var predicates = new ArrayList<Predicate>();
+		entityDescriptor.getRowLocator().forEachNullRestriction( table.getTableExpression(), column -> {
+			if ( !restrictsToNull( restriction, table, column.getSelectionExpression() ) ) {
+				predicates.add( new NullnessPredicate( new ColumnReference( table, column ) ) );
+			}
+		} );
+		Predicate predicate = restriction;
+		for ( var nullRestriction : predicates ) {
+			predicate = combinePredicates( predicate, nullRestriction );
+		}
+		return predicate;
+	}
+
+	/// Combines the given restriction of a statement which selects the rows of the
+	/// given entity to be updated or deleted with the null restrictions which the
+	/// state-management strategy of the entity contributes for the tables of the
+	/// given table group.
+	public static @Nullable Predicate rowRestriction(
+			@Nonnull EntityPersister entityDescriptor,
+			@Nonnull TableGroup tableGroup,
+			@Nullable Predicate restriction) {
+		var predicate = restriction;
+		if ( tableGroup.getPrimaryTableReference() instanceof NamedTableReference table ) {
+			predicate = rowRestriction( entityDescriptor, table, predicate );
+		}
+		for ( var join : tableGroup.getTableReferenceJoins() ) {
+			predicate = rowRestriction( entityDescriptor, join.getJoinedTableReference(), predicate );
+		}
+		return predicate;
+	}
+
+	private static boolean restrictsToNull(
+			@Nullable Predicate restriction,
+			NamedTableReference table,
+			String columnName) {
+		if ( restriction instanceof Junction junction ) {
+			if ( junction.getNature() == Junction.Nature.CONJUNCTION ) {
+				for ( var predicate : junction.getPredicates() ) {
+					if ( restrictsToNull( predicate, table, columnName ) ) {
+						return true;
+					}
+				}
+			}
+			return false;
+		}
+		else {
+			return restriction instanceof NullnessPredicate nullness
+				&& !nullness.isNegated()
+				&& nullness.getExpression() instanceof ColumnReference column
+				&& columnName.equals( column.getColumnExpression() )
+				&& table.getIdentificationVariable().equals( column.getQualifier() );
+		}
 	}
 
 	public static @Nullable JdbcParameter createSessionUidParameter(

@@ -96,6 +96,22 @@ where p.address(street, city, zip) = (:street, :city, :zip)
 
 Unlike a direct comparison of an embedded attribute with a tuple, the result of this comparison does not depend on the order in which the fields of the embeddable class are enumerated.
 
+[[schema-validation-problems]]
+== Schema validation reports every difference
+
+Schema validation now reports every difference between the existing schema and the schema Hibernate would generate, instead of stopping at the first.
+The differences are listed by a single `SchemaValidationException`.
+
+Further checks may be enabled separately:
+
+* `hibernate.tooling.schema.primary_key_validation` compares the columns of primary keys,
+* `hibernate.tooling.schema.foreign_key_validation` reports missing or wrongly defined foreign keys, either `all` of them or only those with an explicit name (`named`), like `index_validation` and `unique_key_validation`,
+* `hibernate.tooling.schema.nullability_validation` reports differences in nullability, in the direction chosen: `database`, `mapping`, or `both`,
+* `hibernate.tooling.schema.length_validation` reports differences in column length, precision, and scale, and
+* `hibernate.tooling.schema.unmapped_object_validation` reports columns, indexes, unique constraints, and foreign keys which exist on a mapped table in the database, but are not mapped.
+
+See the link:{userGuideBase}#schema-generation-optional-validation[user guide] for details.
+
 [[encrypted-attributes]]
 == Column encryption
 

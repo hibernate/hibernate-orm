@@ -29,11 +29,16 @@ public class TableInformationImpl implements TableInformation {
 	private final QualifiedTableName tableName;
 	private final boolean physicalTable;
 	private final String comment;
+	private final boolean quotedColumnNamesCaseSensitive;
 
 	private PrimaryKeyInformation primaryKey;
 	private Map<Identifier, ForeignKeyInformation> foreignKeys;
 	private Map<Identifier, IndexInformation> indexes;
+	// keyed case-insensitively
 	private final Map<Identifier, ColumnInformation> columns = new HashMap<>();
+	// keyed by the exact name, since a table may have distinct
+	// quoted columns whose names differ only in case
+	private final Map<String, ColumnInformation> columnsByName = new HashMap<>();
 
 	private boolean wasPrimaryKeyLoaded = false; // to avoid multiple db reads since primary key can be null.
 
@@ -43,11 +48,29 @@ public class TableInformationImpl implements TableInformation {
 			QualifiedTableName tableName,
 			boolean physicalTable,
 			String comment ) {
+		this( extractor, identifierHelper, tableName, physicalTable, comment, false );
+	}
+
+	/**
+	 * @param quotedColumnNamesCaseSensitive whether the database is known to compare
+	 * quoted column names case-sensitively, so that a quoted column name only matches
+	 * a column with exactly that name
+	 *
+	 * @since 8.1
+	 */
+	public TableInformationImpl(
+			InformationExtractor extractor,
+			IdentifierHelper identifierHelper,
+			QualifiedTableName tableName,
+			boolean physicalTable,
+			String comment,
+			boolean quotedColumnNamesCaseSensitive) {
 		this.extractor = extractor;
 		this.identifierHelper = identifierHelper;
 		this.tableName = tableName;
 		this.physicalTable = physicalTable;
 		this.comment = comment;
+		this.quotedColumnNamesCaseSensitive = quotedColumnNamesCaseSensitive;
 	}
 
 	@Override
@@ -67,10 +90,25 @@ public class TableInformationImpl implements TableInformation {
 
 	@Override
 	public @Nullable ColumnInformation getColumn(@Nonnull Identifier columnIdentifier) {
-		return columns.get( new Identifier(
-				identifierHelper.toMetaDataObjectName( columnIdentifier ),
-				false
-		) );
+		final String name = identifierHelper.toMetaDataObjectName( columnIdentifier );
+		final var column = columnsByName.get( name );
+		if ( column != null ) {
+			return column;
+		}
+		else if ( columnIdentifier.isQuoted() && quotedColumnNamesCaseSensitive ) {
+			// a column whose name differs only in case is another column
+			return null;
+		}
+		else {
+			return columns.get( new Identifier( name, false ) );
+		}
+	}
+
+	@Override
+	public @Nonnull Iterable<ColumnInformation> getColumns() {
+		// not the case-insensitive map, which keeps only one of
+		// several quoted columns whose names differ only in case
+		return columnsByName.values();
 	}
 
 	@Override
@@ -125,6 +163,7 @@ public class TableInformationImpl implements TableInformation {
 	@Override
 	public void addColumn(@Nonnull ColumnInformation columnIdentifier) {
 		columns.put( columnIdentifier.getColumnIdentifier(), columnIdentifier );
+		columnsByName.put( columnIdentifier.getColumnIdentifier().getText(), columnIdentifier );
 	}
 
 	@Override

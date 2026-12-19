@@ -198,6 +198,7 @@ class IndexBinder {
 			final String keyName = getImplicitNamingStrategy().determineIndexName( source ).render( dialect );
 			final Index index = table.getOrCreateIndex( keyName );
 			index.setUnique( unique );
+			index.setNameExplicit( nameExplicit );
 			if ( isNotEmpty( type ) ) {
 				index.setType( type );
 			}

@@ -133,6 +133,7 @@ import org.hibernate.type.spi.TypeConfiguration;
 
 
 import static org.hibernate.dialect.array.spi.ArraySupport.MultiValuedParameterStrategy.EXPANDED;
+import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.temporal.ChronoField;
@@ -1255,4 +1256,9 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 		return NamespaceSupports.standard( true, true );
 	}
 
+	@Override
+	public boolean areQuotedColumnNamesCaseSensitive(DatabaseMetaData metadata) throws SQLException {
+		// false if the database was configured with CASE_INSENSITIVE_IDENTIFIERS
+		return metadata.supportsMixedCaseQuotedIdentifiers();
+	}
 }

@@ -103,6 +103,23 @@ For `DERIVED_TABLE`, the rewritten SQL already applies the page and the plan mus
 The protected pagination helpers in `SelectionQueryImpl` have been removed.
 Integrations which implement their own query execution, including Hibernate Reactive, must adapt their plans to the translation outcome instead of predicting collection fetches before translation.
 
+[[index-uniqueness-spi]]
+=== Uniqueness and predicates of extracted indexes
+
+`IndexInformation.isUnique()` and `IndexInformation.getFilterCondition()` have been added, so that schema validation can verify that the index backing a unique key is unique and covers every row of the table.
+They are default methods which return `null`, meaning that the uniqueness of the index is unknown, or that the index is not known to be partial.
+An index of unknown uniqueness backs a unique key only if it has the name of the unique key: an index found by its columns alone must be reported as unique.
+
+Subclasses of `AbstractInformationExtractorImpl` which supply their own index result set should include the `NON_UNIQUE` and `FILTER_CONDITION` columns, as returned by `DatabaseMetaData.getIndexInfo()`.
+If a column is absent, the corresponding property of the extracted indexes is unknown.
+In particular, without `NON_UNIQUE`, validation does not accept an index with a different name as the backing index of a unique key.
+
+[[schema-validation-columns-spi]]
+=== Columns of extracted tables
+
+`TableInformation.getColumns()` has been added, so that schema validation can report columns which exist in the database, but are not mapped, when `hibernate.tooling.schema.unmapped_object_validation` is enabled.
+It is a default method which returns no columns, so custom implementations should override it to support that check.
+
 [[legacy-sybase-forced-follow-on-locking]]
 === Forced follow-on locking with legacy Sybase dialects
 
@@ -194,6 +211,42 @@ Both predicates allow the database to use indexes on the key columns.
 
 The identifier must be assigned or generated before the insert executes.
 Hibernate rejects the mapping at startup if the database generates the identifier during the insert, for example, with `GenerationType.IDENTITY`.
+
+[[unique-key-validation]]
+=== Validation of unique keys
+
+When `hibernate.tooling.schema.unique_key_validation` is enabled, a mapped unique key must now be backed by a unique index or constraint covering every row of the table.
+Previously, a non-unique index with the name of the unique key satisfied validation.
+A partial unique index, such as one with a `where` clause on PostgreSQL, does not satisfy a mapped unique key.
+A partial index is only detected when the extracted index metadata includes its predicate, for example via the `FILTER_CONDITION` column of `DatabaseMetaData.getIndexInfo()`.
+Otherwise, validation cannot distinguish a partial unique index from one covering every row of the table, so it still satisfies a mapped unique key.
+
+A unique key whose backing index has a different name, as on H2, is now found by its columns, so it is no longer reported as missing.
+The columns of a unique key are compared regardless of their order, since the order does not affect uniqueness.
+
+Likewise, when `hibernate.tooling.schema.index_validation` is enabled, a mapped unique index must now be unique in the database.
+
+[[quoted-column-validation]]
+=== Validation of quoted column names
+
+Schema tooling now resolves a quoted column name to a column with exactly that name.
+On databases known to compare quoted column names case-sensitively, H2 (unless configured with `CASE_INSENSITIVE_IDENTIFIERS`), HSQLDB, PostgreSQL, Oracle, and Db2, a quoted column name no longer matches a column whose name differs only in case, so schema validation reports it as missing.
+On other databases, such a column is still matched, as before.
+Dialects may declare that quoted column names are compared case-sensitively by overriding `Dialect.areQuotedColumnNamesCaseSensitive()`.
+
+[[schema-validation-problems]]
+=== Schema validation reports every difference
+
+Schema validation now reports every difference it finds, instead of stopping at the first, by throwing a `SchemaValidationException`, a subclass of `SchemaManagementException`.
+If there is a single difference, the message of the exception is the message of that difference, as before.
+If there are several, the message lists all of them, and `getProblems()` returns one message per difference.
+
+[[named-constraint-validation]]
+=== Validation of explicitly named constraints
+
+When `hibernate.tooling.schema.index_validation` or `hibernate.tooling.schema.unique_key_validation` is set to `named`, validation now selects the indexes and unique keys whose names were explicitly specified in the mapping.
+Previously, it skipped those whose names started with `IDX` or `UK`, assuming they were generated.
+So an explicitly named index or unique key such as `UK_code` is now validated, while one named by a custom `ImplicitNamingStrategy` is no longer validated, whatever its name.
 
 [[parenthesized-query-pagination]]
 === Pagination of parenthesized queries

@@ -69,6 +69,9 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 	private String currentSchemaFilter;
 	private final ForeignKeyMetadataPolicy foreignKeyMetadataPolicy;
 
+	// resolved once, when the first table is extracted
+	private Boolean quotedColumnNamesCaseSensitive;
+
 
 	public AbstractInformationExtractorImpl(ExtractionContext extractionContext) {
 		this( extractionContext, ForeignKeyMetadataPolicy.importedKeysOnly() );
@@ -207,6 +210,12 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 	protected String getResultSetIndexNameLabel() {
 		return "INDEX_NAME";
 	}
+	protected String getResultSetIndexNonUniqueLabel() {
+		return "NON_UNIQUE";
+	}
+	protected String getResultSetIndexFilterConditionLabel() {
+		return "FILTER_CONDITION";
+	}
 	protected String getResultSetForeignKeyLabel() {
 		return "FK_NAME";
 	}
@@ -337,8 +346,33 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				getIdentifierHelper(),
 				extractTableName( resultSet ),
 				isPhysicalTableType( resultSet.getString( getResultSetTableTypeLabel() ) ),
-				resultSet.getString( getResultSetRemarksLabel() )
+				resultSet.getString( getResultSetRemarksLabel() ),
+				quotedColumnNamesCaseSensitive()
 		);
+	}
+
+	private boolean quotedColumnNamesCaseSensitive() {
+		if ( quotedColumnNamesCaseSensitive == null ) {
+			quotedColumnNamesCaseSensitive = areQuotedColumnNamesCaseSensitive();
+		}
+		return quotedColumnNamesCaseSensitive;
+	}
+
+	/**
+	 * Whether the database is known to compare quoted column names case-sensitively,
+	 * so that a quoted column name only matches a column with exactly that name.
+	 * Called once per extraction.
+	 * <p>
+	 * Returns {@code false} by default, so that a quoted column name may match a
+	 * column whose name differs only in case, since extractors which do not read
+	 * JDBC metadata cannot determine this.
+	 *
+	 * @see Dialect#areQuotedColumnNamesCaseSensitive
+	 *
+	 * @since 8.1
+	 */
+	protected boolean areQuotedColumnNamesCaseSensitive() {
+		return false;
 	}
 
 	private Connection getConnection() {
@@ -1102,6 +1136,16 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 	 *                 column name; <code>null</code> when TYPE is
 	 *                 {@link DatabaseMetaData#tableIndexStatistic}
 	 *             </li>
+	 *             <li>
+	 *                 optionally, column label {@link #getResultSetIndexNonUniqueLabel} -
+	 *                 whether index values can be non-unique; if absent, the
+	 *                 uniqueness of the index is unknown
+	 *             </li>
+	 *             <li>
+	 *                 optionally, column label {@link #getResultSetIndexFilterConditionLabel} -
+	 *                 the predicate of a partial index, or null if the index
+	 *                 covers every row of the table
+	 *             </li>
 	 *         </ul>
 	 *         The ResultSet must be ordered so that the columns for a
 	 *         particular index are in contiguous rows in order of column
@@ -1174,6 +1218,8 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 								final Identifier indexIdentifier =
 										toIdentifier( resultSet.getString( getResultSetIndexNameLabel() ) );
 								final var builder = indexInformationBuilder( builders, indexIdentifier );
+								builder.unique( isUniqueIndex( resultSet ) );
+								builder.filterCondition( getIndexFilterCondition( resultSet ) );
 								final Identifier columnIdentifier =
 										toIdentifier( resultSet.getString( getResultSetColumnNameLabel() ) );
 								final var columnInformation =
@@ -1262,7 +1308,8 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				);
 				final Identifier indexIdentifier =
 						toIdentifier( resultSet.getString( getResultSetIndexNameLabel() ) );
-				final var index = getOrCreateIndexInformation( indexesInformation, indexIdentifier, tableInformation );
+				final var index =
+						getOrCreateIndexInformation( resultSet, indexesInformation, indexIdentifier, tableInformation );
 				final Identifier columnIdentifier =
 						toIdentifier( resultSet.getString( getResultSetColumnNameLabel() ) );
 				final var columnInformation =
@@ -1280,7 +1327,37 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 		return indexesInformation;
 	}
 
+	/**
+	 * Read whether the index described by the current row is unique, or return
+	 * {@code null} if the result set does not report it.
+	 */
+	private @Nullable Boolean isUniqueIndex(ResultSet resultSet) {
+		try {
+			final boolean nonUnique = resultSet.getBoolean( getResultSetIndexNonUniqueLabel() );
+			return resultSet.wasNull() ? null : !nonUnique;
+		}
+		catch (SQLException e) {
+			return null;
+		}
+	}
+
+	/**
+	 * Read the predicate of the partial index described by the current row, or
+	 * return {@code null} if the index is not partial or the result set does not
+	 * report it.
+	 */
+	private @Nullable String getIndexFilterCondition(ResultSet resultSet) {
+		try {
+			final String filterCondition = resultSet.getString( getResultSetIndexFilterConditionLabel() );
+			return filterCondition == null || filterCondition.isBlank() ? null : filterCondition;
+		}
+		catch (SQLException e) {
+			return null;
+		}
+	}
+
 	private IndexInformation getOrCreateIndexInformation(
+			ResultSet resultSet,
 			NameSpaceIndexesInformation indexesInformation,
 			Identifier indexIdentifier,
 			TableInformation tableInformation) {
@@ -1293,7 +1370,12 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				}
 			}
 		}
-		final var indexInformation = new IndexInformationImpl( indexIdentifier, new ArrayList<>() );
+		final var indexInformation = new IndexInformationImpl(
+				indexIdentifier,
+				new ArrayList<>(),
+				isUniqueIndex( resultSet ),
+				getIndexFilterCondition( resultSet )
+		);
 		indexesInformation.addIndexInformation( tableInformation, indexInformation );
 		return indexInformation;
 	}

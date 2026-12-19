@@ -99,7 +99,7 @@ public class JoinedColumnTransformerTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21507")
 	void bulkUpdateWithReadOnlyTransformer(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			assertThat( session.createMutationQuery(

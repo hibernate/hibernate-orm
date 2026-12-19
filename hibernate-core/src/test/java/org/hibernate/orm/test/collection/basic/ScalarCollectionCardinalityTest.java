@@ -56,7 +56,7 @@ class ScalarCollectionCardinalityTest {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21500")
 	void negativeIndexBase(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var owner = new OwnerWithValues();

@@ -91,6 +91,7 @@ import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.type.BasicType;
 import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.namespace.spi.NamespaceSupport;
+import org.hibernate.type.descriptor.java.PrimitiveByteArrayJavaType;
 import org.hibernate.type.descriptor.jdbc.VarcharUUIDJdbcType;
 import org.hibernate.dialect.function.CaseLeastGreatestEmulation;
 import org.hibernate.dialect.function.CommonFunctionFactory;
@@ -215,6 +216,9 @@ public class InformixDialect extends Dialect implements CurrentTemporalSupport, 
 			name -> new String[] { "create schema authorization " + name },
 			name -> new String[] { "" }
 	);
+	/// The maximum length of the `binaryvar` type.
+	private static final int MAX_BINARYVAR_LENGTH = 253;
+
 	private final TypeSizingProfile typeSizingProfile = TypeSizingProfile.builder( super.getTypeSizingProfile() )
 			.defaultDecimalPrecision( 32 )
 			.defaultTimestampPrecision( 3 )
@@ -222,8 +226,8 @@ public class InformixDialect extends Dialect implements CurrentTemporalSupport, 
 			.floatPrecision( 8 ).doublePrecision( 16 )
 			.maxVarcharLength( 32_739 ).maxVarcharCapacity( 32_739 )
 			.maxNVarcharLength( 32_739 ).maxNVarcharCapacity( 32_739 )
-			.maxVarbinaryLength( TypeSizingProfile.UNSUPPORTED )
-			.maxVarbinaryCapacity( TypeSizingProfile.UNSUPPORTED )
+			.maxVarbinaryLength( MAX_BINARYVAR_LENGTH )
+			.maxVarbinaryCapacity( MAX_BINARYVAR_LENGTH )
 			.build();
 
 	@Override public TypeSizingProfile getTypeSizingProfile() { return typeSizingProfile; }
@@ -336,14 +340,14 @@ public class InformixDialect extends Dialect implements CurrentTemporalSupport, 
 			case TIMESTAMP:
 			case TIMESTAMP_WITH_TIMEZONE:
 				return "datetime year to fraction($p)";
-			//these types have no defined length
 			case BINARY:
 			case VARBINARY:
+				return "binaryvar";
 			case LONG32VARBINARY:
-				return "byte";
+				return "blob";
 			case LONG32VARCHAR:
 			case LONG32NVARCHAR:
-				return "text";
+				return "clob";
 			case VARCHAR:
 			case NVARCHAR:
 				return "lvarchar($l)";
@@ -370,6 +374,19 @@ public class InformixDialect extends Dialect implements CurrentTemporalSupport, 
 						.build()
 		);
 
+		// binaryvar holds at most 253 bytes and takes no length argument
+		ddlTypeRegistry.addDescriptor(
+				StandardDdlTypes.builder( BINARY, columnType( LONG32VARBINARY ), this )
+						.castTypeName( "binaryvar" )
+						.withTypeCapacity( MAX_BINARYVAR_LENGTH, columnType( BINARY ) )
+						.build()
+		);
+		ddlTypeRegistry.addDescriptor(
+				StandardDdlTypes.builder( VARBINARY, columnType( LONG32VARBINARY ), this )
+						.castTypeName( "binaryvar" )
+						.withTypeCapacity( MAX_BINARYVAR_LENGTH, columnType( VARBINARY ) )
+						.build()
+		);
 		ddlTypeRegistry.addDescriptor(
 				StandardDdlTypes.builder( VARCHAR, columnType( LONG32VARCHAR ), this ).castTypeName( "lvarchar" )
 						.withTypeCapacity( 255, "varchar($l)" )
@@ -981,7 +998,10 @@ public class InformixDialect extends Dialect implements CurrentTemporalSupport, 
 	@Override
 	@SPI({ USE, IMPLEMENT })
 	public void appendBinaryLiteral(SqlAppender appender, byte[] bytes) {
-		throw new UnsupportedOperationException( "Informix does not support binary literals" );
+		// the binaryvar type accepts a hexadecimal string as its input format
+		appender.appendSql( "cast('" );
+		PrimitiveByteArrayJavaType.INSTANCE.appendString( appender, bytes );
+		appender.appendSql( "' as binaryvar)" );
 	}
 
 	@Override

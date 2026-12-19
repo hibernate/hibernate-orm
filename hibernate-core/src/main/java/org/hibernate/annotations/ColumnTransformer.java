@@ -20,7 +20,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * For example:
  * <pre>
  * &#64;Column(name="credit_card_num")
- * &#64;ColumnTransformer(read="decrypt(credit_card_num)"
+ * &#64;ColumnTransformer(read="decrypt(credit_card_num)",
  *                    write="encrypt(?)")
  * String creditCardNumber;
  * </pre>

@@ -26,6 +26,7 @@ public record UniqueConstraint(
 		boolean nullable,
 		String[] propertyNames,
 		Set<String> requiredKeyEntityNames,
+		boolean nullsDistinct,
 		String normalizedTableName) implements Constraint, Serializable {
 
 	public UniqueConstraint(
@@ -48,6 +49,19 @@ public record UniqueConstraint(
 			boolean nullable,
 			String[] propertyNames,
 			Set<String> requiredKeyEntityNames) {
+		this( tableName, constraintName, type, columns, deferrability, nullable, propertyNames, requiredKeyEntityNames, false );
+	}
+
+	public UniqueConstraint(
+			String tableName,
+			String constraintName,
+			ConstraintType type,
+			SelectableMappings columns,
+			Deferrability deferrability,
+			boolean nullable,
+			String[] propertyNames,
+			Set<String> requiredKeyEntityNames,
+			boolean nullsDistinct) {
 		this(
 				tableName,
 				constraintName,
@@ -57,6 +71,7 @@ public record UniqueConstraint(
 				nullable,
 				propertyNames,
 				Set.copyOf( requiredKeyEntityNames ),
+				nullsDistinct,
 				ConstraintModel.normalizeTableExpression( tableName )
 		);
 	}

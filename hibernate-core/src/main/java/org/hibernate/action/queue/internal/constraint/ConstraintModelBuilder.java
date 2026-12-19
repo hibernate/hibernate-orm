@@ -395,7 +395,10 @@ public final class ConstraintModelBuilder {
 				determineConstraintDeferrability( constraint ),
 				areColumnsNullable( runtimeMapping.columns() ),
 				runtimeMapping.propertyNames(),
-				requiredKeyEntityNames( runtimeMapping.columns() )
+				requiredKeyEntityNames( runtimeMapping.columns() ),
+				constraint instanceof UniqueKey uniqueKey
+						&& !uniqueKey.isNullsNotDistinct()
+						&& ( uniqueKey.getOptions() == null || uniqueKey.getOptions().isBlank() )
 		) );
 	}
 

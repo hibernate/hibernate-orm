@@ -11189,6 +11189,73 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		pattern.accept( this );
 	}
 
+	/// Whether a like predicate emulating the equality comparison of LOB values
+	/// needs the operands to be swapped, as the pattern operand must be a value,
+	/// since the functions escaping the pattern can't be applied on LOB columns.
+	@SPI(USE)
+	protected static boolean isLikeEqualityOperandSwapNeeded(Expression lhs, ComparisonOperator operator, Expression rhs) {
+		return switch ( operator ) {
+			case EQUAL, NOT_EQUAL, DISTINCT_FROM, NOT_DISTINCT_FROM -> isLikeEqualityPatternValue( lhs )
+					&& !isLikeEqualityPatternValue( rhs );
+			default -> false;
+		};
+	}
+
+	private static boolean isLikeEqualityPatternValue(Expression expression) {
+		return expression instanceof JdbcParameter
+			|| expression instanceof SqmParameterInterpretation
+			|| expression instanceof Literal;
+	}
+
+	/// Renders an in predicate as a disjunction of comparisons, or for negated predicates,
+	/// a conjunction of comparisons, for databases that can't compare certain types like LOBs
+	/// in an in predicate, but support comparing them through [#renderComparison].
+	@SPI(USE)
+	protected void renderInListPredicateAsComparisons(Expression testExpression, InListPredicate inListPredicate) {
+		final boolean negated = inListPredicate.isNegated();
+		final var operator = negated ? ComparisonOperator.NOT_EQUAL : ComparisonOperator.EQUAL;
+		String separator = "";
+		appendSql( OPEN_PARENTHESIS );
+		for ( var listExpression : inListPredicate.getListExpressions() ) {
+			appendSql( separator );
+			final var tuple = SqlTupleContainer.getSqlTuple( listExpression );
+			renderComparison(
+					testExpression,
+					operator,
+					tuple != null && tuple.getExpressions().size() == 1 ? tuple.getExpressions().get( 0 ) : listExpression
+			);
+			separator = negated ? " and " : " or ";
+		}
+		appendSql( CLOSE_PARENTHESIS );
+	}
+
+	/// Renders the pattern operand of a like predicate that emulates an equality comparison,
+	/// escaping the backslash, which is used as escape character, and all other `specialCharacters`
+	/// by prefixing them with a backslash, so that the pattern matches only the exact value.
+	/// Also renders the `escape` clause.
+	///
+	/// @param pattern the value to compare against
+	/// @param replaceFunction the name of the function that replaces all occurrences of a substring
+	/// @param specialCharacters the characters, other than the backslash, with a special meaning in like patterns
+	@SPI(USE)
+	protected void renderEscapedLikeEqualityPattern(
+			Expression pattern,
+			String replaceFunction,
+			String specialCharacters) {
+		final var sb = new StringBuilder();
+		for ( int i = 0; i < specialCharacters.length() + 1; i++ ) {
+			sb.append( replaceFunction ).append( '(' );
+		}
+		appendSql( sb.toString() );
+		pattern.accept( this );
+		appendSql( ",'\\','\\\\')" );
+		for ( int i = 0; i < specialCharacters.length(); i++ ) {
+			final char c = specialCharacters.charAt( i );
+			appendSql( ",'" + c + "','\\" + c + "')" );
+		}
+		appendSql( " escape '\\'" );
+	}
+
 	protected void renderBackslashEscapedLikePattern(
 			Expression pattern,
 			Expression escapeCharacter,

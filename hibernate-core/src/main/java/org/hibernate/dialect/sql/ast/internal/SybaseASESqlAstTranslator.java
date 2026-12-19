@@ -34,6 +34,8 @@ import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
+import org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
@@ -301,9 +303,41 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 	}
 
 	@Override
+	protected void renderInListPredicate(InListPredicate inListPredicate) {
+		final var listExpressions = inListPredicate.getListExpressions();
+		final var testExpression = unwrapSingleElementTuple( inListPredicate.getTestExpression() );
+		if ( listExpressions.isEmpty() || !isLob( testExpression.getExpressionType() ) ) {
+			super.renderInListPredicate( inListPredicate );
+		}
+		else {
+			// In Sybase ASE, LOBs are not "comparable", so we have to compare with every list element separately
+			renderInListPredicateAsComparisons( testExpression, inListPredicate );
+		}
+	}
+
+	private static Expression unwrapSingleElementTuple(Expression expression) {
+		final var tuple = SqlTupleContainer.getSqlTuple( expression );
+		return tuple != null && tuple.getExpressions().size() == 1
+				? tuple.getExpressions().get( 0 )
+				: expression;
+	}
+
+	/**
+	 * Renders the pattern of a like predicate that emulates the equality comparison of LOB values,
+	 * escaping all characters that have a special meaning in a pattern.
+	 */
+	private void renderLikeEqualityPattern(Expression pattern) {
+		renderEscapedLikeEqualityPattern( pattern, "str_replace", "%_[" );
+	}
+
+	@Override
 	protected void renderComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
 		// In Sybase ASE, XMLTYPE is not "comparable", so we have to cast the two parts to varchar for this purpose
 		final boolean isLob = isLob( lhs.getExpressionType() );
+		if ( isLob && isLikeEqualityOperandSwapNeeded( lhs, operator, rhs ) ) {
+			renderComparison( rhs, operator, lhs );
+			return;
+		}
 		final boolean ansiNullOn = ((SybaseASEDialect) getDialect()).isAnsiNullOn();
 		if ( isLob ) {
 			switch ( operator ) {
@@ -312,7 +346,7 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 						appendSql( "case when " );
 						lhs.accept( this );
 						appendSql( " like " );
-						rhs.accept( this );
+						renderLikeEqualityPattern( rhs );
 						appendSql( " or " );
 						lhs.accept( this );
 						appendSql( " is null and " );
@@ -322,7 +356,7 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 					else {
 						lhs.accept( this );
 						appendSql( " not like " );
-						rhs.accept( this );
+						renderLikeEqualityPattern( rhs );
 						appendSql( " and (" );
 						lhs.accept( this );
 						appendSql( " is not null or " );
@@ -335,7 +369,7 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 						appendSql( "case when " );
 						lhs.accept( this );
 						appendSql( " like " );
-						rhs.accept( this );
+						renderLikeEqualityPattern( rhs );
 						appendSql( " or " );
 						lhs.accept( this );
 						appendSql( " is null and " );
@@ -345,7 +379,7 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 					else {
 						lhs.accept( this );
 						appendSql( " like " );
-						rhs.accept( this );
+						renderLikeEqualityPattern( rhs );
 						appendSql( " or " );
 						lhs.accept( this );
 						appendSql( " is null and " );
@@ -356,12 +390,12 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 				case EQUAL:
 					lhs.accept( this );
 					appendSql( " like " );
-					rhs.accept( this );
+					renderLikeEqualityPattern( rhs );
 					return;
 				case NOT_EQUAL:
 					lhs.accept( this );
 					appendSql( " not like " );
-					rhs.accept( this );
+					renderLikeEqualityPattern( rhs );
 					if ( !ansiNullOn ) {
 						appendSql( " and " );
 						lhs.accept( this );

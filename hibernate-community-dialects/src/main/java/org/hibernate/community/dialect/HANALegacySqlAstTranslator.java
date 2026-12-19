@@ -109,10 +109,22 @@ public class HANALegacySqlAstTranslator<T extends JdbcOperation> extends Abstrac
 		return StandardSetReturningFunctionRenderingSupport.HANA;
 	}
 
+	/**
+	 * Renders the pattern of a like predicate that emulates the equality comparison of LOB values,
+	 * escaping all characters that have a special meaning in a pattern.
+	 */
+	private void renderLikeEqualityPattern(Expression pattern) {
+		renderEscapedLikeEqualityPattern( pattern, "replace", "%_" );
+	}
+
 	@Override
 	protected void renderComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
 		// In SAP HANA, LOBs are not "comparable", so we have to use a like predicate for comparison
 		final boolean isLob = isLob( lhs.getExpressionType() );
+		if ( isLob && isLikeEqualityOperandSwapNeeded( lhs, operator, rhs ) ) {
+			renderComparison( rhs, operator, lhs );
+			return;
+		}
 		if ( operator == ComparisonOperator.DISTINCT_FROM || operator == ComparisonOperator.NOT_DISTINCT_FROM ) {
 			if ( isLob ) {
 				switch ( operator ) {
@@ -120,7 +132,7 @@ public class HANALegacySqlAstTranslator<T extends JdbcOperation> extends Abstrac
 						appendSql( "case when " );
 						lhs.accept( this );
 						appendSql( " like " );
-						rhs.accept( this );
+						renderLikeEqualityPattern( rhs );
 						appendSql( " or " );
 						lhs.accept( this );
 						appendSql( " is null and " );
@@ -131,7 +143,7 @@ public class HANALegacySqlAstTranslator<T extends JdbcOperation> extends Abstrac
 						appendSql( "case when " );
 						lhs.accept( this );
 						appendSql( " like " );
-						rhs.accept( this );
+						renderLikeEqualityPattern( rhs );
 						appendSql( " or " );
 						lhs.accept( this );
 						appendSql( " is null and " );
@@ -155,12 +167,12 @@ public class HANALegacySqlAstTranslator<T extends JdbcOperation> extends Abstrac
 					case EQUAL:
 						lhs.accept( this );
 						appendSql( " like " );
-						rhs.accept( this );
+						renderLikeEqualityPattern( rhs );
 						return;
 					case NOT_EQUAL:
 						lhs.accept( this );
 						appendSql( " not like " );
-						rhs.accept( this );
+						renderLikeEqualityPattern( rhs );
 						return;
 					default:
 						// Fall through

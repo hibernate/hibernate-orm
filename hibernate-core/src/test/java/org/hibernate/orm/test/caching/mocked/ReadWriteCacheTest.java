@@ -36,6 +36,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
+ * Before each transaction commits, the {@link TransactionInterceptor} loads the
+ * entity in a second session. The cached entry is not readable at that point:
+ * a removal or update of the entity has locked it, and an HQL or SQL statement
+ * has locked the whole region. So the second session reads the row from the
+ * database, and the uncommitted write must not block that read.
+ *
  * @author Frank Doherty
  */
 @DomainModel(
@@ -52,6 +58,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 @SessionFactory(
 		sessionFactoryConfigurer = ReadWriteCacheTest.Configurer.class
 )
+@SkipForDialect(dialectClass = CockroachDialect.class,
+		reason = "CockroachDB uses SERIALIZABLE isolation, and does not support this")
+@RequiresDialectFeature(feature = DialectFeatureChecks.DoesReadCommittedCauseWritersToBlockReadersCheck.class,
+		reverse = true, comment = "write locks block readers")
 public class ReadWriteCacheTest {
 
 	private static final String ORIGINAL_TITLE = "Original Title";
@@ -73,16 +83,8 @@ public class ReadWriteCacheTest {
 		scope.getSessionFactory().getCache().evictAll();
 	}
 
-	/// Other tests might look similar, but the big difference here is that the entity to check before committing is
-	/// not in the cache anymore when using `Session#remove()`, whereas it remains in the cache running a HQL/SQL delete.
-	/// This is why this test requires that writer lock don't block readers, since an in-flight transaction with locks
-	/// will block the select statement happening in the {@link TransactionInterceptor}
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-13632")
-	@SkipForDialect(dialectClass = CockroachDialect.class,
-			reason = "CockroachDB uses SERIALIZABLE isolation, and does not support this")
-	@RequiresDialectFeature(feature = DialectFeatureChecks.DoesReadCommittedCauseWritersToBlockReadersCheck.class,
-			reverse = true, comment = "write locks block readers")
 	public void testDelete(SessionFactoryScope scope) throws InterruptedException {
 		bookId = 1L;
 
@@ -152,16 +154,8 @@ public class ReadWriteCacheTest {
 		} );
 	}
 
-	/// Other tests might look similar, but the big difference here is that the entity to check before committing is
-	/// not in the cache anymore when flushing the entity, whereas it remains in the cache when running an HQL/SQL update.
-	/// This is why this test requires that writer lock don't block readers, since an in-flight transaction with locks
-	/// will block the select statement happening in the {@link TransactionInterceptor}
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-13632")
-	@SkipForDialect(dialectClass = CockroachDialect.class,
-			reason = "CockroachDB uses SERIALIZABLE isolation, and does not support this")
-	@RequiresDialectFeature(feature = DialectFeatureChecks.DoesReadCommittedCauseWritersToBlockReadersCheck.class,
-			reverse = true, comment = "write locks block readers")
 	public void testUpdate(SessionFactoryScope scope) throws InterruptedException {
 		bookId = 4L;
 

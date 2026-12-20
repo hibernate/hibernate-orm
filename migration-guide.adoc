@@ -555,6 +555,16 @@ The order column of a `@OneToMany` list with no join table is written by an SQL 
 `@OrderColumn(updatable = false)` was never written. Such a mapping is now rejected with an `UnsupportedMappingException`
 when the session factory is built, unless the associated entity writes the column itself.
 
+[[annotation-processor-enum-value-index]]
+=== Annotation processor enum-value index
+
+The annotation processor now uses case-safe resource names for the generated enum-value index.
+The new processor can still read older entries that match the enum constant's exact spelling.
+
+Regenerate annotation-processor outputs with a clean build when upgrading.
+If dependent modules share generated indexes, use the same processor version: an older processor
+does not recognize the new resource names.
+
 [[query-during-flush]]
 === Queries executed while the session is flushing
 

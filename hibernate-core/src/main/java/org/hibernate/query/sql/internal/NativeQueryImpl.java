@@ -144,6 +144,8 @@ public class NativeQueryImpl<R>
 	private final boolean resultMappingSuppliedToCtor;
 	private final HashMap<String, EntityMappingType> entityMappingTypeByTableAlias = new HashMap<>();
 
+	private @Nullable TupleTransformer<?> automaticTupleTransformer;
+
 	private Boolean startsWithSelect;
 	private Set<String> querySpaces;
 	private Callback callback;
@@ -484,6 +486,7 @@ public class NativeQueryImpl<R>
 			NativeQueryImpl<?> original,
 			jakarta.persistence.sql.ResultSetMapping<R> resultSetMapping) {
 		super( original.session, original.queryOptions );
+		automaticTupleTransformer = original.automaticTupleTransformer;
 		final var factory = session.getFactory();
 		originalSqlString = original.originalSqlString;
 		sqlString = original.sqlString;
@@ -644,10 +647,11 @@ public class NativeQueryImpl<R>
 	public <X> NativeQueryImplementor<X> asSelectionQuery(@Nonnull Class<X> type) {
 		errorIfNotSelectForSure();
 		final var mapping = resultSetMapping();
+		final var tupleTransformer = queryOptions.getTupleTransformer();
 		// A type cast does not add an entity mapping to implicit JDBC results.
 		if ( mapping.getNumberOfResultBuilders() == 0
 				&& getMappingMetamodel().isEntityClass( type )
-				&& queryOptions.getTupleTransformer() == null
+				&& ( tupleTransformer == null || tupleTransformer == automaticTupleTransformer )
 				&& queryOptions.getResultListTransformer() == null ) {
 			throw new IllegalArgumentException( "Native query has no result set mapping for entity '"
 					+ type.getName() + "'" );
@@ -1036,6 +1040,7 @@ public class NativeQueryImpl<R>
 	public <T> NativeQueryImplementor<T> setTupleTransformer(@Nonnull TupleTransformer<T> transformer) {
 		errorIfNotSelectForSure();
 		queryOptions.setTupleTransformer( transformer );
+		automaticTupleTransformer = null;
 		//noinspection unchecked
 		return (NativeQueryImplementor<T>) this;
 	}
@@ -2255,6 +2260,7 @@ public class NativeQueryImpl<R>
 		final var tupleTransformer = determineTupleTransformerForResultType( resultClass );
 		if ( tupleTransformer != null ) {
 			setTupleTransformer( tupleTransformer );
+			automaticTupleTransformer = tupleTransformer;
 		}
 	}
 

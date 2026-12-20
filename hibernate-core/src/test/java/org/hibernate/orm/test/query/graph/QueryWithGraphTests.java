@@ -10,6 +10,7 @@ import jakarta.persistence.NamedQuery;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.SqlResultSetMapping;
 import jakarta.persistence.Table;
+import jakarta.persistence.Tuple;
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.NamedEntityGraph;
 import org.hibernate.graph.spi.RootGraphImplementor;
@@ -151,6 +152,25 @@ public class QueryWithGraphTests {
 			assertThatIllegalArgumentException().isThrownBy( () -> session
 					.createNativeQuery( "select id, name from Publisher" )
 					.ofType( Publisher.class ) );
+		} );
+	}
+
+	@Test
+	void ofTypeRejectsNativeTupleAsEntity(SessionFactoryScope factoryScope) {
+		factoryScope.inTransaction( session -> {
+			final var query = session.createNativeQuery( "select id, name from Publisher", Tuple.class );
+			assertThat( query.getSingleResult() ).isInstanceOf( Tuple.class );
+			assertThatIllegalArgumentException().isThrownBy( () -> query.ofType( Publisher.class ) );
+		} );
+	}
+
+	@Test
+	void ofTypePreservesApplicationTransformerReplacingNativeTuple(SessionFactoryScope factoryScope) {
+		factoryScope.inTransaction( session -> {
+			final var publisher = session.find( Publisher.class, 1 );
+			assertThat( session.createNativeQuery( "select id, name from Publisher", Tuple.class )
+					.setTupleTransformer( (tuple, aliases) -> publisher )
+					.ofType( Publisher.class ).getSingleResult() ).isSameAs( publisher );
 		} );
 	}
 

@@ -1,6 +1,7 @@
 package org.hibernate.boot.model.internal;
 
 import org.hibernate.annotations.ManagedTypeRepresentationResolver;
+import org.hibernate.boot.internal.DefaultRepresentationResolver;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.models.ModelsException;
 import org.hibernate.models.spi.AnnotationTarget;
@@ -12,8 +13,9 @@ import static org.hibernate.internal.util.StringHelper.qualifier;
 
 /**
  * Determines the {@link ManagedTypeRepresentationResolver} declared for a managed type. The closest
- * declaration wins: on the class, then on its package, then on its module. A type mapped without a class
- * (for example in {@code hbm.xml}) takes the package of its mapping document.
+ * declaration wins: on the class, then on its package, then on its module, and last the one at the root
+ * of the type's {@code mapping.xml} document. A type mapped without a class (for example in
+ * {@code hbm.xml}) takes the package of its mapping document.
  *
  * @since 8.1
  */
@@ -59,7 +61,26 @@ public final class RepresentationResolverBinder {
 				return declared;
 			}
 		}
-		return classDetails != null && classDetails.isRealClass() ? declaredOn( classDetails.getModule() ) : null;
+		if ( classDetails != null && classDetails.isRealClass() ) {
+			declared = declaredOn( classDetails.getModule() );
+			if ( declared != null ) {
+				return declared;
+			}
+		}
+		return documentDefault( classDetails );
+	}
+
+	/**
+	 * The {@code <managed-type-representation-resolver/>} at the root of the type's {@code mapping.xml}
+	 * document, if any: the fallback when nothing closer is declared.
+	 */
+	private static Class<? extends org.hibernate.metamodel.spi.ManagedTypeRepresentationResolver> documentDefault(
+			ClassDetails classDetails) {
+		if ( classDetails == null ) {
+			return null;
+		}
+		final var usage = classDetails.getDirectAnnotationUsage( DefaultRepresentationResolver.class );
+		return usage == null ? null : usage.value();
 	}
 
 	/**

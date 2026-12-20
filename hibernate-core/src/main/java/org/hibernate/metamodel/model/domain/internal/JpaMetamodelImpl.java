@@ -819,7 +819,7 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 			MetadataContext context,
 			TypeConfiguration typeConfiguration) {
 		return new EntityTypeImpl<>(
-				entityJavaType( mappedClass, context ),
+				entityJavaType( persistentClass, mappedClass, context ),
 				narrowSupertype( mappedClass,
 					supertypeForPersistentClass( persistentClass, context, typeConfiguration ) ),
 				persistentClass,
@@ -827,8 +827,24 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 		);
 	}
 
-	private static <J> JavaType<J> entityJavaType(Class<J> mappedClass, MetadataContext context) {
-		if ( mappedClass == null || Map.class.isAssignableFrom( mappedClass ) ) {
+	private static <J> JavaType<J> entityJavaType(
+			PersistentClass persistentClass,
+			Class<J> mappedClass,
+			MetadataContext context) {
+		if ( mappedClass == null ) {
+			// no class: the entity's representation strategy decides,
+			// which by default is a dynamic map
+			final var persister =
+					context.getRuntimeModelCreationContext().getDomainModel()
+							.findEntityDescriptor( persistentClass.getEntityName() );
+			final var mappedJavaType =
+					persister == null ? null : persister.getRepresentationStrategy().getMappedJavaType();
+			//noinspection unchecked
+			return mappedJavaType == null || Map.class.isAssignableFrom( mappedJavaType.getJavaTypeClass() )
+					? (JavaType<J>) new DynamicModelJavaType()
+					: (JavaType<J>) mappedJavaType;
+		}
+		else if ( Map.class.isAssignableFrom( mappedClass ) ) {
 			// dynamic map
 			//noinspection unchecked
 			return (JavaType<J>) new DynamicModelJavaType();

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Overrides annotated classes: the root resolver is only a fallback for them -->
+<entity-mappings xmlns="http://www.hibernate.org/xsd/orm/mapping" version="8.0">
+    <managed-type-representation-resolver class="org.hibernate.orm.test.metamodel.representation.resolver.RecordingResolver$Root"/>
+    <entity class="org.hibernate.orm.test.metamodel.representation.resolver.mixed.MixedClassEntity"/>
+    <entity class="org.hibernate.orm.test.metamodel.representation.resolver.mixed.MixedPackageEntity"/>
+    <entity class="org.hibernate.orm.test.metamodel.representation.resolver.mixed.MixedElementEntity">
+        <managed-type-representation-resolver class="org.hibernate.orm.test.metamodel.representation.resolver.RecordingResolver$Closer"/>
+    </entity>
+    <entity class="org.hibernate.orm.test.metamodel.representation.resolver.mixed.plain.MixedRootEntity"/>
+    <embeddable class="org.hibernate.orm.test.metamodel.representation.resolver.mixed.MixedClassEmbeddable"/>
+    <embeddable class="org.hibernate.orm.test.metamodel.representation.resolver.mixed.MixedPackageEmbeddable"/>
+    <embeddable class="org.hibernate.orm.test.metamodel.representation.resolver.mixed.MixedElementEmbeddable">
+        <managed-type-representation-resolver class="org.hibernate.orm.test.metamodel.representation.resolver.RecordingResolver$Closer"/>
+    </embeddable>
+    <embeddable class="org.hibernate.orm.test.metamodel.representation.resolver.mixed.plain.MixedRootEmbeddable"/>
+</entity-mappings>

@@ -309,12 +309,19 @@ public class AttributeFactory {
 	}
 
 	private static EmbeddableTypeImpl<?> dynamicEmbeddableType(MetadataContext context, Component component) {
-		final var embeddableType = new EmbeddableTypeImpl<>(
-				context.getJavaTypeRegistry().resolveDescriptor( java.util.Map.class ),
-				null,
-				null,
-				context.getJpaMetamodel()
-		);
+		// no class: the embeddable's representation strategy decides,
+		// which by default is a dynamic map
+		final var componentType = (CompositeTypeImplementor) component.getType();
+		final var representationStrategy =
+				ownerRepresentationStrategy( context, componentType.getMappingModelPart(), component );
+		return dynamicEmbeddableType( context, component, representationStrategy.getMappedJavaType() );
+	}
+
+	private static <J> EmbeddableTypeImpl<J> dynamicEmbeddableType(
+			MetadataContext context,
+			Component component,
+			JavaType<J> javaType) {
+		final var embeddableType = new EmbeddableTypeImpl<>( javaType, null, null, context.getJpaMetamodel() );
 
 		context.registerComponentByEmbeddable( embeddableType, component);
 

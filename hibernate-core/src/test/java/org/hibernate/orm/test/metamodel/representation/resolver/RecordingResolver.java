@@ -42,4 +42,8 @@ public class RecordingResolver implements ManagedTypeRepresentationResolver {
 	/** A second resolver, to tell which declaration won. */
 	public static class Closer extends RecordingResolver {
 	}
+
+	/** A third resolver, declared at the root of a mapping document. */
+	public static class Root extends RecordingResolver {
+	}
 }

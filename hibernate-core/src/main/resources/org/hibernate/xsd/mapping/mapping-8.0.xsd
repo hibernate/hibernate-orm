@@ -3440,8 +3440,9 @@
         <xsd:annotation>
             <xsd:documentation>
                 See `@org.hibernate.annotations.ManagedTypeRepresentationResolver`. On an entity or
-                embeddable it applies to that type; at the root it applies to every managed type in the
-                document that does not declare its own.
+                embeddable it applies to that type, replacing the annotation on the class. At the root it
+                is the fallback for every managed type in the document: a declaration on the type, its
+                package or its module wins over it.
             </xsd:documentation>
         </xsd:annotation>
         <xsd:attribute name="class" type="xsd:string" use="required"/>

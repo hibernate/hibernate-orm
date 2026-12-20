@@ -20,8 +20,9 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * in {@code hbm.xml} without a class, the {@code package} of the {@code <hibernate-mapping>} element is
  * its package. The resolver may delegate to the standard resolver for types it does not handle.
  * <p>
- * The XML equivalent is {@code <managed-type-representation-resolver/>}, on an entity, an embeddable, or
- * the root of a mapping document (applying to every managed type in it).
+ * The XML equivalent is {@code <managed-type-representation-resolver/>}, on an entity or an embeddable,
+ * where it replaces the annotation on the class, or at the root of a mapping document, where it is the
+ * fallback for every managed type in the document that has no closer declaration.
  *
  * @since 8.1
  */

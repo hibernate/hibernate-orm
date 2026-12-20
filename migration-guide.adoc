@@ -80,10 +80,11 @@ Explicitly present aggregates with all-null members retain their existing behavi
 [[native-query-entity-type-casts]]
 === Native query entity type casts
 
-Calling `ofType(Entity.class)` or `asSelectionQuery(Entity.class)` on a native query with implicit JDBC results now throws `IllegalArgumentException` immediately if `Entity` is a mapped entity class and no tuple or result-list transformer is configured.
+Calling `ofType(Entity.class)` or `asSelectionQuery(Entity.class)` on a native query with implicit JDBC results now throws `IllegalArgumentException` immediately if `Entity` is mapped and no application-supplied tuple or result-list transformer is configured.
 These methods validate a type cast; they do not configure an entity result mapping.
 Use `createNativeQuery(sql, Entity.class)` or `withResultSetMapping()` to request entity results.
-Existing explicitly mapped queries, implicit scalar results, and custom result transformers retain their existing processing.
+To produce entities using a custom transformer, install the transformer before calling either cast method.
+A built-in projection such as `Tuple` does not count as a custom transformer.
 
 [[xml-validation]]
 === XML mapping validation

@@ -17,8 +17,8 @@ import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.sql.spi.mutation.MutationType;
 
 
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.sql.model.internal.MutationOperationGroupFactory.singleOperation;
+import static org.hibernate.persister.collection.mutation.CollectionMutationLogging.COLLECTION_MUTATION_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -59,8 +59,8 @@ public class DeleteRowsCoordinatorStandard implements DeleteRowsCoordinator {
 			operationGroup = createOperationGroup();
 		}
 
-		if ( MODEL_MUTATION_LOGGER.isTraceEnabled() ) {
-			MODEL_MUTATION_LOGGER.deletingRemovedCollectionRows( mutationTarget.getRolePath(), key );
+		if ( COLLECTION_MUTATION_LOGGER.isTraceEnabled() ) {
+			COLLECTION_MUTATION_LOGGER.deletingRemovedCollectionRows( mutationTarget.getRolePath(), key );
 		}
 
 		final var mutationExecutor = mutationExecutorService.createExecutor(
@@ -76,7 +76,7 @@ public class DeleteRowsCoordinatorStandard implements DeleteRowsCoordinator {
 
 			final var deletes = collection.getDeletes( collectionDescriptor, !deleteByIndex );
 			if ( !deletes.hasNext() ) {
-				MODEL_MUTATION_LOGGER.noRowsToDelete();
+				COLLECTION_MUTATION_LOGGER.noCollectionRowsToDelete();
 			}
 			else {
 
@@ -102,7 +102,7 @@ public class DeleteRowsCoordinatorStandard implements DeleteRowsCoordinator {
 
 				}
 
-				MODEL_MUTATION_LOGGER.doneDeletingCollectionRows( deletionCount, mutationTarget.getRolePath() );
+				COLLECTION_MUTATION_LOGGER.collectionRowDeletionSummary( deletionCount, mutationTarget.getRolePath() );
 			}
 		}
 		finally {

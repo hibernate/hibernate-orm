@@ -327,6 +327,7 @@ import static org.hibernate.sql.ast.spi.creation.SqlExpressionResolver.createCol
 import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.engine.internal.NaturalIdLogging.NATURAL_ID_LOGGER;
 import static org.hibernate.engine.internal.VersionLogging.VERSION_LOGGER;
+import static org.hibernate.event.internal.DirtyCheckingLogging.DIRTY_CHECKING_LOGGER;
 
 /**
  * Basic functionality for persisting an entity via JDBC, using either generated or custom SQL.
@@ -4988,9 +4989,9 @@ public abstract class AbstractEntityPersister
 	}
 
 	private void logDirtyProperties(@Nonnull int[] properties) {
-		if ( CORE_LOGGER.isTraceEnabled() ) {
+		if ( DIRTY_CHECKING_LOGGER.isTraceEnabled() ) {
 			for ( int property : properties ) {
-				CORE_LOGGER.propertyIsDirty( qualify( getEntityName(),
+				DIRTY_CHECKING_LOGGER.dirtyPropertyDetected( qualify( getEntityName(),
 						getAttributeMapping( property ).getAttributeName() ) );
 			}
 		}

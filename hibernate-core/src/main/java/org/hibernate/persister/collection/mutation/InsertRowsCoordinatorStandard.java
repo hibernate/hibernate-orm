@@ -18,8 +18,8 @@ import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.sql.spi.mutation.MutationType;
 
 
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.sql.model.internal.MutationOperationGroupFactory.singleOperation;
+import static org.hibernate.persister.collection.mutation.CollectionMutationLogging.COLLECTION_MUTATION_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -67,8 +67,8 @@ public class InsertRowsCoordinatorStandard implements InsertRowsCoordinator {
 			operationGroup = createOperationGroup();
 		}
 
-		if ( MODEL_MUTATION_LOGGER.isTraceEnabled() ) {
-			MODEL_MUTATION_LOGGER.insertingNewCollectionRows( mutationTarget.getRolePath(), id );
+		if ( COLLECTION_MUTATION_LOGGER.isTraceEnabled() ) {
+			COLLECTION_MUTATION_LOGGER.insertingCollectionRows( mutationTarget.getRolePath(), id );
 		}
 
 		final var pluralAttribute = mutationTarget.getTargetPart();
@@ -85,7 +85,7 @@ public class InsertRowsCoordinatorStandard implements InsertRowsCoordinator {
 			final var entries = collection.entries( collectionDescriptor );
 			collection.preInsert( collectionDescriptor );
 			if ( !entries.hasNext() ) {
-				MODEL_MUTATION_LOGGER.noCollectionRowsToInsert( mutationTarget.getRolePath(), id );
+				COLLECTION_MUTATION_LOGGER.noCollectionRowsToInsert( mutationTarget.getRolePath(), id );
 				return;
 			}
 
@@ -114,7 +114,7 @@ public class InsertRowsCoordinatorStandard implements InsertRowsCoordinator {
 				entryCount++;
 			}
 
-			MODEL_MUTATION_LOGGER.doneInsertingCollectionRows( entryCount, mutationTarget.getRolePath() );
+			COLLECTION_MUTATION_LOGGER.collectionInsertEntriesExamined( entryCount, mutationTarget.getRolePath() );
 
 		}
 		finally {

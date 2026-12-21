@@ -12,7 +12,6 @@ import org.jboss.logging.annotations.ValidIdRange;
 import java.lang.invoke.MethodHandles;
 import java.util.Locale;
 
-import static org.jboss.logging.Logger.Level.DEBUG;
 import static org.jboss.logging.Logger.Level.TRACE;
 
 /**
@@ -53,77 +52,9 @@ public interface EventListenerLogging extends BasicLogger {
 
 	// Auto-flush
 
-	@LogMessage(level = TRACE)
-	@Message(id = 90060038, value = "Need to execute flush")
-	void needToExecuteFlush();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060039, value = "No need to execute flush")
-	void noNeedToExecuteFlush();
-
 	// Flush
 
-	@LogMessage(level = DEBUG)
-	@Message(id = 90060071, value = "Flushed: %s insertions, %s updates, %s deletions to %s objects")
-	void flushedEntitiesSummary(int insertions, int updates, int deletions, int objects);
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 90060072, value = "Flushed: %s (re)creations, %s updates, %s removals to %s collections")
-	void flushedCollectionsSummary(int recreations, int updates, int removals, int collections);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060011, value = "Flushing session")
-	void flushingSession();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060012, value = "Processing flush-time cascades")
-	void processingFlushTimeCascades();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060013, value = "Dirty checking collections")
-	void dirtyCheckingCollections();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060014, value = "Flushing entities and processing referenced collections")
-	void flushingEntitiesAndProcessingReferencedCollections();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060015, value = "Processing unreferenced collections")
-	void processingUnreferencedCollections();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060016, value = "Scheduling collection removes, (re)creates, and updates")
-	void schedulingCollectionOperations();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060017, value = "Executing flush")
-	void executingFlush();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060018, value = "Post flush")
-	void postFlush();
-
 	// Flush entity
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060059, value = "Updating immutable, deleted entity %s")
-	void updatingImmutableDeletedEntity(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060060, value = "Updating non-modifiable, deleted entity %s")
-	void updatingNonModifiableDeletedEntity(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060061, value = "Updating deleted entity %s")
-	void updatingDeletedEntity(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060062, value = "Updating entity %s")
-	void updatingEntity(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060063, value = "Found dirty properties [%s] (%s)")
-	void foundDirtyProperties(String entityInfo, String dirtyPropertyNames);
 
 	// Merge
 

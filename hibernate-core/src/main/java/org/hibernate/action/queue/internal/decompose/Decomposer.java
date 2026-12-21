@@ -32,8 +32,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
-import static org.hibernate.action.internal.ActionLogging.ACTION_LOGGER;
 import static org.hibernate.action.internal.UnresolvedEntityInsertActions.unresolvedInsertException;
+import static org.hibernate.action.internal.ActionQueueLogging.ACTION_QUEUE_LOGGER;
+import static org.hibernate.action.queue.internal.decompose.DecompositionLogging.DECOMPOSITION_LOGGER;
+import static org.hibernate.action.queue.internal.decompose.GraphDependenciesLogging.GRAPH_DEPENDENCIES_LOGGER;
 
 /// Manages decomposition of [actions][Executable] into table operations for planning.
 ///
@@ -139,8 +141,8 @@ public class Decomposer implements DecompositionContext {
 			updatedAttributesByDeletedEntity = null;
 		}
 
-		if ( ACTION_LOGGER.isTraceEnabled() ) {
-			ACTION_LOGGER.beginningFlush(
+		if ( DECOMPOSITION_LOGGER.isTraceEnabled() ) {
+			DECOMPOSITION_LOGGER.startingFlushDecomposition(
 					entitiesBeingInserted == null ? 0 : entitiesBeingInserted.size(),
 					entitiesBeingDeleted == null ? 0 : entitiesBeingDeleted.size()
 			);
@@ -216,8 +218,8 @@ public class Decomposer implements DecompositionContext {
 				}
 			}
 			else {
-				if ( ACTION_LOGGER.isTraceEnabled() ) {
-					ACTION_LOGGER.filteringDependencyBeingInserted( transientEntity.getClass().getSimpleName() );
+				if ( GRAPH_DEPENDENCIES_LOGGER.isTraceEnabled() ) {
+					GRAPH_DEPENDENCIES_LOGGER.excludingDependencyScheduledForInsert( transientEntity.getClass().getSimpleName() );
 				}
 			}
 		}
@@ -231,9 +233,9 @@ public class Decomposer implements DecompositionContext {
 			Consumer<FlushOperation> operationConsumer) {
 		// Special handling for entity inserts - check for unresolved transient dependencies
 		if (executable instanceof AbstractEntityInsertAction insert) {
-			final boolean traceEnabled = ACTION_LOGGER.isTraceEnabled();
+			final boolean traceEnabled = DECOMPOSITION_LOGGER.isTraceEnabled();
 			if ( traceEnabled ) {
-				ACTION_LOGGER.decomposingInsert( insert.getEntityName() );
+				DECOMPOSITION_LOGGER.preparingInsertDecomposition( insert.getEntityName() );
 			}
 			final NonNullableTransientDependencies transientDeps = insert.findNonNullableTransientEntities();
 
@@ -243,14 +245,14 @@ public class Decomposer implements DecompositionContext {
 			if (unresolvedDeps != null && !unresolvedDeps.isEmpty()) {
 				// This insert has unresolved dependencies - defer decomposition
 				if ( traceEnabled ) {
-					ACTION_LOGGER.deferringInsertWithUnresolvedDependencies();
+					GRAPH_DEPENDENCIES_LOGGER.deferringInsertWithUnresolvedDependencies( insert.getEntityName() );
 				}
 				trackUnresolvedInsert(insert, unresolvedDeps);
 				return;
 			}
 
 			if ( traceEnabled ) {
-				ACTION_LOGGER.decomposingInsertWithoutUnresolvedDependencies();
+				DECOMPOSITION_LOGGER.decomposingResolvedInsert( insert.getEntityName() );
 			}
 			insert.getPersister().getInsertDecomposer().decompose(
 					insert,
@@ -424,10 +426,10 @@ public class Decomposer implements DecompositionContext {
 	/// @param insert the insert action with unresolved dependencies
 	/// @param dependencies the non-nullable transient dependencies
 	public void trackUnresolvedInsert(AbstractEntityInsertAction insert, NonNullableTransientDependencies dependencies) {
-		if ( ACTION_LOGGER.isTraceEnabled() ) {
-			ACTION_LOGGER.trackingUnresolvedInsert( insert.getEntityName() );
+		if ( GRAPH_DEPENDENCIES_LOGGER.isTraceEnabled() ) {
+			GRAPH_DEPENDENCIES_LOGGER.trackingUnresolvedInsert( insert.getEntityName() );
 			for (Object transientEntity : dependencies.getNonNullableTransientEntities()) {
-				ACTION_LOGGER.unresolvedInsertDependency(
+				GRAPH_DEPENDENCIES_LOGGER.unresolvedInsertDependency(
 						transientEntity.getClass().getSimpleName(),
 						System.identityHashCode(transientEntity)
 				);
@@ -573,7 +575,7 @@ public class Decomposer implements DecompositionContext {
 
 	public void serialize(ObjectOutputStream oos) throws IOException {
 		final int queueSize = unresolvedInserts == null ? 0 : unresolvedInserts.size();
-		ACTION_LOGGER.serializingUnresolvedInsertEntries(queueSize);
+		ACTION_QUEUE_LOGGER.serializingUnresolvedInsertEntries(queueSize);
 		oos.writeInt( queueSize );
 		if ( unresolvedInserts != null ) {
 			for ( AbstractEntityInsertAction unresolvedAction : unresolvedInserts.keySet() ) {
@@ -586,7 +588,7 @@ public class Decomposer implements DecompositionContext {
 			GraphBasedActionQueueFactory actionQueueFactory,
 			SessionImplementor session) throws IOException, ClassNotFoundException {
 		var queueSize = ois.readInt();
-		ACTION_LOGGER.deserializingUnresolvedInsertEntries(queueSize);
+		ACTION_QUEUE_LOGGER.deserializingUnresolvedInsertEntries(queueSize);
 
 		var actions = CollectionHelper.<AbstractEntityInsertAction>arrayList(queueSize);
 		for ( int i = 0; i < queueSize; i++ ) {

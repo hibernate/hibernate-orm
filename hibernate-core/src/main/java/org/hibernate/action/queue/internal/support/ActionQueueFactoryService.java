@@ -7,7 +7,8 @@ import org.hibernate.service.Service;
 
 import java.io.Serializable;
 
-import static org.hibernate.action.internal.ActionLogging.ACTION_LOGGER;
+import static org.hibernate.action.internal.ActionQueueLogging.ACTION_QUEUE_LOGGER;
+
 
 /// Service for managing resolution of [ActionQueueFactory] implementation to use.
 /// Yes, yes... in many ways a factory-factory... but helps avoid some chicken-egg
@@ -17,7 +18,7 @@ import static org.hibernate.action.internal.ActionLogging.ACTION_LOGGER;
 public record ActionQueueFactoryService(QueueType queueType) implements Service, Serializable {
 	public ActionQueueFactoryService(QueueType queueType) {
 		this.queueType = queueType;
-		ACTION_LOGGER.usingActionQueue( queueType.name() );
+		ACTION_QUEUE_LOGGER.usingActionQueue( queueType.name() );
 	}
 
 	public ActionQueueFactory buildActionQueueFactory(SessionFactoryImplementor sessionFactory) {

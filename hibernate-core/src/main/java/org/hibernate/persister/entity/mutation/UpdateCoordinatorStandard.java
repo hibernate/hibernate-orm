@@ -66,12 +66,12 @@ import org.hibernate.sql.spi.mutation.jdbc.JdbcMutationOperation;
 import static org.hibernate.engine.OptimisticLockStyle.DIRTY;
 import static org.hibernate.engine.internal.Versioning.isVersionIncrementRequired;
 import static org.hibernate.generator.EventType.UPDATE;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_INT_ARRAY;
 import static org.hibernate.internal.util.collections.ArrayHelper.contains;
 import static org.hibernate.internal.util.collections.ArrayHelper.join;
 import static org.hibernate.internal.util.collections.ArrayHelper.trim;
 import static org.hibernate.internal.util.collections.CollectionHelper.arrayList;
+import static org.hibernate.sql.model.internal.MutationLogging.MUTATION_LOGGER;
 
 /**
  * Coordinates the updating of an entity.
@@ -828,7 +828,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 					// In this case we check for exactly DirtynessStatus.DIRTY so to not log warnings when the user didn't get it wrong:
 					if ( castNonNull( analysis.currentAttributeAnalysis ).getDirtynessStatus() == AttributeAnalysis.DirtynessStatus.DIRTY ) {
 						if ( !includeProperty( persister.getPropertyInsertability(), persister.getPropertyUpdateability(), attributeIndex ) ) {
-							CORE_LOGGER.ignoreImmutablePropertyModification( attributeMapping.getAttributeName(), persister.getEntityName() );
+							MUTATION_LOGGER.ignoringImmutablePropertyModification( attributeMapping.getAttributeName(), persister.getEntityName() );
 						}
 					}
 				}

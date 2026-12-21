@@ -38,10 +38,10 @@ import org.hibernate.sql.ast.spi.model.builder.RestrictedTableMutationBuilder;
 import static java.lang.System.arraycopy;
 import static org.hibernate.action.internal.EntityIdentityInsertAction.compositeGeneratedId;
 import static org.hibernate.engine.jdbc.mutation.internal.ModelMutationHelper.identifiedResultsCheck;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.sql.model.internal.MutationOperationGroupFactory.manyOperations;
 import static org.hibernate.sql.model.internal.MutationOperationGroupFactory.noOperations;
 import static org.hibernate.sql.model.internal.MutationOperationGroupFactory.singleOperation;
+import static org.hibernate.sql.model.internal.MutationLogging.MUTATION_LOGGER;
 
 
 /**
@@ -187,7 +187,7 @@ public abstract class AbstractMutationCoordinator {
 					}
 					else {
 						skipped++;
-						MODEL_MUTATION_LOGGER.skippingUpdate( tableMutation.getTableName() );
+						MUTATION_LOGGER.skippingTableMutationCreation( tableMutation.getTableName() );
 					}
 				}
 				if ( skipped != 0 ) {

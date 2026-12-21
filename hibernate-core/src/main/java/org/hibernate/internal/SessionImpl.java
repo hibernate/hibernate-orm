@@ -164,7 +164,6 @@ import static org.hibernate.event.spi.LoadEventListener.INTERNAL_LOAD_EAGER;
 import static org.hibernate.event.spi.LoadEventListener.INTERNAL_LOAD_LAZY;
 import static org.hibernate.event.spi.LoadEventListener.INTERNAL_LOAD_NULLABLE;
 import static org.hibernate.internal.LockOptionsHelper.applyPropertiesToLockOptions;
-import static org.hibernate.internal.LegacySessionLogging.LEGACY_SESSION_LOGGER;
 import static org.hibernate.jpa.HibernateHints.HINT_BATCH_FETCH_SIZE;
 import static org.hibernate.jpa.HibernateHints.HINT_ENABLE_SUBSELECT_FETCH;
 import static org.hibernate.jpa.HibernateHints.HINT_FETCH_PROFILE;
@@ -185,6 +184,7 @@ import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
 import static org.hibernate.internal.SessionSerializationLogging.SESSION_SERIALIZATION_LOGGER;
 import static org.hibernate.internal.SessionTransactionLogging.SESSION_TRANSACTION_LOGGER;
 import static org.hibernate.proxy.ProxyLogging.PROXY_LOGGER;
+import static org.hibernate.event.internal.FlushLogging.FLUSH_LOGGER;
 
 /**
  * Concrete implementation of the {@link Session} API.
@@ -545,10 +545,10 @@ public class SessionImpl
 	private void managedFlush() {
 		if ( !isOpenOrWaitingForAutoClose() ) {
 			validateBeforeCompletion();
-			LEGACY_SESSION_LOGGER.skippingAutoFlushSessionClosed();
+			FLUSH_LOGGER.skippingAutoFlushForClosedSession();
 		}
 		else {
-			LEGACY_SESSION_LOGGER.automaticallyFlushingSession();
+			FLUSH_LOGGER.automaticallyFlushingSession();
 			fireFlush();
 		}
 	}
@@ -1517,7 +1517,7 @@ public class SessionImpl
 		}
 		if ( !isReadOnly() ) {
 			try {
-				LEGACY_SESSION_LOGGER.automaticallyFlushingChildSession();
+				FLUSH_LOGGER.automaticallyFlushingChildSession();
 				eventListenerGroups.eventListenerGroup_FLUSH
 						.fireEventOnEachListener( new FlushEvent( this ),
 								FlushEventListener::onFlush );
@@ -1580,8 +1580,8 @@ public class SessionImpl
 
 	@Override
 	public void forceFlush(@Nonnull EntityKey key) {
-		if ( LEGACY_SESSION_LOGGER.isTraceEnabled() ) {
-			LEGACY_SESSION_LOGGER.flushingToForceDeletion(
+		if ( FLUSH_LOGGER.isTraceEnabled() ) {
+			FLUSH_LOGGER.flushingToForceEntityDeletion(
 					infoString( key.getPersister(), key.getIdentifier(), getFactory() ) );
 		}
 

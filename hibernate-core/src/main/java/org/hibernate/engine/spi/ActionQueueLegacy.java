@@ -53,9 +53,11 @@ import org.hibernate.type.Type;
 import jakarta.annotation.Nullable;
 
 import static java.lang.System.arraycopy;
-import static org.hibernate.action.internal.ActionLogging.ACTION_LOGGER;
 import static org.hibernate.action.queue.internal.CollectionMutationActionLowering.lower;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.action.internal.ActionQueueLogging.ACTION_QUEUE_LOGGER;
+import static org.hibernate.action.internal.LegacyActionQueueDependenciesLogging.LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER;
+import static org.hibernate.action.internal.LegacyActionQueueLogging.LEGACY_ACTION_QUEUE_LOGGER;
 
 /**
  * Legacy implementation of the action queue.
@@ -266,7 +268,7 @@ public class ActionQueueLegacy implements org.hibernate.action.queue.spi.ActionQ
 	 * @param action The action representing the entity insertion
 	 */
 	public void addAction(EntityInsertAction action) {
-		ACTION_LOGGER.addingEntityInsertAction( action.getEntityName() );
+		ACTION_QUEUE_LOGGER.addingEntityInsertAction( action.getEntityName() );
 		addInsertAction( action );
 	}
 
@@ -274,17 +276,17 @@ public class ActionQueueLegacy implements org.hibernate.action.queue.spi.ActionQ
 		if ( insert.isEarlyInsert() ) {
 			// For early inserts, must execute inserts before finding non-nullable transient entities.
 			// TODO: find out why this is necessary
-			ACTION_LOGGER.executingInsertsBeforeFindingNonNullableTransientEntitiesForEarlyInsert( insert );
+			ACTION_QUEUE_LOGGER.executingInsertsBeforeEarlyInsertDependencyCheck( insert );
 			executeInserts();
 		}
 		final var nonNullableTransientDependencies = insert.findNonNullableTransientEntities();
 		if ( nonNullableTransientDependencies == null ) {
-			ACTION_LOGGER.addingInsertWithNoNonNullableTransientEntities( insert );
+			LEGACY_ACTION_QUEUE_LOGGER.addingInsertWithoutRequiredTransientDependencies( insert );
 			addResolvedEntityInsertAction( insert );
 		}
 		else {
-			if ( ACTION_LOGGER.isTraceEnabled() ) {
-				ACTION_LOGGER.addingInsertWithNonNullableTransientEntities(
+			if ( LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER.isTraceEnabled() ) {
+				LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER.registeringUnresolvedInsert(
 						insert,
 						nonNullableTransientDependencies.toLoggableString( insert.getSession() )
 				);
@@ -298,13 +300,13 @@ public class ActionQueueLegacy implements org.hibernate.action.queue.spi.ActionQ
 
 	private void addResolvedEntityInsertAction(AbstractEntityInsertAction insert) {
 		if ( insert.isEarlyInsert() ) {
-			ACTION_LOGGER.executingInsertionsBeforeResolvedEarlyInsert();
+			LEGACY_ACTION_QUEUE_LOGGER.executingInsertsBeforeResolvedEarlyInsert();
 			executeInserts();
-			ACTION_LOGGER.executingIdentityInsertImmediately();
+			ACTION_QUEUE_LOGGER.executingIdentityInsertImmediately();
 			execute( insert );
 		}
 		else {
-			ACTION_LOGGER.addingResolvedNonEarlyInsertAction();
+			ACTION_QUEUE_LOGGER.addingResolvedNonEarlyInsertAction();
 			OrderedActions.EntityInsertAction.ensureInitialized( this );
 			insertions.add( insert );
 		}
@@ -328,7 +330,7 @@ public class ActionQueueLegacy implements org.hibernate.action.queue.spi.ActionQ
 	 * @param action The action representing the entity insertion
 	 */
 	public void addAction(EntityIdentityInsertAction action) {
-		ACTION_LOGGER.addingEntityIdentityInsertAction( action.getEntityName() );
+		ACTION_QUEUE_LOGGER.addingEntityIdentityInsertAction( action.getEntityName() );
 		addInsertAction( action );
 	}
 
@@ -738,7 +740,7 @@ public class ActionQueueLegacy implements org.hibernate.action.queue.spi.ActionQ
 		for ( var input : inputs ) {
 			final var affectedSpace = input.findAffectedQuerySpace( tables );
 			if ( affectedSpace != null ) {
-				ACTION_LOGGER.changesMustBeFlushedToSpace( affectedSpace );
+				ACTION_QUEUE_LOGGER.querySpaceRequiresFlush( affectedSpace );
 				return true;
 			}
 		}
@@ -749,7 +751,7 @@ public class ActionQueueLegacy implements org.hibernate.action.queue.spi.ActionQ
 		if ( queue != null && !queue.isEmpty() ) {
 			for ( var actionSpace : queue.getQuerySpaces() ) {
 				if ( tableSpaces.contains( actionSpace ) ) {
-					ACTION_LOGGER.changesMustBeFlushedToSpace( actionSpace );
+					ACTION_QUEUE_LOGGER.querySpaceRequiresFlush( actionSpace );
 					return true;
 				}
 			}
@@ -761,7 +763,7 @@ public class ActionQueueLegacy implements org.hibernate.action.queue.spi.ActionQ
 		for ( var action : actions.getDependentEntityInsertActions() ) {
 			for ( var space : action.getPropertySpaces() ) {
 				if ( tableSpaces.contains( space ) ) {
-					ACTION_LOGGER.changesMustBeFlushedToSpace( space );
+					ACTION_QUEUE_LOGGER.querySpaceRequiresFlush( space );
 					return true;
 				}
 			}
@@ -1102,7 +1104,7 @@ public class ActionQueueLegacy implements org.hibernate.action.queue.spi.ActionQ
 	 * @throws IOException Indicates an error writing to the stream
 	 */
 	public void serialize(ObjectOutputStream oos) throws IOException {
-		ACTION_LOGGER.serializingActionQueue();
+		ACTION_QUEUE_LOGGER.serializingActionQueue();
 		if ( unresolvedInsertions == null ) {
 			unresolvedInsertions = new UnresolvedEntityInsertActions();
 		}
@@ -1131,9 +1133,9 @@ public class ActionQueueLegacy implements org.hibernate.action.queue.spi.ActionQ
 	 */
 	public static ActionQueueLegacy deserialize(ObjectInputStream ois, EventSource session)
 			throws IOException, ClassNotFoundException {
-		final boolean traceEnabled = ACTION_LOGGER.isTraceEnabled();
+		final boolean traceEnabled = ACTION_QUEUE_LOGGER.isTraceEnabled();
 		if ( traceEnabled ) {
-			ACTION_LOGGER.deserializingActionQueue();
+			ACTION_QUEUE_LOGGER.deserializingActionQueue();
 		}
 		final var actionQueue = new ActionQueueLegacy( session );
 		actionQueue.unresolvedInsertions = UnresolvedEntityInsertActions.deserialize( ois, session );
@@ -1148,7 +1150,7 @@ public class ActionQueueLegacy implements org.hibernate.action.queue.spi.ActionQ
 				}
 				queue.readExternal( ois );
 				if ( traceEnabled ) {
-					ACTION_LOGGER.deserializedEntries( queue.size() );
+					LEGACY_ACTION_QUEUE_LOGGER.actionQueueEntriesDeserialized( queue.size() );
 				}
 				queue.afterDeserialize( session );
 			}
@@ -1374,7 +1376,7 @@ public class ActionQueueLegacy implements org.hibernate.action.queue.spi.ActionQ
 			}
 			while ( lastScheduleSize != scheduledEntityNames.size() );
 			if ( !insertInfosByEntityName.isEmpty() ) {
-				ACTION_LOGGER.batchCouldNotBeSorted( insertions.size() );
+				LEGACY_ACTION_QUEUE_LOGGER.unableToSortInsertActions( insertions.size() );
 			}
 			insertions.clear();
 			for ( var insertInfo : insertInfos ) {

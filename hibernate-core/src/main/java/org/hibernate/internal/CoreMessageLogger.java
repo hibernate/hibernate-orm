@@ -138,10 +138,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	void immutableEntityUpdateQueryAllowed(String sourceQuery, String querySpaces);
 
 	@LogMessage(level = WARN)
-	@Message(value = "The [%s] property of the [%s] entity was modified, but it won't be updated because the property is immutable.", id = 502)
-	void ignoreImmutablePropertyModification(String propertyName, String entityName);
-
-	@LogMessage(level = WARN)
 	@Message(value = "Multi-table insert is not available due to missing identity and window function support for: %s", id = 509)
 	void multiTableInsertNotAvailable(String entityName);
 
@@ -175,38 +171,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@Message( id = 6004, value = "Unable to drop temporary table [%s]: '%s' failed" )
 	void unableToDropTempTable(String qualifiedTableName, String creationCommand, @Cause SQLException e);
 
-	@LogMessage(level = TRACE)
-	@Message( id = 6021, value = "Collection dirty: %s" )
-	void collectionDirty(String info);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6043, value = "Found collection with unloaded owner: %s" )
-	void collectionWithUnloadedOwner(String info);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6044, value = "Forcing collection initialization" )
-	void forcingCollectionInitialization();
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6045, value = "Collection dereferenced: %s" )
-	void collectionDereferenced(String info);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6046, value = "Skipping uninitialized bytecode-lazy collection: %s" )
-	void skippingUninitializedBytecodeLazyCollection(String info);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6047, value = "Collection found: %s, was: %s (initialized)" )
-	void collectionFoundInitialized(String is, String was);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6048, value = "Collection found: %s, was: %s (uninitialized)" )
-	void collectionFoundUninitialized(String is, String was);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6061, value = "Extracted generated values for entity %s - %s" )
-	void extractedGeneratedValues(String info, String results);
-
 	@LogMessage(level = WARN)
 	@Message( id = 6064, value = "Unable to close temp session" )
 	void unableToCLoseTempSession();
@@ -232,10 +196,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@LogMessage(level = TRACE)
 	@Message( id = 6570, value = "Fetching entity: %s" )
 	void fetchingEntity(String info);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6571, value = "%s is dirty" )
-	void propertyIsDirty(String qualifiedProperty);
 
 	@LogMessage(level = TRACE)
 	@Message( id = 6574, value = "Initializing lazy properties of: %s, field access: %s" )

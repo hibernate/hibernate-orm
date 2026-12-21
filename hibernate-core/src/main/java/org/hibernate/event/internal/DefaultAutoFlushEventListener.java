@@ -5,8 +5,9 @@ import org.hibernate.event.spi.AutoFlushEvent;
 import org.hibernate.event.spi.AutoFlushEventListener;
 import org.hibernate.event.spi.EventSource;
 
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import jakarta.annotation.Nonnull;
+
+import static org.hibernate.event.internal.FlushLogging.FLUSH_LOGGER;
 
 
 /**
@@ -42,7 +43,7 @@ public class DefaultAutoFlushEventListener extends AbstractFlushingEventListener
 				}
 				flushEverythingToExecutions( event, persistenceContext, session, flushProcessingContext );
 				if ( flushIsReallyNeeded( event, source ) ) {
-					EVENT_LISTENER_LOGGER.needToExecuteFlush();
+					FLUSH_LOGGER.autoFlushRequired();
 					event.setFlushRequired( true );
 
 					// note: performExecutions() clears all collectionXxxxtion
@@ -62,7 +63,7 @@ public class DefaultAutoFlushEventListener extends AbstractFlushingEventListener
 					}
 				}
 				else {
-					EVENT_LISTENER_LOGGER.noNeedToExecuteFlush();
+					FLUSH_LOGGER.autoFlushNotRequired();
 					event.setFlushRequired( false );
 					actionQueue.restore( actionQueueCheckpoint );
 				}

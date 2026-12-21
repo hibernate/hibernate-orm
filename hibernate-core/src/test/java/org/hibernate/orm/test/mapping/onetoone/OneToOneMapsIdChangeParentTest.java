@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.sql.model.internal.MutationLogging.MUTATION_LOGGER;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,9 +32,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class OneToOneMapsIdChangeParentTest {
 	@RegisterExtension
 	public LoggerInspectionExtension logInspection =
-			LoggerInspectionExtension.builder().setLogger( CORE_LOGGER ).build();
+			LoggerInspectionExtension.builder().setLogger( MUTATION_LOGGER ).build();
 
-	private final Triggerable triggerable = logInspection.watchForLogMessages( "HHH000502:" );
+	private final Triggerable triggerable = logInspection.watchForLogMessages( "ORM620001:" );
 
 
 	@Test

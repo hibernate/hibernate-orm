@@ -10,8 +10,8 @@ import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.engine.jdbc.mutation.spi.MutationExecutorService;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 
-import static org.hibernate.action.internal.ActionLogging.ACTION_LOGGER;
 import static org.hibernate.cfg.FlushSettings.FLUSH_QUEUE_TYPE;
+import static org.hibernate.action.queue.internal.GraphActionQueueLogging.GRAPH_ACTION_QUEUE_LOGGER;
 
 /**
  * Initiator for the {@link MutationExecutorService} service
@@ -83,7 +83,7 @@ public class MutationExecutorServiceInitiator implements StandardServiceInitiato
 			MutationExecutorService service,
 			Map<String, Object> configurationValues) {
 		if ( QueueType.fromSetting( configurationValues.get( FLUSH_QUEUE_TYPE ) ) == QueueType.GRAPH ) {
-			ACTION_LOGGER.customMutationExecutorServiceUnused( service.getClass().getName() );
+			GRAPH_ACTION_QUEUE_LOGGER.customMutationExecutorServiceUnused( service.getClass().getName() );
 		}
 	}
 

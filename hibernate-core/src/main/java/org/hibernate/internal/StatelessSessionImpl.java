@@ -133,6 +133,7 @@ import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
 import static org.hibernate.temporal.TemporalTableStrategy.NATIVE;
 import static org.hibernate.event.internal.RefreshLogging.REFRESH_LOGGER;
 import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
+import static org.hibernate.event.internal.FlushLogging.FLUSH_LOGGER;
 
 /**
  * Concrete implementation of the {@link StatelessSession} API.
@@ -1728,7 +1729,7 @@ public class StatelessSessionImpl
 	@Override
 	public void propagateFlush() {
 		if ( !isClosed() ) {
-			LEGACY_SESSION_LOGGER.automaticallyFlushingChildSession();
+			FLUSH_LOGGER.automaticallyFlushingChildSession();
 			getJdbcCoordinator().executeBatch();
 		}
 	}

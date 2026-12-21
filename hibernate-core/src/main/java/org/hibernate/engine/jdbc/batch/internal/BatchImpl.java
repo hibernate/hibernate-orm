@@ -31,8 +31,8 @@ import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
 import org.hibernate.sql.spi.mutation.TableMapping;
 
 import static java.util.Objects.requireNonNull;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging.JDBC_BATCH_LOGGER;
+import static org.hibernate.sql.model.internal.MutationLogging.MUTATION_LOGGER;
 
 /**
  * Standard implementation of
@@ -134,14 +134,14 @@ public class BatchImpl implements GroupedBatch {
 				if ( inclusionChecker != null
 						&& !inclusionChecker.include( statementDetails.getMutatingTableDetails() ) ) {
 					if ( loggerTraceEnabled ) {
-						MODEL_MUTATION_LOGGER.skippingAddBatchForTable(
+						MUTATION_LOGGER.skippingTableMutationForBatch(
 								statementDetails.getMutatingTableDetails().getTableName(),
 								batchPosition+1
 						);
 					}
 				}
 				else {
-					MODEL_MUTATION_LOGGER.addBatchForTable(
+					MUTATION_LOGGER.addingTableMutationToBatch(
 							statementDetails.getMutatingTableDetails().getTableName(),
 							batchPosition+1
 					);

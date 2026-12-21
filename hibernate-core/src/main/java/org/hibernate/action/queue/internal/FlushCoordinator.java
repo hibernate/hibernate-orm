@@ -8,7 +8,6 @@ import org.hibernate.action.queue.spi.PlanningOptions;
 import org.hibernate.action.queue.spi.StatementShapeKey;
 
 import org.hibernate.action.internal.AbstractEntityInsertAction;
-import org.hibernate.action.internal.ActionLogging;
 import org.hibernate.action.internal.EntityDeleteAction;
 import org.hibernate.action.internal.EntityUpdateAction;
 import org.hibernate.action.internal.OrphanRemovalAction;
@@ -42,6 +41,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import static org.hibernate.action.queue.internal.decompose.collection.CollectionOrdinalSupport.extractCollectionOrdinal;
+import static org.hibernate.action.queue.internal.GraphOrderingLogging.GRAPH_ORDERING_LOGGER;
 
 /// Orchestrates the steps needed to flush a Session, using a graph-based approach to
 /// model mutation-operation scheduling that automatically handles foreign key dependencies,
@@ -300,12 +300,12 @@ public class FlushCoordinator {
 
 		if ( canSkipGraphBuilding( operationGroups ) ) {
 			// Fast path triggered - skip expensive graph building and planning
-			ActionLogging.ACTION_LOGGER.skippingGraphBuilding();
+			GRAPH_ORDERING_LOGGER.skippingDependencyGraphConstruction();
 			return createSimplePlan( operationGroups );
 		}
 		else {
 			// Complex scenario - use full graph-based planning
-			ActionLogging.ACTION_LOGGER.buildingDependencyGraph();
+			GRAPH_ORDERING_LOGGER.buildingDependencyGraph();
 			final var graph = graphBuilder.build( operationGroups, deferrableConstraintMode );
 			return flushPlanner.plan( graph, deferrableConstraintMode );
 		}

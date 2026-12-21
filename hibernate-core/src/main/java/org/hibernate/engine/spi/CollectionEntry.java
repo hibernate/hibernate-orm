@@ -14,10 +14,10 @@ import java.util.Collection;
 import jakarta.annotation.Nullable;
 
 import static java.util.Collections.emptyList;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
 import static org.hibernate.collection.internal.CollectionWrapperLogging.COLLECTION_WRAPPER_LOGGER;
+import static org.hibernate.event.internal.DirtyCheckingLogging.DIRTY_CHECKING_LOGGER;
 
 /**
  * We need an entry to tell us all about the current state
@@ -191,10 +191,10 @@ public final class CollectionEntry implements Serializable {
 
 		dirty( collection );
 
-		if ( CORE_LOGGER.isTraceEnabled()
+		if ( DIRTY_CHECKING_LOGGER.isTraceEnabled()
 				&& loadedPersister != null
 				&& collection.isDirty() ) {
-			CORE_LOGGER.collectionDirty(
+			DIRTY_CHECKING_LOGGER.dirtyCollectionDetected(
 					collectionInfoString( loadedPersister.getRole(), getLoadedKey() ) );
 		}
 	}

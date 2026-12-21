@@ -3,8 +3,9 @@ package org.hibernate.event.internal;
 import org.hibernate.event.spi.FlushEvent;
 import org.hibernate.event.spi.FlushEventListener;
 
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import jakarta.annotation.Nonnull;
+
+import static org.hibernate.event.internal.FlushLogging.FLUSH_LOGGER;
 
 /**
  * Defines the default flush event listeners used by hibernate for
@@ -31,7 +32,7 @@ public class DefaultFlushEventListener extends AbstractFlushingEventListener imp
 			final var persistenceContext = source.getPersistenceContextInternal();
 			if ( persistenceContext.getNumberOfManagedEntities() > 0
 					|| persistenceContext.getCollectionEntriesSize() > 0 ) {
-				EVENT_LISTENER_LOGGER.executingFlush();
+				FLUSH_LOGGER.executingFlush();
 				final var flushProcessingContext = prepareFlushProcessing( event );
 				performExecutions( source );
 				postFlush( source, flushProcessingContext );
@@ -43,7 +44,7 @@ public class DefaultFlushEventListener extends AbstractFlushingEventListener imp
 				}
 			}
 			else if ( source.getActionQueue().hasAnyQueuedActions() ) {
-				EVENT_LISTENER_LOGGER.executingFlush();
+				FLUSH_LOGGER.executingFlush();
 				// execute any queued unloaded-entity deletions
 				performExecutions( source );
 			}

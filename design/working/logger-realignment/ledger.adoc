@@ -105,7 +105,16 @@ Group 5xxxxx (2026-12-21):: Realigned on `7a8dc4355b5` plus uncommitted changes,
 * `./gradlew :hibernate-core:test`, run before the added test: 34046 completed, 1819 skipped, 2 failures (`InformixUpsertTypeTest`, untracked and unrelated). Rerun for `logging.*`, `collection.delayedOperation.*` and `collection.multisession.*`: PASS.
 * Open for this group: no assertions for tenant context, session callbacks, cascade, merge-copy or event listener registration events. The core test `log4j2.properties` still names `org.hibernate.orm.collection`, which remains a valid parent.
 
-Next:: Commit the 5xxxxx group, then realign 6xxxxx. Attach the checks to `check` only after the last group.
+Group 6xxxxx (2026-12-21):: Realigned on `2507d15f528` plus uncommitted changes, JDK 25, H2. The 5xxxxx group was committed as `2507d15f528`.
+* Generated 13 typed interfaces from link:tools/group6.py[group6.py]: `flush`, `flush.collection`, `flush.entity`, the six `flush.queue` categories, `dirtychecking`, `mutation` and `mutation.collection`. No holder is needed in this group.
+* Rewrote 117 typed calls and moved 30 enabled checks. Removed `ActionLogging` entirely, and 10 methods from `CoreMessageLogger`, 4 from `LegacySessionLogging`, 17 from `EventListenerLogging` and 19 from `ModelMutationLogging`. `ModelMutationLogging` keeps its 11 static SQL methods for `sql.static`.
+* Argument changes from the catalog, made by hand: `Decomposer` passes the entity name to `deferringInsertWithUnresolvedDependencies` and `decomposingResolvedInsert`; `Collections` passes the current role to `forcingCollectionInitialization`; `AbstractUpdateRowsCoordinator` no longer passes a count to `collectionRowUpdateCompleted`. `optionalTableDeleteRowCount` uses the corrected "deleted" wording.
+* Tests updated: `OneToOneMapsIdChangeParentTest` (ORM620001 on the `mutation` logger), `MutationExecutorServiceLoaderTest` (ORM607001 on `flush.queue.graph`). The core test `log4j2.properties` names `org.hibernate.orm.flush.queue` instead of `org.hibernate.orm.action`. Added `FlushLoggingTests` (2 tests, PASS) for aggregate dirty properties, the update decision and the entity name in insert decomposition.
+* `./gradlew compileJava compileTestJava`: PASS for every module. `:hibernate-core:checkLogging`: 276 violations, down from 364, all on loggers not yet realigned.
+* `./gradlew :hibernate-core:test :hibernate-core:spotlessCheck`: 34051 completed, 1819 skipped, 2 failures (`InformixUpsertTypeTest`, untracked and unrelated).
+* Open for this group: no assertions for the legacy queue, legacy dependency resolution, graph ordering, collection snapshot timing, the forced initialization role or update counts. The static DELETE correction belongs to `sql.static` in a later group.
+
+Next:: Commit the 6xxxxx group, then realign 7xxxxx. Attach the checks to `check` only after the last group.
 
 Remaining:: Implement against the specification. Commit under HHH-21498. Before the first commit, reconcile the base if `wip/9.0` has moved from `07ff8e23a589`. Track revision, environment, checks and results here. Check downstream use of `ORM` before release. Migration recipes and the six scenario gaps are separate follow-up work. Obtain explicit specification approval before implementation. Track revision, environment, checks and results here. Check downstream use of `ORM` before release. Migration recipes remain separate.
 

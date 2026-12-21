@@ -37,9 +37,10 @@ import static org.hibernate.engine.internal.ManagedTypeHelper.processIfManagedEn
 import static org.hibernate.engine.internal.ManagedTypeHelper.processIfSelfDirtinessTracker;
 import static org.hibernate.engine.internal.Versioning.incrementVersion;
 import static org.hibernate.engine.internal.Versioning.setVersion;
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_INT_ARRAY;
 import static org.hibernate.pretty.MessageHelper.infoString;
+import static org.hibernate.event.internal.DirtyCheckingLogging.DIRTY_CHECKING_LOGGER;
+import static org.hibernate.event.internal.FlushEntityLogging.FLUSH_ENTITY_LOGGER;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -341,21 +342,21 @@ public class DefaultFlushEntityEventListener implements FlushEntityEventListener
 			@Nonnull SessionFactoryImplementor factory,
 			@Nonnull Status status,
 			@Nonnull EntityPersister persister) {
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
+		if ( FLUSH_ENTITY_LOGGER.isTraceEnabled() ) {
 			final String info = infoString( persister, entry.getId(), factory );
 			if ( status == Status.DELETED ) {
 				if ( !persister.isMutable() ) {
-					EVENT_LISTENER_LOGGER.updatingImmutableDeletedEntity( info );
+					FLUSH_ENTITY_LOGGER.schedulingImmutableDeletedEntityUpdate( info );
 				}
 				else if ( !entry.isModifiableEntity() ) {
-					EVENT_LISTENER_LOGGER.updatingNonModifiableDeletedEntity( info );
+					FLUSH_ENTITY_LOGGER.schedulingNonModifiableDeletedEntityUpdate( info );
 				}
 				else {
-					EVENT_LISTENER_LOGGER.updatingDeletedEntity( info );
+					FLUSH_ENTITY_LOGGER.schedulingDeletedEntityUpdate( info );
 				}
 			}
 			else {
-				EVENT_LISTENER_LOGGER.updatingEntity( info );
+				FLUSH_ENTITY_LOGGER.schedulingEntityUpdate( info );
 			}
 		}
 	}
@@ -740,14 +741,14 @@ public class DefaultFlushEntityEventListener implements FlushEntityEventListener
 	}
 
 	private void logDirtyProperties(@Nonnull EntityEntry entry, @Nullable int[] dirtyProperties) {
-		if ( dirtyProperties != null && dirtyProperties.length > 0 && EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
+		if ( dirtyProperties != null && dirtyProperties.length > 0 && DIRTY_CHECKING_LOGGER.isTraceEnabled() ) {
 			final var persister = entry.getPersister();
 			final String[] allPropertyNames = persister.getPropertyNames();
 			final String[] dirtyPropertyNames = new String[dirtyProperties.length];
 			for ( int i = 0; i < dirtyProperties.length; i++ ) {
 				dirtyPropertyNames[i] = allPropertyNames[dirtyProperties[i]];
 			}
-			EVENT_LISTENER_LOGGER.foundDirtyProperties(
+			DIRTY_CHECKING_LOGGER.dirtyPropertiesDetected(
 					infoString( persister.getEntityName(), entry.getId() ),
 					Arrays.toString( dirtyPropertyNames )
 			);

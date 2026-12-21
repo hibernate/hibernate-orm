@@ -18,7 +18,7 @@ import org.hibernate.sql.spi.mutation.ValuesAnalysis;
 
 import static org.hibernate.engine.jdbc.mutation.internal.ModelMutationHelper.checkResults;
 import static org.hibernate.exception.ConstraintViolationException.ConstraintKind.UNIQUE;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
+import static org.hibernate.sql.model.internal.MutationLogging.MUTATION_LOGGER;
 
 /**
  * Base support for {@link MutationExecutor} implementations
@@ -111,8 +111,8 @@ public abstract class AbstractMutationExecutor implements MutationExecutor {
 
 		final var tableDetails = statementDetails.getMutatingTableDetails();
 		if ( inclusionChecker != null && !inclusionChecker.include( tableDetails ) ) {
-			if ( MODEL_MUTATION_LOGGER.isTraceEnabled() ) {
-				MODEL_MUTATION_LOGGER.skippingSecondaryInsert( tableDetails.getTableName() );
+			if ( MUTATION_LOGGER.isTraceEnabled() ) {
+				MUTATION_LOGGER.skippingNonBatchedTableMutation( tableDetails.getTableName() );
 			}
 			return;
 		}

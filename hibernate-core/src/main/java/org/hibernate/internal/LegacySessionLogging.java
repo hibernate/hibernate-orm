@@ -33,22 +33,6 @@ public interface LegacySessionLogging extends BasicLogger {
 
 	LegacySessionLogging LEGACY_SESSION_LOGGER = Logger.getMessageLogger( MethodHandles.lookup(), LegacySessionLogging.class, NAME, Locale.ROOT );
 
-	@LogMessage(level = TRACE)
-	@Message("Skipping auto-flush since the session is closed")
-	void skippingAutoFlushSessionClosed();
-
-	@LogMessage(level = TRACE)
-	@Message("Automatically flushing session")
-	void automaticallyFlushingSession();
-
-	@LogMessage(level = TRACE)
-	@Message("Automatically flushing child session")
-	void automaticallyFlushingChildSession();
-
-
-	@LogMessage(level = TRACE)
-	@Message("Flushing to force deletion of re-saved object: %s")
-	void flushingToForceDeletion(String entityInfo);
 
 	@LogMessage(level = ERROR)
 	@Message(id = 90010102, value = "JDBC exception executing SQL; transaction rolled back")

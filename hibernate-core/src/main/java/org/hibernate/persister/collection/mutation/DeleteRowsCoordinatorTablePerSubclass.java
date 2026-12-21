@@ -20,8 +20,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.sql.model.internal.MutationOperationGroupFactory.singleOperation;
+import static org.hibernate.persister.collection.mutation.CollectionMutationLogging.COLLECTION_MUTATION_LOGGER;
 
 /**
  * OneToMany delete coordinator if the element is a {@link org.hibernate.persister.entity.UnionSubclassEntityPersister}.
@@ -53,8 +53,8 @@ public class DeleteRowsCoordinatorTablePerSubclass implements DeleteRowsCoordina
 
 	@Override
 	public void deleteRows(@Nonnull PersistentCollection<?> collection, @Nonnull Object key, @Nonnull SharedSessionContractImplementor session) {
-		if ( MODEL_MUTATION_LOGGER.isTraceEnabled() ) {
-			MODEL_MUTATION_LOGGER.deletingRemovedCollectionRows( mutationTarget.getRolePath(), key );
+		if ( COLLECTION_MUTATION_LOGGER.isTraceEnabled() ) {
+			COLLECTION_MUTATION_LOGGER.deletingRemovedCollectionRows( mutationTarget.getRolePath(), key );
 		}
 
 		final var pluralAttribute = mutationTarget.getTargetPart();
@@ -62,7 +62,7 @@ public class DeleteRowsCoordinatorTablePerSubclass implements DeleteRowsCoordina
 
 		final var deletes = collection.getDeletes( collectionDescriptor, !deleteByIndex );
 		if ( !deletes.hasNext() ) {
-			MODEL_MUTATION_LOGGER.noRowsToDelete();
+			COLLECTION_MUTATION_LOGGER.noCollectionRowsToDelete();
 			return;
 		}
 		final Map<EntityPersister, MutationExecutor> executors = new HashMap<>();
@@ -92,7 +92,7 @@ public class DeleteRowsCoordinatorTablePerSubclass implements DeleteRowsCoordina
 				deletionCount++;
 			}
 
-			MODEL_MUTATION_LOGGER.doneDeletingCollectionRows( deletionCount, mutationTarget.getRolePath() );
+			COLLECTION_MUTATION_LOGGER.collectionRowDeletionSummary( deletionCount, mutationTarget.getRolePath() );
 		}
 		finally {
 			executors.values().forEach( MutationExecutor::release );

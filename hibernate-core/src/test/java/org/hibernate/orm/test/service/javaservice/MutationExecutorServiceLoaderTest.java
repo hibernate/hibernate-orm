@@ -1,6 +1,6 @@
 package org.hibernate.orm.test.service.javaservice;
 
-import org.hibernate.action.internal.ActionLogging;
+import org.hibernate.action.queue.internal.GraphActionQueueLogging;
 import org.hibernate.engine.jdbc.mutation.MutationExecutor;
 import org.hibernate.engine.jdbc.mutation.spi.BatchKeyAccess;
 import org.hibernate.engine.jdbc.mutation.spi.JdbcValueBindingsFactory;
@@ -26,8 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @JiraKey("HHH-18938")
 @MessageKeyInspection(
-		messageKey = "HHH90032024",
-		logger = @Logger(loggerName = ActionLogging.NAME)
+		messageKey = "ORM607001",
+		logger = @Logger(loggerName = GraphActionQueueLogging.NAME)
 )
 @BootstrapServiceRegistry(
 		javaServices = @BootstrapServiceRegistry.JavaService(

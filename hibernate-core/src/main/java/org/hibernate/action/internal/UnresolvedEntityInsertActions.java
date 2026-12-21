@@ -25,8 +25,9 @@ import org.hibernate.internal.util.collections.IdentitySet;
 
 
 import static java.util.Collections.emptySet;
-import static org.hibernate.action.internal.ActionLogging.ACTION_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
+import static org.hibernate.action.internal.ActionQueueLogging.ACTION_QUEUE_LOGGER;
+import static org.hibernate.action.internal.LegacyActionQueueDependenciesLogging.LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER;
 
 /**
  * Tracks unresolved entity insert actions.
@@ -65,8 +66,8 @@ public class UnresolvedEntityInsertActions {
 					"Attempt to add an unresolved insert action that has no non-nullable transient entities."
 			);
 		}
-		if ( ACTION_LOGGER.isTraceEnabled() ) {
-			ACTION_LOGGER.addingInsertWithNonNullableTransientEntities(
+		if ( LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER.isTraceEnabled() ) {
+			LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER.registeringUnresolvedInsert(
 					insert,
 					dependencies.toLoggableString( insert.getSession() )
 			);
@@ -98,7 +99,7 @@ public class UnresolvedEntityInsertActions {
 	 */
 	public void checkNoUnresolvedActionsAfterOperation() throws PropertyValueException {
 		if ( isEmpty() ) {
-			ACTION_LOGGER.noEntityInsertActionsHaveNonNullableTransientDependencies();
+			LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER.noUnresolvedInserts();
 		}
 		else {
 			final var firstDependentAction = dependenciesByAction.keySet().iterator().next();
@@ -211,7 +212,7 @@ public class UnresolvedEntityInsertActions {
 				}
 			}
 
-			ACTION_LOGGER.cannotResolveNonNullableTransientDependencies(
+			LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER.unableToResolveNonNullableTransientDependencies(
 					transientEntityString,
 					dependentEntityStrings,
 					nonNullableTransientPropertyPaths
@@ -259,13 +260,13 @@ public class UnresolvedEntityInsertActions {
 			throw new IllegalArgumentException( "EntityEntry did not have status MANAGED or READ_ONLY: " + entityEntry );
 		}
 
-		final boolean traceEnabled = ACTION_LOGGER.isTraceEnabled();
+		final boolean traceEnabled = LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER.isTraceEnabled();
 		// Find out if there are any unresolved insertions that are waiting for the
 		// specified entity to be resolved.
 		final var dependentActions = dependentActionsByTransientEntity.remove( managedEntity );
 		if ( dependentActions == null ) {
 			if ( traceEnabled ) {
-				ACTION_LOGGER.noUnresolvedEntityInsertsThatDependedOn(
+				LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER.noDependentUnresolvedInserts(
 						infoString( entityEntry.getEntityName(), entityEntry.getId() )
 				);
 			}
@@ -274,14 +275,14 @@ public class UnresolvedEntityInsertActions {
 		else {
 			final Set<AbstractEntityInsertAction> resolvedActions = new IdentitySet<>();
 			if ( traceEnabled  ) {
-				ACTION_LOGGER.unresolvedInsertsBeforeResolving(
+				LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER.unresolvedInsertsBeforeDependencyResolution(
 						infoString( entityEntry.getEntityName(), entityEntry.getId() ),
 						toString()
 				);
 			}
 			for ( var dependentAction : dependentActions ) {
 				if ( traceEnabled ) {
-					ACTION_LOGGER.resolvingInsertDependencyOn(
+					LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER.resolvingInsertDependency(
 							infoString( dependentAction.getEntityName(), dependentAction.getId() ),
 							infoString( entityEntry.getEntityName(), entityEntry.getId() )
 					);
@@ -290,7 +291,7 @@ public class UnresolvedEntityInsertActions {
 				dependencies.resolveNonNullableTransientEntity( managedEntity );
 				if ( dependencies.isEmpty() ) {
 					if ( traceEnabled ) {
-						ACTION_LOGGER.resolvingInsertOnlyDependedOn(
+						LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER.finalInsertDependencyResolved(
 								dependentAction,
 								infoString( entityEntry.getEntityName(), entityEntry.getId() )
 						);
@@ -301,7 +302,7 @@ public class UnresolvedEntityInsertActions {
 				}
 			}
 			if ( traceEnabled  ) {
-				ACTION_LOGGER.unresolvedInsertsAfterResolving(
+				LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER.unresolvedInsertsAfterDependencyResolution(
 						infoString( entityEntry.getEntityName(), entityEntry.getId() ),
 						toString()
 				);
@@ -342,7 +343,7 @@ public class UnresolvedEntityInsertActions {
 	 */
 	public void serialize(@Nonnull ObjectOutputStream oos) throws IOException {
 		final int queueSize = dependenciesByAction.size();
-		ACTION_LOGGER.serializingUnresolvedInsertEntries(queueSize);
+		ACTION_QUEUE_LOGGER.serializingUnresolvedInsertEntries(queueSize);
 		oos.writeInt( queueSize );
 		for ( AbstractEntityInsertAction unresolvedAction : dependenciesByAction.keySet() ) {
 			oos.writeObject( unresolvedAction );
@@ -368,7 +369,7 @@ public class UnresolvedEntityInsertActions {
 		final var rtn = new UnresolvedEntityInsertActions();
 
 		final int queueSize = ois.readInt();
-		ACTION_LOGGER.deserializingUnresolvedInsertEntries(queueSize);
+		ACTION_QUEUE_LOGGER.deserializingUnresolvedInsertEntries(queueSize);
 		for ( int i = 0; i < queueSize; i++ ) {
 			final var unresolvedAction = (AbstractEntityInsertAction) ois.readObject();
 			unresolvedAction.afterDeserialize( session );

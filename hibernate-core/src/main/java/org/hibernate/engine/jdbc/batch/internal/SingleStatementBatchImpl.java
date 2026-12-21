@@ -26,8 +26,8 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.sql.spi.mutation.jdbc.PreparableMutationOperation;
 
 import static java.util.Objects.requireNonNull;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging.JDBC_BATCH_LOGGER;
+import static org.hibernate.sql.model.internal.MutationLogging.MUTATION_LOGGER;
 
 /**
  * Batch implementation for a single JDBC statement shape.
@@ -98,7 +98,7 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 		}
 
 		try {
-			MODEL_MUTATION_LOGGER.addBatchForTable(
+			MUTATION_LOGGER.addingTableMutationToBatch(
 					operation.getTableDetails().getTableName(),
 					currentBatchPosition + 1
 			);

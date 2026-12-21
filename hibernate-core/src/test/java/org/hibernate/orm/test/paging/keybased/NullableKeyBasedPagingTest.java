@@ -165,6 +165,25 @@ class NullableKeyBasedPagingTest {
 		} );
 	}
 
+	@Test
+	@SessionFactory
+	void testIgnoringCaseAcrossNullableKeys(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final String[] titles = { "a", "A", "B", null, null };
+			for ( int i = 0; i < titles.length; i++ ) {
+				final var book = new Book();
+				book.id = (long) i + 1;
+				book.title = titles[i];
+				session.persist( book );
+			}
+		} );
+		scope.inSession( session -> assertTraversal(
+				session.createSelectionQuery( "from Book", Book.class ),
+				List.of( Order.asc( Book.class, "title" ).ignoringCase().withNullsLast(), Order.asc( Book.class, "id" ) ),
+				List.of( 1L, 2L, 3L, 4L, 5L )
+		) );
+	}
+
 	private static void persistBooks(SessionFactoryScope scope, Integer... pages) {
 		scope.inTransaction( session -> {
 			for ( int i = 0; i < pages.length; i++ ) {
@@ -199,5 +218,6 @@ class NullableKeyBasedPagingTest {
 		@Id
 		Long id;
 		Integer pages;
+		String title;
 	}
 }

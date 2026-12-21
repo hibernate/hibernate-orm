@@ -179,6 +179,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import static jakarta.persistence.ConstraintMode.PROVIDER_DEFAULT;
 import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
 import static java.util.Collections.emptyList;
@@ -864,7 +865,12 @@ public class XmlAnnotationHelper {
 					xmlDocumentContext
 			) );
 		}
-
+		else if ( CollectionHelper.isNotEmpty( joinColumns ) ) {
+			// An omitted override must follow the configured default, not force a constraint.
+			final var foreignKey = ForeignKeyProcessing.createNestedForeignKeyAnnotation( null, xmlDocumentContext );
+			foreignKey.value( PROVIDER_DEFAULT );
+			overrideUsage.foreignKey( foreignKey );
+		}
 	}
 
 	public static void applyConvert(

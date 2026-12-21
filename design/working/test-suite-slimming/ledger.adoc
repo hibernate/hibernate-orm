@@ -886,3 +886,77 @@ created instead of bringing the delay back.
   job runs, so about 30 clean runs are needed before a fix can be told from luck.
 * Open: whether applications using `create-drop` on Oracle can hit the same
   failure now that HHH-21493 removed the delay.
+
+== CI results: pause after schema creation (run 50398660196, head `9df51d3b8ad`)
+
+Read 2026-12-18 23:23Z; `spanner`, `spannerpgsql` and the JDK 17 jobs still queued.
+
+* All seven Oracle jobs passed, including Oracle 21c. One clean run does not show
+  that the pause prevents the ORA-00942 failure.
+* `sybase` failed on the same two tests as the previous run
+  (`softdelete.ValidationTests` `testCustomSql`, `testLazyToOne`, JZ00L "Login
+  failed"). The same two tests fail the `sybase` job of run 50323335924 on `main`,
+  so the failure is not from this branch.
+* Job minutes, previous run -> this run: Oracle 19c 26 -> 27, 21c 23 -> 29,
+  26ai 25 -> 28, 19c Autonomous 37 -> 39, 26ai Autonomous 35 -> 36, RAC 45 -> 47,
+  db2 32 -> 35, mysql 22 -> 23, h2 15 -> 15.
+* `oracle` 27 -> 44 and `mssql` 23 -> 34. Both ran on GitHub-hosted runners and
+  every class in them was slower by about half (`ASTParserLoadingTest` on
+  `oracle` 20.7s -> 30.9s; classes over 20s on `oracle` 22 -> 45). The pause does
+  not run on SQL Server, so it does not explain `mssql`; the cause of the
+  slowdown in these two jobs is not established beyond "the whole job ran slower".
+* Follow-up on `oracle` and `mssql` in that run: all the extra time is in the
+  "Run build script" step (oracle 1513s -> 2504s, mssql 1310s -> 1917s). Test
+  throughput is lower for the whole step, in every module (`hibernate-envers`
+  133s -> 252s on oracle, 103s -> 155s on mssql). Same 21 test worker processes,
+  same `ubuntu-latest` label and image in both runs. Database start is 6-16s
+  longer. Nothing in the logs identifies the runner hardware, so "slower or
+  busier runner" is the remaining explanation, not a demonstrated one.
+
+== Skip `TemporalEntityTest` on Oracle 21 and older (local, uncommitted)
+
+Decision (Steve, 2026-12-21): the ORA-00942 failure may be specific to older
+Oracle versions, with a fix in recent ones but possibly not 21c. Skip with
+`@SkipForDialect` on Oracle 21 and earlier.
+
+* `org.hibernate.temporal.TemporalEntityTest` (the class that failed on 21c) has
+  `@SkipForDialect(dialectClass = OracleDialect.class, majorVersion = 21,
+  versionMatchMode = SAME_OR_OLDER)` at class level.
+* Applied to that one class only. Other temporal tests are not skipped.
+* Verified locally on Oracle Free 23.26: the class still runs, 4 tests, 0 skipped,
+  0 failed. That it is skipped on 19c and 21c can only be seen on CI.
+* The pause after schema creation (`SchemaCreationPause`) is still in place.
+* Update (Steve, 2026-12-21): remove the pause; the skip replaces it.
+  `SchemaCreationPause` and its two calls are removed in the working tree
+  (reverses commit `46cf9c3d243`, which is still on the pushed branch).
+
+== `@RetryOnFailure` replaces the skip (local, uncommitted)
+
+Decision (Steve, 2026-12-21): retry on declared conditions instead of skipping;
+implement without a proposal.
+
+* New in `hibernate-testing`: `RetryOnFailure`, `RetryOnFailureGroup`,
+  `RetryOnFailureExtension` (`org.hibernate.testing.orm.junit`). Conditions:
+  dialect, version and match mode; SQL error codes, exception types, message
+  pattern (at least one required). Limits: `maxRetries` (default 1),
+  `delayMillis`. Covers test methods, test-template methods, `@BeforeAll` and
+  `@BeforeEach`. Only the failed method is re-invoked, reflectively.
+* `TemporalEntityTest`: the `@SkipForDialect` for Oracle is replaced by
+  `@RetryOnFailure` for Oracle 21 and older, error code 942, 500ms delay, one retry.
+* Verified: `RetryOnFailureTest` (9 tests, run through the JUnit launcher) passes
+  on H2; `TemporalEntityTest` passes on Oracle Free 23.26 (4 tests, where the
+  retry does not apply); `formatChecks` passes.
+* Not verified: a retry of the real ORA-00942 on Oracle 19c/21c.
+* Limit: the retry warning goes to the test's standard output, which is in the
+  XML test results but not in the CI console log, so retries cannot be counted
+  from job logs as they are.
+* Reworked (Steve, 2026-12-21): the annotation takes a condition class instead
+  of inline attributes: `@RetryOnFailure(condition = OracleTableUnavailable.class,
+  reason = ..., delayMillis = 500)`. `RetryCondition` is the contract
+  (`shouldRetry(Throwable, Dialect)`); `OracleTableUnavailable` matches error
+  code 942 on Oracle before version 22. `maxRetries` and `delayMillis` stay on
+  the annotation. The dialect, version, error-code, exception-type and
+  message-pattern attributes listed above no longer exist.
+* Re-verified after the rework: `RetryOnFailureTest` (7 tests, including the
+  Oracle condition against Oracle 19, 21, 23 and H2 dialect objects) passes on
+  H2; `TemporalEntityTest` passes on Oracle Free 23.26; `formatChecks` passes.

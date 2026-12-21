@@ -113,7 +113,7 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 		assert entityDescriptor.getNaturalIdMapping() != null;
 		assert isValidValue( naturalId, entityDescriptor );
 		if ( NATURAL_ID_LOGGER.isTraceEnabled() ) {
-			NATURAL_ID_LOGGER.locallyCachingNaturalIdResolution(
+			NATURAL_ID_LOGGER.cachingNaturalIdResolutionLocally(
 					entityDescriptor.getEntityName(),
 					naturalId instanceof Object[] array ? Arrays.toString( array ) : naturalId,
 					id
@@ -612,7 +612,7 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 			if ( identifier != null ) {
 				// Found in session cache
 				if ( NATURAL_ID_LOGGER.isTraceEnabled() ) {
-					NATURAL_ID_LOGGER.resolvedNaturalIdInSessionCache( naturalId, identifier,
+					NATURAL_ID_LOGGER.naturalIdResolvedInSessionCache( naturalId, identifier,
 							entityDescriptor.getEntityName() );
 				}
 				return identifier;
@@ -645,7 +645,7 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 				}
 				if ( NATURAL_ID_LOGGER.isTraceEnabled() ) {
 					// protected to avoid Arrays.toString call unless needed
-					NATURAL_ID_LOGGER.foundNaturalIdInSecondLevelCache( naturalId, id,
+					NATURAL_ID_LOGGER.naturalIdResolvedInSecondLevelCache( naturalId, id,
 							persister.getRootEntityName() );
 				}
 				storeInResolutionCache( resolutionCache, persister, id, cachedNaturalId );

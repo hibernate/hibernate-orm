@@ -9,7 +9,6 @@ import java.util.Locale;
 
 import org.hibernate.HibernateException;
 import org.hibernate.Internal;
-import org.hibernate.boot.registry.classloading.spi.ClassLoadingException;
 import org.hibernate.cache.CacheException;
 import org.hibernate.cascade.spi.CascadingAction;
 import org.hibernate.engine.spi.CollectionEntry;
@@ -45,48 +44,14 @@ public interface CoreMessageLogger extends BasicLogger {
 
 	CoreMessageLogger CORE_LOGGER = Logger.getMessageLogger( MethodHandles.lookup(), CoreMessageLogger.class, NAME, Locale.ROOT );
 
-	@LogMessage(level = WARN)
-	@Message(value = "Composite id class does not override equals(): %s", id = 38)
-	void compositeIdClassDoesNotOverrideEquals(String name);
-
-	@LogMessage(level = WARN)
-	@Message(value = "Composite id class does not override hashCode(): %s", id = 39)
-	void compositeIdClassDoesNotOverrideHashCode(String name);
-
-	@LogMessage(level = WARN)
-	@Message(value = "Ignoring bag join fetch [%s] due to prior collection join fetch", id = 51)
-	void containsJoinFetchedCollection(String role);
-
-	@LogMessage(level = WARN)
-	@Message(value = "Entity [%s] is abstract-class/interface explicitly mapped as non-abstract; be sure to supply entity-names",
-			id = 84)
-	void entityMappedAsNonAbstract(String name);
-
 	@LogMessage(level = INFO)
 	@Message(value = "Sub-resolver threw unexpected exception, continuing to next: %s", id = 89)
 	void exceptionInSubResolver(String message);
 
 	@LogMessage(level = ERROR)
-	@Message(value = "Expected type: %s, actual value: %s", id = 91)
-	void expectedType(String name,
-			String string);
-
-	@LogMessage(level = ERROR)
 	@Message(value = "an assertion failure occurred" + " (this may indicate a bug in Hibernate, but is more likely due"
 			+ " to unsafe use of the session): %s", id = 99)
 	void failed(Throwable throwable);
-
-	@LogMessage(level = ERROR)
-	@Message(value = "IllegalArgumentException in class: %s, getter method of property: %s", id = 122)
-	void illegalPropertyGetterArgument(String name, String propertyName);
-
-	@LogMessage(level = ERROR)
-	@Message(value = "IllegalArgumentException in class: %s, setter method of property: %s", id = 123)
-	void illegalPropertySetterArgument(String name, String propertyName);
-
-	@LogMessage(level = INFO)
-	@Message(value = "java.sql.Types mapped the same code [%s] multiple times; was [%s]; now [%s]", id = 141)
-	void JavaSqlTypesMappedSameCodeMultipleTimes(int code, String old, String name);
 
 	@LogMessage(level = DEBUG)
 	@Message(value = "Lazy property fetching available for: %s", id = 157)
@@ -101,11 +66,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@LogMessage(level = WARN)
 	@Message(value = "Narrowing proxy to %s - this operation breaks ==", id = 179)
 	void narrowingProxy(Class<?> concreteProxyClass);
-
-	@LogMessage(level = INFO)
-	@Message(value = "No default (no-argument) constructor for class [%s] (class must be instantiated by Interceptor)",
-			id = 182)
-	void noDefaultConstructor(String name);
 
 	@LogMessage(level = WARN)
 	@Message(
@@ -132,10 +92,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@LogMessage(level = INFO)
 	@Message(value = "Transactions: %s", id = 266)
 	void transactions(long transactionCount);
-
-	@LogMessage(level = WARN)
-	@Message(value = "Type [%s] defined no registration keys; ignoring", id = 269)
-	void typeDefinedNoRegistrationKeys(Object type);
 
 	@LogMessage(level = WARN)
 	@Message(value = "Error accessing type info result set: %s", id = 273)
@@ -188,10 +144,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@LogMessage(level = WARN)
 	@Message(value = "Unable to release type info result set", id = 357)
 	void unableToReleaseTypeInfoResultSet();
-
-	@LogMessage(level = WARN)
-	@Message(value = "Unable to erase previously added bag join fetch", id = 358)
-	void unableToRemoveBagJoinFetch();
 
 	@LogMessage(level = WARN)
 	@Message(value = "Unable to retrieve type info result set: %s", id = 362)
@@ -275,10 +227,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	void multiTableInsertNotAvailable(String entityName);
 
 	@LogMessage(level = WARN)
-	@Message(value = "Association with '@Fetch(JOIN)' and 'fetch=FetchType.LAZY' found. This is interpreted as lazy: %s", id = 510)
-	void fetchModeJoinWithLazyWarning(String role);
-
-	@LogMessage(level = WARN)
 	@Message(
 			value = """
 					The %2$s version for [%s] is no longer supported, hence certain features may not work properly.\
@@ -290,31 +238,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@Message(value = "Unable to create the ReflectionOptimizer for [%s]: %s",
 			id = 513)
 	void unableToGenerateReflectionOptimizer(String className, String cause);
-
-	@LogMessage(level = DEBUG)
-	@Message(
-			id = 517,
-			value = "Encountered a MappedSuperclass [%s] not used in any entity hierarchy"
-	)
-	void unusedMappedSuperclass(String name);
-
-	@LogMessage(level = WARN)
-	@Message(
-			id = 519,
-			value = "Invalid JSON column type [%s], was expecting [%s]; for efficiency schema should be migrate to JSON DDL type"
-	)
-	void invalidJSONColumnType(String actual, String expected);
-
-	@LogMessage(level = ERROR)
-	@Message(
-			id = 5001,
-			value = "Illegal argument on static metamodel field injection: %s#%s; expected type: %s; encountered type: %s"
-	)
-	void illegalArgumentOnStaticMetamodelFieldInjection(
-			String name,
-			String name2,
-			String name3,
-			String name4);
 
 	@LogMessage(level = WARN)
 	@Message(
@@ -430,10 +353,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	void extractedGeneratedValues(String info, String results);
 
 	@LogMessage(level = WARN)
-	@Message( id = 6062, value = "Could not resolve type name [%s] as Java type" )
-	void couldNotResolveTypeName(String typeName, @Cause ClassLoadingException exception);
-
-	@LogMessage(level = WARN)
 	@Message( id = 6064, value = "Unable to close temp session" )
 	void unableToCLoseTempSession();
 
@@ -456,24 +375,12 @@ public interface CoreMessageLogger extends BasicLogger {
 	void resolvingUniqueKeyToIdentifier(Object key, String entityName);
 
 	@LogMessage(level = TRACE)
-	@Message( id = 6569, value = "Reading entity version: %s" )
-	void readingEntityVersion(String info);
-
-	@LogMessage(level = TRACE)
 	@Message( id = 6570, value = "Fetching entity: %s" )
 	void fetchingEntity(String info);
 
 	@LogMessage(level = TRACE)
 	@Message( id = 6571, value = "%s is dirty" )
 	void propertyIsDirty(String qualifiedProperty);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6572, value = "Forcing version increment [%s]" )
-	void forcingVersionIncrement(String info);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6573, value = "Getting current natural-id snapshot state for `%s#%s" )
-	void gettingCurrentNaturalIdSnapshot(String entityName, Object id);
 
 	@LogMessage(level = TRACE)
 	@Message( id = 6574, value = "Initializing lazy properties of: %s, field access: %s" )
@@ -535,30 +442,4 @@ public interface CoreMessageLogger extends BasicLogger {
 	@Message(id = 6594, value = "Version unsaved-value [%s]")
 	void versionUnsavedValue(Object value);
 
-	@LogMessage(level = WARN)
-	@Message(id = 6595, value = "The driver/database represented by [%s] is known to not be JDBC 4.2 compliant " +
-			"because it does not implement the required direct JDBC support for Java Time type(s) [%s]. " +
-			"Hibernate will fall back to error-prone conversions to [%s]. " +
-			"Consider filing a bug report with the driver/database developers.")
-	void nonCompliantDirectJavaTimeJdbcAccess(String dialect, String javaTimeTypes, String javaSqlTypes);
-
-	@LogMessage(level = WARN)
-	@Message(id = 6596, value = "The driver/database represented by [%s] is known to not implement direct " +
-			"JDBC support for Java Time type(s) [%s]. Hibernate will %s. " +
-			"Consider filing a feature request for this support with the driver/database developers.")
-	void unsupportedDirectJavaTimeJdbcAccess(String dialect, String javaTimeTypes, String fallback);
-
-	@LogMessage(level = WARN)
-	@Message(
-			id = 6597,
-			value = "Persistent fields %s in %s class '%s' are declared 'final'. "
-					+ "Hibernate uses reflection to set these fields, "
-					+ "which is deprecated starting with JDK 26 "
-					+ "and will be denied in a future JDK version. "
-					+ "To resolve this, enable bytecode enhancement, "
-					+ "which automatically removes the 'final' modifier "
-					+ "from persistent fields, or remove 'final' from these fields. "
-					+ "To suppress this warning, set '%s' to 'ignore'."
-	)
-	void finalPersistentFields(Object fieldNames, String classKind, String className, String settingName);
 }

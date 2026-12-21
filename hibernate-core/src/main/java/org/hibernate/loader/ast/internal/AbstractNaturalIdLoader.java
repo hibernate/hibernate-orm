@@ -216,7 +216,7 @@ public abstract class AbstractNaturalIdLoader<T> implements NaturalIdLoader<T> {
 
 	private @Nullable Object resolveId(@Nullable Object naturalIdValue, @Nonnull SharedSessionContractImplementor session) {
 		if ( NATURAL_ID_LOGGER.isTraceEnabled() ) {
-			NATURAL_ID_LOGGER.retrievingIdForNaturalId(
+			NATURAL_ID_LOGGER.retrievingPrimaryKeyForNaturalId(
 					entityDescriptor.getEntityName(),
 					naturalIdValue instanceof Object[] array
 							? Arrays.toString( array )

@@ -6,8 +6,8 @@ import org.hibernate.id.IdentifierGenerationException;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.persister.entity.EntityPersister;
 
-import static org.hibernate.engine.internal.NaturalIdLogging.NATURAL_ID_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
+import static org.hibernate.engine.internal.NaturalIdLogging.NATURAL_ID_LOGGER;
 
 /**
  * @author Gavin King
@@ -60,7 +60,7 @@ public class NaturalIdHelper {
 				else {
 					// no entry
 					if ( loggerDebugEnabled ) {
-						NATURAL_ID_LOGGER.cachedResolutionMissingInContext(
+						NATURAL_ID_LOGGER.missingEntityEntryForCachedNaturalId(
 								infoString( entityMappingType.getEntityName(), id ) );
 					}
 				}

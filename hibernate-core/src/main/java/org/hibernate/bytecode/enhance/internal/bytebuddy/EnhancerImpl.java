@@ -73,7 +73,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isStatic;
 import static net.bytebuddy.matcher.ElementMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-import static org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging.ENHANCEMENT_LOGGER;
 import static org.hibernate.bytecode.enhance.internal.bytebuddy.FeatureMismatchException.Feature.ASSOCIATION_MANAGEMENT;
 import static org.hibernate.bytecode.enhance.internal.bytebuddy.FeatureMismatchException.Feature.DIRTY_CHECK;
 import static org.hibernate.bytecode.enhance.internal.bytebuddy.PersistentAttributeTransformer.collectPersistentFields;
@@ -95,6 +94,7 @@ import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_GET_N
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_HAS_CHANGED_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_SUSPEND_NAME;
 import static org.hibernate.engine.spi.ExtendedSelfDirtinessTracker.REMOVE_DIRTY_FIELDS_NAME;
+import static org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging.ENHANCEMENT_LOGGER;
 
 public class EnhancerImpl implements Enhancer {
 
@@ -313,17 +313,17 @@ public class EnhancerImpl implements Enhancer {
 			}
 			// Verification succeeded (or not done)
 			// We can simply skip the enhancement
-			ENHANCEMENT_LOGGER.skippingAlreadyAnnotated( managedCtClass.getName() );
+			ENHANCEMENT_LOGGER.skippingEnhancementForManagedImplementor( managedCtClass.getName() );
 			return null;
 		}
 		// can't effectively enhance interfaces
 		else if ( managedCtClass.isInterface() ) {
-			ENHANCEMENT_LOGGER.skippingInterface( managedCtClass.getName() );
+			ENHANCEMENT_LOGGER.skippingEnhancementForInterface( managedCtClass.getName() );
 			return null;
 		}
 		// can't effectively enhance records
 		else if ( managedCtClass.isRecord() ) {
-			ENHANCEMENT_LOGGER.skippingRecord( managedCtClass.getName() );
+			ENHANCEMENT_LOGGER.skippingEnhancementForRecord( managedCtClass.getName() );
 			return null;
 		}
 		else if ( enhancementContext.isEntityClass( managedCtClass ) ) {
@@ -359,11 +359,11 @@ public class EnhancerImpl implements Enhancer {
 			}
 		}
 		else if ( enhancementContext.doExtendedEnhancement() ) {
-			ENHANCEMENT_LOGGER.extendedEnhancement( managedCtClass.getName() );
+			ENHANCEMENT_LOGGER.applyingExtendedEnhancement( managedCtClass.getName() );
 			return createTransformer( managedCtClass ).applyExtended( builderSupplier.get() );
 		}
 		else {
-			ENHANCEMENT_LOGGER.skippingNotEntityOrComposite( managedCtClass.getName() );
+			ENHANCEMENT_LOGGER.skippingEnhancementForNonPersistentClass( managedCtClass.getName() );
 			return null;
 		}
 	}
@@ -820,7 +820,7 @@ public class EnhancerImpl implements Enhancer {
 			String fieldName) {
 		return switch ( strategy ) {
 			case SKIP -> {
-				ENHANCEMENT_LOGGER.propertyAccessorNoFieldSkip(
+				ENHANCEMENT_LOGGER.skippingEnhancementForMissingBackingField(
 						managedCtClass.getName(),
 						fieldName,
 						methodDescription.getName()

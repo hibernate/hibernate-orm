@@ -69,7 +69,7 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.metamodel.Attribute;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.metamodel.internal.MetamodelLogging.METAMODEL_LOGGER;
 
 /**
  * A factory for building {@link Attribute} instances.  Exposes 3 main services for building<ol>
@@ -107,12 +107,11 @@ public class AttributeFactory {
 			Property property,
 			MetadataContext metadataContext) {
 		if ( property.isSynthetic() ) {
-			// hide synthetic/virtual properties (fabricated by Hibernate) from the JPA metamodel.
-			CORE_LOGGER.tracef( "Skipping synthetic property %s(%s)", ownerType.getTypeName(), property.getName() );
+			// hide synthetic/virtual properties (fabricated by Hibernate) from the JPA METAMODEL_LOGGER.tracef( "Skipping synthetic property %s(%s)", ownerType.getTypeName(), property.getName() );
 			return null;
 		}
 
-		CORE_LOGGER.tracef( "Building attribute [%s.%s]", ownerType.getTypeName(), property.getName() );
+		METAMODEL_LOGGER.tracef( "Building attribute [%s.%s]", ownerType.getTypeName(), property.getName() );
 		final var attributeMetadata =
 				determineAttributeMetadata( wrap( ownerType, property ), normalMemberResolver, metadataContext );
 
@@ -185,7 +184,7 @@ public class AttributeFactory {
 	public <X> SingularPersistentAttribute<X, ?> buildIdAttribute(
 			IdentifiableDomainType<X> ownerType,
 			Property property) {
-		CORE_LOGGER.tracef( "Building identifier attribute [%s.%s]", ownerType.getTypeName(), property.getName() );
+		METAMODEL_LOGGER.tracef( "Building identifier attribute [%s.%s]", ownerType.getTypeName(), property.getName() );
 
 		final var attributeMetadata =
 				determineAttributeMetadata( wrap( ownerType, property ), identifierMemberResolver );
@@ -214,7 +213,7 @@ public class AttributeFactory {
 	public <X> SingularAttributeImpl<X, ?> buildVersionAttribute(
 			IdentifiableDomainType<X> ownerType,
 			Property property) {
-		CORE_LOGGER.tracef( "Building version attribute [%s.%s]", ownerType.getTypeName(), property.getName() );
+		METAMODEL_LOGGER.tracef( "Building version attribute [%s.%s]", ownerType.getTypeName(), property.getName() );
 
 		final var attributeMetadata =
 				determineAttributeMetadata( wrap( ownerType, property ), versionMemberResolver );
@@ -527,10 +526,10 @@ public class AttributeFactory {
 		final Property propertyMapping = attributeContext.getPropertyMapping();
 		final String propertyName = propertyMapping.getName();
 
-		CORE_LOGGER.tracef( "Starting attribute metadata determination [%s]", propertyName );
+		METAMODEL_LOGGER.tracef( "Starting attribute metadata determination [%s]", propertyName );
 
 		final var member = memberResolver.resolveMember( attributeContext, context );
-		CORE_LOGGER.tracef( "\tMember: %s", member );
+		METAMODEL_LOGGER.tracef( "\tMember: %s", member );
 		final var appliedAttributeUsage = resolveAppliedAttributeUsage(
 				attributeContext,
 				propertyMapping,
@@ -541,7 +540,7 @@ public class AttributeFactory {
 
 		final var value = propertyMapping.getValue();
 		final var type = value.getType();
-		CORE_LOGGER.tracef( "\tType: %s [%s]", type.getName(), type.getClass().getSimpleName() );
+		METAMODEL_LOGGER.tracef( "\tType: %s [%s]", type.getName(), type.getClass().getSimpleName() );
 
 		if ( type instanceof AnyType ) {
 			return new SingularAttributeMetadataImpl<>(

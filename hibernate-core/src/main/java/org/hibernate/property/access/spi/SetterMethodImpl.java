@@ -9,7 +9,7 @@ import org.hibernate.PropertySetterAccessException;
 
 import jakarta.annotation.Nullable;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.property.access.internal.PropertyAccessLogging.PROPERTY_ACCESS_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -91,8 +91,12 @@ public class SetterMethodImpl implements Setter {
 			}
 			else {
 				final var expectedType = setterMethod.getParameterTypes()[0];
-				CORE_LOGGER.illegalPropertySetterArgument( containerClass.getName(), propertyName );
-				CORE_LOGGER.expectedType( expectedType.getName(), value == null ? null : value.getClass().getName() );
+				PROPERTY_ACCESS_LOGGER.illegalPropertySetterArgument(
+						containerClass.getName(),
+						propertyName,
+						expectedType.getName(),
+						value == null ? null : value.getClass().getName()
+				);
 				throw new PropertySetterAccessException(
 						iae,
 						containerClass,

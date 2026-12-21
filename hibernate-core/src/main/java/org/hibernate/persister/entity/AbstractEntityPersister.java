@@ -325,6 +325,8 @@ import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.spi.NavigablePath.IDENTIFIER_MAPPER_PROPERTY;
 import static org.hibernate.sql.ast.spi.creation.SqlExpressionResolver.createColumnReferenceKey;
 import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
+import static org.hibernate.engine.internal.NaturalIdLogging.NATURAL_ID_LOGGER;
+import static org.hibernate.engine.internal.VersionLogging.VERSION_LOGGER;
 
 /**
  * Basic functionality for persisting an entity via JDBC, using either generated or custom SQL.
@@ -2573,9 +2575,9 @@ public abstract class AbstractEntityPersister
 				generatorForForceIncrement()
 						// TODO: pass in owner entity
 						.generate( session, null, currentVersion, FORCE_INCREMENT );
-		if ( CORE_LOGGER.isTraceEnabled() ) {
+		if ( VERSION_LOGGER.isTraceEnabled() ) {
 			final var versionType = castNonNull( getVersionType() );
-			CORE_LOGGER.forcingVersionIncrement(
+			VERSION_LOGGER.forcingVersionIncrement(
 					"[" + infoString( this, id, factory ) + "; "
 					+ versionType.toLoggableString( currentVersion, factory ) + " -> "
 					+ versionType.toLoggableString( nextVersion, factory ) + "]"
@@ -2619,8 +2621,8 @@ public abstract class AbstractEntityPersister
 	@Override
 	public Object getCurrentVersion(@Nonnull Object id, @Nonnull SharedSessionContractImplementor session) throws HibernateException {
 
-		if ( CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.readingEntityVersion( infoString( this, id, getFactory() ) );
+		if ( VERSION_LOGGER.isTraceEnabled() ) {
+			VERSION_LOGGER.readingEntityVersion( infoString( this, id, getFactory() ) );
 		}
 		final String versionSelectString = getVersionSelectString();
 		try {
@@ -5773,8 +5775,8 @@ public abstract class AbstractEntityPersister
 	@Override
 	public Object getNaturalIdentifierSnapshot(@Nonnull Object id, @Nonnull SharedSessionContractImplementor session) {
 		verifyHasNaturalId();
-		if ( CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.gettingCurrentNaturalIdSnapshot( getEntityName(), id );
+		if ( NATURAL_ID_LOGGER.isTraceEnabled() ) {
+			NATURAL_ID_LOGGER.retrievingCurrentNaturalIdSnapshot( getEntityName(), id );
 		}
 		return getNaturalIdLoader().resolveIdToNaturalId( id, session );
 	}

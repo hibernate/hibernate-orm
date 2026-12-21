@@ -151,10 +151,6 @@ public interface JdbcLogging extends BasicLogger {
 	void currentTimestampRetrievedFromDatabase(Object timestamp, int nanos, long time);
 
 	@LogMessage(level = TRACE)
-	@Message(value = "Sequence value retrieved from database: %s", id = 100032)
-	void sequenceValueRetrievedFromDatabase(Number sequenceValue);
-
-	@LogMessage(level = TRACE)
 	@Message(value = "Notifying resource-local transaction observers after begin", id = 100033)
 	void notifyingResourceLocalObserversAfterBegin();
 

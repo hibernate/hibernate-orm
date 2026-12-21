@@ -13,7 +13,7 @@ import jakarta.persistence.IdClass;
 
 import org.hibernate.annotations.Instantiator;
 import org.hibernate.cfg.MappingSettings;
-import org.hibernate.internal.CoreMessageLogger;
+import org.hibernate.property.access.internal.PropertyAccessLogging;
 
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -31,8 +31,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Jira("https://hibernate.atlassian.net/browse/HHH-20479")
 @MessageKeyInspection(
-		messageKey = "HHH006597",
-		logger = @Logger(loggerName = CoreMessageLogger.NAME)
+		messageKey = "ORM301001",
+		logger = @Logger(loggerName = PropertyAccessLogging.NAME)
 )
 public class FinalFieldCheckTest {
 

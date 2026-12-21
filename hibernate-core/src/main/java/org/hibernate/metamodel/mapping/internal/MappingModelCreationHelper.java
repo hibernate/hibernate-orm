@@ -113,7 +113,7 @@ import jakarta.annotation.Nullable;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.StringHelper.split;
-import static org.hibernate.metamodel.mapping.internal.MappingModelCreationLogging.MAPPING_MODEL_CREATION_MESSAGE_LOGGER;
+import static org.hibernate.metamodel.mapping.internal.RuntimeModelCreationLogging.RUNTIME_MODEL_CREATION_LOGGER;
 import static org.hibernate.metamodel.mapping.internal.FetchOptionsHelper.determineFetchTiming;
 import static org.hibernate.sql.ast.spi.creation.SqlExpressionResolver.createColumnReferenceKey;
 
@@ -225,7 +225,7 @@ public class MappingModelCreationHelper {
 		boolean lazy = bootProperty.isLazy();
 		if ( declaringType instanceof EmbeddableMappingType embeddableMappingType ) {
 			if ( lazy) {
-				MAPPING_MODEL_CREATION_MESSAGE_LOGGER.debugf(
+				RUNTIME_MODEL_CREATION_LOGGER.debugf(
 						"Attribute was declared LAZY, but is part of embeddable '%s#%s', LAZY ignored",
 						castNonNull( declaringType.getNavigableRole() ).getFullPath(),
 						bootProperty.getName()
@@ -2189,8 +2189,8 @@ public class MappingModelCreationHelper {
 				|| value instanceof OneToOne && value.isNullable()
 				|| value instanceof ManyToOne manyToOne && value.isNullable() && manyToOne.isIgnoreNotFound() ) {
 			if ( lazy ) {
-				if ( MAPPING_MODEL_CREATION_MESSAGE_LOGGER.isTraceEnabled() ) {
-					MAPPING_MODEL_CREATION_MESSAGE_LOGGER.tracef(
+				if ( RUNTIME_MODEL_CREATION_LOGGER.isTraceEnabled() ) {
+					RUNTIME_MODEL_CREATION_LOGGER.tracef(
 							"Forcing FetchTiming.IMMEDIATE for to-one association: %s.%s",
 							declaringType.getNavigableRole(),
 							bootProperty.getName()

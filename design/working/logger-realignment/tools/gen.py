@@ -140,6 +140,8 @@ def main():
 		])
 		if info['pkg'] == 'org.hibernate.internal.log':
 			imports -= set(['org.hibernate.internal.log.MessageIdBlock', 'org.hibernate.internal.log.SubSystemLogging'])
+		# imports the former declaration can no longer supply once it has been removed
+		imports |= set(info.get('imports', ()))
 		static_imports = set()
 		body = []
 		for e in events:
@@ -186,6 +188,8 @@ def main():
 
 		annotations = []
 		lines = []
+		if holder and info.get('const'):
+			imports.add('org.jboss.logging.Logger')
 		if not holder:
 			imports |= set([
 				'java.lang.invoke.MethodHandles', 'java.util.Locale',
@@ -218,7 +222,11 @@ def main():
 		lines.append('/// %s\n///\n/// @since 9.0\n///\n/// @author Steve Ebersole' % doc)
 		lines.append('\n'.join(annotations))
 		if holder:
-			lines[-1] += '\npublic interface %s {\n\tString NAME = SubSystemLogging.BASE + ".%s";\n}\n' % (info['type'], cat)
+			plain = ''
+			if info.get('const'):
+				# a grouping node with plain calls declares a plain logger for them
+				plain = '\n\tLogger %s = Logger.getLogger( NAME );\n' % info['const']
+			lines[-1] += '\npublic interface %s {\n\tString NAME = SubSystemLogging.BASE + ".%s";\n%s}\n' % (info['type'], cat, plain)
 		else:
 			decl = 'public interface %s extends BasicLogger {\n' % info['type']
 			decl += '\tString NAME = SubSystemLogging.BASE + ".%s";\n\n' % cat

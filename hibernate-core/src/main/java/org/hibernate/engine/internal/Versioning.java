@@ -10,6 +10,7 @@ import org.hibernate.type.descriptor.java.VersionJavaType;
 
 import static org.hibernate.generator.EventType.INSERT;
 import static org.hibernate.generator.EventType.UPDATE;
+import static org.hibernate.engine.internal.VersionLogging.VERSION_LOGGER;
 
 /**
  * Utilities for dealing with optimistic locking values.
@@ -41,7 +42,7 @@ public final class Versioning {
 				versionMapping.getScale(),
 				(WrapperOptions) session
 		);
-		VersionLogger.INSTANCE.seed( seed );
+		VERSION_LOGGER.versionSeeded( seed );
 		return seed;
 	}
 
@@ -70,7 +71,7 @@ public final class Versioning {
 			return true;
 		}
 		else {
-			VersionLogger.INSTANCE.initial( initialVersion );
+			VERSION_LOGGER.usingInitialVersion( initialVersion );
 			return false;
 		}
 	}
@@ -133,7 +134,7 @@ public final class Versioning {
 				versionMapping.getScale(),
 				session
 		);
-		VersionLogger.INSTANCE.incrementing( version, next );
+		VERSION_LOGGER.versionIncremented( version, next );
 		return next;
 	}
 

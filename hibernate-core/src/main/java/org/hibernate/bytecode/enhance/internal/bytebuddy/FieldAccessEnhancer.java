@@ -89,7 +89,7 @@ final class FieldAccessEnhancer implements AsmVisitorWrapper.ForDeclaredMethods.
 							&& !( opcode == Opcodes.PUTFIELD && field.getFieldDescription().isFinal() )
 							&& eligibleField.isEligible( declaredOwnerType, field, opcode ) ) {
 
-						ENHANCEMENT_LOGGER.extendedTransformingFieldAccess(
+						ENHANCEMENT_LOGGER.transformingFieldAccess(
 								declaredOwnerType.getName(),
 								field.getName(),
 								instrumentedType.getName(),

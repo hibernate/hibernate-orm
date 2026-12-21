@@ -46,6 +46,7 @@ import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.getMethod;
 import static org.hibernate.metamodel.internal.PropertyAccessHelper.accessContainer;
 import static org.hibernate.metamodel.internal.PropertyAccessHelper.propertyAccessStrategy;
+import static org.hibernate.property.access.internal.PropertyAccessLogging.PROPERTY_ACCESS_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -232,7 +233,7 @@ public class EntityRepresentationStrategyPojoStandard implements EntityRepresent
 					finalFields, mappedJtd.getTypeName()
 			) );
 		}
-		CORE_LOGGER.finalPersistentFields(
+		PROPERTY_ACCESS_LOGGER.finalPersistentFields(
 				finalFields, "entity", mappedJtd.getTypeName(),
 				MappingSettings.FINAL_PERSISTENT_FIELDS
 		);

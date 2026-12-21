@@ -26,11 +26,11 @@ import org.hibernate.type.EntityType;
 
 import static org.hibernate.cfg.MappingSettings.ID_DB_STRUCTURE_NAMING_STRATEGY;
 import static org.hibernate.engine.internal.ForeignKeys.getEntityIdentifierIfNotUnsaved;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.log.IncubationLogger.INCUBATION_LOGGER;
 import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getString;
 import static org.hibernate.spi.NavigablePath.IDENTIFIER_MAPPER_PROPERTY;
+import static org.hibernate.id.IdGenerationLogging.ID_GENERATION_LOGGER;
 
 /**
  * Factory and helper methods for {@link IdentifierGenerator} framework.
@@ -89,7 +89,7 @@ public final class IdentifierGeneratorHelper {
 	}
 
 	public static void bindLong(PreparedStatement preparedStatement, int position, long value) throws SQLException {
-		CORE_LOGGER.tracef( "binding parameter [%s] - [%s]", position, value );
+		ID_GENERATION_LOGGER.tracef( "binding parameter [%s] - [%s]", position, value );
 		preparedStatement.setLong( position, value );
 	}
 

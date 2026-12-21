@@ -30,7 +30,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.type.internal.TypeLogging.TYPE_LOGGER;
+
 
 /**
  * Type mapping JSON SQL data type for Oracle database.
@@ -250,7 +251,7 @@ public class OracleOsonJdbcType extends OracleJsonJdbcType {
 							// This may happen if we are fetching data from an existing schema
 							// that uses BLOB for JSON column. In that case we assume bytes are
 							// UTF-8 bytes (i.e not OSON) and we fall back to previous String-based implementation
-							CORE_LOGGER.invalidJSONColumnType( OracleType.BLOB.getName(), OracleType.JSON.getName() );
+							TYPE_LOGGER.invalidJsonColumnType( OracleType.BLOB.getName(), OracleType.JSON.getName() );
 							return fromString( getBytesFromResultSetByIndex( rs, paramIndex ), options );
 						}
 						else {
@@ -275,7 +276,7 @@ public class OracleOsonJdbcType extends OracleJsonJdbcType {
 							// This may happen if we are fetching data from an existing schema
 							// that uses BLOB for JSON column In that case we assume bytes are
 							// UTF-8 bytes (i.e not OSON) and we fall back to previous String-based implementation
-							CORE_LOGGER.invalidJSONColumnType( OracleType.CLOB.getName(), OracleType.JSON.getName() );
+							TYPE_LOGGER.invalidJsonColumnType( OracleType.CLOB.getName(), OracleType.JSON.getName() );
 							return fromString( getBytesFromStatementByIndex( statement, index ), options );
 						}
 						else {
@@ -301,7 +302,7 @@ public class OracleOsonJdbcType extends OracleJsonJdbcType {
 							// This may happen if we are fetching data from an existing schema
 							// that uses BLOB for JSON column In that case we assume bytes are
 							// UTF-8 bytes (i.e not OSON) and we fall back to previous String-based implementation
-							CORE_LOGGER.invalidJSONColumnType( OracleType.CLOB.getName(), OracleType.JSON.getName() );
+							TYPE_LOGGER.invalidJsonColumnType( OracleType.CLOB.getName(), OracleType.JSON.getName() );
 							return fromString( getBytesFromStatementByName( statement, name ), options );
 						}
 						else {

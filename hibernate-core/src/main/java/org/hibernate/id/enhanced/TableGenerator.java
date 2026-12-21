@@ -59,7 +59,6 @@ import static org.hibernate.id.IdentifierGeneratorHelper.getNamingStrategy;
 import static org.hibernate.id.IdentifierGeneratorHelper.normalizeQualifiedName;
 import static org.hibernate.id.enhanced.ResyncHelper.getCurrentTableValue;
 import static org.hibernate.id.enhanced.ResyncHelper.getMaxPrimaryKey;
-import static org.hibernate.id.enhanced.TableGeneratorLogger.TABLE_GENERATOR_LOGGER;
 import static org.hibernate.id.enhanced.OptimizerFactory.determineImplicitOptimizerName;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.internal.util.StringHelper.isNotBlank;
@@ -67,6 +66,7 @@ import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getInt;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getString;
+import static org.hibernate.id.enhanced.TableGeneratorLogging.TABLE_GENERATOR_LOGGER;
 
 /**
  * An enhanced version of table-based id generation.
@@ -476,7 +476,7 @@ public class TableGenerator implements PersistentIdentifierGenerator {
 	protected String determineDefaultSegmentValue(Properties params) {
 		final boolean preferSegmentPerEntity = getBoolean( CONFIG_PREFER_SEGMENT_PER_ENTITY, params );
 		final String defaultToUse = preferSegmentPerEntity ? params.getProperty( TABLE ) : DEF_SEGMENT_VALUE;
-		TABLE_GENERATOR_LOGGER.usingDefaultIdGeneratorSegmentValue(
+		TABLE_GENERATOR_LOGGER.usingDefaultTableGeneratorSegmentValue(
 				qualifiedTableName.render(), segmentColumnName, defaultToUse );
 		return defaultToUse;
 	}
@@ -588,7 +588,7 @@ public class TableGenerator implements PersistentIdentifierGenerator {
 			long updateValue,
 			long value)
 					throws SQLException {
-		TABLE_GENERATOR_LOGGER.updatingCurrentValueForSegment( updateValue, segmentValue );
+		TABLE_GENERATOR_LOGGER.updatingTableGeneratorSegmentValue( updateValue, segmentValue );
 		try ( var resource = prepareStatement( connection, updateQuery, logger, listener, session ) ) {
 			final var statement = resource.statement();
 			bindLong( statement, 1, updateValue );
@@ -608,14 +608,14 @@ public class TableGenerator implements PersistentIdentifierGenerator {
 			SessionEventListenerManager listener,
 			SharedSessionContractImplementor session)
 					throws SQLException {
-		TABLE_GENERATOR_LOGGER.retrievingCurrentValueForSegment( segmentValue );
+		TABLE_GENERATOR_LOGGER.retrievingTableGeneratorSegmentValue( segmentValue );
 		try ( var resource = prepareStatement( connection, selectQuery, logger, listener, session ) ) {
 			final var prepareStatement = resource.statement();
 			prepareStatement.setString( 1, segmentValue );
 			try ( var resultSet = executeQuery( prepareStatement, listener, selectQuery, session ) ) {
 				if ( !resultSet.next() ) {
 					final long initializationValue = storeLastUsedValue ? initialValue - 1 : initialValue;
-					TABLE_GENERATOR_LOGGER.insertingInitialValueForSegment( initializationValue, segmentValue );
+					TABLE_GENERATOR_LOGGER.insertingInitialTableGeneratorSegmentValue( initializationValue, segmentValue );
 					try ( var insertResource = prepareStatement( connection, insertQuery, logger, listener, session ) ) {
 						final var statement = insertResource.statement();
 						statement.setString( 1, segmentValue );

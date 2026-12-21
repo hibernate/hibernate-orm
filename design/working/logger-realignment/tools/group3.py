@@ -1,0 +1,47 @@
+# Configuration of the 3xxxxx group for gen.py.
+GROUP = '3'
+ROOTS = ('model', 'type', 'id', 'versioning', 'bytecode')
+MM = 'org.hibernate.metamodel.internal'
+CATEGORIES = {
+	'model': dict(pkg=MM, type='ModelLogging', const=None,
+		desc='Runtime mapping model and JPA metamodel, covering attribute access and fetch options'),
+	'model.access': dict(pkg='org.hibernate.property.access.internal', type='PropertyAccessLogging', const='PROPERTY_ACCESS_LOGGER',
+		desc='Property access, constructor availability and final persistent fields'),
+	'model.fetch': dict(pkg=MM, type='ModelFetchLogging', const='MODEL_FETCH_LOGGER',
+		desc='Fetch profile conflicts and incompatible fetch options'),
+	'model.metamodel': dict(pkg=MM, type='MetamodelLogging', const='METAMODEL_LOGGER',
+		desc='Building the JPA metamodel for managed types, mapped superclasses and composite identifiers'),
+	'model.metamodel.static': dict(pkg=MM, type='StaticMetamodelLogging', const='STATIC_METAMODEL_LOGGER',
+		desc='Locating and injecting generated static metamodel fields'),
+	'model.runtime': dict(pkg=MM, type='RuntimeModelLogging', const='RUNTIME_MODEL_LOGGER',
+		desc='Composite identifier equality and hash code, and abstract entity mapping'),
+	'type': dict(pkg='org.hibernate.type.internal', type='TypeLogging', const='TYPE_LOGGER',
+		imports=['org.hibernate.boot.registry.classloading.spi.ClassLoadingException'],
+		desc='Type registration and resolution, JSON column types and JDBC support for Java Time types'),
+	'id': dict(pkg='org.hibernate.id', type='IdLogging', const=None,
+		desc='Identifiers, covering identifier generation and natural identifiers'),
+	'id.generation': dict(pkg='org.hibernate.id', type='IdGenerationLogging', const='ID_GENERATION_LOGGER',
+		desc='Identifier generation, covering optimizers and sequence and table generators'),
+	'id.generation.optimizer': dict(pkg='org.hibernate.id.enhanced', type='OptimizerLogging', const='OPTIMIZER_LOGGER',
+		desc='Selection and creation of identifier generator optimizers'),
+	'id.generation.sequence': dict(pkg='org.hibernate.id.enhanced', type='SequenceGeneratorLogging', const='SEQUENCE_GENERATOR_LOGGER',
+		desc='Sequence-style generator decisions, increment size mismatches and sequence reads'),
+	'id.generation.table': dict(pkg='org.hibernate.id.enhanced', type='TableGeneratorLogging', const='TABLE_GENERATOR_LOGGER',
+		imports=['java.sql.SQLException'],
+		desc='Table generator segments and reading, initializing and updating their values'),
+	'id.natural': dict(pkg='org.hibernate.engine.internal', type='NaturalIdLogging', const='NATURAL_ID_LOGGER',
+		desc='Natural identifier snapshots, resolution and cache maintenance'),
+	'versioning': dict(pkg='org.hibernate.engine.internal', type='VersionLogging', const='VERSION_LOGGER',
+		desc='Seeding, reading and incrementing entity versions'),
+	'bytecode': dict(pkg='org.hibernate.bytecode.internal', type='BytecodeLogging', const=None,
+		desc='Bytecode enhancement and attribute interception'),
+	'bytecode.enhancement': dict(pkg='org.hibernate.bytecode.enhance.internal', type='BytecodeEnhancementLogging', const='ENHANCEMENT_LOGGER',
+		desc='Deciding which classes to enhance and how they are enhanced'),
+	'bytecode.enhancement.agent': dict(pkg='org.hibernate.bytecode.enhance.internal.agent', type='EnhancementAgentLogging', const='ENHANCEMENT_AGENT_LOGGER',
+		desc='Enhancement performed by the Hibernate Java agent, including declined and failed classes'),
+	'bytecode.interceptor': dict(pkg='org.hibernate.bytecode.enhance.internal', type='BytecodeInterceptorLogging', const='BYTECODE_INTERCEPTOR_LOGGER',
+		desc='Lazy attribute interception on enhanced entities, including temporary sessions'),
+}
+PARAMS = {
+	('model.access', 'illegalPropertySetterArgument'): [('String className, String propertyName, String expectedType, String actualType', [])],
+}

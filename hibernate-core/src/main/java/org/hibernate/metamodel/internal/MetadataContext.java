@@ -47,9 +47,10 @@ import java.util.function.BiFunction;
 
 import static java.util.Collections.unmodifiableMap;
 import static org.hibernate.internal.util.collections.ArrayHelper.contains;
-import static org.hibernate.metamodel.mapping.internal.MappingModelCreationLogging.MAPPING_MODEL_CREATION_MESSAGE_LOGGER;
 import static org.hibernate.internal.util.collections.CollectionHelper.mapOfSize;
 import static org.hibernate.metamodel.internal.InjectionHelper.injectField;
+import static org.hibernate.metamodel.internal.MetamodelLogging.METAMODEL_LOGGER;
+import static org.hibernate.metamodel.internal.StaticMetamodelLogging.STATIC_METAMODEL_LOGGER;
 
 /**
  * Defines a context for storing information during the building of the {@link MappingMetamodelImpl}.
@@ -321,7 +322,7 @@ public class MetadataContext {
 				injectField( metamodelClass, attribute.getName(), attribute, false );
 			}
 			catch (NoSuchFieldException e) {
-				MAPPING_MODEL_CREATION_MESSAGE_LOGGER.unableToLocateStaticMetamodelField(
+				STATIC_METAMODEL_LOGGER.unableToLocateStaticMetamodelField(
 						metamodelClass.getName(),
 						attribute.getName()
 				);
@@ -440,7 +441,7 @@ public class MetadataContext {
 	}
 
 	public void wrapUp() {
-		MAPPING_MODEL_CREATION_MESSAGE_LOGGER.wrappingUpMetadataContext();
+		METAMODEL_LOGGER.wrappingUpMetadataContext();
 
 		final boolean staticMetamodelScanEnabled = isStaticMetamodelPopulationEnabled();
 		final Set<String> processedMetamodelClasses = new HashSet<>();
@@ -453,8 +454,8 @@ public class MetadataContext {
 		//we need to process types from superclasses to subclasses
 		for ( Object mapping : orderedMappings ) {
 			if ( mapping instanceof PersistentClass persistentClass ) {
-				if ( MAPPING_MODEL_CREATION_MESSAGE_LOGGER.isTraceEnabled() ) {
-					MAPPING_MODEL_CREATION_MESSAGE_LOGGER.startingEntity(
+				if ( METAMODEL_LOGGER.isTraceEnabled() ) {
+					METAMODEL_LOGGER.processingEntity(
 							persistentClass.getEntityName() );
 				}
 				try {
@@ -489,15 +490,15 @@ public class MetadataContext {
 					}
 				}
 				finally {
-					if ( MAPPING_MODEL_CREATION_MESSAGE_LOGGER.isTraceEnabled() ) {
-						MAPPING_MODEL_CREATION_MESSAGE_LOGGER.completedEntity(
+					if ( METAMODEL_LOGGER.isTraceEnabled() ) {
+						METAMODEL_LOGGER.entityProcessed(
 								persistentClass.getEntityName() );
 					}
 				}
 			}
 			else if ( mapping instanceof MappedSuperclass mappedSuperclass ) {
-				if ( MAPPING_MODEL_CREATION_MESSAGE_LOGGER.isTraceEnabled() ) {
-					MAPPING_MODEL_CREATION_MESSAGE_LOGGER.startingMappedSuperclass(
+				if ( METAMODEL_LOGGER.isTraceEnabled() ) {
+					METAMODEL_LOGGER.processingMappedSuperclass(
 							mappedSuperclass.getMappedClass().getName() );
 				}
 				try {
@@ -526,8 +527,8 @@ public class MetadataContext {
 					}
 				}
 				finally {
-					if ( MAPPING_MODEL_CREATION_MESSAGE_LOGGER.isTraceEnabled() ) {
-						MAPPING_MODEL_CREATION_MESSAGE_LOGGER.completedMappedSuperclass(
+					if ( METAMODEL_LOGGER.isTraceEnabled() ) {
+						METAMODEL_LOGGER.mappedSuperclassProcessed(
 								mappedSuperclass.getMappedClass().getName() );
 					}
 				}
@@ -983,8 +984,8 @@ public class MetadataContext {
 	private <X> Set<SingularPersistentAttribute<? super X, ?>> buildIdClassAttributes(
 			IdentifiableDomainType<X> ownerType,
 			List<Property> properties) {
-		if ( MAPPING_MODEL_CREATION_MESSAGE_LOGGER.isTraceEnabled() ) {
-			MAPPING_MODEL_CREATION_MESSAGE_LOGGER.buildingOldSchoolCompositeIdentifier(
+		if ( METAMODEL_LOGGER.isTraceEnabled() ) {
+			METAMODEL_LOGGER.buildingIdClassAttributes(
 					ownerType.getJavaType().getName() );
 		}
 		final Set<SingularPersistentAttribute<? super X, ?>> attributes = new HashSet<>();
@@ -1085,7 +1086,7 @@ public class MetadataContext {
 			injectField( metamodelClass, name, attribute, true );
 		}
 		catch (NoSuchFieldException e) {
-			MAPPING_MODEL_CREATION_MESSAGE_LOGGER.unableToLocateStaticMetamodelField( metamodelClass.getName(), name );
+			STATIC_METAMODEL_LOGGER.unableToLocateStaticMetamodelField( metamodelClass.getName(), name );
 		}
 	}
 

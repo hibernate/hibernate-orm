@@ -10,6 +10,7 @@ import org.hibernate.bytecode.enhance.spi.EnhancementInfo;
 
 import static org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging.ENHANCEMENT_LOGGER;
 
+
 /// Verifies that an enhanced class was enhanced by the version of Hibernate in use.
 ///
 /// The one comparison is shared by the enhancer, which applies it to classes it

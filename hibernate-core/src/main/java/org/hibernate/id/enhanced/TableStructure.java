@@ -39,7 +39,7 @@ import static org.hibernate.id.IdentifierGeneratorHelper.bindLong;
 import static org.hibernate.id.IdentifierGeneratorHelper.extractLong;
 import static org.hibernate.id.enhanced.ResyncHelper.getCurrentTableValue;
 import static org.hibernate.id.enhanced.ResyncHelper.getMaxPrimaryKey;
-import static org.hibernate.id.enhanced.TableGeneratorLogger.TABLE_GENERATOR_LOGGER;
+import static org.hibernate.id.enhanced.TableGeneratorLogging.TABLE_GENERATOR_LOGGER;
 
 /**
  * Describes a table used to mimic sequence behavior

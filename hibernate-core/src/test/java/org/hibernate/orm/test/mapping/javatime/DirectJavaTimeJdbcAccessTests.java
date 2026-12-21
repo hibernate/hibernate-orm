@@ -10,7 +10,7 @@ import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
-import org.hibernate.internal.CoreMessageLogger;
+import org.hibernate.type.internal.TypeLogging;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.type.SqlTypes;
@@ -37,8 +37,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 ///
 /// @author Steve Ebersole
 @MessageKeyInspection(
-		messageKey = "HHH006595",
-		logger = @Logger(loggerName = CoreMessageLogger.NAME)
+		messageKey = "ORM310004",
+		logger = @Logger(loggerName = TypeLogging.NAME)
 )
 class DirectJavaTimeJdbcAccessTests {
 	@Test

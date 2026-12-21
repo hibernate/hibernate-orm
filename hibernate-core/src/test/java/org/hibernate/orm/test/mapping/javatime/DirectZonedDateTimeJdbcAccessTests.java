@@ -12,7 +12,7 @@ import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
-import org.hibernate.internal.CoreMessageLogger;
+import org.hibernate.type.internal.TypeLogging;
 
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Logger;
@@ -32,8 +32,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 ///
 /// @author Steve Ebersole
 @MessageKeyInspection(
-		messageKey = "HHH006596",
-		logger = @Logger(loggerName = CoreMessageLogger.NAME)
+		messageKey = "ORM310005",
+		logger = @Logger(loggerName = TypeLogging.NAME)
 )
 class DirectZonedDateTimeJdbcAccessTests {
 	@Test

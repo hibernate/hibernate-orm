@@ -86,11 +86,11 @@ import jakarta.persistence.TemporalType;
 
 import static org.hibernate.cfg.MappingSettings.JAVA_TIME_USE_DIRECT_JDBC_DEFAULT;
 import static org.hibernate.id.uuid.LocalObjectUuidHelper.generateLocalObjectUuid;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getExplicitPreferredSqlTypeCodeForInstant;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.type.PrimitiveWrappers.canonicalize;
 import static org.hibernate.query.sqm.internal.TypecheckUtil.isNumberArray;
+import static org.hibernate.type.internal.TypeLogging.TYPE_LOGGER;
 
 /**
  * Each instance defines a set of {@linkplain Type types} available in a given
@@ -206,23 +206,23 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 
 		final String dialect = getCurrentBaseSqlTypeIndicators().getDialect().getClass().getName();
 		if ( fallbackKey == LocalDate.class ) {
-			CORE_LOGGER.nonCompliantDirectJavaTimeJdbcAccess( dialect, "LocalDate", "java.sql.Date" );
+			TYPE_LOGGER.nonCompliantDirectJavaTimeJdbcAccess( dialect, "LocalDate", "java.sql.Date" );
 		}
 		else if ( fallbackKey == LocalTime.class ) {
-			CORE_LOGGER.nonCompliantDirectJavaTimeJdbcAccess( dialect, "LocalTime", "java.sql.Time" );
+			TYPE_LOGGER.nonCompliantDirectJavaTimeJdbcAccess( dialect, "LocalTime", "java.sql.Time" );
 		}
 		else if ( fallbackKey == LocalDateTime.class ) {
-			CORE_LOGGER.nonCompliantDirectJavaTimeJdbcAccess( dialect, "LocalDateTime", "java.sql.Timestamp" );
+			TYPE_LOGGER.nonCompliantDirectJavaTimeJdbcAccess( dialect, "LocalDateTime", "java.sql.Timestamp" );
 		}
 		else if ( fallbackKey == OffsetDateTime.class ) {
-			CORE_LOGGER.nonCompliantDirectJavaTimeJdbcAccess(
+			TYPE_LOGGER.nonCompliantDirectJavaTimeJdbcAccess(
 					dialect,
 					"OffsetTime/OffsetDateTime",
 					"java.sql.Time/java.sql.Timestamp"
 			);
 		}
 		else if ( fallbackKey == ZonedDateTime.class ) {
-			CORE_LOGGER.unsupportedDirectJavaTimeJdbcAccess(
+			TYPE_LOGGER.unsupportedDirectJavaTimeJdbcAccess(
 					dialect,
 					"ZonedDateTime",
 					directFallbackType == OffsetDateTime.class
@@ -239,7 +239,7 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 		if ( Integer.valueOf( SqlTypes.INSTANT )
 				.equals( getExplicitPreferredSqlTypeCodeForInstant( scope.getServiceRegistry() ) )
 				&& loggedDirectJavaTimeJdbcFallbacks.add( Instant.class ) ) {
-			CORE_LOGGER.unsupportedDirectJavaTimeJdbcAccess(
+			TYPE_LOGGER.unsupportedDirectJavaTimeJdbcAccess(
 					getCurrentBaseSqlTypeIndicators().getDialect().getClass().getName(),
 					"Instant",
 					"fall back to [TIMESTAMP_UTC] handling"

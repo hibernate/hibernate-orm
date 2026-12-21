@@ -6,7 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import org.hibernate.SessionFactory;
 import org.hibernate.bytecode.enhance.InconsistentEnhancementException;
-import org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging;
+import org.hibernate.bytecode.enhance.internal.agent.EnhancementAgentLogging;
 import org.hibernate.engine.spi.Managed;
 import org.hibernate.engine.spi.SelfDirtinessTracker;
 import org.hibernate.orm.test.agent.support.IsolatedLoader;
@@ -25,8 +25,8 @@ import static org.hibernate.orm.test.agent.support.AgentTestSupport.run;
 ///
 /// @author Steve Ebersole
 @MessageKeyInspection(
-		messageKey = "HHH90009041",
-		logger = @Logger(loggerName = BytecodeEnhancementLogging.LOGGER_NAME)
+		messageKey = "ORM341105",
+		logger = @Logger(loggerName = EnhancementAgentLogging.NAME)
 )
 public class OnErrorLogTests {
 

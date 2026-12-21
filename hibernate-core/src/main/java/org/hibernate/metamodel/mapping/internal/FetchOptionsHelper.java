@@ -11,7 +11,8 @@ import org.hibernate.type.AssociationType;
 import org.hibernate.type.CollectionType;
 import org.hibernate.type.EntityType;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.metamodel.internal.ModelFetchLogging.MODEL_FETCH_LOGGER;
+
 
 
 /**
@@ -116,7 +117,7 @@ public final class FetchOptionsHelper {
 			AssociationPersisterResolver persisterResolver) {
 		if ( style == FetchStyle.JOIN ) {
 			if ( lazy ) {
-				CORE_LOGGER.fetchModeJoinWithLazyWarning( role );
+				MODEL_FETCH_LOGGER.delayingJoinFetchForLazyAssociation( role );
 				return FetchTiming.DELAYED;
 			}
 			else {

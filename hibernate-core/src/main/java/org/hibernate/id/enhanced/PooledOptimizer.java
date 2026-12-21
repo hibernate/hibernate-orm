@@ -3,7 +3,7 @@ package org.hibernate.id.enhanced;
 import org.hibernate.HibernateException;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import static org.hibernate.id.IdentifierGeneratorHelper.makeIntegralValue;
-import static org.hibernate.id.enhanced.OptimizerLogger.OPTIMIZER_MESSAGE_LOGGER;
+import static org.hibernate.id.enhanced.OptimizerLogging.OPTIMIZER_LOGGER;
 import org.hibernate.query.sqm.BinaryArithmeticOperator;
 import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -64,7 +64,7 @@ public class PooledOptimizer extends AbstractOptimizer implements InitialValueAw
 		if ( incrementSize < 1 ) {
 			throw new HibernateException( "increment size cannot be less than 1" );
 		}
-		OPTIMIZER_MESSAGE_LOGGER.creatingPooledOptimizer( incrementSize, returnClass.getName() );
+		OPTIMIZER_LOGGER.creatingPooledOptimizer( incrementSize, returnClass.getName() );
 	}
 
 	@Override
@@ -79,7 +79,7 @@ public class PooledOptimizer extends AbstractOptimizer implements InitialValueAw
 				// because we would not be able to control this if
 				// we are using a sequence...
 				if ( generationState.hiValue < 1 ) {
-					OPTIMIZER_MESSAGE_LOGGER.pooledOptimizerReportedInitialValue( generationState.hiValue );
+					OPTIMIZER_LOGGER.nonPositivePooledOptimizerInitialValue( generationState.hiValue );
 				}
 				// the call to obtain next-value just gave us the initialValue
 				if ( ( initialValue == -1

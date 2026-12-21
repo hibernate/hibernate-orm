@@ -14,6 +14,7 @@ import jakarta.annotation.Nullable;
 import static org.hibernate.engine.FetchStyle.JOIN;
 import static org.hibernate.engine.FetchStyle.SUBSELECT;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.metamodel.internal.ModelFetchLogging.MODEL_FETCH_LOGGER;
 
 /**
  * The runtime representation of a Hibernate
@@ -75,7 +76,7 @@ public class FetchProfile {
 				// processed collection join fetches
 				if ( associationType instanceof BagType ) {
 					if ( containsJoinFetchedCollection ) {
-						CORE_LOGGER.containsJoinFetchedCollection( role );
+						MODEL_FETCH_LOGGER.ignoringBagJoinFetchAfterCollectionJoinFetch( role );
 						// EARLY EXIT!!!
 						return;
 					}
@@ -87,7 +88,7 @@ public class FetchProfile {
 				if ( containsJoinFetchedBag ) {
 					// just for safety...
 					if ( bagJoinFetch != null && fetches.remove( bagJoinFetch.getAssociation().getRole() ) != bagJoinFetch ) {
-						CORE_LOGGER.unableToRemoveBagJoinFetch();
+						MODEL_FETCH_LOGGER.unableToRemoveBagJoinFetch();
 					}
 					bagJoinFetch = null;
 					containsJoinFetchedBag = false;

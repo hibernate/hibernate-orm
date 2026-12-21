@@ -9,7 +9,7 @@ import org.hibernate.HibernateException;
 import org.hibernate.type.SqlTypes;
 
 import static java.util.Collections.unmodifiableMap;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.type.internal.TypeLogging.TYPE_LOGGER;
 
 /**
  * (Badly named) helper for dealing with standard JDBC types as defined by {@link java.sql.Types}
@@ -29,7 +29,7 @@ public final class JdbcTypeNameMapper {
 				final int code = field.getInt( null );
 				final String old = map.put( code, field.getName() );
 				if ( old != null ) {
-					CORE_LOGGER.JavaSqlTypesMappedSameCodeMultipleTimes( code, old, field.getName() );
+					TYPE_LOGGER.javaSqlTypesMappedSameCodeMultipleTimes( code, old, field.getName() );
 				}
 			}
 			catch ( IllegalAccessException e ) {

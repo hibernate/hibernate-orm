@@ -42,6 +42,7 @@ dependencies {
     implementation libs.buildscript.slf4jSimple
 
 	testImplementation libs.test.junitJupiterApi
+	testImplementation libs.loggingAnnotations
 	testRuntimeOnly libs.test.junitJupiterEngine
 	testRuntimeOnly libs.test.junitJupiterLauncher
 }

@@ -329,6 +329,26 @@ configurations.configureEach {
 }
 
 
+// Checks the message id declarations of this module and records them
+// for the aggregate check in the documentation project
+def checkLoggingTask = tasks.register( "checkLogging", org.hibernate.orm.post.LoggingModuleCheckTask ) {
+    classesDirs.from( sourceSets.main.output.classesDirs )
+    artifactName = project.name
+    modelFile = layout.buildDirectory.file( "orm/logging/logging-model.txt" )
+}
+
+configurations {
+    loggingModelElements {
+        description = "The message id declarations of this module, for the aggregate logging check"
+        canBeConsumed = true
+        canBeResolved = false
+        attributes {
+            attribute( Usage.USAGE_ATTRIBUTE, objects.named( Usage, "hibernate-logging-model" ) )
+        }
+        outgoing.artifact( checkLoggingTask.flatMap { it.modelFile } )
+    }
+}
+
 tasks.register( "ciCheck" ) {
     // Task used by CI builds
     group = "verification"

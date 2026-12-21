@@ -122,6 +122,33 @@ configurations {
 		canBeResolved = true
 		visible = false
 	}
+
+	loggingModels {
+		description = 'The message id declarations of every Java module, for the aggregate logging check'
+		canBeConsumed = false
+		canBeResolved = true
+		visible = false
+		attributes {
+			attribute( Usage.USAGE_ATTRIBUTE, objects.named( Usage, 'hibernate-logging-model' ) )
+		}
+	}
+}
+
+// Every project applying the Java module convention contributes its logging
+// declarations, so a new module cannot be left out of the aggregate check
+def loggingModules = new TreeSet<String>()
+def documentationProject = project
+rootProject.subprojects { subproject ->
+	subproject.plugins.withId( 'local.java-module' ) {
+		loggingModules.add( subproject.name )
+		documentationProject.dependencies.add( 'loggingModels', documentationProject.dependencies.project( path: subproject.path ) )
+	}
+}
+
+def checkLoggingAggregateTask = tasks.register( 'checkLoggingAggregate', org.hibernate.orm.post.LoggingAggregateCheckTask ) {
+	moduleModels.from( configurations.loggingModels )
+	expectedModules = provider { loggingModules }
+	modelFile = layout.buildDirectory.file( 'orm/logging/logging-model.txt' )
 }
 
 dependencies {

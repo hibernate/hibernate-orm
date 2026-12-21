@@ -1,0 +1,23 @@
+= Working scripts for the logger realignment
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-18
+Status:: Temporary working material. Remove with the other documents in this directory when the work completes.
+
+== Contents
+
+These scripts produced the event catalog in link:../ledger.adoc#contract-events[the ledger] and support the implementation.
+They were written to run from a scratch directory and use relative paths for their data files.
+
+`parse_src.py`:: Parses every `@Message` declaration from the logger sources at the base revision into `src.json`.
+`join.py`:: Joins the former event matrix to those declarations through the ledger's draft-number and rename tables, producing `joined.json`.
+`overrides.py`:: The wording agreed in review, keyed by final category and method.
+`build.py`:: Generated the catalog from `joined.json` and `overrides.py`. The ledger was edited by hand afterwards, so the ledger governs.
+`check.py`:: Structural checks of the former three-layout matrices. Historical.
+`usage.py`:: Counts typed calls, plain calls and enabled checks per existing logger constant, and writes `consts.json`.
+
+`joined.json` maps each final event to the existing interface, method, parameters and template it continues.
+It predates four later decisions, which the ledger records: the unsaved-value traces moved to `lifecycle`,
+`tableNotFound` gained ID 815005, `javaSqlTypesMappedSameCodeMultipleTimes` became DEBUG, and `collectionBound` was reworded.

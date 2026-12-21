@@ -1,0 +1,389 @@
+= Hibernate ORM 9.0 logging realignment
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-18
+Issue:: https://hibernate.atlassian.net/browse/HHH-21498[HHH-21498]
+Status:: Approved specification (draft 3)
+Base:: `wip/9.0` at `07ff8e23a589a13f8ef84b30de17aafe47982746`
+Direction acceptance:: Steve accepted the final design decisions, including the twelve scenarios, and requested this specification.
+Candidate selection:: Steve selected the `ORM` project code with the common numeric layout (formerly PR 1) and dropped the selective (PR 3) and restricted (PR 4) layouts. `HHH` with the same digits (formerly PR 2) remains a fallback. See <<prefix-fallback>>.
+Specification approval:: Steve approved draft 3 on 2026-12-18. This authorizes implementation and the verification scope described here. Implementation has not started.
+Open points:: None. All points raised in review are decided. See <<open-points>>.
+Design:: link:proposal.adoc[Proposal and detailed decisions]
+Progress:: link:ledger.adoc#working-progress[Working ledger and source evidence]
+
+== What the change delivers
+
+An application developer can select a capability, set its logging level and follow a diagnostic across releases.
+A contributor can locate the owner of a message, determine whether it needs a stable identity and allocate one without colliding with another module.
+
+Deliver one change against the base revision. It realigns categories, calls, guards, method names, templates, levels and exception rendering,
+assigns the common numeric layout under project code `ORM`, and adds the validation, published reference, scenarios and migration guidance described here.
+There is one layout and no runtime selector.
+If the base changes, reconcile new and removed events against the ledger before continuing.
+Record any change to the agreed contract for approval.
+
+Every numbered message changes its full code. A code beginning with `HHH` identifies a diagnostic from a release before 9.0.
+A code beginning with `ORM` identifies one from 9.0 or later. No numeric identity carries over.
+Old `HHH` searches need the original text or release context to find a successor.
+This describes identity continuity. It makes no prediction about search rankings.
+
+[[prefix-fallback]]
+=== Project code and fallback to HHH
+
+Use `ORM` as the JBoss Logging project code for every in-scope message logger in all modules.
+Keep reverting to `HHH` a small mechanical change until release.
+
+* Declare the project code once as a compile-time `String` constant next to `SubSystemLogging.BASE` and reference it from every `@MessageLogger(projectCode = ...)`,
+  including the c3p0, Spatial and community dialect loggers. No logger repeats the literal.
+* Derive the code from that constant in the aggregate build check and in the generated report's labels and anchors.
+  `LoggingReportTask` currently hardcodes `HHH%06d`.
+* No category, numeric assignment, block, direct range or method depends on the project code.
+* The layout stays within numbers never issued under `HHH`, so the same six digits remain valid with either code.
+  The ledger's history scan and an independent scan of the last release of each line from 4.0 through 8.0.0.CR3 found no `HHH` number in 200000 through 899999.
+  The layout bounds check in <<build-checks>> preserves this.
+* Literal full codes remain in tests, the migration guide and authored documentation. With six digits after the code they match `ORM[0-9]{6}` exactly,
+  so a fallback is the constant plus one mechanical replacement of those literals. Record the list of files containing literals in the ledger.
+
+Before release, check downstream catalogs and integrations for another diagnostic family using `ORM`. A conflict there triggers the fallback.
+Find tests that assert absence on a bare `HHH` prefix and give each a positive check, so a stale prefix cannot pass silently.
+
+=== How to read the contract
+
+. The link:ledger.adoc#contract-blocks[allocation matrix] fixes all subtree bounds and direct reservations.
+  The link:ledger.adoc#contract-events[event catalog] fixes the final category, method family, level, ID and message template of every event.
+  Both are part of this specification and state the final contract directly. Nothing in them is expressed as a change from the base.
+. The catalog's last column names the former category and code of each continuing event. It is migration evidence and a guide for updating tests. It binds nothing.
+. Use the link:proposal.adoc#hierarchy[capability review], link:proposal.adoc#message-methods[method conventions],
+  link:proposal.adoc#method-naming[seven naming reviews] and link:proposal.adoc#mapping-review[mapping review]
+  for call sites, guards and emission conditions. Where the proposal or an earlier ledger section disagrees with the catalog on a category, method, level, ID or text, the catalog governs.
+. Numbers quoted in the proposal and in the ledger's review sections are draft numbers. Identify an event there by its category and method, never by reading a draft number as a final ID.
+. Sections of the proposal and ledger that compare four pull requests, or describe the selective and restricted layouts, are history.
+
+== Common logging contract
+
+=== Inventory and compatibility
+
+Cover the link:ledger.adoc#inventory[56 production message loggers] in core, c3p0 and Spatial,
+including `UrlMessageBundle`. Cover affected plain channels, callers, listeners, tests, configuration and documentation across modules.
+Apply the project code to in-scope generated messages. Remove the unused archive text factory and preserve the four live archive warnings.
+Leave unrelated logging and external libraries' categories alone.
+
+Treat logger interfaces as internal, including `HSMessageLogger` and `SQLExceptionLogging`.
+Document the possible source and binary break for consumers of those types. Provide no forwarding interfaces or duplicate emissions.
+Preserve supported entry points including the `DomainResultGraphPrinter.logDomainResultGraph` overloads, settings names and behavior in `JdbcSettings`.
+Preserve SQL generation, flush and queue semantics, cache behavior, exception propagation, cleanup and transaction outcomes.
+A category change may change which filters activate a diagnostic. Move its enabled check with it.
+Preserve the independent DEBUG activation of session metrics.
+
+=== Ownership and naming
+
+Use full category names. In this document, relative paths expand beneath `org.hibernate.orm`.
+Select a logger by the operation being investigated. One event has one emitting category.
+Common pool events use `connections.pooling` even in a provider. Queue-wide events use `flush.queue` in both implementations.
+The identifier and version unsaved-value traces use `lifecycle`, because together they report whether an instance is transient or detached.
+Provider and queue implementation categories own their specific events. Do not inherit common methods to emit them on child categories.
+Do not create empty provider interfaces for hypothetical events.
+
+Follow the link:proposal.adoc#interfaces[interface and placement examples].
+Put a typed `<Capability>Logging` interface extending `BasicLogger` in the capability's internal package or the agreed shared `org.hibernate.internal.log` location.
+Mark it `@Internal`, `@MessageLogger(projectCode = ...)` using the shared constant, and `@SubSystemLogging`.
+Declare `String NAME` using `SubSystemLogging.BASE` and a dotted suffix where applicable.
+Use a descriptively named `<CAPABILITY>_LOGGER` field initialized with
+`Logger.getMessageLogger(MethodHandles.lookup(), ...class, NAME, Locale.ROOT)`.
+Statically import the appropriate instance at call sites. Keep typed interfaces even when every method is unnumbered.
+Add `@since 9.0` to the Javadoc of each new type and member. Mark a new API or SPI contract `@Incubating(since = "9.0")`.
+Do not put `@Incubating` on an internal declaration. `@MessageIdBlock` and the logger interfaces are internal and carry `@since 9.0` only.
+Use `Logger.getLogger(NAME)` for plain holders with category metadata. A plain call alone requires no numeric reservation.
+
+[[grouping-holders]]
+==== Grouping holders
+
+A grouping node reserves a subtree and has no message methods of its own. Declare each one on a small holder type, in the same shape as a typed logger without the logger.
+
+[source,java]
+----
+@Internal
+@SubSystemLogging(name = JdbcResourceLogging.NAME, description = "...")
+@MessageIdBlock(min = 424000, max = 424999)
+public interface JdbcResourceLogging {
+	String NAME = SubSystemLogging.BASE + ".jdbc.resource";
+}
+----
+
+A holder carries no `@MessageLogger` and no `@ValidIdRange`. Where the node also has plain calls, as `loader` does, the holder declares the `Logger.getLogger(NAME)` field for them.
+Put each holder in the subsystem's existing internal package. Create no package for a holder and use no `package-info.java` metadata.
+Where the subsystem has no internal package, use the subsystem's own root package. Use the shared `org.hibernate.internal.log` location only when neither exists.
+
+[cols="2,3,4",options="header"]
+|===
+|Category |Holder |Package
+|`boot` |`BootLogging` |`org.hibernate.boot.internal`
+|`bytecode` |`BytecodeLogging` |`org.hibernate.bytecode.internal`
+|`cache` |`CacheLogging` |`org.hibernate.cache.internal`
+|`cache.query` |`QueryCacheLogging` |`org.hibernate.cache.internal`
+|`collection` |`CollectionLogging` |`org.hibernate.collection.internal`
+|`connections` |`ConnectionsLogging` |`org.hibernate.engine.jdbc.connections.internal`
+|`event` |`EventLogging` |`org.hibernate.event.internal`
+|`id` |`IdLogging` |`org.hibernate.id`. Its only events, the two identifier unsaved-value traces, moved to `lifecycle`.
+|`id.generation` |`IdGenerationLogging` |`org.hibernate.id`. There is no `org.hibernate.id.internal`. The three generator loggers stay in `org.hibernate.id.enhanced`.
+|`jdbc.resource` |`JdbcResourceLogging` |`org.hibernate.resource.jdbc.internal`
+|`loader` |`LoaderLogging` |`org.hibernate.loader.internal`. Moves from `org.hibernate.loader` and keeps the plain logger.
+|`model` |`ModelLogging` |`org.hibernate.metamodel.internal`
+|`query.plan` |`QueryPlanLogging` |`org.hibernate.query.internal`
+|`sql` |`SqlLogging` |`org.hibernate.sql`. There is no `org.hibernate.sql.internal`.
+|===
+
+Eleven holders have an internal package of their own subsystem. `id`, `id.generation` and `sql` use their subsystem's root package.
+
+Preserve `org.hibernate.SQL`, `org.hibernate.SQL_SLOW`, `org.hibernate.HQL_FUNCTIONS` and `org.hibernate.session.metrics`.
+Include plain channels in the hierarchy, including `jdbc.bind`, `jdbc.extract`, `loader`, `boot.mapping.categorization`,
+`entitygraph.parsing`, `procedure.output`, `query.sqm.ast`, `results`, `results.graph.ast`, `sql.ast.create` and `sql.ast.tree`.
+Use `lifecycle.unschedule-deletion`, `model.runtime.creation`, `statistics`, `statistics.query` and `org.hibernate.orm.spatial` as agreed.
+A grouping node may also have plain calls through its holder. No typed logger is required for `loader`.
+
+=== Event identity and rendering
+
+Assign a number when the event warrants stable external identification for investigation, support, monitoring or documentation.
+Level alone does not decide this. Preserve useful developer traces without a prefix.
+Keep audience guidance in contributor prose. Do not add audience flags or infer useful configuration from typed levels alone.
+
+Use lower camel case event names, void log methods, `@LogMessage` and an explicit `@Message(id = ..., value = ...)`.
+Use unpadded decimal Java literals. Render numbered messages with the project code and six digits.
+Use the agreed printf arguments, including integral conversions where appropriate.
+Preserve meaningful null handling, quoting and line breaks. Guard expensive formatting and avoid new entity rendering, initialization, or exposure of sensitive values.
+Evaluate enabled checks on the destination logger at the actual level, including when filters change after startup.
+
+[[overloads]]
+==== Overload rules
+
+Each numbered family has exactly one numeric declaration.
+Use the zero-argument `beans.usingFallbackAfterCdiBeanResolutionFailure` and the one-argument
+`deprecation.deprecatedDialect`, `deprecatedHint`, `deprecatedSetting` and `deprecatedSettingForRemoval` as numeric sources.
+Write `id = Message.INHERIT` explicitly on each other numbered overload, retaining its own template.
+Use explicit `id = Message.NONE` on every unnumbered declaration, including both forms of each of
+`jdbc.resource.connection.closingLogicalConnection` and `logicalConnectionClosed`.
+No inherited ID can cross a logger boundary.
+
+The target is 124 typed categories with 125 direct owners, including two for `dialect`.
+Of 844 families, 374 are numbered and 470 are unnumbered.
+Five inherited and two additional unnumbered overloads yield 851 signatures, 379 with a prefix and 472 without.
+Count each numeric source once. Sixteen typed owners have empty numeric allocations.
+
+=== Cleanup and observable changes
+
+Apply the link:ledger.adoc#cleanup-inventory[unused declaration inventory].
+
+* Remove the 73 confirmed obsolete declarations. Replace 24 historical binding declarations with the eight traces below.
+* Restore the ignored supplied XML diagnostic once when processing is disabled, implicit JOINED discriminator inference when it occurs, and the Jakarta Persistence `@Temporal` warning.
+  Exclude empty XML inputs, explicitly skipped discriminators and Hibernate's own `@Temporal` from the respective restorations.
+* Keep the stateless refresh diagnostic and one-argument hint form. Correct the static DELETE diagnostic and verify the operation and statement reported.
+* Apply the link:proposal.adoc#remaining-twelve[twelve individual dispositions], including nine removals, the association handler trace, the community H2 warning with its existing version guard, and the one-argument setting-for-removal variant.
+
+All eight mapping diagnostics are TRACE. Number `fetchProfileSourceSelected`, `columnOverrideApplied` and `identifierGeneratorResolved`.
+Leave `filterDefinitionRegistered`, `collectionBound`, `columnBound`, `formulaBound` and `resultSetMappingRegistered` unnumbered.
+Use the reviewed registration and successful binding points. Preserve duplicate and precedence handling.
+Never include the actual formula expression in the diagnostic.
+
+Apply the link:proposal.adoc#text-exceptions[twelve exception decisions] at the fourteen audited sites.
+Pass the original throwable last as `@Cause` in the five agreed cases. Preserve text-only rendering for the remaining seven.
+For a caught `CacheException` during completion, emit one `cache.access` ERROR with the original cause and
+"Cache failure in an after-transaction completion callback". Preserve continuation even for bulk cleanup at close.
+Do not infer that an unlock failed.
+
+== Allocation and enforcement
+
+=== Layout
+
+Use 5000-position units within 200000 through 879999. Leave 800000 through 809999 unused to avoid partial matches with historical eight-digit Spatial codes.
+Give `boot`, `jdbc`, `session`, `lifecycle`, `flush`, `schema`, `model`, `loader` and `cache` two units each.
+The 38 roots occupy 47 units leaving 91 free between 200000 and 899999 under that exclusion.
+Prefer related first digits. Keep the explicit larger subtrees and the usual 1000-position children and 100-position direct blocks.
+Use endings 01 through 99 for assigned numbers. Compact once for 9.0. Future removals leave occupied positions.
+
+Review historical matches by release, category, wording and call context when preparing migration evidence.
+Keep `HHH000247`, `HHH90007003`, `HHH90007006`, `HHH90090007` and `HHH90000021` context-sensitive and `HHH000306` version-sensitive. Preserve both the UPDATE and DELETE interpretations of `HHH90005105` even though both destinations are unnumbered.
+Keep this evidence internal. Do not promise an unambiguous mapping from a bare historical number.
+
+=== Declaration metadata
+
+Define internal `@MessageIdBlock` next to `SubSystemLogging`, with runtime retention, target `TYPE` only,
+and required inclusive `int min()` and `int max()`. It has no category member. The category is the `name` of the `@SubSystemLogging` on the same type.
+Neither `@MessageIdBlock` nor `@SubSystemLogging` is repeatable, and neither targets packages. There is no container annotation.
+One type therefore declares exactly one category and at most one block.
+Declare a block exactly once per reserved path, including leaves, on the typed logger or the <<grouping-holders,grouping holder>> for that path.
+
+Declare `@ValidIdRange` on every typed owner, including the sixteen unnumbered owners.
+A grouping holder has no direct reservation. For `dialect`, the core logger carries the block and the first direct range.
+The community module's logger carries `@SubSystemLogging` with the same name and the second direct range, with no block and no dependency on the core logger type.
+These direct ranges are 410001-410099 and 410101-410199 respectively.
+
+Retain runtime `@SubSystemLogging`, its base constant and required `name` and `description`. Keep its target as `TYPE`.
+Add `String usage() default ""` and `String[] related() default {}`.
+Use plain text. Describe the component or operation. Use optional usage guidance for level, interpretation, cost and sensitive data.
+Use fully qualified names for directed companion links. Derive tree links independently.
+Authors describe a grouping node on its holder. Resolve by exact name and generate a fallback for a node with no declaration, such as an intermediate path that reserves nothing.
+
+[[build-checks]]
+=== Build checks
+
+Keep JBoss Logging validation in each compilation. Add two checks that share one validator in `local-build-plugins`. Both read compiled class indexes. Neither scans at runtime.
+
+Module check::
+Register it through the `local.java-module` convention so every Java module gets it, and make each module's `check` depend on it. `ciCheck` already depends on `check`.
+It validates what one module declares: the shape of every annotated type, containment of each direct range and ID within the module's own declarations, overload families, the project code and the layout bounds.
+A contributor who adds or renumbers a message sees a failure from the ordinary build of that module, without building documentation.
+It also records whether the module declares any logging metadata, as an output the aggregate check consumes.
+
+Aggregate check::
+Register it in `documentation`, which already builds the index of all modules behind `LoggingReportTask`. It validates what only the whole build can show:
+one block owner per category across modules, sibling and unrelated block overlap, parent containment across modules, direct ranges against blocks declared elsewhere, and one numeric source per number across artifacts.
+`:documentation:generateLoggingReport` depends on it. Run it as a blocking CI step beside `formatChecks`. The classification validation workflow is advisory and is not sufficient.
+Build its inputs from every project that applies `local.java-module`. Fail if a module whose own check recorded logging metadata is absent from those inputs. This replaces reliance on the hand-maintained `reportAggregation` list, which omits some modules today.
+
+Include plain holders, grouping holders, community dialects and optional integrations that contribute categories. Check contributions before collapsing duplicate names or minima.
+
+* Resolve exactly one owner for each of the 138 reserved categories. Check ordered inclusive endpoints, required intermediate paths, and containment within the nearest dotted parent.
+  Treat independent roots separately. Compare whole segments. Reject overlapping siblings or unrelated blocks, including a single shared endpoint.
+* Require a resolvable category and direct range for each typed owner. Check that every direct interval lies within its own block, avoids all child blocks and overlaps no other direct interval.
+  A direct interval can equal a leaf block. Reject misplaced IDs and duplicate blocks. Reject `@MessageIdBlock` or `@ValidIdRange` on a type without `@SubSystemLogging`, a block on a type that is neither a typed logger nor a holder, and a holder that declares message methods.
+* Count exactly one numeric source per project code and number across artifacts, including deprecated methods and same-name declarations.
+  Require a unique source in the same logger and method family for inheritance. Inspect supplied annotation members before applying defaults to detect omitted `id`.
+  Reject duplicate numeric overloads, implicit inheritance, mixed numbered and unnumbered families and unsupported sentinels.
+* Require the shared project code on every in-scope logger.
+  Reject any block endpoint, direct endpoint or numeric assignment outside 200000 through 879999 or inside 800000 through 809999, including for empty reservations.
+  Report the category, owner, offending value and conflicting declaration or expected bounds.
+  Compare the initial inventory to the allocation matrix and the catalog during this change. Future legitimate additions do not require updating fixed 9.0 counts.
+
+=== ID stability after 9.0
+
+Keep a code and category through a Java rename, implementation move or wording fix that preserves meaning.
+For removal stop emissions and keep the original typed declaration, numeric ID and `@Deprecated(since = "<first release without emissions>")` with `forRemoval` false.
+Preserve the block and inherited family when retiring an entire event. Removing one overload leaves the active family's ID in use.
+Count retired IDs as occupied and exclude retired events from active guidance.
+For a genuine reclassification or fundamental meaning change retire the old event, add a new one in its destination and document the replacement.
+Apply this prospectively. The one-time 9.0 cleanup needs no retained declarations because no `ORM` code existed before 9.0.
+
+== Documentation
+
+=== Published reference
+
+Keep the versioned `/logging/` URL. Assemble the following four sections using `:documentation:generateLoggingReport` and `:documentation:renderLoggingReport`.
+
+. Introduce category inheritance and show prominent links to all twelve questions.
+. Generate a hierarchical index with short descriptions.
+. Generate one entry per active full name with a stable anchor, description, available usage guidance, parent, children, related filters and links back to applicable scenarios.
+. Include hand-authored investigations from `documentation/src/main/asciidoc/logging/`.
+
+Keep generated fragments separate from tracked prose. Register both as build inputs and resolve includes relative to the assembled document.
+Preserve existing anchors where unambiguous. Include plain and exclusively unnumbered channels.
+For an undescribed group, explain that the filter covers its children and list their summaries.
+Omit inactive reservation-only paths. Merge shared categories deterministically, using the block owner's description and retaining module-specific guidance with artifact attribution.
+Distinguish declaring modules from callers. Leave allocation data and exhaustive method lists out of the public reference.
+
+Use stable question anchors. Link each recommended category to its generated entry and derive reverse links from the same references.
+Use full names in published examples. The following table abbreviates ORM names and defines the starting point for each authored investigation.
+Explain what to observe, where to look next and when a filter may be silent or costly.
+Each row was checked against the levels in the event catalog. A filter below the stated level shows none of the evidence described.
+
+[cols="3,3,5",options="header"]
+|===
+|Question |Initial filters |Evidence and follow-up
+|Why did Hibernate flush before my query? |`flush` TRACE |Look for the auto-flush decision, an early skip or ALWAYS mode. This includes the affected query space reported on `flush.queue`. Follow `flush.queue` to see scheduled work.
+|Why did Hibernate update an entity I didn't change? |`dirtychecking` and `flush.entity` TRACE |Compare aggregate dirty properties with the update decision. Add `versioning` at TRACE to see a version increment or forced increment.
+|Why did Hibernate delete and recreate a collection's rows? |`flush` DEBUG, then `flush.collection` and `mutation.collection` TRACE |The queued collection summary counts recreations, updates and removals. A dereferenced or replaced collection appears on `flush.collection`. A whole-collection removal appears on `mutation.collection`. Check actual statements with `org.hibernate.SQL` at DEBUG.
+|Why did Hibernate insert entities in this order? |`flush.queue` TRACE |Follow `flush.queue.legacy.dependencies` or `flush.queue.graph.dependencies` and `flush.queue.graph.ordering` for the active implementation.
+|Why did Hibernate bypass the second-level cache? |`cache.access`, `loader.entity` and `loader.collection` TRACE |Check whether a lookup was attempted before interpreting a miss. For a collection look for the bypass caused by enabled filters. For an entity compare resolution from the cache with loading from the datastore. The `cache` parent alone does not include the loader events.
+|Why did Hibernate skip the query results cache or reject a cached result? |`cache.query.results` TRACE |Distinguish skipped read, miss and stale entry. Follow `cache.query.timestamps` at TRACE for invalidation. A skipped read can still allow a write.
+|Which values did Hibernate bind to my SQL statement? |`org.hibernate.SQL` DEBUG and `jdbc.bind` TRACE |Match parameter positions and types to placeholders. Limit capture because values can contain sensitive data.
+|Why aren't my statements being batched? |`jdbc.batch` and `mutation` TRACE |Confirm at INFO that batching is enabled and its size. Batch creation, additions and execution are TRACE. On `mutation` compare a mutation added to a batch with one skipped or executed without batching.
+|Why was my transaction marked rollback-only? |`transaction` TRACE |For a resource-local transaction find the first rollback-only marker on `transaction.local` and the rollback performed instead of a commit. ERROR events on `transaction` report a failure to mark. Under JTA no event reports the marker. Use the manager and user adapter traces to see which rollback call was made.
+|Why is Hibernate holding onto a JDBC connection? |`jdbc.resource.connection` TRACE |Follow acquisition and release, then check `connections.access` and `jdbc.resource.registry` at TRACE for access and outstanding resources.
+|How can I investigate the built-in connection pool without tracing other providers? |`connections.pooling.builtin` DEBUG |Inspect built-in provider activity. This category has no TRACE events. Common messages use `connections.pooling`. Enabling that parent can also enable sibling providers.
+|Why did Hibernate issue unexpected schema commands? |`schema` DEBUG and `org.hibernate.SQL` DEBUG |Check action selection on `schema`, then `schema.export`, `schema.update`, `schema.script` or `schema.drop` as applicable. The commands themselves appear on `org.hibernate.SQL`. A command attempt alone does not demonstrate success.
+|===
+
+Reject blank names and descriptions, unknown, duplicate or self-referential related targets, duplicate anchors and broken scenario or category links.
+Allow directed links without reciprocals. Reviewers check meaningful descriptions, levels and the continuing relevance of incoming links when a category changes.
+Do not infer a scenario from an annotation.
+
+[[scenario-gaps]]
+==== Gaps the scenarios expose
+
+Checking the scenarios against the event catalog found questions the agreed events answer only by inference.
+Steve deferred all six as follow-up work. No event is added by this change. The authored investigations tell the reader what to infer.
+
+[cols="2,5",options="header"]
+|===
+|Scenario |Gap
+|Collection recreate |No event reports the per-collection choice between recreate, row updates and removal. Only the aggregate count on `flush` and the indirect dereference and whole-removal events exist. A collection that cannot update rows individually leaves no trace of the reason.
+|Second-level cache bypass |Only collections have an explicit bypass reason. An entity bypass is inferred from the absence of a cache resolution before a datastore load. The query results cache already reports one of four reasons. The evidence spans `cache` and `loader`, so no single parent filter answers the question.
+|Batching |No event states why a mutation was not batched. The reader infers it from a skipped or non-batched mutation on `mutation`.
+|Rollback-only |Only the resource-local coordinator reports the marker. Nothing reports it under JTA, and no event records what caused the marking.
+|Insert order |The graph queue reports that a dependency graph was built or skipped. It does not report the resulting order.
+|Schema commands |No schema event ties a command to the action or contributor that produced it. The reader correlates `schema` decisions with `org.hibernate.SQL` output by position.
+|===
+
+=== Migration and contributor material
+
+Update `migration-guide.adoc` with previous category, replacement filters and scope for changed categories, including splits, consolidations and former class filters.
+For example, explain when users of `org.hibernate.orm.jdbc.mutation` need `org.hibernate.orm.mutation`, its collection child or `org.hibernate.orm.sql.static`.
+Document Spatial and statistics changes and both JTA adapter filters for skipped begin and commit.
+Note that the unsaved-value traces formerly on the core logger now need `org.hibernate.orm.lifecycle`.
+State that every message code changes from the `HHH` prefix to `ORM` with new numbers, that codes do not carry over, and that log filters, monitoring rules and assertions matching `HHH` need review.
+The guide lists category changes. It lists no message IDs, old or new, beyond an example or two of the format. Omit historical code conversion tables and a public ID lookup.
+Defer `hibernate-migration-recipes` design and link only once relevant recipes exist.
+
+Maintain `design/logging.adoc` with ownership, audience, numbering and retirement rules, examples and a change checklist.
+Generate the allocation table from the validated index with block bounds, direct owners and distinct active and retired counts.
+Include it at build time or reject a stale tracked copy.
+Preserve `design/working/logger_id_ranges.adoc` pending an agreed migration.
+No new portability category or compliance mode is part of this change.
+
+== Verification and acceptance
+
+Steve confirmed the following verification scope. It is authorized together with implementation when the specification is approved.
+Expand existing coverage where possible and capture actual formatted output, level, category, count and thrown object.
+Use positive and negative filters, including parent-only and child-only configurations. Check disabled paths for unwanted work.
+Compare results with the base for nonlogging behavior.
+
+[cols="2,6",options="header"]
+|===
+|Area |Required evidence
+|Inventory and compilation |Compile all affected modules and tests. Compare compiled declarations against the allocation matrix and the event catalog, including templates, overloads, module ownership, empty ranges, grouping holders and plain channels. Check generated prefixes, padding, literal formatting and absence of prefixes for NONE. Confirm that former logger references, stale enabled guards and literal project codes on loggers are gone.
+|Validation failures |Exercise duplicate IDs across modules including deprecated and same-name methods, missing or ambiguous overload sources, omitted IDs, duplicate or missing blocks, broken containment and intersecting ranges. Exercise a block without `@SubSystemLogging`, a holder with a message method, and a module with logging metadata missing from the aggregate inputs. Show that the module check alone catches a misplaced ID. Test both layout endpoints, the excluded 80 interval, adjacent violations, an empty out-of-bounds block and a logger with a different project code.
+|Project code |Change the shared constant to `HHH` in a scratch build. Confirm that compilation, the aggregate check and the report succeed and that only literal full codes in tests and documentation need replacement. Do not commit the result.
+|Bootstrap and services |Verify restored XML, discriminator and annotation conditions, mapping precedence, duplicate handling and formula redaction. Exercise service routing, JNDI and factory naming failures with the agreed exception rendering.
+|Model and enhancement |Verify a single setter ERROR on each failure path, association handler fields and the two distinct temporary session cleanup warnings. Preserve cause identity and avoid duplicate text.
+|JDBC and transactions |Separate error and warning chains, test provider versus shared filters, resource guards, legacy H2 version condition, encryption and batching. Verify JTA skip reasons and rollback-only cases and preserve transaction outcomes.
+|Sessions and loading |Exercise stateful and stateless callbacks, tenant context, refresh consolidation, proxy and collection loading, and metrics activation independent of the ORM root.
+|Flush and mutation |Exercise both queue implementations, legacy dependency resolution and graph ordering. Check aggregate dirty properties, collection snapshot timing, update counts and static DELETE text. Verify no duplicate events or changed statement order.
+|Query and cache |Distinguish the four skipped-read reasons, miss, stale and hit. Separate plan and results filters. For CREATE and DROP test empty and multi-warning chains at ERROR, WARN and DEBUG. Expect one WARN header per nonempty chain when WARN is enabled, details only at DEBUG and unchanged clearing. Exercise cache callback failures including bulk cleanup and verify continuation.
+|Schema and integrations |Check operation routing and corrected wording, Spatial filters, query statistics including `queryExecuted`, deprecation overloads and all twelve exception dispositions.
+|Documentation |Render twice with reversed input order and compare output. Exercise plain channels, empty typed categories, a generated group, an authored group, shared dialect and invalid links. Verify every question, both link directions, the levels stated in each scenario, guide coverage and internal API classification.
+|===
+
+Run `./gradlew formatChecks`, the local build plugin test suite, `:hibernate-core:test` and affected module test suites including c3p0, community dialects, Spatial and JCache.
+Run them locally on the default H2 configuration. This change alters logging and no database behavior.
+
+Databases matter in one respect only. The evidence above comes from tests that assert on captured log output, and a few of those run only on another database.
+Five existing tests are in that position and each needs its expected category or code updated:
+`EncryptedAttributeTest` and `EncryptedDatabaseLoggingTest` (MariaDB, MySQL, Oracle, PostgreSQL, SQL Server), `SchemaCreateDropExtraWarningsTest` and
+`PostgreSQLSequenceGeneratorWithSerialTest` (PostgreSQL), and `TemporaryTableStrategyTest` (Oracle).
+Verify those five on the pull request's CI database matrix and record the jobs that ran them. No local run against another database is required.
+Write new log assertions to run on H2. Where the path cannot be reached on H2, as for the legacy H2 version warning, test the logging call directly without a database.
+Run the aggregate logging check, classification reports and rendered logging reference.
+Record exact commands, revisions, JDK, database versions, profiles, results and blockers in the ledger.
+A missing prerequisite leaves the affected check outstanding. Obtain approval for any change to the verification contract.
+
+Require passing checks, the downstream project code check and reviewed documentation before release.
+Keep the working documents through review. Specification approval authorizes implementation and the described verification. Implementation acceptance is a separate decision.
+
+[[open-points]]
+== Open points
+
+None. Draft 3 applies Steve's decisions on the candidate, grouping holders and their packages, non-repeatable annotations, the two-tier check, the catalog and its text,
+the project code constant, deferral of the scenario gaps, the two formerly unnumbered INFO events and the verification scope.
+Steve approved the specification on 2026-12-18. A material change to this contract needs an amendment and his approval.

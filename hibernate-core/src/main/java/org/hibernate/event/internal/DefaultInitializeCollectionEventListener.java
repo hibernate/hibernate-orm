@@ -10,9 +10,9 @@ import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.sql.results.internal.ResultsHelper;
 
 import static org.hibernate.collection.spi.AbstractPersistentCollection.checkPersister;
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.loader.internal.CacheLoadHelper.initializeCollectionFromCache;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
+import static org.hibernate.loader.internal.CollectionLoadLogging.COLLECTION_LOAD_LOGGER;
 import jakarta.annotation.Nonnull;
 
 /**
@@ -36,8 +36,8 @@ public class DefaultInitializeCollectionEventListener implements InitializeColle
 			final var loadedPersister = collectionEntry.getLoadedPersister();
 			checkPersister( collection, loadedPersister );
 			final Object loadedKey = collectionEntry.getLoadedKey();
-			if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-				EVENT_LISTENER_LOGGER.initializingCollection(
+			if ( COLLECTION_LOAD_LOGGER.isTraceEnabled() ) {
+				COLLECTION_LOAD_LOGGER.initializingCollection(
 						collectionInfoString( loadedPersister, collection, loadedKey, source ) );
 			}
 
@@ -45,13 +45,13 @@ public class DefaultInitializeCollectionEventListener implements InitializeColle
 				&& loadedKey != null;
 			final boolean foundInCache = initializeFromCache( loadedKey, loadedPersister, collection, source );
 			if ( foundInCache ) {
-				EVENT_LISTENER_LOGGER.collectionInitializedFromCache();
+				COLLECTION_LOAD_LOGGER.collectionInitializedFromCache();
 			}
 			else {
-				EVENT_LISTENER_LOGGER.collectionNotCached();
+				COLLECTION_LOAD_LOGGER.collectionNotInitializedFromCache();
 				loadedPersister.initialize( loadedKey, source );
 				handlePotentiallyEmptyCollection( collection, persistenceContext, loadedKey, loadedPersister );
-				EVENT_LISTENER_LOGGER.collectionInitialized();
+				COLLECTION_LOAD_LOGGER.collectionInitialized();
 
 				final var statistics = source.getFactory().getStatistics();
 				if ( statistics.isStatisticsEnabled() ) {
@@ -97,7 +97,7 @@ public class DefaultInitializeCollectionEventListener implements InitializeColle
 			@Nonnull SessionImplementor source) {
 		if ( source.getLoadQueryInfluencers().hasEnabledFilters()
 				&& persister.isAffectedByEnabledFilters( source ) ) {
-			EVENT_LISTENER_LOGGER.disregardingCachedVersionDueToEnabledFilters();
+			COLLECTION_LOAD_LOGGER.bypassingCollectionCacheDueToEnabledFilters();
 			return false;
 		}
 		else {

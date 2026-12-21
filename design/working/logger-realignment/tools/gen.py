@@ -104,6 +104,8 @@ def source_imports(module, iface):
 
 def imports_for(params, src, target_pkg):
 	needed = set()
+	if '@Cause' in params:
+		needed.add('org.jboss.logging.annotations.Cause')
 	if not src:
 		return needed
 	known, src_pkg, src_dir = source_imports(src['module'], src['iface'])
@@ -113,8 +115,6 @@ def imports_for(params, src, target_pkg):
 				needed.add(known[token])
 		elif src_pkg and src_pkg != target_pkg and os.path.exists(os.path.join(src_dir, token + '.java')):
 			needed.add(src_pkg + '.' + token)
-	if '@Cause' in params:
-		needed.add('org.jboss.logging.annotations.Cause')
 	return needed
 
 
@@ -173,7 +173,7 @@ def main():
 			if key in param_overrides:
 				for index, (params, extra) in enumerate(param_overrides[key]):
 					same = [x for x in srcs if x['params'] == params]
-					variants.append((params, set(extra), same[0] if same else srcs[index] if index < len(srcs) else None))
+					variants.append((params, set(extra) | imports_for(params, None, info['pkg']), same[0] if same else srcs[index] if index < len(srcs) else None))
 			elif not srcs:
 				problems.append('no parameters known for %s.%s' % key)
 				continue

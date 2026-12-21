@@ -11,7 +11,8 @@ import org.hibernate.cache.spi.access.AccessType;
 import org.hibernate.cache.spi.support.RegionNameQualifier;
 import org.hibernate.cache.spi.support.SimpleTimestamper;
 
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
+import static org.hibernate.cache.internal.CacheRegionLogging.CACHE_REGION_LOGGER;
+
 
 /**
  * @author Steve Ebersole
@@ -92,7 +93,7 @@ public abstract class AbstractRegionFactory implements RegionFactory {
 			}
 		}
 		else {
-			L2CACHE_LOGGER.attemptToStartAlreadyStartedCacheProvider();
+			CACHE_REGION_LOGGER.regionFactoryAlreadyStarted();
 		}
 	}
 
@@ -112,7 +113,7 @@ public abstract class AbstractRegionFactory implements RegionFactory {
 			}
 		}
 		else {
-			L2CACHE_LOGGER.attemptToStopAlreadyStoppedCacheProvider();
+			CACHE_REGION_LOGGER.regionFactoryAlreadyStopped();
 		}
 	}
 

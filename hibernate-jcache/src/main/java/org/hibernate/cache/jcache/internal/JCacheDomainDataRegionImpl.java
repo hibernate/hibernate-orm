@@ -16,7 +16,8 @@ import org.hibernate.cache.spi.support.DomainDataRegionImpl;
 import org.hibernate.cache.spi.support.DomainDataStorageAccess;
 import org.hibernate.cache.spi.support.RegionFactoryTemplate;
 
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
+import static org.hibernate.cache.internal.CacheRegionLogging.CACHE_REGION_LOGGER;
+
 
 /**
  * @author Vlad Mihalcea
@@ -35,7 +36,7 @@ public class JCacheDomainDataRegionImpl extends DomainDataRegionImpl {
 	@Override
 	@Nonnull
 	protected EntityDataAccess generateTransactionalEntityDataAccess(@Nonnull EntityDataCachingConfig entityAccessConfig) {
-		L2CACHE_LOGGER.nonStandardSupportForAccessType(
+		CACHE_REGION_LOGGER.unsupportedCacheAccessType(
 				getName(),
 				AccessType.TRANSACTIONAL.getExternalName(),
 				getRegionFactory().getClass().getSimpleName()
@@ -46,7 +47,7 @@ public class JCacheDomainDataRegionImpl extends DomainDataRegionImpl {
 	@Override
 	@Nonnull
 	protected NaturalIdDataAccess generateTransactionalNaturalIdDataAccess(@Nonnull NaturalIdDataCachingConfig accessConfig) {
-		L2CACHE_LOGGER.nonStandardSupportForAccessType(
+		CACHE_REGION_LOGGER.unsupportedCacheAccessType(
 				getName(),
 				AccessType.TRANSACTIONAL.getExternalName(),
 				getRegionFactory().getClass().getSimpleName()
@@ -57,7 +58,7 @@ public class JCacheDomainDataRegionImpl extends DomainDataRegionImpl {
 	@Override
 	@Nonnull
 	protected CollectionDataAccess generateTransactionalCollectionDataAccess(@Nonnull CollectionDataCachingConfig accessConfig) {
-		L2CACHE_LOGGER.nonStandardSupportForAccessType(
+		CACHE_REGION_LOGGER.unsupportedCacheAccessType(
 				getName(),
 				AccessType.TRANSACTIONAL.getExternalName(),
 				getRegionFactory().getClass().getSimpleName()

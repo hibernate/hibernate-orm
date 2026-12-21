@@ -16,7 +16,7 @@ import org.hibernate.cache.spi.TimestampsCache;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.event.monitor.spi.EventMonitor;
 
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
+import static org.hibernate.cache.internal.QueryResultsCacheLogging.QUERY_RESULTS_CACHE_LOGGER;
 
 /**
  * The standard implementation of the {@link QueryResultsCache} interface.
@@ -64,8 +64,8 @@ public class QueryResultsCacheImpl implements QueryResultsCache {
 			@Nonnull final List<?> results,
 			@Nonnull final SharedSessionContractImplementor session) {
 		final var synchronization = session.getCacheTransactionSynchronization();
-		if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-			L2CACHE_LOGGER.cachingQueryResults(
+		if ( QUERY_RESULTS_CACHE_LOGGER.isTraceEnabled() ) {
+			QUERY_RESULTS_CACHE_LOGGER.cachingQueryResults(
 					cacheRegion.getName(),
 					synchronization.getCachingTimestamp() );
 		}
@@ -100,28 +100,28 @@ public class QueryResultsCacheImpl implements QueryResultsCache {
 			@Nonnull final QueryKey key,
 			@Nonnull final Set<String> spaces,
 			@Nonnull final SharedSessionContractImplementor session) {
-		final boolean loggerTraceEnabled = L2CACHE_LOGGER.isTraceEnabled();
+		final boolean loggerTraceEnabled = QUERY_RESULTS_CACHE_LOGGER.isTraceEnabled();
 		if ( loggerTraceEnabled ) {
-			L2CACHE_LOGGER.checkingCachedQueryResults( cacheRegion.getName() );
+			QUERY_RESULTS_CACHE_LOGGER.checkingCachedQueryResults( cacheRegion.getName() );
 		}
 
 		final var cacheItem = getCachedData( key, session );
 		if ( cacheItem == null ) {
 			if ( loggerTraceEnabled ) {
-				L2CACHE_LOGGER.queryResultsNotFound();
+				QUERY_RESULTS_CACHE_LOGGER.cachedQueryResultsNotFound();
 			}
 			return null;
 		}
 
 		if ( !timestampsCache.isUpToDate( spaces, cacheItem.timestamp, session ) ) {
 			if ( loggerTraceEnabled ) {
-				L2CACHE_LOGGER.cachedQueryResultsStale();
+				QUERY_RESULTS_CACHE_LOGGER.cachedQueryResultsStale();
 			}
 			return null;
 		}
 
 		if ( loggerTraceEnabled ) {
-			L2CACHE_LOGGER.returningCachedQueryResults();
+			QUERY_RESULTS_CACHE_LOGGER.returningCachedQueryResults();
 		}
 
 		// No need to copy results, since consumers will never mutate
@@ -134,29 +134,29 @@ public class QueryResultsCacheImpl implements QueryResultsCache {
 			@Nonnull final QueryKey key,
 			@Nonnull final String[] spaces,
 			@Nonnull final SharedSessionContractImplementor session) {
-		final boolean loggerTraceEnabled = L2CACHE_LOGGER.isTraceEnabled();
+		final boolean loggerTraceEnabled = QUERY_RESULTS_CACHE_LOGGER.isTraceEnabled();
 
 		if ( loggerTraceEnabled ) {
-			L2CACHE_LOGGER.checkingCachedQueryResults( cacheRegion.getName() );
+			QUERY_RESULTS_CACHE_LOGGER.checkingCachedQueryResults( cacheRegion.getName() );
 		}
 
 		final var cacheItem = getCachedData( key, session );
 		if ( cacheItem == null ) {
 			if ( loggerTraceEnabled ) {
-				L2CACHE_LOGGER.queryResultsNotFound();
+				QUERY_RESULTS_CACHE_LOGGER.cachedQueryResultsNotFound();
 			}
 			return null;
 		}
 
 		if ( !timestampsCache.isUpToDate( spaces, cacheItem.timestamp, session ) ) {
 			if ( loggerTraceEnabled ) {
-				L2CACHE_LOGGER.cachedQueryResultsStale();
+				QUERY_RESULTS_CACHE_LOGGER.cachedQueryResultsStale();
 			}
 			return null;
 		}
 
 		if ( loggerTraceEnabled ) {
-			L2CACHE_LOGGER.returningCachedQueryResults();
+			QUERY_RESULTS_CACHE_LOGGER.returningCachedQueryResults();
 		}
 
 		return deepCopy( cacheItem.results );

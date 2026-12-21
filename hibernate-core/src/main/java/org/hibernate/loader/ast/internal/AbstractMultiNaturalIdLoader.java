@@ -56,7 +56,7 @@ public abstract class AbstractMultiNaturalIdLoader<E> implements MultiNaturalIdL
 			@Nonnull MultiNaturalIdLoadOptions loadOptions,
 			@Nonnull SharedSessionContractImplementor session) {
 		if ( MULTI_KEY_LOAD_LOGGER.isTraceEnabled() ) {
-			MULTI_KEY_LOAD_LOGGER.unorderedBatchLoadStarting( getEntityDescriptor().getEntityName() );
+			MULTI_KEY_LOAD_LOGGER.startingUnorderedMultiLoad( getEntityDescriptor().getEntityName() );
 		}
 		return unorderedMultiLoad( naturalIds, loadOptions, session );
 	}
@@ -95,7 +95,7 @@ public abstract class AbstractMultiNaturalIdLoader<E> implements MultiNaturalIdL
 			@Nonnull MultiNaturalIdLoadOptions options,
 			@Nonnull SharedSessionContractImplementor session) {
 		if ( MULTI_KEY_LOAD_LOGGER.isTraceEnabled() ) {
-			MULTI_KEY_LOAD_LOGGER.orderedMultiLoadStarting( getEntityDescriptor().getEntityName() );
+			MULTI_KEY_LOAD_LOGGER.startingOrderedMultiLoad( getEntityDescriptor().getEntityName() );
 		}
 		return orderedMultiLoad( naturalIds, options, session );
 	}

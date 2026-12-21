@@ -19,9 +19,9 @@ import org.hibernate.sql.exec.spi.JdbcParametersList;
 import org.hibernate.sql.exec.spi.JdbcSelect;
 
 import static org.hibernate.loader.ast.internal.MultiKeyLoadHelper.countIds;
-import static org.hibernate.loader.ast.internal.MultiKeyLoadLogging.MULTI_KEY_LOAD_LOGGER;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
 import static org.hibernate.sql.exec.spi.JdbcParameterBindings.NO_BINDINGS;
+import static org.hibernate.loader.ast.internal.MultiKeyLoadLogging.MULTI_KEY_LOAD_LOGGER;
 
 /**
  * {@link CollectionBatchLoader} for batch fetching using a SQL {@code IN} predicate.
@@ -50,7 +50,7 @@ public class CollectionBatchLoaderInPredicate
 						.getBatchLoadSizingStrategy()
 						.determineOptimalBatchLoadSize( keyColumnCount, domainBatchSize, false );
 		if ( MULTI_KEY_LOAD_LOGGER.isTraceEnabled() ) {
-			MULTI_KEY_LOAD_LOGGER.enabledCollectionInPredicate(
+			MULTI_KEY_LOAD_LOGGER.collectionInPredicateBatchFetchingEnabled(
 					attributeMapping.getNavigableRole().getFullPath(),
 					sqlBatchSize,
 					domainBatchSize

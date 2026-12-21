@@ -41,8 +41,8 @@ import static org.hibernate.loader.internal.CacheLoadHelper.PersistenceContextEn
 import static org.hibernate.loader.internal.CacheLoadHelper.PersistenceContextEntry.EntityStatus.REMOVED_ENTITY_MARKER;
 import static org.hibernate.loader.ast.internal.LoaderHelper.upgradeLock;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
-import static org.hibernate.sql.results.internal.LoadingLogger.LOADING_LOGGER;
 import static org.hibernate.stat.internal.StatsHelper.getRootEntityRole;
+import static org.hibernate.loader.internal.EntityLoadLogging.ENTITY_LOAD_LOGGER;
 
 /**
  * Some logic which originally resided in
@@ -106,12 +106,12 @@ public class CacheLoadHelper {
 			@Nonnull EntityEntry oldEntry,
 			@Nonnull Object old) {
 		if ( options.isCheckDeleted() && oldEntry.getStatus().isDeletedOrGone() ) {
-			LOADING_LOGGER.foundEntityScheduledForRemoval();
+			ENTITY_LOAD_LOGGER.entityScheduledForRemoval();
 			return REMOVED_ENTITY_MARKER;
 		}
 		else if ( options.isAllowNulls() && !session.getFactory().getMappingMetamodel()
 				.getEntityDescriptor( keyToLoad.getEntityName() ).isInstance( old ) ) {
-			LOADING_LOGGER.foundEntityWrongType();
+			ENTITY_LOAD_LOGGER.entityTypeMismatch();
 			return INCONSISTENT_RTN_CLASS_MARKER;
 		}
 		else {

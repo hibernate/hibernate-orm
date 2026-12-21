@@ -12,11 +12,11 @@ import org.hibernate.service.spi.ServiceRegistryImplementor;
 
 import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
 import static org.hibernate.cfg.CacheSettings.CACHE_REGION_FACTORY;
 import static org.hibernate.cfg.CacheSettings.USE_QUERY_CACHE;
 import static org.hibernate.cfg.CacheSettings.USE_SECOND_LEVEL_CACHE;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getBooleanWrapper;
+import static org.hibernate.cache.internal.CacheRegionLogging.CACHE_REGION_LOGGER;
 
 /**
  * Initiator for the {@link RegionFactory} service.
@@ -41,10 +41,10 @@ public class RegionFactoryInitiator implements StandardServiceInitiator<RegionFa
 	public RegionFactory initiateService(@Nonnull Map<String, Object> configurationValues, @Nonnull ServiceRegistryImplementor registry) {
 		final var regionFactory = resolveRegionFactory( configurationValues, registry );
 		if ( regionFactory instanceof NoCachingRegionFactory ) {
-			L2CACHE_LOGGER.noRegionFactory();
+			CACHE_REGION_LOGGER.secondLevelCacheDisabled();
 		}
 		else {
-			L2CACHE_LOGGER.regionFactory( regionFactory.getClass().getTypeName() );
+			CACHE_REGION_LOGGER.secondLevelCacheRegionFactory( regionFactory.getClass().getTypeName() );
 		}
 		return regionFactory;
 	}
@@ -111,10 +111,10 @@ public class RegionFactoryInitiator implements StandardServiceInitiator<RegionFa
 				configurationValues.put( USE_SECOND_LEVEL_CACHE, "true" );
 				return registeredFactory;
 			case 0:
-				L2CACHE_LOGGER.noDefaultRegionFactory();
+				CACHE_REGION_LOGGER.noRegionFactoryStrategiesRegistered();
 				return NoCachingRegionFactory.INSTANCE;
 			default:
-				L2CACHE_LOGGER.cannotDefaultRegionFactory( implementors.size() );
+				CACHE_REGION_LOGGER.multipleRegionFactoryStrategiesRegistered( implementors.size() );
 				return NoCachingRegionFactory.INSTANCE;
 		}
 	}

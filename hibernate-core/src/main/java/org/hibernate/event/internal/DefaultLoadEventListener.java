@@ -24,13 +24,13 @@ import org.hibernate.persister.entity.EntityPersister;
 import static org.hibernate.engine.internal.CacheHelper.writingToCache;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asPersistentAttributeInterceptable;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isPersistentAttributeInterceptable;
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.loader.internal.CacheLoadHelper.loadFromSecondLevelCache;
 import static org.hibernate.metamodel.mapping.internal.CurrentState.loadByKey;
 import static org.hibernate.loader.internal.CacheLoadHelper.loadFromSessionCache;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
 import static org.hibernate.proxy.ProxyLogging.PROXY_LOGGER;
+import static org.hibernate.loader.internal.EntityLoadLogging.ENTITY_LOAD_LOGGER;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -231,8 +231,8 @@ public class DefaultLoadEventListener implements LoadEventListener {
 			@Nonnull EntityPersister persister,
 			@Nonnull EntityKey keyToLoad,
 			@Nonnull LoadType options) {
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.loadingEntity(
+		if ( ENTITY_LOAD_LOGGER.isTraceEnabled() ) {
+			ENTITY_LOAD_LOGGER.loadingEntity(
 					infoString( persister, event.getEntityId(), persister.getFactory() ) );
 		}
 		if ( hasBytecodeProxy( persister, options ) ) {
@@ -461,7 +461,7 @@ public class DefaultLoadEventListener implements LoadEventListener {
 		final Object existing = holder == null ? null : holder.getEntity();
 		if ( existing != null ) {
 			// return existing object or initialized proxy (unless deleted)
-			EVENT_LISTENER_LOGGER.entityResolvedInPersistenceContext();
+			ENTITY_LOAD_LOGGER.entityResolvedInPersistenceContext();
 			return options.isCheckDeleted()
 				&& wasDeleted( event.getSession().getPersistenceContextInternal(), existing )
 					? null : existing;
@@ -552,8 +552,8 @@ public class DefaultLoadEventListener implements LoadEventListener {
 			@Nonnull EntityKey keyToLoad,
 			@Nonnull LoadType options) {
 
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.resolving(
+		if ( ENTITY_LOAD_LOGGER.isTraceEnabled() ) {
+			ENTITY_LOAD_LOGGER.resolvingEntity(
 					infoString( persister, event.getEntityId(), event.getFactory() ) );
 		}
 
@@ -615,8 +615,8 @@ public class DefaultLoadEventListener implements LoadEventListener {
 			return loadFromDatasource( event, persister );
 		}
 		else {
-			if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-				EVENT_LISTENER_LOGGER.entityResolvedInCache(
+			if ( ENTITY_LOAD_LOGGER.isTraceEnabled() ) {
+				ENTITY_LOAD_LOGGER.entityResolvedInSecondLevelCache(
 						infoString( persister, event.getEntityId(), event.getFactory() ) );
 			}
 			return entity;
@@ -634,8 +634,8 @@ public class DefaultLoadEventListener implements LoadEventListener {
 	 */
 	@Nullable
 	protected Object loadFromDatasource(@Nonnull LoadEvent event, @Nonnull EntityPersister persister) {
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.entityNotResolvedInCache(
+		if ( ENTITY_LOAD_LOGGER.isTraceEnabled() ) {
+			ENTITY_LOAD_LOGGER.loadingEntityFromDatastore(
 					infoString( persister, event.getEntityId(), event.getFactory() ) );
 		}
 

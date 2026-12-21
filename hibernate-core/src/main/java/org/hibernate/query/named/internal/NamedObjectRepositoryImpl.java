@@ -39,7 +39,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import static org.hibernate.internal.util.collections.CollectionHelper.mapOfSize;
-import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
+import static org.hibernate.query.internal.QueryLogging.QUERY_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -345,7 +345,7 @@ public class NamedObjectRepositoryImpl implements NamedObjectRepository {
 			int i = 0;
 			final StringBuilder failingQueries = new StringBuilder( "Errors in named queries: " );
 			for ( var entry : errors.entrySet() ) {
-				QUERY_MESSAGE_LOGGER.namedQueryError( entry.getKey(), entry.getValue() );
+				QUERY_LOGGER.namedQueryValidationFailed( entry.getKey(), entry.getValue() );
 				failingQueries.append( "\n" )
 						.append("  [").append(++i).append("] Error in query named '").append( entry.getKey() ).append("'")
 						.append(": ").append( entry.getValue().getMessage() );

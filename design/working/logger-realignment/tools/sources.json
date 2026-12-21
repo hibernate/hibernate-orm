@@ -183,6 +183,23 @@
   "org.hibernate.event.internal",
   "hibernate-core/src/main/java/org/hibernate/event/internal"
  ],
+ "hibernate-core:HqlLogging": [
+  {
+   "BasicLogger": "org.jboss.logging.BasicLogger",
+   "Internal": "org.hibernate.Internal",
+   "Locale": "java.util.Locale",
+   "LogMessage": "org.jboss.logging.annotations.LogMessage",
+   "Logger": "org.jboss.logging.Logger",
+   "Message": "org.jboss.logging.annotations.Message",
+   "MessageLogger": "org.jboss.logging.annotations.MessageLogger",
+   "MethodHandles": "java.lang.invoke.MethodHandles",
+   "SqmExpression": "org.hibernate.query.sqm.tree.spi.expression.SqmExpression",
+   "SubSystemLogging": "org.hibernate.internal.log.SubSystemLogging",
+   "ValidIdRange": "org.jboss.logging.annotations.ValidIdRange"
+  },
+  "org.hibernate.query.hql.internal",
+  "hibernate-core/src/main/java/org/hibernate/query/hql/internal"
+ ],
  "hibernate-core:JdbcBatchLogging": [
   {
    "BasicLogger": "org.jboss.logging.BasicLogger",
@@ -254,6 +271,22 @@
   "org.hibernate.resource.transaction.backend.jta.internal",
   "hibernate-core/src/main/java/org/hibernate/resource/transaction/backend/jta/internal"
  ],
+ "hibernate-core:LoadingLogger": [
+  {
+   "BasicLogger": "org.jboss.logging.BasicLogger",
+   "Internal": "org.hibernate.Internal",
+   "Locale": "java.util.Locale",
+   "LogMessage": "org.jboss.logging.annotations.LogMessage",
+   "Logger": "org.jboss.logging.Logger",
+   "Message": "org.jboss.logging.annotations.Message",
+   "MessageLogger": "org.jboss.logging.annotations.MessageLogger",
+   "MethodHandles": "java.lang.invoke.MethodHandles",
+   "SubSystemLogging": "org.hibernate.internal.log.SubSystemLogging",
+   "ValidIdRange": "org.jboss.logging.annotations.ValidIdRange"
+  },
+  "org.hibernate.sql.results.internal",
+  "hibernate-core/src/main/java/org/hibernate/sql/results/internal"
+ ],
  "hibernate-core:LobCreationLogging": [
   {
    "BasicLogger": "org.jboss.logging.BasicLogger",
@@ -305,6 +338,22 @@
   "org.hibernate.sql.model",
   "hibernate-core/src/main/java/org/hibernate/sql/model"
  ],
+ "hibernate-core:MultiKeyLoadLogging": [
+  {
+   "BasicLogger": "org.jboss.logging.BasicLogger",
+   "Internal": "org.hibernate.Internal",
+   "Locale": "java.util.Locale",
+   "LogMessage": "org.jboss.logging.annotations.LogMessage",
+   "Logger": "org.jboss.logging.Logger",
+   "Message": "org.jboss.logging.annotations.Message",
+   "MessageLogger": "org.jboss.logging.annotations.MessageLogger",
+   "MethodHandles": "java.lang.invoke.MethodHandles",
+   "SubSystemLogging": "org.hibernate.internal.log.SubSystemLogging",
+   "ValidIdRange": "org.jboss.logging.annotations.ValidIdRange"
+  },
+  "org.hibernate.loader.ast.internal",
+  "hibernate-core/src/main/java/org/hibernate/loader/ast/internal"
+ ],
  "hibernate-core:PersistenceContextLogging": [
   {
    "BasicLogger": "org.jboss.logging.BasicLogger",
@@ -320,6 +369,25 @@
   },
   "org.hibernate.engine.internal",
   "hibernate-core/src/main/java/org/hibernate/engine/internal"
+ ],
+ "hibernate-core:QueryLogging": [
+  {
+   "BasicLogger": "org.jboss.logging.BasicLogger",
+   "Cause": "org.jboss.logging.annotations.Cause",
+   "HibernateException": "org.hibernate.HibernateException",
+   "Internal": "org.hibernate.Internal",
+   "Locale": "java.util.Locale",
+   "LogMessage": "org.jboss.logging.annotations.LogMessage",
+   "Logger": "org.jboss.logging.Logger",
+   "Message": "org.jboss.logging.annotations.Message",
+   "MessageLogger": "org.jboss.logging.annotations.MessageLogger",
+   "MethodHandles": "java.lang.invoke.MethodHandles",
+   "SQLException": "java.sql.SQLException",
+   "SubSystemLogging": "org.hibernate.internal.log.SubSystemLogging",
+   "ValidIdRange": "org.jboss.logging.annotations.ValidIdRange"
+  },
+  "org.hibernate.query.internal",
+  "hibernate-core/src/main/java/org/hibernate/query/internal"
  ],
  "hibernate-core:ResourceRegistryLogger": [
   {
@@ -358,6 +426,24 @@
   "org.hibernate.engine.jdbc.spi",
   "hibernate-core/src/main/java/org/hibernate/engine/jdbc/spi"
  ],
+ "hibernate-core:SecondLevelCacheLogger": [
+  {
+   "AccessType": "org.hibernate.cache.spi.access.AccessType",
+   "BasicLogger": "org.jboss.logging.BasicLogger",
+   "Internal": "org.hibernate.Internal",
+   "Locale": "java.util.Locale",
+   "LogMessage": "org.jboss.logging.annotations.LogMessage",
+   "Logger": "org.jboss.logging.Logger",
+   "Message": "org.jboss.logging.annotations.Message",
+   "MessageLogger": "org.jboss.logging.annotations.MessageLogger",
+   "MethodHandles": "java.lang.invoke.MethodHandles",
+   "SubSystemLogging": "org.hibernate.internal.log.SubSystemLogging",
+   "UUID": "java.util.UUID",
+   "ValidIdRange": "org.jboss.logging.annotations.ValidIdRange"
+  },
+  "org.hibernate.cache.spi",
+  "hibernate-core/src/main/java/org/hibernate/cache/spi"
+ ],
  "hibernate-core:SessionFactoryLogging": [
   {
    "BasicLogger": "org.jboss.logging.BasicLogger",
@@ -394,6 +480,23 @@
   },
   "org.hibernate.internal",
   "hibernate-core/src/main/java/org/hibernate/internal"
+ ],
+ "hibernate-core:SqlExecLogger": [
+  {
+   "BasicLogger": "org.jboss.logging.BasicLogger",
+   "Internal": "org.hibernate.Internal",
+   "Locale": "java.util.Locale",
+   "LogMessage": "org.jboss.logging.annotations.LogMessage",
+   "Logger": "org.jboss.logging.Logger",
+   "Message": "org.jboss.logging.annotations.Message",
+   "MessageLogger": "org.jboss.logging.annotations.MessageLogger",
+   "MethodHandles": "java.lang.invoke.MethodHandles",
+   "Set": "java.util.Set",
+   "SubSystemLogging": "org.hibernate.internal.log.SubSystemLogging",
+   "ValidIdRange": "org.jboss.logging.annotations.ValidIdRange"
+  },
+  "org.hibernate.sql.exec",
+  "hibernate-core/src/main/java/org/hibernate/sql/exec"
  ],
  "hibernate-core:SynchronizationLogging": [
   {

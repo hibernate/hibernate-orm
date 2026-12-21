@@ -30,7 +30,8 @@ import org.hibernate.cache.spi.support.RegionNameQualifier;
 import org.hibernate.cache.spi.support.StorageAccess;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
+import static org.hibernate.cache.internal.CacheRegionLogging.CACHE_REGION_LOGGER;
+
 
 /**
  * @author Alex Snaps
@@ -104,7 +105,7 @@ public class JCacheRegionFactory extends RegionFactoryTemplate {
 	protected Cache<Object, Object> createCache(String regionName) {
 		switch ( missingCacheStrategy ) {
 			case CREATE_WARN:
-				L2CACHE_LOGGER.missingCacheCreated(
+				CACHE_REGION_LOGGER.missingCacheCreated(
 						regionName,
 						ConfigSettings.MISSING_CACHE_STRATEGY, MissingCacheStrategy.CREATE.getExternalRepresentation()
 				);
@@ -181,7 +182,7 @@ public class JCacheRegionFactory extends RegionFactoryTemplate {
 
 			for ( String legacyDefaultRegionName : legacyDefaultRegionNames ) {
 				if ( cacheExists( legacyDefaultRegionName, sessionFactory ) ) {
-					L2CACHE_LOGGER.usingLegacyCacheName( defaultRegionName, legacyDefaultRegionName );
+					CACHE_REGION_LOGGER.usingLegacyCacheName( defaultRegionName, legacyDefaultRegionName );
 					return legacyDefaultRegionName;
 				}
 			}

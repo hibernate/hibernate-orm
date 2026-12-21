@@ -17,8 +17,8 @@ import org.hibernate.sql.results.internal.ResultsHelper;
 
 import static org.hibernate.loader.ast.internal.MultiKeyLoadHelper.hasSingleId;
 import static org.hibernate.loader.ast.internal.MultiKeyLoadHelper.trimIdBatch;
-import static org.hibernate.loader.ast.internal.MultiKeyLoadLogging.MULTI_KEY_LOAD_LOGGER;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
+import static org.hibernate.loader.ast.internal.MultiKeyLoadLogging.MULTI_KEY_LOAD_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -103,7 +103,7 @@ public abstract class AbstractCollectionBatchLoader implements CollectionBatchLo
 	protected void finishInitializingKey(@Nullable Object key, @Nonnull SharedSessionContractImplementor session) {
 		if ( key != null ) {
 			if ( MULTI_KEY_LOAD_LOGGER.isTraceEnabled() ) {
-				MULTI_KEY_LOAD_LOGGER.finishingInitializingBatchFetchedCollection(
+				MULTI_KEY_LOAD_LOGGER.finishingBatchFetchedCollectionInitialization(
 						collectionInfoString( attributeMapping, key ) );
 			}
 

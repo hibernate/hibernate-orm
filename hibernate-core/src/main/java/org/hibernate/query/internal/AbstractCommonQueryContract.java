@@ -100,10 +100,10 @@ import org.hibernate.jpa.internal.util.ConfigurationHelper;
 
 import static org.hibernate.jpa.internal.util.ConfigurationHelper.getBoolean;
 import static org.hibernate.jpa.internal.util.ConfigurationHelper.getInteger;
-import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
 import static org.hibernate.query.internal.QueryArguments.areInstances;
 import static org.hibernate.query.internal.QueryArguments.isInstance;
 import static org.hibernate.type.descriptor.converter.internal.ConverterHelper.createConvertedParameterType;
+import static org.hibernate.query.internal.QueryLogging.QUERY_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -434,7 +434,7 @@ public abstract class AbstractCommonQueryContract implements CommonQueryContract
 	public CommonQueryContractImplementor setHint(@Nonnull String hintName, @Nullable Object value) {
 		try {
 			if ( !applyHint( hintName, value ) ) {
-				QUERY_MESSAGE_LOGGER.ignoringUnrecognizedQueryHint( hintName );
+				QUERY_LOGGER.ignoringUnrecognizedQueryHint( hintName );
 			}
 		}
 		catch (IllegalArgumentException|IllegalStateException jpaExpected) {

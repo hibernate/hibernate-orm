@@ -53,7 +53,7 @@ import java.util.StringJoiner;
 import java.util.TreeSet;
 
 import static org.hibernate.Timeouts.SKIP_LOCKED_MILLI;
-import static org.hibernate.sql.exec.SqlExecLogger.SQL_EXEC_LOGGER;
+import static org.hibernate.sql.exec.internal.lock.LockingLogging.LOCKING_LOGGER;
 
 /**
  * Helper for acquiring and validating follow-on entity and collection locks.
@@ -240,8 +240,8 @@ public class LockingHelper {
 		final var keyDescriptor = attributeMapping.getKeyDescriptor();
 		final String keyTableName = keyDescriptor.getKeyTable();
 
-		if ( SQL_EXEC_LOGGER.isDebugEnabled() ) {
-			SQL_EXEC_LOGGER.collectionLockingForCollectionTable( keyTableName, attributeMapping.getRootPathName() );
+		if ( LOCKING_LOGGER.isDebugEnabled() ) {
+			LOCKING_LOGGER.collectionLockingForCollectionTable( keyTableName, attributeMapping.getRootPathName() );
 		}
 
 		final var querySpec = new QuerySpec( true );
@@ -326,8 +326,8 @@ public class LockingHelper {
 		final var keyDescriptor = attributeMapping.getKeyDescriptor();
 		final String keyTableName = keyDescriptor.getKeyTable();
 
-		if ( SQL_EXEC_LOGGER.isDebugEnabled() ) {
-			SQL_EXEC_LOGGER.followOnLockingForCollectionTable( keyTableName, attributeMapping.getRootPathName() );
+		if ( LOCKING_LOGGER.isDebugEnabled() ) {
+			LOCKING_LOGGER.followOnLockingForCollectionTable( keyTableName, attributeMapping.getRootPathName() );
 		}
 
 		final var querySpec = new QuerySpec( true );
@@ -500,8 +500,8 @@ public class LockingHelper {
 		final var keyDescriptor = attributeMapping.getKeyDescriptor();
 		final String keyTableName = keyDescriptor.getKeyTable();
 
-		if ( SQL_EXEC_LOGGER.isDebugEnabled() ) {
-			SQL_EXEC_LOGGER.followOnLockingForCollectionTable( keyTableName, attributeMapping.getRootPathName() );
+		if ( LOCKING_LOGGER.isDebugEnabled() ) {
+			LOCKING_LOGGER.followOnLockingForCollectionTable( keyTableName, attributeMapping.getRootPathName() );
 		}
 
 		final var tableReference = new NamedTableReference( keyTableName, "tbl" );
@@ -634,7 +634,7 @@ public class LockingHelper {
 	 * Log information about the entries in LoadedValuesCollector.
 	 */
 	public static void logLoadedValues(LoadedValuesCollector collector) {
-		if ( SQL_EXEC_LOGGER.isDebugEnabled() ) {
+		if ( LOCKING_LOGGER.isDebugEnabled() ) {
 			var summary = new StringBuilder();
 			summary.append( "  Loaded entities:\n" );
 			collector.getCollectedEntities().forEach( (reg) -> {
@@ -649,7 +649,7 @@ public class LockingHelper {
 						reg.collectionDescriptor().getRootPathName(),
 						reg.collectionKey().getKey() ) );
 			} );
-			SQL_EXEC_LOGGER.followOnLockingCollectedLoadedValues( summary.toString() );
+			LOCKING_LOGGER.loadedValuesCollectedForLocking( summary.toString() );
 		}
 	}
 

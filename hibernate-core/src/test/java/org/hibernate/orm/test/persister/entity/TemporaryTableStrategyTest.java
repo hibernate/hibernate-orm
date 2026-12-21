@@ -21,7 +21,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.util.Set;
 
-import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
+import static org.hibernate.query.sqm.mutation.internal.MutationTableLogging.MUTATION_TABLE_LOGGER;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
@@ -39,11 +39,11 @@ public class TemporaryTableStrategyTest {
 
 	@RegisterExtension
 	public LoggerInspectionExtension logInspection =
-			LoggerInspectionExtension.builder().setLogger( QUERY_MESSAGE_LOGGER ).build();
+			LoggerInspectionExtension.builder().setLogger( MUTATION_TABLE_LOGGER ).build();
 
 	private final Triggerable triggerable = logInspection.watchForLogMessages( Set.of(
-			"HHH90003010:",
-			"HHH90003011:"
+			"ORM702101:",
+			"ORM702109:"
 	) );
 
 	@Test

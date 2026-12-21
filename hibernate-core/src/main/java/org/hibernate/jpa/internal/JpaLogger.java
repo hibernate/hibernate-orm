@@ -1,7 +1,6 @@
 package org.hibernate.jpa.internal;
 
 import org.hibernate.Internal;
-import org.hibernate.internal.LegacySessionLogging;
 import org.hibernate.internal.log.SubSystemLogging;
 import org.jboss.logging.BasicLogger;
 import org.jboss.logging.Logger;
@@ -21,7 +20,7 @@ import static org.jboss.logging.Logger.Level.WARN;
  * Miscellaneous logging related to Jakarta Persistence compatibility.
  */
 @SubSystemLogging(
-		name = LegacySessionLogging.NAME,
+		name = JpaLogger.NAME,
 		description = "Logging related to Jakarta Persistence compatibility"
 )
 @MessageLogger(projectCode = "HHH")

@@ -135,7 +135,7 @@ import static java.lang.System.lineSeparator;
 public class SqmTreePrinter implements SemanticQueryWalker<Object> {
 	private static final Logger LOG = Logger.getLogger( SqmTreePrinter.class );
 
-	private static final Logger LOGGER = QueryLogging.subLogger( "sqm.ast" );
+	private static final Logger LOGGER = Logger.getLogger( QueryLogging.NAME + ".sqm.ast" );
 	private static final boolean TRACE_ENABLED = LOGGER.isTraceEnabled();
 
 //	public static void logTree(SqmQuerySpec<?> sqmQuerySpec, String header) {

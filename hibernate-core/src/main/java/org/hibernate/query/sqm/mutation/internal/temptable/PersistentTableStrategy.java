@@ -12,7 +12,7 @@ import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 import org.hibernate.query.sqm.mutation.spi.AfterUseAction;
 
 
-import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
+import static org.hibernate.query.sqm.mutation.internal.MutationTableLogging.MUTATION_TABLE_LOGGER;
 
 /**
  * This is a strategy that mimics temporary tables for databases which do not support
@@ -75,14 +75,14 @@ public abstract class PersistentTableStrategy {
 		final var creationContext = mappingModelCreationProcess.getCreationContext();
 		final var configService = creationContext.getConfigurationService();
 		if ( configService.getSetting( CREATE_ID_TABLES, StandardConverters.BOOLEAN, true ) ) {
-			QUERY_MESSAGE_LOGGER.creatingPersistentIdTable( getTemporaryTable().getTableExpression() );
+			MUTATION_TABLE_LOGGER.creatingPersistentIdTable( getTemporaryTable().getTableExpression() );
 			final var work = new TemporaryTableHelper.TemporaryTableCreationWork( getTemporaryTable(), jdbcServices );
 			if ( TemporaryTableHelper.executeDdl(
 					creationContext.getServiceRegistry(),
 					jdbcServices,
 					connectionAccess,
 					work::execute,
-					QUERY_MESSAGE_LOGGER::idTableConnectionUnavailable
+					MUTATION_TABLE_LOGGER::skippingIdTableCreation
 			) ) {
 				dropIdTables = configService.getSetting( DROP_ID_TABLES, StandardConverters.BOOLEAN, false );
 			}
@@ -95,13 +95,13 @@ public abstract class PersistentTableStrategy {
 		}
 		dropIdTables = false;
 		final var table = getTemporaryTable();
-		QUERY_MESSAGE_LOGGER.droppingPersistentIdTable( table.getTableExpression() );
+		MUTATION_TABLE_LOGGER.droppingPersistentIdTable( table.getTableExpression() );
 		final var work = new TemporaryTableHelper.TemporaryTableDropWork( table, jdbcServices );
 		TemporaryTableHelper.executeDdl(
 				sessionFactory,
 				connectionAccess,
 				work::execute,
-				() -> QUERY_MESSAGE_LOGGER.unableToDropPersistentIdTable( table.getTableExpression() )
+				() -> MUTATION_TABLE_LOGGER.skippingPersistentIdTableDrop( table.getTableExpression() )
 		);
 	}
 

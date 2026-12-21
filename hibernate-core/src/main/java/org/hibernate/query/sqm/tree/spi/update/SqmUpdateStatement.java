@@ -37,9 +37,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.query.sqm.spi.SqmQuerySource.CRITERIA;
 import static org.hibernate.query.sqm.internal.TypecheckUtil.assertAssignable;
+import static org.hibernate.query.sqm.mutation.internal.QueryMutationLogging.QUERY_MUTATION_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -165,10 +165,10 @@ public class SqmUpdateStatement<T>
 			final String querySpaces = Arrays.toString( persister.getQuerySpaces() );
 			switch ( nodeBuilder().getImmutableEntityUpdateQueryHandlingMode() ) {
 				case ALLOW :
-					CORE_LOGGER.immutableEntityUpdateQueryAllowed( hql, querySpaces );
+					QUERY_MUTATION_LOGGER.immutableEntityUpdateAllowed( hql, querySpaces );
 					break;
 				case WARNING:
-					CORE_LOGGER.immutableEntityUpdateQuery( hql, querySpaces );
+					QUERY_MUTATION_LOGGER.immutableEntityUpdateDetected( hql, querySpaces );
 					break;
 				case EXCEPTION:
 					throw new HibernateException( "The query attempts to update an immutable entity: "

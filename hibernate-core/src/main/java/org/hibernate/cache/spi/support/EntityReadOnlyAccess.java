@@ -10,8 +10,9 @@ import org.hibernate.cache.spi.access.AccessType;
 import org.hibernate.cache.spi.access.SoftLock;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 
+import static org.hibernate.cache.internal.CacheAccessLogging.CACHE_ACCESS_LOGGER;
 
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
+
 
 /**
  * Standard support for {@link org.hibernate.cache.spi.access.EntityDataAccess}
@@ -28,7 +29,7 @@ public class EntityReadOnlyAccess extends AbstractEntityDataAccess {
 			@Nonnull EntityDataCachingConfig config) {
 		super( region, cacheKeysFactory, storageAccess );
 		if ( config.isMutable() ) {
-			L2CACHE_LOGGER.readOnlyCachingMutableEntity( config.getNavigableRole().getFullPath() );
+			CACHE_ACCESS_LOGGER.readOnlyCachingRequestedForMutableEntity( config.getNavigableRole().getFullPath() );
 		}
 	}
 

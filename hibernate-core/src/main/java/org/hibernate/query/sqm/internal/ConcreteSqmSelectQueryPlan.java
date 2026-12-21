@@ -66,10 +66,10 @@ import static org.hibernate.cfg.QuerySettings.FAIL_ON_PAGINATION_OVER_COLLECTION
 import static org.hibernate.internal.util.ReflectHelper.isClass;
 import static org.hibernate.internal.util.collections.ArrayHelper.toStringArray;
 import static org.hibernate.query.internal.AbstractSqmQuery.CRITERIA_HQL_STRING;
-import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
 import static org.hibernate.query.internal.SqlOmittingQueryOptions.omitSqlQueryOptions;
 import static org.hibernate.query.sqm.internal.SqmUtil.generateJdbcParamsXref;
 import static org.hibernate.query.sqm.internal.SqmUtil.isSelectionAssignableToResultType;
+import static org.hibernate.query.internal.QueryLogging.QUERY_LOGGER;
 
 /**
  * Standard implementation of {@link SelectQueryPlan} for SQM-backed
@@ -769,7 +769,7 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 								+ FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH + "' is enabled)"
 				);
 			}
-			QUERY_MESSAGE_LOGGER.firstOrMaxResultsSpecifiedWithCollectionFetch();
+			QUERY_LOGGER.applyingInMemoryPaginationWithCollectionFetch();
 		}
 	}
 

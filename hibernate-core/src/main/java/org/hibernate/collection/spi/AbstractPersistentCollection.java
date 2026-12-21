@@ -38,7 +38,6 @@ import jakarta.annotation.Nullable;
 
 import static java.util.Collections.emptyIterator;
 import static java.util.Collections.emptyList;
-import static org.hibernate.collection.internal.CollectionLogger.COLLECTION_LOGGER;
 import static org.hibernate.engine.internal.ForeignKeys.getEntityIdentifier;
 import static org.hibernate.engine.internal.ForeignKeys.getEntityIdentifierIfNotUnsaved;
 import static org.hibernate.engine.internal.ForeignKeys.isNotTransient;
@@ -52,6 +51,7 @@ import static org.hibernate.resource.transaction.spi.TransactionStatus.ROLLED_BA
 import static org.hibernate.resource.transaction.spi.TransactionStatus.ROLLING_BACK;
 import static org.hibernate.collection.internal.CollectionSessionLogging.COLLECTION_SESSION_LOGGER;
 import static org.hibernate.collection.internal.QueuedOperationLogging.QUEUED_OPERATION_LOGGER;
+import static org.hibernate.loader.internal.CollectionLoadLogging.COLLECTION_LOAD_LOGGER;
 
 /**
  * Base class implementing {@link PersistentCollection}
@@ -314,7 +314,7 @@ public abstract class AbstractPersistentCollection<E> implements Serializable, P
 					tempSession.close();
 				}
 				catch (Exception e) {
-					COLLECTION_LOGGER.unableToCloseTemporarySession();
+					COLLECTION_LOAD_LOGGER.unableToCleanUpTemporarySession();
 				}
 			}
 			else {
@@ -893,7 +893,7 @@ public abstract class AbstractPersistentCollection<E> implements Serializable, P
 			}
 		}
 		// only include the collection contents if debug logging
-		if ( COLLECTION_LOGGER.isDebugEnabled() ) {
+		if ( COLLECTION_SESSION_LOGGER.isDebugEnabled() ) {
 			final String collectionContents = wasInitialized() ? toString() : "<uninitialized>";
 			message.append( "\nCollection contents: [" ).append( collectionContents ).append( "]" );
 		}

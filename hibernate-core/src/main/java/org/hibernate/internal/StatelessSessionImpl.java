@@ -122,7 +122,6 @@ import static org.hibernate.generator.EventType.INSERT;
 import static org.hibernate.internal.Proxies.hasProxyFactory;
 import static org.hibernate.internal.Proxies.narrowOrCreateProxy;
 import static org.hibernate.internal.Proxies.obtainProxyFromFactory;
-import static org.hibernate.internal.LegacySessionLogging.LEGACY_SESSION_LOGGER;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.jpa.HibernateHints.HINT_JDBC_BATCH_SIZE;
 import static org.hibernate.jpa.internal.util.CacheModeHelper.interpretCacheMode;
@@ -134,6 +133,7 @@ import static org.hibernate.temporal.TemporalTableStrategy.NATIVE;
 import static org.hibernate.event.internal.RefreshLogging.REFRESH_LOGGER;
 import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
 import static org.hibernate.event.internal.FlushLogging.FLUSH_LOGGER;
+import static org.hibernate.loader.internal.CollectionLoadLogging.COLLECTION_LOAD_LOGGER;
 
 /**
  * Concrete implementation of the {@link StatelessSession} API.
@@ -1496,21 +1496,21 @@ public class StatelessSessionImpl
 			if ( loadedKey == null ) {
 				throw new AssertionFailure( "collection entry has no loaded key" );
 			}
-			if ( LEGACY_SESSION_LOGGER.isTraceEnabled() ) {
-				LEGACY_SESSION_LOGGER.initializingCollection(
+			if ( COLLECTION_LOAD_LOGGER.isTraceEnabled() ) {
+				COLLECTION_LOAD_LOGGER.initializingCollection(
 						collectionInfoString( loadedPersister, collection, loadedKey, this ) );
 			}
 			final boolean foundInCache =
 					initializeCollectionFromCache( loadedKey, loadedPersister, collection, this );
 			if ( foundInCache ) {
-				LEGACY_SESSION_LOGGER.collectionInitializedFromCache();
+				COLLECTION_LOAD_LOGGER.collectionInitializedFromCache();
 			}
 			else {
 				loadedPersister.initialize( loadedKey, this );
 				if ( !collection.wasInitialized() || persistenceContext.getCollectionEntry( collection ) == null ) {
 					handlePotentiallyEmptyCollection( collection, persistenceContext, loadedKey, loadedPersister );
 				}
-				LEGACY_SESSION_LOGGER.collectionInitialized();
+				COLLECTION_LOAD_LOGGER.collectionInitialized();
 				final var statistics = getStatistics();
 				if ( statistics.isStatisticsEnabled() ) {
 					statistics.fetchCollection( loadedPersister.getRole() );
@@ -1674,12 +1674,12 @@ public class StatelessSessionImpl
 			final boolean foundInCache =
 					initializeCollectionFromCache( key, collectionDescriptor, collection, this );
 			if ( foundInCache ) {
-				LEGACY_SESSION_LOGGER.collectionFetchedFromCache();
+				COLLECTION_LOAD_LOGGER.collectionFetchedFromCache();
 			}
 			else {
 				collectionDescriptor.initialize( key, this );
 				handlePotentiallyEmptyCollection( collection, persistenceContext, key, collectionDescriptor );
-				LEGACY_SESSION_LOGGER.collectionFetched();
+				COLLECTION_LOAD_LOGGER.collectionFetched();
 				final var statistics = getStatistics();
 				if ( statistics.isStatisticsEnabled() ) {
 					statistics.fetchCollection( collectionDescriptor.getRole() );

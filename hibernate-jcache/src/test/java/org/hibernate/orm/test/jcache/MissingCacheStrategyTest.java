@@ -4,7 +4,7 @@ import javax.cache.configuration.CompleteConfiguration;
 import javax.cache.configuration.OptionalFeature;
 
 import org.hibernate.cache.CacheException;
-import org.hibernate.cache.spi.SecondLevelCacheLogger;
+import org.hibernate.cache.internal.CacheRegionLogging;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.service.spi.ServiceException;
 import org.hibernate.testing.orm.junit.Logger;
@@ -27,11 +27,11 @@ import static org.assertj.core.api.Assertions.fail;
  */
 @SuppressWarnings("JUnitMalformedDeclaration")
 @LoggingInspections(messages = {
-		@LoggingInspections.Message( messageKey = "HHH90001006",
-				loggers = @Logger( loggerName = SecondLevelCacheLogger.LOGGER_NAME )
+		@LoggingInspections.Message( messageKey = "ORM734007",
+				loggers = @Logger( loggerName = CacheRegionLogging.NAME )
 		),
-		@LoggingInspections.Message( messageKey = "HHH90001007",
-				loggers = @Logger( loggerName = SecondLevelCacheLogger.LOGGER_NAME )
+		@LoggingInspections.Message( messageKey = "ORM734006",
+				loggers = @Logger( loggerName = CacheRegionLogging.NAME )
 		)
 })
 public class MissingCacheStrategyTest {
@@ -62,8 +62,8 @@ public class MissingCacheStrategyTest {
 			String strategyName) {
 		assertThat( loggingInspectionsScope ).isNotNull();
 		final MessageKeyWatcher messageKeyWatcher = loggingInspectionsScope.getWatcher(
-				"HHH90001006",
-				SecondLevelCacheLogger.LOGGER_NAME
+				"ORM734007",
+				CacheRegionLogging.NAME
 		);
 		messageKeyWatcher.reset();
 

@@ -63,13 +63,13 @@ import jakarta.annotation.Nullable;
 import static java.util.Collections.singleton;
 import static java.util.Collections.unmodifiableSet;
 import static org.hibernate.bytecode.enhance.spi.interceptor.EnhancementHelper.includeInBaseFetchGroup;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.isAbstractClass;
 import static org.hibernate.internal.util.ReflectHelper.isFinalClass;
 import static org.hibernate.internal.util.collections.ArrayHelper.toIntArray;
 import static org.hibernate.internal.util.collections.CollectionHelper.toSmallSet;
 import static org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging.ENHANCEMENT_LOGGER;
 import static org.hibernate.metamodel.internal.RuntimeModelLogging.RUNTIME_MODEL_LOGGER;
+import static org.hibernate.loader.internal.LazyLoadLogging.LAZY_LOAD_LOGGER;
 
 /**
  * Runtime metadata used by {@link AbstractEntityPersister}.
@@ -515,7 +515,7 @@ abstract class BaseEntityPersister implements Serializable {
 		versionPropertyIndex = tempVersionProperty;
 		hasLazyProperties = hasLazy;
 		if ( hasLazyProperties ) {
-			CORE_LOGGER.lazyPropertyFetchingAvailable( name );
+			LAZY_LOAD_LOGGER.lazyPropertyFetchingAvailable( name );
 		}
 
 		lazy = determineLazyByMetadata( persistentClass, bytecodeEnhancementMetadata );

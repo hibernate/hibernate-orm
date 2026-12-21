@@ -9,8 +9,8 @@ import org.hibernate.engine.spi.TransactionCompletionCallbacks.AfterCompletionCa
 import java.util.HashSet;
 import java.util.Set;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_STRING_ARRAY;
+import static org.hibernate.cache.internal.CacheAccessLogging.CACHE_ACCESS_LOGGER;
 
 /**
  * Encapsulates behavior needed for after transaction processing
@@ -68,7 +68,7 @@ class AfterTransactionCompletionProcessQueue
 			return true;
 		}
 		catch (CacheException ce) {
-			CORE_LOGGER.unableToReleaseCacheLock( ce );
+			CACHE_ACCESS_LOGGER.cacheFailureDuringTransactionCompletion( ce );
 			// continue loop
 			return false;
 		}

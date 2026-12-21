@@ -1,6 +1,6 @@
 package org.hibernate.orm.test.jcache;
 
-import org.hibernate.cache.spi.SecondLevelCacheLogger;
+import org.hibernate.cache.internal.CacheRegionLogging;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.testing.orm.junit.Logger;
 import org.hibernate.testing.orm.junit.MessageKeyInspection;
@@ -16,8 +16,8 @@ import static org.hibernate.orm.test.jcache.TestHelper.queryRegionLegacyNames2;
  * @author Steve Ebersole
  */
 @SuppressWarnings("JUnitMalformedDeclaration")
-@MessageKeyInspection( messageKey = "HHH90001007",
-		logger = @Logger( loggerName = SecondLevelCacheLogger.LOGGER_NAME ) )
+@MessageKeyInspection( messageKey = "ORM734006",
+		logger = @Logger( loggerName = CacheRegionLogging.NAME ) )
 public class LegacyRegionNamingTests {
 	@Test
 	public void testMissingCacheStrategyFailLegacyNames1(MessageKeyWatcher watcher) {

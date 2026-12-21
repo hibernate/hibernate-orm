@@ -27,7 +27,8 @@ import org.antlr.v4.runtime.Recognizer;
 import org.antlr.v4.runtime.atn.PredictionMode;
 import org.antlr.v4.runtime.misc.ParseCancellationException;
 
-import static org.hibernate.query.hql.internal.HqlLogging.QUERY_LOGGER;
+import static org.hibernate.query.hql.internal.HqlLogging.HQL_LOGGER;
+
 
 /**
  * Standard implementation of {@link HqlTranslator}.
@@ -48,7 +49,7 @@ public class StandardHqlTranslator implements HqlTranslator {
 
 	@Override
 	public <R> SqmStatement<R> translate(String query, Class<R> expectedResultType) {
-		QUERY_LOGGER.hql( query );
+		HQL_LOGGER.translatingHql( query );
 
 		final HqlParser.StatementContext hqlParseTree = parseHql( query );
 

@@ -34,7 +34,7 @@ import java.util.List;
 import static java.lang.System.arraycopy;
 import static java.lang.reflect.Array.newInstance;
 import static org.hibernate.engine.internal.CacheHelper.writingToCache;
-import static org.hibernate.loader.LoaderLogging.LOADER_LOGGER;
+import static org.hibernate.loader.internal.LoaderLogging.LOADER_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
 
 /**

@@ -114,7 +114,23 @@ Group 6xxxxx (2026-12-21):: Realigned on `2507d15f528` plus uncommitted changes,
 * `./gradlew :hibernate-core:test :hibernate-core:spotlessCheck`: 34051 completed, 1819 skipped, 2 failures (`InformixUpsertTypeTest`, untracked and unrelated).
 * Open for this group: no assertions for the legacy queue, legacy dependency resolution, graph ordering, collection snapshot timing, the forced initialization role or update counts. The static DELETE correction belongs to `sql.static` in a later group.
 
-Next:: Commit the 6xxxxx group, then realign 7xxxxx. Attach the checks to `check` only after the last group.
+Group 7xxxxx (2026-12-21):: Realigned on `557314dae1f` plus uncommitted changes, JDK 25, H2. The 6xxxxx group was committed as `557314dae1f`.
+* Generated 16 typed interfaces and the `query.plan`, `sql`, `loader`, `cache` and `cache.query` holders from link:tools/group7.py[group7.py]. `LoaderLogging` moved from `org.hibernate.loader` to `org.hibernate.loader.internal` and keeps its plain logger. `QueryLogging`, `HqlLogging` and `MultiKeyLoadLogging` were regenerated in place; their name constant is now `NAME` and the HQL constant is `HQL_LOGGER`.
+* Rewrote 153 typed calls and moved 41 enabled checks (20 with `guards.py`, 21 same-constant guards found with the scratch scan). Removed `SecondLevelCacheLogger`, `SqlExecLogger`, `LoadingLogger`, `ModelMutationLogging` and the former `org.hibernate.loader.LoaderLogging`. This group emptied `LegacySessionLogging`, `EventListenerLogging` and `CollectionLogger`, so they are removed too; the unused `EventListenerLogging.reassociatingTransientInstance` went with them. `CoreMessageLogger` and `JpaLogger` now name their own category in `@SubSystemLogging`; they had named the session category.
+* Changes made by hand:
+** `JdbcSelectExecutorStandardImpl` reports one of the four agreed reasons with `skippingQueryResultsCacheRead`, inside a trace guard and from the values already computed.
+** `TemporaryTableHelper` has a creation handler and a drop handler. Each logs `temporaryTableWarnings` once per nonempty chain when WARN is enabled, with "creation" or "drop", and the individual warnings at DEBUG on `query.mutation.table`. They were formerly logged on the core category, gated on DEBUG.
+** `AbstractEntityPersister` calls `entityUpdateSql` in the static UPDATE loop and `entityDeleteSql` in the static DELETE loop.
+** The id table strategies pass `skippingIdTableCreation`, and `EnabledCaching` uses the renamed eviction methods on `cache.eviction`.
+** `SqmTreePrinter` builds its `query.sqm.ast` plain logger from `QueryLogging.NAME`; the `subLogger` helper is gone.
+** `AbstractPersistentCollection` guards its collection contents on `collection.session`.
+* `gen.py` now adds the `Cause` import for an overridden parameter list.
+* Tests updated: `ImmutableEntityUpdateQueryHandlingModeWarningTest` (ORM702002 with the agreed text), `TemporaryTableStrategyTest` (ORM702101, ORM702109), `QueryResultCacheTests`, JCache `LegacyRegionNamingTests` and `MissingCacheStrategyTest` (ORM734006, ORM734007). `AnyTypeFlushProxyToLoggableStringTest` raised the level of the former event category, which stopped gating the flush summary with the 6xxxxx group; it now uses `flush`. Added `QueryResultsCacheLoggingTests` (3 tests, PASS).
+* `./gradlew compileJava compileTestJava`: PASS for every module. `:hibernate-core:checkLogging`: 113 violations, down from 276, all on loggers not yet realigned. `:hibernate-jcache:checkLogging`: PASS. Spotless checks for both modules: PASS.
+* `./gradlew :hibernate-core:test :hibernate-jcache:test`: core 34054 completed, 1819 skipped, 5 failures; JCache 47 tests, PASS. Two failures are `InformixUpsertTypeTest` (untracked, unrelated). Three were test expectations, corrected and rerun with `logging.*` and `ImmutableEntityUpdateQueryHandlingModeWarningTest`: PASS.
+* Open for this group: no assertions for the "query cache disabled" and "result consumer does not support caching" reasons, miss, stale and hit, the plan versus results filters, temporary table warning chains, the static DELETE trace or cache callback failures. `TemporaryTableStrategyTest` is gated by database and needs CI. `EntityPrinter` still logs on the core category.
+
+Next:: Commit the 7xxxxx group, then realign 8xxxxx. Attach the checks to `check` only after the last group.
 
 Remaining:: Implement against the specification. Commit under HHH-21498. Before the first commit, reconcile the base if `wip/9.0` has moved from `07ff8e23a589`. Track revision, environment, checks and results here. Check downstream use of `ORM` before release. Migration recipes and the six scenario gaps are separate follow-up work. Obtain explicit specification approval before implementation. Track revision, environment, checks and results here. Check downstream use of `ORM` before release. Migration recipes remain separate.
 

@@ -11,8 +11,8 @@ import org.hibernate.sql.spi.ParameterMarkerStrategy;
 import java.util.List;
 
 import static java.lang.Character.isWhitespace;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.sql.ast.internal.ParameterMarkerStrategyStandard.isStandardRenderer;
+import static org.hibernate.query.internal.QueryLogging.QUERY_LOGGER;
 
 /**
  * Helper for expanding native query collection-valued parameters.
@@ -107,7 +107,7 @@ public final class NativeQueryParameterListHelper {
 			int inExprLimit, int bindValueCount,
 			Dialect dialect, QueryParameterImplementor<?> queryParameter) {
 		if ( inExprLimit > 0 && bindValueCount > inExprLimit ) {
-			CORE_LOGGER.tooManyInExpressions(
+			QUERY_LOGGER.inPredicateLimitExceeded(
 					dialect.getClass().getName(),
 					inExprLimit,
 					queryParameter.getName() == null

@@ -18,7 +18,8 @@ import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.stat.spi.StatisticsImplementor;
 
-import static org.hibernate.query.internal.QueryLogging.QUERY_PLAN_CACHE_MESSAGE_LOGGER;
+import static org.hibernate.query.internal.QueryPlanCacheLogging.QUERY_PLAN_CACHE_LOGGER;
+
 
 /**
  * Standard QueryInterpretationCache implementation
@@ -41,7 +42,7 @@ public class QueryInterpretationCacheStandardImpl implements QueryInterpretation
 			int maxQueryPlanCount,
 			ServiceRegistry serviceRegistry,
 			Supplier<StatisticsImplementor> statisticsSupplier) {
-		QUERY_PLAN_CACHE_MESSAGE_LOGGER.startingQueryInterpretationCache( maxQueryPlanCount );
+		QUERY_PLAN_CACHE_LOGGER.startingQueryInterpretationCache( maxQueryPlanCount );
 		final var cacheFactory = serviceRegistry.requireService( InternalCacheFactory.class );
 		this.queryPlanCache = cacheFactory.createInternalCache( maxQueryPlanCount );
 		this.hqlInterpretationCache = cacheFactory.createInternalCache( maxQueryPlanCount );
@@ -77,7 +78,7 @@ public class QueryInterpretationCacheStandardImpl implements QueryInterpretation
 	public <K extends Key, R> SelectQueryPlan<R> resolveSelectQueryPlan(
 			K key,
 			Function<K, SelectQueryPlan<R>> creator) {
-		QUERY_PLAN_CACHE_MESSAGE_LOGGER.resolvingCachedQueryPlan( key );
+		QUERY_PLAN_CACHE_LOGGER.resolvingQueryPlan( key );
 		final var statistics = getStatistics();
 		final boolean statisticsEnabled = statistics.isStatisticsEnabled();
 
@@ -112,7 +113,7 @@ public class QueryInterpretationCacheStandardImpl implements QueryInterpretation
 			String queryString,
 			Class<R> expectedResultType,
 			HqlTranslator translator) {
-		QUERY_PLAN_CACHE_MESSAGE_LOGGER.resolvingHqlInterpretation( queryString );
+		QUERY_PLAN_CACHE_LOGGER.resolvingHqlInterpretation( queryString );
 		final var statistics = getStatistics();
 
 		final Object cacheKey =
@@ -184,7 +185,7 @@ public class QueryInterpretationCacheStandardImpl implements QueryInterpretation
 	public ParameterInterpretation resolveNativeQueryParameters(
 			String queryString,
 			Function<String, ParameterInterpretation> creator) {
-		QUERY_PLAN_CACHE_MESSAGE_LOGGER.resolvingNativeQueryParameters( queryString );
+		QUERY_PLAN_CACHE_LOGGER.resolvingNativeQueryParameters( queryString );
 		return nativeQueryParamCache.computeIfAbsent( queryString, creator );
 	}
 
@@ -195,7 +196,7 @@ public class QueryInterpretationCacheStandardImpl implements QueryInterpretation
 
 	@Override
 	public void close() {
-		QUERY_PLAN_CACHE_MESSAGE_LOGGER.destroyingQueryInterpretationCache();
+		QUERY_PLAN_CACHE_LOGGER.destroyingQueryInterpretationCache();
 		hqlInterpretationCache.clear();
 		nativeQueryParamCache.clear();
 		queryPlanCache.clear();

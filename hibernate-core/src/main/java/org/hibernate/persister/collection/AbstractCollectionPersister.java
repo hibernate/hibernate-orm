@@ -151,8 +151,8 @@ import static org.hibernate.metamodel.mapping.internal.CurrentState.hasHistory;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getTableIdentifierExpression;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
 import static org.hibernate.sql.Template.renderWhereStringTemplate;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.temporal.TemporalTableStrategy.HISTORY_TABLE;
+import static org.hibernate.persister.internal.StaticSqlLogging.STATIC_SQL_LOGGER;
 
 /**
  * Base implementation of the {@code QueryableCollection} interface.
@@ -859,32 +859,32 @@ public abstract class AbstractCollectionPersister
 	}
 
 	protected void logStaticSQL() {
-		if ( MODEL_MUTATION_LOGGER.isTraceEnabled() ) {
-			MODEL_MUTATION_LOGGER.staticSqlForCollection( getRole() );
+		if ( STATIC_SQL_LOGGER.isTraceEnabled() ) {
+			STATIC_SQL_LOGGER.collectionStaticSql( getRole() );
 
 			final var rowMutationOperations = getRowMutationOperations();
 
 			final var insertRowOperation = rowMutationOperations.getInsertRowOperation();
 			final String insertRowSql = insertRowOperation != null ? insertRowOperation.getSqlString() : null;
 			if ( insertRowSql != null ) {
-				MODEL_MUTATION_LOGGER.collectionRowInsert( insertRowSql );
+				STATIC_SQL_LOGGER.collectionRowInsertSql( insertRowSql );
 			}
 
 			final var updateRowOperation = rowMutationOperations.getUpdateRowOperation();
 			final String updateRowSql = updateRowOperation != null ? updateRowOperation.getSqlString() : null;
 			if ( updateRowSql != null ) {
-				MODEL_MUTATION_LOGGER.collectionRowUpdate( updateRowSql );
+				STATIC_SQL_LOGGER.collectionRowUpdateSql( updateRowSql );
 			}
 
 			final var deleteRowOperation = rowMutationOperations.getDeleteRowOperation();
 			final String deleteRowSql = deleteRowOperation != null ? deleteRowOperation.getSqlString() : null;
 			if ( deleteRowSql != null ) {
-				MODEL_MUTATION_LOGGER.collectionRowDelete( deleteRowSql );
+				STATIC_SQL_LOGGER.collectionRowDeleteSql( deleteRowSql );
 			}
 
 			final String deleteAllSql = getRemoveCoordinator().getSqlString();
 			if ( deleteAllSql != null ) {
-				MODEL_MUTATION_LOGGER.collectionOneShotDelete( deleteAllSql );
+				STATIC_SQL_LOGGER.collectionOneShotDeleteSql( deleteAllSql );
 			}
 		}
 	}

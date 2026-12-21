@@ -20,7 +20,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.hibernate.sql.exec.SqlExecLogger.SQL_EXEC_LOGGER;
+import static org.hibernate.sql.exec.internal.lock.LockingLogging.LOCKING_LOGGER;
 
 /**
  * Supplemental collection locking for direct executions using
@@ -131,8 +131,8 @@ public class CollectionLockingAction implements PostAction {
 			// we match each attribute to the table it is mapped to and add it to
 			// the select-list for that table-segment.
 			entitySegments.forEach( (entityMappingType, entityKeys) -> {
-				if ( SQL_EXEC_LOGGER.isDebugEnabled() ) {
-					SQL_EXEC_LOGGER.startingIncludeCollectionsLockingProcess( entityMappingType.getEntityName() );
+				if ( LOCKING_LOGGER.isDebugEnabled() ) {
+					LOCKING_LOGGER.startingCollectionLocking( entityMappingType.getEntityName() );
 				}
 
 				// apply an empty "fetch graph" to make sure any embedded associations reachable from

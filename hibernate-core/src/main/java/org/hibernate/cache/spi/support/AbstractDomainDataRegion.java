@@ -24,8 +24,8 @@ import org.hibernate.metamodel.model.domain.NavigableRole;
 
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.unmodifiableMap;
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
 import static org.hibernate.internal.util.collections.CollectionHelper.mapOfSize;
+import static org.hibernate.cache.internal.CacheRegionLogging.CACHE_REGION_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -66,7 +66,7 @@ public abstract class AbstractDomainDataRegion extends AbstractRegion implements
 	protected void completeInstantiation(
 			@Nonnull DomainDataRegionConfig regionConfig,
 			@Nonnull DomainDataRegionBuildingContext buildingContext) {
-		L2CACHE_LOGGER.domainDataRegionCreated( regionConfig.getRegionName(), effectiveKeysFactory );
+		CACHE_REGION_LOGGER.domainDataRegionCreated( regionConfig.getRegionName(), effectiveKeysFactory );
 
 		entityDataAccessMap = generateEntityDataAccessMap( regionConfig );
 		naturalIdDataAccessMap = generateNaturalIdDataAccessMap( regionConfig );

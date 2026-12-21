@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @author Steve Ebersole
  */
 @MessageKeyInspection(
-		messageKey = "HHH10001005",
+		messageKey = "ORM200002",
 		logger = @Logger( loggerName = BootInfoLogging.CATEGORY_NAME )
 )
 public class BootLoggingTests {

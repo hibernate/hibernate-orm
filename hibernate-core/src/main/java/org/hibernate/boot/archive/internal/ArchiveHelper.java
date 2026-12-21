@@ -17,7 +17,8 @@ import java.net.URLClassLoader;
 import java.util.LinkedList;
 import java.util.List;
 
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
+import static org.hibernate.boot.archive.internal.ArchiveLogging.ARCHIVE_LOGGER;
+
 
 /// Helper for dealing with archives
 ///
@@ -117,7 +118,7 @@ public class ArchiveHelper {
 					"Unable to determine JAR Url from " + url + ". Cause: " + e.getMessage()
 			);
 		}
-		BOOT_LOGGER.jarUrlFromUrlEntry( String.valueOf(url), String.valueOf(jarUrl) );
+		ARCHIVE_LOGGER.jarUrlFromEntry( String.valueOf(url), String.valueOf(jarUrl) );
 		return jarUrl;
 	}
 

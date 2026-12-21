@@ -1,0 +1,1622 @@
+[
+ {
+  "iface": "CoreMessageLogger",
+  "method": "version",
+  "params": "String versionString",
+  "const": "INFO_LOGGER",
+  "type": "org.hibernate.internal.log.InfoLogging",
+  "newMethod": "hibernateVersion",
+  "newParams": "String versionString",
+  "note": "`core` HHH000001"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "logConnectionInfoDetails",
+  "params": "String databaseConnectionInfo",
+  "const": "INFO_LOGGER",
+  "type": "org.hibernate.internal.log.InfoLogging",
+  "newMethod": "databaseConnectionInfo",
+  "newParams": "String databaseConnectionInfo",
+  "note": "`connections.pooling` HHH10001005"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "injectingJpaTempClassLoader",
+  "params": "Object newLoader, Object oldLoader",
+  "const": "CLASS_LOADING_LOGGER",
+  "type": "org.hibernate.boot.registry.classloading.internal.ClassLoadingLogging",
+  "newMethod": "injectingJpaTempClassLoader",
+  "newParams": "Object newLoader, Object oldLoader",
+  "note": "`boot` HHH160222"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "linkageError",
+  "params": "String packageName, @Cause LinkageError e",
+  "const": "CLASS_LOADING_LOGGER",
+  "type": "org.hibernate.boot.registry.classloading.internal.ClassLoadingLogging",
+  "newMethod": "packageLinkageError",
+  "newParams": "String packageName, @Cause LinkageError e",
+  "note": "`boot` HHH160112"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "noTempClassLoaderProvidedUsingLiveClassLoader",
+  "params": "String className",
+  "const": "CLASS_LOADING_LOGGER",
+  "type": "org.hibernate.boot.registry.classloading.internal.ClassLoadingLogging",
+  "newMethod": "usingLiveClassLoaderWithoutTempClassLoader",
+  "newParams": "String className",
+  "note": "`boot` HHH160236"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "packageNotFound",
+  "params": "String packageName",
+  "const": "CLASS_LOADING_LOGGER",
+  "type": "org.hibernate.boot.registry.classloading.internal.ClassLoadingLogging",
+  "newMethod": "packageNotFound",
+  "newParams": "String packageName",
+  "note": "`boot` HHH160111"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "tryingClassLoader",
+  "params": "String name",
+  "const": "CLASS_LOADING_LOGGER",
+  "type": "org.hibernate.boot.registry.classloading.internal.ClassLoadingLogging",
+  "newMethod": "tryingClassLoader",
+  "newParams": "String name",
+  "note": "`boot` HHH160122"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "tryingURL",
+  "params": "String name",
+  "const": "CLASS_LOADING_LOGGER",
+  "type": "org.hibernate.boot.registry.classloading.internal.ClassLoadingLogging",
+  "newMethod": "tryingUrl",
+  "newParams": "String name",
+  "note": "`boot` HHH160121"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "propertiesLoaded",
+  "params": "Properties maskOut",
+  "const": "BOOT_CONFIG_LOGGER",
+  "type": "org.hibernate.boot.internal.BootConfigLogging",
+  "newMethod": "propertiesLoaded",
+  "newParams": "Properties maskOut",
+  "note": "`core` HHH000205"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "propertiesNotFound",
+  "params": "",
+  "const": "BOOT_CONFIG_LOGGER",
+  "type": "org.hibernate.boot.internal.BootConfigLogging",
+  "newMethod": "propertiesNotFound",
+  "newParams": "",
+  "note": "`core` HHH000206"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "unableToClosePropertiesFileStream",
+  "params": "String path, @Cause Throwable e",
+  "const": "BOOT_CONFIG_LOGGER",
+  "type": "org.hibernate.boot.internal.BootConfigLogging",
+  "newMethod": "unableToClosePropertiesFileStream",
+  "newParams": "String path, @Cause Throwable e",
+  "note": "`boot` HHH160203"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToCloseStreamError",
+  "params": "IOException error",
+  "const": "BOOT_CONFIG_LOGGER",
+  "type": "org.hibernate.boot.internal.BootConfigLogging",
+  "newMethod": "unableToCloseHibernatePropertiesStream",
+  "newParams": "@Cause IOException error",
+  "note": "`core` HHH000297; exception passed as @Cause"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToCopySystemProperties",
+  "params": "",
+  "const": "BOOT_CONFIG_LOGGER",
+  "type": "org.hibernate.boot.internal.BootConfigLogging",
+  "newMethod": "unableToCopySystemProperties",
+  "newParams": "",
+  "note": "`core` HHH000304"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToLoadProperties",
+  "params": "",
+  "const": "BOOT_CONFIG_LOGGER",
+  "type": "org.hibernate.boot.internal.BootConfigLogging",
+  "newMethod": "unableToLoadProperties",
+  "newParams": "",
+  "note": "`core` HHH000329"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "readingMappingsFromFile",
+  "params": "String path",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "readingMappingsFromFile",
+  "newParams": "String path",
+  "note": "`boot.jaxb` HHH90005504"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "readingMappingsFromInputStream",
+  "params": "",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "readingMappingsFromInputStream",
+  "newParams": "",
+  "note": "`boot.jaxb` HHH90005520"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "readingMappingsFromInputStreamAccess",
+  "params": "",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "readingMappingsFromInputStreamAccess",
+  "newParams": "",
+  "note": "`boot.jaxb` HHH90005519"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "readingCachedMappings",
+  "params": "File cachedFile",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "readingMappingsFromCacheFile",
+  "newParams": "File cachedFile",
+  "note": "`boot.jaxb` HHH90005505"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "cachedFileNotFound",
+  "params": "String path, FileNotFoundException error",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "cacheFileNotFound",
+  "newParams": "String path, FileNotFoundException error",
+  "note": "`boot.jaxb` HHH90005509"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "cachedFileObsolete",
+  "params": "File cachedFile",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "cacheFileObsolete",
+  "newParams": "File cachedFile",
+  "note": "`boot.jaxb` HHH90005510"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "unableToDeserializeCache",
+  "params": "String path, SerializationException error",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "unableToDeserializeCacheFile",
+  "newParams": "String path, SerializationException error",
+  "note": "`boot.jaxb` HHH90005506"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "resolveEntityInvocation",
+  "params": "String publicID, String systemID, String baseURI, String namespace",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "resolvingXmlEntity",
+  "newParams": "String publicID, String systemID, String baseURI, String namespace",
+  "note": "`boot.jaxb` HHH90005513"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "recognizedClasspathIdentifierAttemptingToResolve",
+  "params": "String systemID",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "resolvingClasspathIdentifier",
+  "newParams": "String systemID",
+  "note": "`boot.jaxb` HHH90005516"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "resolvedOnClasspath",
+  "params": "String systemID",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "resolvedOnClasspath",
+  "newParams": "String systemID",
+  "note": "`boot.jaxb` HHH90005518"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "unableToResolveOnClasspath",
+  "params": "String systemID",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "unableToResolveOnClasspath",
+  "newParams": "String systemID",
+  "note": "`boot.jaxb` HHH90005517"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "interpretingNamespace",
+  "params": "String namespace",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "interpretingNamespace",
+  "newParams": "String namespace",
+  "note": "`boot.jaxb` HHH90005514"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "performingJaxbBindingOfOrmXmlDocument",
+  "params": "String origin",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "bindingOrmXmlDocument",
+  "newParams": "String origin",
+  "note": "`boot.jaxb` HHH90005503"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "problemClosingSchemaStream",
+  "params": "String details",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "unableToCloseSchemaStream",
+  "newParams": "String details",
+  "note": "`boot.jaxb` HHH90005512"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "unableToCloseStaxReader",
+  "params": "@Cause Throwable e",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "unableToCloseStaxReader",
+  "newParams": "@Cause Throwable e",
+  "note": "`boot.jaxb` HHH90005501"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "unableToCloseInputStream",
+  "params": "@Cause IOException ioe",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "unableToCloseInputStream",
+  "newParams": "@Cause IOException ioe",
+  "note": "`boot.jaxb` HHH90005521"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "writingCacheFile",
+  "params": "String xmlPath, String serPath",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "writingCacheFile",
+  "newParams": "String xmlPath, String serPath",
+  "note": "`boot.jaxb` HHH90005511"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "unableToWriteCachedFile",
+  "params": "String path, String message",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "unableToWriteCacheFile",
+  "newParams": "String path, String message",
+  "note": "`boot.jaxb` HHH90005507"
+ },
+ {
+  "iface": "JaxbLogger",
+  "method": "unableToUpdateCachedFileTimestamp",
+  "params": "String path",
+  "const": "JAXB_LOGGER",
+  "type": "org.hibernate.boot.jaxb.internal.JaxbLogging",
+  "newMethod": "unableToUpdateCacheFileTimestamp",
+  "newParams": "String path",
+  "note": "`boot.jaxb` HHH90005508"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "definingFlushBeforeCompletionIgnoredInHem",
+  "params": "String flushBeforeCompletion",
+  "const": "JPA_BOOT_LOGGER",
+  "type": "org.hibernate.jpa.internal.JpaBootLogging",
+  "newMethod": "flushBeforeCompletionSettingIgnored",
+  "newParams": "String flushBeforeCompletion",
+  "note": "`jpa` HHH008059"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "startingCreateContainerEntityManagerFactory",
+  "params": "String name",
+  "const": "JPA_BOOT_LOGGER",
+  "type": "org.hibernate.jpa.internal.JpaBootLogging",
+  "newMethod": "creatingContainerEntityManagerFactory",
+  "newParams": "String name",
+  "note": "`jpa` HHH008531"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "startingCreateEntityManagerFactory",
+  "params": "String persistenceUnitName",
+  "const": "JPA_BOOT_LOGGER",
+  "type": "org.hibernate.jpa.internal.JpaBootLogging",
+  "newMethod": "creatingEntityManagerFactory",
+  "newParams": "String persistenceUnitName",
+  "note": "`jpa` HHH008522"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "startingGenerateSchema",
+  "params": "String name",
+  "const": "JPA_BOOT_LOGGER",
+  "type": "org.hibernate.jpa.internal.JpaBootLogging",
+  "newMethod": "generatingSchemaForPersistenceUnitName",
+  "newParams": "String name",
+  "note": "`jpa` HHH008533"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "startingGenerateSchemaForPuiName",
+  "params": "String name",
+  "const": "JPA_BOOT_LOGGER",
+  "type": "org.hibernate.jpa.internal.JpaBootLogging",
+  "newMethod": "generatingSchemaForPersistenceUnitInfo",
+  "newParams": "String name",
+  "note": "`jpa` HHH008532"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "requestForClassTransformer",
+  "params": "String persistenceUnitName, String loadingClassLoader",
+  "const": "CLASS_TRANSFORMER_LOGGER",
+  "type": "org.hibernate.jpa.internal.ClassTransformerLogging",
+  "newMethod": "classTransformerRequested",
+  "newParams": "String persistenceUnitName, String loadingClassLoader",
+  "note": "`jpa` HHH008550"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "duplicatedRequestForClassTransformer",
+  "params": "String persistenceUnitName, String loadingClassLoader",
+  "const": "CLASS_TRANSFORMER_LOGGER",
+  "type": "org.hibernate.jpa.internal.ClassTransformerLogging",
+  "newMethod": "duplicateClassTransformerRequest",
+  "newParams": "String persistenceUnitName, String loadingClassLoader",
+  "note": "`jpa` HHH008551"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "pushingClassTransformers",
+  "params": "String persistenceUnitName, String loadingClassLoader",
+  "const": "CLASS_TRANSFORMER_LOGGER",
+  "type": "org.hibernate.jpa.internal.ClassTransformerLogging",
+  "newMethod": "pushingClassTransformers",
+  "newParams": "String persistenceUnitName, String loadingClassLoader",
+  "note": "`jpa` HHH008537"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "pushingClassTransformerUnsupported",
+  "params": "String persistenceUnitName",
+  "const": "CLASS_TRANSFORMER_LOGGER",
+  "type": "org.hibernate.jpa.internal.ClassTransformerLogging",
+  "newMethod": "classTransformerPushUnsupported",
+  "newParams": "String persistenceUnitName",
+  "note": "`jpa` HHH008552"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "attemptingToLocatePersistenceUnit",
+  "params": "String persistenceUnitName",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "locatingPersistenceUnit",
+  "newParams": "String persistenceUnitName",
+  "note": "`jpa` HHH008524"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "unableToFindPersistenceXmlInClasspath",
+  "params": "",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "unableToFindPersistenceXmlOnClasspath",
+  "newParams": "",
+  "note": "`jpa` HHH008318"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "attemptingToParsePersistenceXml",
+  "params": "String url",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "parsingPersistenceXml",
+  "newParams": "String url",
+  "note": "`jpa` HHH008535"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "persistenceUnitNameFromXml",
+  "params": "String name",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "persistenceUnitNameFromXml",
+  "newParams": "String name",
+  "note": "`jpa` HHH008536"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "duplicatedPersistenceUnitName",
+  "params": "String name",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "duplicatePersistenceUnitName",
+  "newParams": "String name",
+  "note": "`jpa` HHH008518"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "unableToLocatePersistenceUnits",
+  "params": "@Cause Throwable t",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "unableToLocatePersistenceUnits",
+  "newParams": "@Cause Throwable t",
+  "note": "`jpa` HHH008530"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "locatedAndParsedPersistenceUnits",
+  "params": "int count",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "persistenceUnitsLocatedAndParsed",
+  "newParams": "int count",
+  "note": "`jpa` HHH008525"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "checkingPersistenceUnitName",
+  "params": "String name, String explicitProvider, String incomingName",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "checkingPersistenceUnitName",
+  "newParams": "String name, String explicitProvider, String incomingName",
+  "note": "`jpa` HHH008526"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "excludingDueToNameMismatch",
+  "params": "",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "excludingPersistenceUnitOnNameMismatch",
+  "newParams": "",
+  "note": "`jpa` HHH008527"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "checkingRequestedPersistenceProviderName",
+  "params": "String requestedProviderName",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "checkingRequestedPersistenceProviderName",
+  "newParams": "String requestedProviderName",
+  "note": "`jpa` HHH008542"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "integrationProvidedExplicitPersistenceProvider",
+  "params": "String providerName",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "integrationProvidedExplicitPersistenceProvider",
+  "newParams": "String providerName",
+  "note": "`jpa` HHH008543"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "noPersistenceProviderExplicitlySpecified",
+  "params": "",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "noPersistenceProviderExplicitlySpecified",
+  "newParams": "",
+  "note": "`jpa` HHH008545"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "persistenceUnitRequestedPersistenceProvider",
+  "params": "String persistenceUnitName, String providerName",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "persistenceUnitRequestedPersistenceProvider",
+  "newParams": "String persistenceUnitName, String providerName",
+  "note": "`jpa` HHH008544"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "excludingDueToProviderMismatch",
+  "params": "",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "excludingPersistenceUnitOnProviderMismatch",
+  "newParams": "",
+  "note": "`jpa` HHH008528"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "foundNoMatchingPersistenceUnits",
+  "params": "",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "noMatchingPersistenceUnits",
+  "newParams": "",
+  "note": "`jpa` HHH008529"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "couldNotObtainPersistenceUnit",
+  "params": "String result",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "unableToObtainPersistenceUnit",
+  "newParams": "String result",
+  "note": "`jpa` HHH008523"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "processingPersistenceUnitInfo",
+  "params": "String persistenceUnitName",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "processingPersistenceUnitInfo",
+  "newParams": "String persistenceUnitName",
+  "note": "`jpa` HHH008540"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "processingPersistenceUnitInfoDetails",
+  "params": "String string",
+  "const": "PERSISTENCE_UNIT_LOGGER",
+  "type": "org.hibernate.jpa.internal.PersistenceUnitLogging",
+  "newMethod": "processingPersistenceUnitInfoDetails",
+  "newParams": "String string",
+  "note": "`jpa` HHH008541"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "createdDatabaseNamespace",
+  "params": "Namespace.LogicalNamespaceName logicalName, PhysicalNamespaceName physicalName",
+  "const": "BOOT_MAPPING_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingLogging",
+  "newMethod": "databaseNamespaceCreated",
+  "newParams": "Namespace.LogicalNamespaceName logicalName, PhysicalNamespaceName physicalName",
+  "note": "`boot` HHH160181"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "duplicatedFetchProfile",
+  "params": "String name",
+  "const": "BOOT_MAPPING_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingLogging",
+  "newMethod": "duplicateFetchProfileName",
+  "newParams": "String name",
+  "note": "`boot` HHH160189"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "ignoreNotFoundWithFetchTypeLazy",
+  "params": "String entity, String association",
+  "const": "BOOT_MAPPING_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingLogging",
+  "newMethod": "eagerFetchingForcedByNotFound",
+  "newParams": "String entity, String association",
+  "note": "`boot` HHH160133"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "importEntry",
+  "params": "String importName, String className",
+  "const": "BOOT_MAPPING_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingLogging",
+  "newMethod": "importMapping",
+  "newParams": "String importName, String className",
+  "note": "`boot` HHH160155"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "importOverrodePrevious",
+  "params": "String importName, String previous",
+  "const": "BOOT_MAPPING_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingLogging",
+  "newMethod": "previousImportOverridden",
+  "newParams": "String importName, String previous",
+  "note": "`boot` HHH160176"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "overwroteExistingRegistrationForTypeDefinition",
+  "params": "String name",
+  "const": "BOOT_MAPPING_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingLogging",
+  "newMethod": "typeDefinitionRegistrationReplaced",
+  "newParams": "String name",
+  "note": "`boot` HHH160221"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "processingAssociationPropertyReferences",
+  "params": "",
+  "const": "BOOT_MAPPING_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingLogging",
+  "newMethod": "processingAssociationPropertyReferences",
+  "newParams": "",
+  "note": "`boot` HHH160156"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "replacingTableRegistration",
+  "params": "String logicalName, String previous, String table",
+  "const": "BOOT_MAPPING_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingLogging",
+  "newMethod": "replacingTableRegistration",
+  "newParams": "String logicalName, String previous, String table",
+  "note": "`boot` HHH160187"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "inferringImplicitDiscriminatorForJoined",
+  "params": "String className",
+  "const": "BOOT_MAPPING_BINDING_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingBindingLogging",
+  "newMethod": "inferringImplicitDiscriminatorForJoined",
+  "newParams": "String className",
+  "note": "`boot` HHH160191"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "checkingAutoApplyAttributeConverter",
+  "params": "String converterClass, String domainType, String siteDescriptor, String declaringType, String memberName, String memberTypeName",
+  "const": "BOOT_MAPPING_CONVERTER_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingConverterLogging",
+  "newMethod": "checkingAutoApplyAttributeConverter",
+  "newParams": "String converterClass, String domainType, String siteDescriptor, String declaringType, String memberName, String memberTypeName",
+  "note": "`boot` HHH160243"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "registeringAttributeConverter",
+  "params": "String converter",
+  "const": "BOOT_MAPPING_CONVERTER_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingConverterLogging",
+  "newMethod": "registeringAttributeConverter",
+  "newParams": "String converter",
+  "note": "`boot` HHH160217"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "removedPotentiallyAutoApplicableConverterDueToRegistration",
+  "params": "String converter",
+  "const": "BOOT_MAPPING_CONVERTER_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingConverterLogging",
+  "newMethod": "autoApplyConverterRemovedByRegistration",
+  "newParams": "String converter",
+  "note": "`boot` HHH160220"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "skippingDuplicateConverterRegistration",
+  "params": "String converter",
+  "const": "BOOT_MAPPING_CONVERTER_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingConverterLogging",
+  "newMethod": "skippingDuplicateConverterRegistration",
+  "newParams": "String converter",
+  "note": "`boot` HHH160219"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "skippingRegistrationAttributeConverterForAutoApply",
+  "params": "String converter",
+  "const": "BOOT_MAPPING_CONVERTER_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingConverterLogging",
+  "newMethod": "skippingAutoApplyConverterRegistration",
+  "newParams": "String converter",
+  "note": "`boot` HHH160218"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "addedSequenceGenerator",
+  "params": "String name",
+  "const": "BOOT_MAPPING_GENERATOR_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingGeneratorLogging",
+  "newMethod": "sequenceGeneratorAdded",
+  "newParams": "String name",
+  "note": "`boot` HHH160193"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "addedTableGenerator",
+  "params": "String name",
+  "const": "BOOT_MAPPING_GENERATOR_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingGeneratorLogging",
+  "newMethod": "tableGeneratorAdded",
+  "newParams": "String name",
+  "note": "`boot` HHH160194"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "ignoringExceptionBuildingIdentifierGenerator",
+  "params": "@Cause Throwable ex",
+  "const": "BOOT_MAPPING_GENERATOR_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingGeneratorLogging",
+  "newMethod": "ignoringExceptionBuildingIdentifierGenerator",
+  "newParams": "@Cause Throwable ex",
+  "note": "`boot` HHH160184"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "ignoringTableGeneratorConstraints",
+  "params": "String name",
+  "const": "BOOT_MAPPING_GENERATOR_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingGeneratorLogging",
+  "newMethod": "ignoringTableGeneratorConstraints",
+  "newParams": "String name",
+  "note": "`boot` HHH160130"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "bindingNamedMutation",
+  "params": "String queryName, String bindingTarget",
+  "const": "BOOT_MAPPING_QUERY_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingQueryLogging",
+  "newMethod": "bindingNamedMutation",
+  "newParams": "String queryName, String bindingTarget",
+  "note": "`boot` HHH160247"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "bindingNamedNativeMutation",
+  "params": "String queryName, String bindingTarget",
+  "const": "BOOT_MAPPING_QUERY_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingQueryLogging",
+  "newMethod": "bindingNamedNativeMutation",
+  "newParams": "String queryName, String bindingTarget",
+  "note": "`boot` HHH160248"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "bindingNamedNativeQuery",
+  "params": "String queryName, String bindingTarget",
+  "const": "BOOT_MAPPING_QUERY_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingQueryLogging",
+  "newMethod": "bindingNamedNativeQuery",
+  "newParams": "String queryName, String bindingTarget",
+  "note": "`boot` HHH160170"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "bindingNamedQuery",
+  "params": "String queryName, String bindingTarget",
+  "const": "BOOT_MAPPING_QUERY_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingQueryLogging",
+  "newMethod": "bindingNamedQuery",
+  "newParams": "String queryName, String bindingTarget",
+  "note": "`boot` HHH160169"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "boundStoredProcedureQuery",
+  "params": "String name, String procedure",
+  "const": "BOOT_MAPPING_QUERY_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingQueryLogging",
+  "newMethod": "namedStoredProcedureQueryBound",
+  "newParams": "String name, String procedure",
+  "note": "`boot` HHH160172"
+ },
+ {
+  "iface": "BootQueryLogging",
+  "method": "generatingInstantiationResultMemento",
+  "params": "String className, String mappingName",
+  "const": "BOOT_MAPPING_QUERY_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingQueryLogging",
+  "newMethod": "generatingInstantiationResultMemento",
+  "newParams": "String className, String mappingName",
+  "note": "`boot.query` HHH160314"
+ },
+ {
+  "iface": "BootQueryLogging",
+  "method": "generatingScalarResultMemento",
+  "params": "String columnName, String mappingName",
+  "const": "BOOT_MAPPING_QUERY_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingQueryLogging",
+  "newMethod": "generatingScalarResultMemento",
+  "newParams": "String columnName, String mappingName",
+  "note": "`boot.query` HHH160313"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "ignoringXmlMappings",
+  "params": "int count, String setting",
+  "const": "BOOT_MAPPING_XML_LOGGER",
+  "type": "org.hibernate.boot.mapping.internal.BootMappingXmlLogging",
+  "newMethod": "ignoringXmlMappings",
+  "newParams": "int count, String setting",
+  "note": "`boot` HHH160188"
+ },
+ {
+  "iface": "ScannerLogger",
+  "method": "noScannerFactoryAvailable",
+  "params": "",
+  "const": "SCAN_LOGGER",
+  "type": "org.hibernate.boot.scan.internal.ScanLogging",
+  "newMethod": "noScanningProviderAvailable",
+  "newParams": "",
+  "note": "`boot.scan` HHH060002"
+ },
+ {
+  "iface": "ScannerLogger",
+  "method": "multipleScannerFactoriesAvailable",
+  "params": "String scannerClassName",
+  "const": "SCAN_LOGGER",
+  "type": "org.hibernate.boot.scan.internal.ScanLogging",
+  "newMethod": "multipleScanningProvidersAvailable",
+  "newParams": "String scannerClassName",
+  "note": "`boot.scan` HHH060001"
+ },
+ {
+  "iface": "ScannerLogger",
+  "method": "scanningWithNoScannerFactory",
+  "params": "",
+  "const": "SCAN_LOGGER",
+  "type": "org.hibernate.boot.scan.internal.ScanLogging",
+  "newMethod": "scanningWithoutProvider",
+  "newParams": "",
+  "note": "`boot.scan` HHH060004"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "injectingScanner",
+  "params": "Object newScanner, Object oldScanner",
+  "const": "SCAN_LOGGER",
+  "type": "org.hibernate.boot.scan.internal.ScanLogging",
+  "newMethod": "injectingScanner",
+  "newParams": "Object newScanner, Object oldScanner",
+  "note": "`boot` HHH160225"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "injectingArchiveDescriptorFactory",
+  "params": "Object newFactory, Object oldFactory",
+  "const": "SCAN_LOGGER",
+  "type": "org.hibernate.boot.scan.internal.ScanLogging",
+  "newMethod": "injectingArchiveDescriptorFactory",
+  "newParams": "Object newFactory, Object oldFactory",
+  "note": "`boot` HHH160226"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "jarUrlFromUrlEntry",
+  "params": "String url, String jarUrl",
+  "const": "ARCHIVE_LOGGER",
+  "type": "org.hibernate.boot.archive.internal.ArchiveLogging",
+  "newMethod": "jarUrlFromEntry",
+  "newParams": "String url, String jarUrl",
+  "note": "`boot` HHH160213"
+ },
+ {
+  "iface": "UrlMessageBundle",
+  "method": "logFileDoesNotExist",
+  "params": "URL url",
+  "const": "ARCHIVE_LOGGER",
+  "type": "org.hibernate.boot.archive.internal.ArchiveLogging",
+  "newMethod": "archivePathNotFound",
+  "newParams": "URL url",
+  "note": "`url` HHH10000003"
+ },
+ {
+  "iface": "UrlMessageBundle",
+  "method": "logFileIsNotDirectory",
+  "params": "URL url",
+  "const": "ARCHIVE_LOGGER",
+  "type": "org.hibernate.boot.archive.internal.ArchiveLogging",
+  "newMethod": "archivePathNotDirectory",
+  "newParams": "URL url",
+  "note": "`url` HHH10000004"
+ },
+ {
+  "iface": "UrlMessageBundle",
+  "method": "logMalformedUrl",
+  "params": "URL jarUrl, @Cause URISyntaxException e",
+  "const": "ARCHIVE_LOGGER",
+  "type": "org.hibernate.boot.archive.internal.ArchiveLogging",
+  "newMethod": "malformedUrl",
+  "newParams": "URL jarUrl, @Cause URISyntaxException e",
+  "note": "`url` HHH10000001"
+ },
+ {
+  "iface": "UrlMessageBundle",
+  "method": "logUnableToFindFileByUrl",
+  "params": "URL url, @Cause Exception e",
+  "const": "ARCHIVE_LOGGER",
+  "type": "org.hibernate.boot.archive.internal.ArchiveLogging",
+  "newMethod": "unableToFindFileByUrl",
+  "newParams": "URL url, @Cause Exception e",
+  "note": "`url` HHH10000002"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "badServiceRegistry",
+  "params": "",
+  "const": "SERVICE_LOGGER",
+  "type": "org.hibernate.service.internal.ServiceLogging",
+  "newMethod": "unexpectedBootstrapServiceRegistry",
+  "newParams": "",
+  "note": "`boot` HHH160195"
+ },
+ {
+  "iface": "ServiceLogger",
+  "method": "addingIntegrator",
+  "params": "String name",
+  "const": "SERVICE_LOGGER",
+  "type": "org.hibernate.service.internal.ServiceLogging",
+  "newMethod": "addingIntegrator",
+  "newParams": "String name",
+  "note": "`service` HHH010455"
+ },
+ {
+  "iface": "ServiceLogger",
+  "method": "ignoringServiceConfigurationError",
+  "params": "String serviceContract, @Cause ServiceConfigurationError error",
+  "const": "SERVICE_LOGGER",
+  "type": "org.hibernate.service.internal.ServiceLogging",
+  "newMethod": "ignoringServiceConfigurationError",
+  "newParams": "String serviceContract, @Cause ServiceConfigurationError error",
+  "note": "`service` HHH010505"
+ },
+ {
+  "iface": "ServiceLogger",
+  "method": "alternateServiceRole",
+  "params": "String requestedRole, String targetRole",
+  "const": "SERVICE_LOGGER",
+  "type": "org.hibernate.service.internal.ServiceLogging",
+  "newMethod": "alternateServiceRoleRequested",
+  "newParams": "String requestedRole, String targetRole",
+  "note": "`service` HHH010450"
+ },
+ {
+  "iface": "ServiceLogger",
+  "method": "overridingExistingBinding",
+  "params": "String name",
+  "const": "SERVICE_LOGGER",
+  "type": "org.hibernate.service.internal.ServiceLogging",
+  "newMethod": "overridingExistingBinding",
+  "newParams": "String name",
+  "note": "`service` HHH010456"
+ },
+ {
+  "iface": "ServiceLogger",
+  "method": "initializingService",
+  "params": "String serviceRole",
+  "const": "SERVICE_LOGGER",
+  "type": "org.hibernate.service.internal.ServiceLogging",
+  "newMethod": "initializingService",
+  "newParams": "String serviceRole",
+  "note": "`service` HHH010500"
+ },
+ {
+  "iface": "ServiceLogger",
+  "method": "childAlreadyRegistered",
+  "params": "ServiceRegistryImplementor child",
+  "const": "SERVICE_LOGGER",
+  "type": "org.hibernate.service.internal.ServiceLogging",
+  "newMethod": "childRegistryAlreadyRegistered",
+  "newParams": "ServiceRegistryImplementor child",
+  "note": "`service` HHH010451"
+ },
+ {
+  "iface": "ServiceLogger",
+  "method": "skippingDestroyingServiceRegistry",
+  "params": "",
+  "const": "SERVICE_LOGGER",
+  "type": "org.hibernate.service.internal.ServiceLogging",
+  "newMethod": "skippingServiceRegistryDestruction",
+  "newParams": "",
+  "note": "`service` HHH010458"
+ },
+ {
+  "iface": "ServiceLogger",
+  "method": "destroyingServiceRegistry",
+  "params": "",
+  "const": "SERVICE_LOGGER",
+  "type": "org.hibernate.service.internal.ServiceLogging",
+  "newMethod": "destroyingServiceRegistry",
+  "newParams": "",
+  "note": "`service` HHH010457"
+ },
+ {
+  "iface": "ServiceLogger",
+  "method": "unableToStopService",
+  "params": "String serviceRole, @Cause Exception e",
+  "const": "SERVICE_LOGGER",
+  "type": "org.hibernate.service.internal.ServiceLogging",
+  "newMethod": "unableToStopService",
+  "newParams": "String serviceRole, @Cause Exception e",
+  "note": "`service` HHH010369"
+ },
+ {
+  "iface": "ServiceLogger",
+  "method": "skippingBootstrapRegistryDestruction",
+  "params": "",
+  "const": "SERVICE_LOGGER",
+  "type": "org.hibernate.service.internal.ServiceLogging",
+  "newMethod": "skippingBootstrapRegistryDestruction",
+  "newParams": "",
+  "note": "`service` HHH010453"
+ },
+ {
+  "iface": "ServiceLogger",
+  "method": "destroyingBootstrapRegistry",
+  "params": "",
+  "const": "SERVICE_LOGGER",
+  "type": "org.hibernate.service.internal.ServiceLogging",
+  "newMethod": "destroyingBootstrapRegistry",
+  "newParams": "",
+  "note": "`service` HHH010452"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "registeringNonInterfaceStrategy",
+  "params": "String roleName",
+  "const": "STRATEGY_SELECTOR_LOGGER",
+  "type": "org.hibernate.boot.registry.selector.internal.StrategySelectorLogging",
+  "newMethod": "registeringNonInterfaceStrategy",
+  "newParams": "String roleName",
+  "note": "`boot` HHH160237"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "strategySelectorMapping",
+  "params": "String strategySimpleName, String name, String implementationName",
+  "const": "STRATEGY_SELECTOR_LOGGER",
+  "type": "org.hibernate.boot.registry.selector.internal.StrategySelectorLogging",
+  "newMethod": "strategyMapping",
+  "newParams": "String strategySimpleName, String name, String implementationName",
+  "note": "`boot` HHH160227"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "strategySelectorMappingReplacing",
+  "params": "String strategySimpleName, String name, String implementationName, String oldImplementationName",
+  "const": "STRATEGY_SELECTOR_LOGGER",
+  "type": "org.hibernate.boot.registry.selector.internal.StrategySelectorLogging",
+  "newMethod": "replacingStrategyMapping",
+  "newParams": "String strategySimpleName, String name, String implementationName, String oldImplementationName",
+  "note": "`boot` HHH160228"
+ },
+ {
+  "iface": "BootLogging",
+  "method": "namedStrategyMapDidNotExistOnUnregister",
+  "params": "",
+  "const": "STRATEGY_SELECTOR_LOGGER",
+  "type": "org.hibernate.boot.registry.selector.internal.StrategySelectorLogging",
+  "newMethod": "strategyMapMissingOnUnregister",
+  "newParams": "",
+  "note": "`boot` HHH160229"
+ },
+ {
+  "iface": "BeansMessageLogger",
+  "method": "noBeanManagerButCdiAvailable",
+  "params": "",
+  "const": "BEANS_LOGGER",
+  "type": "org.hibernate.resource.beans.internal.BeansLogging",
+  "newMethod": "cdiAvailableWithoutExplicitBeanManager",
+  "newParams": "",
+  "note": "`beans` HHH10005002"
+ },
+ {
+  "iface": "BeansMessageLogger",
+  "method": "extendedAccessToBeanManager",
+  "params": "",
+  "const": "BEANS_LOGGER",
+  "type": "org.hibernate.resource.beans.internal.BeansLogging",
+  "newMethod": "extendedBeanManagerAccess",
+  "newParams": "",
+  "note": "`beans` HHH10005007"
+ },
+ {
+  "iface": "BeansMessageLogger",
+  "method": "standardAccessToBeanManager",
+  "params": "",
+  "const": "BEANS_LOGGER",
+  "type": "org.hibernate.resource.beans.internal.BeansLogging",
+  "newMethod": "standardBeanManagerAccess",
+  "newParams": "",
+  "note": "`beans` HHH10005006"
+ },
+ {
+  "iface": "BeansMessageLogger",
+  "method": "creatingManagedBeanUsingDirectInstantiation",
+  "params": "String beanName",
+  "const": "BEANS_LOGGER",
+  "type": "org.hibernate.resource.beans.internal.BeansLogging",
+  "newMethod": "instantiatingManagedBeanDirectly",
+  "newParams": "String beanName",
+  "note": "`beans` HHH10005001"
+ },
+ {
+  "iface": "BeansMessageLogger",
+  "method": "errorResolvingCdiBeanUsingFallback",
+  "params": "",
+  "const": "BEANS_LOGGER",
+  "type": "org.hibernate.resource.beans.internal.BeansLogging",
+  "newMethod": "usingFallbackAfterCdiBeanResolutionFailure",
+  "newParams": "",
+  "note": "`beans` HHH10005003, HHH10005005"
+ },
+ {
+  "iface": "BeansMessageLogger",
+  "method": "errorResolvingCdiBeanUsingFallback",
+  "params": "String identifier",
+  "const": "BEANS_LOGGER",
+  "type": "org.hibernate.resource.beans.internal.BeansLogging",
+  "newMethod": "usingFallbackAfterCdiBeanResolutionFailure",
+  "newParams": "String identifier",
+  "note": "`beans` HHH10005003, HHH10005005"
+ },
+ {
+  "iface": "BeansMessageLogger",
+  "method": "stoppingBeanContainer",
+  "params": "BeanContainer beanContainer",
+  "const": "BEANS_LOGGER",
+  "type": "org.hibernate.resource.beans.internal.BeansLogging",
+  "newMethod": "stoppingBeanContainer",
+  "newParams": "BeanContainer beanContainer",
+  "note": "`beans` HHH10005004"
+ },
+ {
+  "iface": "BeansMessageLogger",
+  "method": "errorDestroyingManagedBeanInstanceContextNotActive",
+  "params": "Object instance, @Cause Throwable e",
+  "const": "BEANS_LOGGER",
+  "type": "org.hibernate.resource.beans.internal.BeansLogging",
+  "newMethod": "unableToDestroyManagedBeanInInactiveContext",
+  "newParams": "Object instance, @Cause Throwable e",
+  "note": "`beans` HHH10005008"
+ },
+ {
+  "iface": "BeanValidationLogger",
+  "method": "constraintCompositionTypeUnknown",
+  "params": "@Cause Throwable ex",
+  "const": "BEAN_VALIDATION_LOGGER",
+  "type": "org.hibernate.boot.beanvalidation.BeanValidationLogging",
+  "newMethod": "unknownConstraintCompositionType",
+  "newParams": "@Cause Throwable ex",
+  "note": "`beanvalidation` HHH101003"
+ },
+ {
+  "iface": "BeanValidationLogger",
+  "method": "multipleValidationModes",
+  "params": "String modes",
+  "const": "BEAN_VALIDATION_LOGGER",
+  "type": "org.hibernate.boot.beanvalidation.BeanValidationLogging",
+  "newMethod": "multipleValidationModes",
+  "newParams": "String modes",
+  "note": "`beanvalidation` HHH101006"
+ },
+ {
+  "iface": "BeanValidationLogger",
+  "method": "notNullOnFormulaPortion",
+  "params": "String propertyName",
+  "const": "BEAN_VALIDATION_LOGGER",
+  "type": "org.hibernate.boot.beanvalidation.BeanValidationLogging",
+  "newMethod": "notNullOnFormulaPortion",
+  "newParams": "String propertyName",
+  "note": "`beanvalidation` HHH101004"
+ },
+ {
+  "iface": "BeanValidationLogger",
+  "method": "unableToApplyConstraints",
+  "params": "String className, @Cause Exception e",
+  "const": "BEAN_VALIDATION_LOGGER",
+  "type": "org.hibernate.boot.beanvalidation.BeanValidationLogging",
+  "newMethod": "unableToApplyConstraints",
+  "newParams": "String className, @Cause Exception e",
+  "note": "`beanvalidation` HHH101005"
+ },
+ {
+  "iface": "BeanValidationLogger",
+  "method": "validationFactorySkipped",
+  "params": "",
+  "const": "BEAN_VALIDATION_LOGGER",
+  "type": "org.hibernate.boot.beanvalidation.BeanValidationLogging",
+  "newMethod": "validationSkippedWithoutValidatorFactory",
+  "newParams": "",
+  "note": "`beanvalidation` HHH101001"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "buildingFactoryWithInternalRegistryBuilder",
+  "params": "",
+  "const": "SESSION_FACTORY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryLogging",
+  "newMethod": "buildingSessionFactoryWithInternalRegistryBuilder",
+  "newParams": "",
+  "note": "`core` HHH006042"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "buildingFactoryWithProvidedRegistry",
+  "params": "",
+  "const": "SESSION_FACTORY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryLogging",
+  "newMethod": "buildingSessionFactoryWithProvidedRegistry",
+  "newParams": "",
+  "note": "`core` HHH006041"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "instantiatingFactory",
+  "params": "String uuid, Map<String, Object> settings",
+  "const": "SESSION_FACTORY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryLogging",
+  "newMethod": "instantiatingSessionFactory",
+  "newParams": "String uuid, Map<String, Object> settings",
+  "note": "`factory` HHH90020001"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "unableToConstructCurrentSessionContext",
+  "params": "String sessionContextType, @Cause Throwable throwable",
+  "const": "SESSION_FACTORY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryLogging",
+  "newMethod": "unableToConstructCurrentSessionContext",
+  "newParams": "String sessionContextType, @Cause Throwable throwable",
+  "note": "`factory` HHH90020030"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "closingFactory",
+  "params": "String uuid",
+  "const": "SESSION_FACTORY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryLogging",
+  "newMethod": "closingSessionFactory",
+  "newParams": "String uuid",
+  "note": "`factory` HHH90020005"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "alreadyClosed",
+  "params": "",
+  "const": "SESSION_FACTORY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryLogging",
+  "newMethod": "sessionFactoryAlreadyClosed",
+  "newParams": "",
+  "note": "`factory` unnumbered"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "buildingSessionFactory",
+  "params": "",
+  "const": "SESSION_FACTORY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryLogging",
+  "newMethod": "buildingSessionFactory",
+  "newParams": "",
+  "note": "`factory` unnumbered"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "eatingErrorClosingFactoryAfterFailedInstantiation",
+  "params": "",
+  "const": "SESSION_FACTORY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryLogging",
+  "newMethod": "ignoringSessionFactoryCloseFailureDuringCleanup",
+  "newParams": "",
+  "note": "`factory` unnumbered"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "instantiatedFactory",
+  "params": "String uuid",
+  "const": "SESSION_FACTORY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryLogging",
+  "newMethod": "sessionFactoryInstantiated",
+  "newParams": "String uuid",
+  "note": "`factory` unnumbered"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "registeringSessionFactory",
+  "params": "String uuid, String name",
+  "const": "SESSION_FACTORY_REGISTRY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryRegistryLogging",
+  "newMethod": "registeringSessionFactory",
+  "newParams": "String uuid, String name",
+  "note": "`factoryRegistry` HHH020384"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "initializingSessionFactoryRegistry",
+  "params": "int hashCode",
+  "const": "SESSION_FACTORY_REGISTRY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryRegistryLogging",
+  "newMethod": "initializingSessionFactoryRegistry",
+  "newParams": "int hashCode",
+  "note": "`factoryRegistry` unnumbered"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "jndiLookupByName",
+  "params": "String name",
+  "const": "SESSION_FACTORY_REGISTRY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryRegistryLogging",
+  "newMethod": "lookingUpSessionFactoryByName",
+  "newParams": "String name",
+  "note": "`factoryRegistry` unnumbered; local registry lookup; accurate wording proposed, text not recorded"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "jndiLookupByUuid",
+  "params": "String uuid",
+  "const": "SESSION_FACTORY_REGISTRY_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryRegistryLogging",
+  "newMethod": "lookingUpSessionFactoryByUuid",
+  "newParams": "String uuid",
+  "note": "`factoryRegistry` unnumbered; local registry lookup; accurate wording proposed, text not recorded"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "serializingFactory",
+  "params": "String uuid",
+  "const": "SESSION_FACTORY_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionFactorySerializationLogging",
+  "newMethod": "serializingSessionFactory",
+  "newParams": "String uuid",
+  "note": "`factory` HHH90020010"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "deserializedFactory",
+  "params": "String uuid",
+  "const": "SESSION_FACTORY_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionFactorySerializationLogging",
+  "newMethod": "sessionFactoryDeserialized",
+  "newParams": "String uuid",
+  "note": "`factory` HHH90020011"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "deserializingFactory",
+  "params": "",
+  "const": "SESSION_FACTORY_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionFactorySerializationLogging",
+  "newMethod": "deserializingSessionFactory",
+  "newParams": "",
+  "note": "`factory` unnumbered"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "resolvedFactoryByName",
+  "params": "String name",
+  "const": "SESSION_FACTORY_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionFactorySerializationLogging",
+  "newMethod": "sessionFactoryResolvedByName",
+  "newParams": "String name",
+  "note": "`factory` unnumbered"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "resolvedFactoryByUuid",
+  "params": "String uuid",
+  "const": "SESSION_FACTORY_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionFactorySerializationLogging",
+  "newMethod": "sessionFactoryResolvedByUuid",
+  "newParams": "String uuid",
+  "note": "`factory` unnumbered"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "resolvingFactoryFromDeserializedSession",
+  "params": "",
+  "const": "SESSION_FACTORY_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionFactorySerializationLogging",
+  "newMethod": "resolvingSessionFactoryFromDeserializedSession",
+  "newParams": "",
+  "note": "`factory` unnumbered"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "resolvingSerializedFactory",
+  "params": "",
+  "const": "SESSION_FACTORY_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionFactorySerializationLogging",
+  "newMethod": "resolvingSerializedSessionFactory",
+  "newParams": "",
+  "note": "`factory` unnumbered"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "serializedFactory",
+  "params": "",
+  "const": "SESSION_FACTORY_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionFactorySerializationLogging",
+  "newMethod": "sessionFactorySerialized",
+  "newParams": "",
+  "note": "`factory` unnumbered"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToCloseInitialContext",
+  "params": "String string",
+  "const": "JNDI_LOGGER",
+  "type": "org.hibernate.engine.jndi.internal.JndiLogging",
+  "newMethod": "unableToCloseInitialContext",
+  "newParams": "String string",
+  "note": "`core` HHH000285"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "notBindingSessionFactory",
+  "params": "",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "skippingSessionFactoryBindingWithoutJndiName",
+  "newParams": "",
+  "note": "`factoryRegistry` HHH020385"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "attemptingToBindFactoryToJndi",
+  "params": "String name",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "bindingSessionFactoryToJndi",
+  "newParams": "String name",
+  "note": "`factoryRegistry` HHH020280"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "invalidJndiName",
+  "params": "String name, @Cause JndiNameException e",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "invalidJndiName",
+  "newParams": "String name, @Cause JndiNameException e",
+  "note": "`factoryRegistry` HHH020135"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "unableToBindFactoryToJndi",
+  "params": "@Cause JndiException e",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "unableToBindSessionFactoryToJndi",
+  "newParams": "@Cause JndiException e",
+  "note": "`factoryRegistry` HHH020277"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "factoryBoundToJndi",
+  "params": "String name",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "sessionFactoryBindingObserved",
+  "newParams": "String name",
+  "note": "`factoryRegistry` HHH020282"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "factoryBoundToJndiName",
+  "params": "String name",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "sessionFactoryBoundToJndi",
+  "newParams": "String name",
+  "note": "`factoryRegistry` HHH020194"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "couldNotBindJndiListener",
+  "params": "",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "unableToBindJndiListener",
+  "newParams": "",
+  "note": "`factoryRegistry` HHH020127"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "factoryJndiRename",
+  "params": "String oldName, String newName",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "sessionFactoryRenameObserved",
+  "newParams": "String oldName, String newName",
+  "note": "`factoryRegistry` HHH020196"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "namingExceptionAccessingFactory",
+  "params": "NamingException exception",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "namingExceptionAccessingSessionFactory",
+  "newParams": "@Cause NamingException exception",
+  "note": "`factoryRegistry` HHH020178; exception passed as @Cause"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "attemptingToUnbindFactoryFromJndi",
+  "params": "String name",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "unbindingSessionFactoryFromJndi",
+  "newParams": "String name",
+  "note": "`factoryRegistry` HHH020281"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "unableToUnbindFactoryFromJndi",
+  "params": "@Cause JndiException e",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "unableToUnbindSessionFactoryFromJndi",
+  "newParams": "@Cause JndiException e",
+  "note": "`factoryRegistry` HHH020374"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "factoryUnboundFromJndiName",
+  "params": "String name",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "sessionFactoryUnboundFromJndi",
+  "newParams": "String name",
+  "note": "`factoryRegistry` HHH020197"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "factoryUnboundFromName",
+  "params": "String name",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "sessionFactoryUnbindingObserved",
+  "newParams": "String name",
+  "note": "`factoryRegistry` HHH020198"
+ },
+ {
+  "iface": "SessionFactoryRegistryMessageLogger",
+  "method": "resolvedToUuid",
+  "params": "String uuid",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "sessionFactoryReferenceResolvedToUuid",
+  "newParams": "String uuid",
+  "note": "`factoryRegistry` unnumbered"
+ },
+ {
+  "iface": "SessionFactoryLogging",
+  "method": "returningReferenceToFactory",
+  "params": "",
+  "const": "SESSION_FACTORY_JNDI_LOGGER",
+  "type": "org.hibernate.internal.SessionFactoryJndiLogging",
+  "newMethod": "returningSessionFactoryReference",
+  "newParams": "",
+  "note": "`factory` unnumbered"
+ }
+]

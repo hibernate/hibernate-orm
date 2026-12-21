@@ -6,7 +6,6 @@ import java.lang.invoke.MethodHandles;
 import java.sql.SQLException;
 import java.sql.SQLWarning;
 import java.util.Locale;
-import java.util.Properties;
 
 import org.hibernate.HibernateException;
 import org.hibernate.Internal;
@@ -45,10 +44,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	String NAME = SubSystemLogging.BASE + ".core";
 
 	CoreMessageLogger CORE_LOGGER = Logger.getMessageLogger( MethodHandles.lookup(), CoreMessageLogger.class, NAME, Locale.ROOT );
-
-	@LogMessage(level = INFO)
-	@Message(value = "Hibernate ORM core version %s", id = 1)
-	void version(String versionString);
 
 	@LogMessage(level = WARN)
 	@Message(value = "Composite id class does not override equals(): %s", id = 38)
@@ -112,14 +107,6 @@ public interface CoreMessageLogger extends BasicLogger {
 			id = 182)
 	void noDefaultConstructor(String name);
 
-	@LogMessage(level = INFO)
-	@Message(value = "Loaded properties from resource hibernate.properties: %s", id = 205)
-	void propertiesLoaded(Properties maskOut);
-
-	@LogMessage(level = DEBUG)
-	@Message(value = "'hibernate.properties' not found", id = 206)
-	void propertiesNotFound();
-
 	@LogMessage(level = WARN)
 	@Message(
 			value = """
@@ -158,10 +145,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@Message(value = "Unable to cleanup temporary id table after use [%s]", id = 283)
 	void unableToCleanupTemporaryIdTable(Throwable t);
 
-	@LogMessage(level = INFO)
-	@Message(value = "Error closing InitialContext [%s]", id = 285)
-	void unableToCloseInitialContext(String string);
-
 	@LogMessage(level = WARN)
 	@Message(value = "Could not close input stream", id = 287)
 	void unableToCloseInputStream(@Cause IOException e);
@@ -174,14 +157,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@Message(value = "IOException occurred closing stream", id = 296)
 	void unableToCloseStream(@Cause IOException e);
 
-	@LogMessage(level = ERROR)
-	@Message(value = "Could not close stream on hibernate.properties: %s", id = 297)
-	void unableToCloseStreamError(IOException error);
-
-	@LogMessage(level = WARN)
-	@Message(value = "Could not copy system properties, system properties will be ignored", id = 304)
-	void unableToCopySystemProperties();
-
 	@LogMessage(level = WARN)
 	@Message(value = "Could not create proxy factory for:%s", id = 305)
 	void unableToCreateProxyFactory(String entityName, @Cause HibernateException e);
@@ -189,10 +164,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@LogMessage(level = WARN)
 	@Message(value = "Entity is missing a proxyable (public, protected, package-private) default constructor; runtime proxy creation will not be possible: %s", id = 306)
 	void missingProxyableConstructor(String entityName);
-
-	@LogMessage(level = ERROR)
-	@Message(value = "Problem loading properties from hibernate.properties", id = 329)
-	void unableToLoadProperties();
 
 	@LogMessage(level = WARN)
 	@Message(value = "Unable to log SQLWarnings: %s", id = 335)
@@ -413,14 +384,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@LogMessage(level = TRACE)
 	@Message( id = 6022, value = "Reset storedSnapshot to %s for %s" )
 	void resetStoredSnapshot(Serializable storedSnapshot, CollectionEntry collectionEntry);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6041, value = "Building session factory using provided StandardServiceRegistry" )
-	void buildingFactoryWithProvidedRegistry();
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6042, value = "Building session factory using internal StandardServiceRegistryBuilder" )
-	void buildingFactoryWithInternalRegistryBuilder();
 
 	@LogMessage(level = TRACE)
 	@Message( id = 6043, value = "Found collection with unloaded owner: %s" )

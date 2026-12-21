@@ -18,7 +18,8 @@ import java.util.function.Consumer;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 
-import static org.hibernate.internal.log.UrlMessageBundle.URL_MESSAGE_LOGGER;
+import static org.hibernate.boot.archive.internal.ArchiveLogging.ARCHIVE_LOGGER;
+
 
 /// An `ArchiveDescriptor` for exploded (directory) archives.
 ///
@@ -66,16 +67,16 @@ public class ExplodedArchiveDescriptor extends AbstractArchiveDescriptor {
 			}
 		}
 		catch (URISyntaxException e) {
-			URL_MESSAGE_LOGGER.logMalformedUrl( getArchiveUrl(), e );
+			ARCHIVE_LOGGER.malformedUrl( getArchiveUrl(), e );
 			return null;
 		}
 
 		if ( !archiveUrlDirectory.exists() ) {
-			URL_MESSAGE_LOGGER.logFileDoesNotExist( getArchiveUrl() );
+			ARCHIVE_LOGGER.archivePathNotFound( getArchiveUrl() );
 			return null;
 		}
 		if ( !archiveUrlDirectory.isDirectory() ) {
-			URL_MESSAGE_LOGGER.logFileIsNotDirectory( getArchiveUrl() );
+			ARCHIVE_LOGGER.archivePathNotDirectory( getArchiveUrl() );
 			return null;
 		}
 

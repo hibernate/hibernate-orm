@@ -105,7 +105,6 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static java.util.Collections.emptyList;
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 import static org.hibernate.boot.models.internal.ManagedTypeMetadata.isEmbeddable;
 import static org.hibernate.boot.models.internal.ManagedTypeMetadata.isEntity;
 import static org.hibernate.boot.models.internal.ManagedTypeMetadata.isMappedSuperclass;
@@ -113,6 +112,8 @@ import static org.hibernate.boot.model.naming.Identifier.toIdentifier;
 import static org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl.fromExplicit;
 import static org.hibernate.cfg.MappingSettings.DEFAULT_CATALOG;
 import static org.hibernate.cfg.MappingSettings.DEFAULT_SCHEMA;
+import static org.hibernate.boot.mapping.internal.BootMappingGeneratorLogging.BOOT_MAPPING_GENERATOR_LOGGER;
+import static org.hibernate.boot.mapping.internal.BootMappingLogging.BOOT_MAPPING_LOGGER;
 
 /**
  * The implementation of the {@linkplain InFlightMetadataCollector in-flight
@@ -610,7 +611,7 @@ public class InFlightMetadataCollectorImpl
 		}
 		final var old = fetchProfileMap.put( profile.getName(), profile );
 		if ( old != null ) {
-			BOOT_LOGGER.duplicatedFetchProfile( profile.getName() );
+			BOOT_MAPPING_LOGGER.duplicateFetchProfileName( profile.getName() );
 		}
 	}
 
@@ -881,10 +882,10 @@ public class InFlightMetadataCollectorImpl
 		if ( importName == null || className == null ) {
 			throw new IllegalArgumentException( "Import name or entity name is null" );
 		}
-		BOOT_LOGGER.importEntry( importName, className );
+		BOOT_MAPPING_LOGGER.importMapping( importName, className );
 		final String old = imports.put( importName, className);
 		if ( old != null ) {
-			BOOT_LOGGER.importOverrodePrevious( importName, old );
+			BOOT_MAPPING_LOGGER.previousImportOverridden( importName, old );
 		}
 	}
 
@@ -1591,7 +1592,7 @@ public class InFlightMetadataCollectorImpl
 
 	private void processPropertyReferences() {
 		if ( delayedPropertyReferenceHandlers != null ) {
-			BOOT_LOGGER.processingAssociationPropertyReferences();
+			BOOT_MAPPING_LOGGER.processingAssociationPropertyReferences();
 			for ( var delayedPropertyReferenceHandler : delayedPropertyReferenceHandlers ) {
 				delayedPropertyReferenceHandler.process( this );
 			}
@@ -1855,7 +1856,7 @@ public class InFlightMetadataCollectorImpl
 			// by tools. We want to hold off requiring classes being present until we
 			// try to build the SF. Here, just building the Metadata, it is "ok" for an
 			// exception to occur, the same exception will happen later as we build the SF.
-			BOOT_LOGGER.ignoringExceptionBuildingIdentifierGenerator( e );
+			BOOT_MAPPING_GENERATOR_LOGGER.ignoringExceptionBuildingIdentifierGenerator( e );
 		}
 	}
 

@@ -38,7 +38,8 @@ import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.descriptor.jdbc.SqlTypedJdbcType;
 
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
+import static org.hibernate.boot.mapping.internal.BootMappingLogging.BOOT_MAPPING_LOGGER;
+
 
 /**
  * Represents a namespace (named schema/catalog pair) with a Database and manages objects defined within.
@@ -71,7 +72,7 @@ public class Namespace implements Serializable {
 		this.name = name;
 		this.physicalName = physicalName;
 		physicalNameSnapshot = PhysicalNamespaceSnapshot.from( physicalName );
-		BOOT_LOGGER.createdDatabaseNamespace( name, physicalName );
+		BOOT_MAPPING_LOGGER.databaseNamespaceCreated( name, physicalName );
 	}
 
 	private static PhysicalNamespaceName physicalName(LogicalNamespaceName name, PhysicalNamingStrategy physicalNaming, JdbcEnvironment environment) {
@@ -112,7 +113,7 @@ public class Namespace implements Serializable {
 	public void registerTable(LogicalName logicalName, Table table) {
 		final Table previous = tables.put( logicalName, table );
 		if ( previous != null ) {
-			BOOT_LOGGER.replacingTableRegistration(
+			BOOT_MAPPING_LOGGER.replacingTableRegistration(
 					String.valueOf( logicalName ),
 					String.valueOf( previous ),
 					String.valueOf( table )

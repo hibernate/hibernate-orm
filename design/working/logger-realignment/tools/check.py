@@ -1,5 +1,5 @@
 import re,sys,collections
-L=open('/Volumes/Development/worktrees/hibernate/hibernate-orm/wip-9.0/design/working/logger-realignment/ledger.adoc').read().split('\n')
+L=open('/Volumes/Development/repositories/hibernate/hibernate-orm/design/working/logger-realignment/ledger.adoc').read().split('\n')
 blocks={} ; events=[]
 i=[k for k,l in enumerate(L) if l.startswith('[[contract-blocks]]')][0]
 for l in L[i:]:

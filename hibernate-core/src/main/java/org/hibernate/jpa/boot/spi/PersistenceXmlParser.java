@@ -39,9 +39,9 @@ import static org.hibernate.cfg.PersistenceSettings.JPA_PERSISTENCE_PROVIDER;
 import static org.hibernate.cfg.PersistenceSettings.JPA_TRANSACTION_TYPE;
 import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
-import static org.hibernate.jpa.internal.JpaLogger.JPA_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.jpa.internal.util.ConfigurationHelper.overrideProperties;
+import static org.hibernate.jpa.internal.PersistenceUnitLogging.PERSISTENCE_UNIT_LOGGER;
 
 /**
  * Used by Hibernate to parse {@code persistence.xml} files in SE environments.
@@ -159,8 +159,8 @@ public final class PersistenceXmlParser {
 
 	private void parsePersistenceXml(Map<String, PersistenceUnitDescriptor> persistenceUnits,
 			URL xmlUrl, PersistenceUnitTransactionType defaultTransactionType) {
-		if ( JPA_LOGGER.isTraceEnabled() ) {
-			JPA_LOGGER.attemptingToParsePersistenceXml( xmlUrl.toExternalForm() );
+		if ( PERSISTENCE_UNIT_LOGGER.isTraceEnabled() ) {
+			PERSISTENCE_UNIT_LOGGER.parsingPersistenceXml( xmlUrl.toExternalForm() );
 		}
 
 		final var path = xmlUrl.getPath();
@@ -170,7 +170,7 @@ public final class PersistenceXmlParser {
 		final URL persistenceUnitRootUrl = getJarURLFromURLEntry( xmlUrl, descriptorEntry );
 		for ( var jaxbPersistenceUnit : loadUrlWithJaxb( xmlUrl ).getPersistenceUnit() ) {
 			if ( persistenceUnits.containsKey( jaxbPersistenceUnit.getName() ) ) {
-				JPA_LOGGER.duplicatedPersistenceUnitName( jaxbPersistenceUnit.getName() );
+				PERSISTENCE_UNIT_LOGGER.duplicatePersistenceUnitName( jaxbPersistenceUnit.getName() );
 			}
 			else {
 				final var persistenceUnitDescriptor =
@@ -195,7 +195,7 @@ public final class PersistenceXmlParser {
 			ParsedPersistenceXmlDescriptor persistenceUnitDescriptor) {
 		final String name = jaxbPersistenceUnit.getName();
 		if ( isNotEmpty( name ) ) {
-			JPA_LOGGER.persistenceUnitNameFromXml( name );
+			PERSISTENCE_UNIT_LOGGER.persistenceUnitNameFromXml( name );
 			persistenceUnitDescriptor.setName( name );
 		}
 

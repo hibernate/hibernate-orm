@@ -5,7 +5,8 @@ import org.hibernate.service.Service;
 
 import jakarta.annotation.Nullable;
 
-import static org.hibernate.service.internal.ServiceLogger.SERVICE_LOGGER;
+import static org.hibernate.service.internal.ServiceLogging.SERVICE_LOGGER;
+
 
 /**
  * Models a binding for a particular service.

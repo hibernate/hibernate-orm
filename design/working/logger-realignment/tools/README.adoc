@@ -9,13 +9,17 @@ Status:: Temporary working material. Remove with the other documents in this dir
 == Contents
 
 These scripts produced the event catalog in link:../ledger.adoc#contract-events[the ledger] and support the implementation.
-They were written to run from a scratch directory and use relative paths for their data files.
+The catalog scripts were written to run from a scratch directory and use relative paths for their data files.
+`gen.py` and `rewrite.py` run from the repository root.
 
 `parse_src.py`:: Parses every `@Message` declaration from the logger sources at the base revision into `src.json`.
 `join.py`:: Joins the former event matrix to those declarations through the ledger's draft-number and rename tables, producing `joined.json`.
 `overrides.py`:: The wording agreed in review, keyed by final category and method.
 `build.py`:: Generated the catalog from `joined.json` and `overrides.py`. The ledger was edited by hand afterwards, so the ledger governs.
 `check.py`:: Structural checks of the former three-layout matrices. Historical.
+`gen.py`:: Generates the typed interfaces and grouping holders of one number group from the ledger catalog and a group configuration, and writes `rewrite-<group>.json`. Run from the repository root.
+`group2.py`:: The 2xxxxx configuration for `gen.py`: type, package, constant and description per category, and parameter lists for new or changed events.
+`rewrite.py`:: Rewrites typed calls from the former declarations to the realigned ones using `rewrite-<group>.json`. Plain calls and enabled checks are routed by hand.
 `usage.py`:: Counts typed calls, plain calls and enabled checks per existing logger constant, and writes `consts.json`.
 
 `joined.json` maps each final event to the existing interface, method, parameters and template it continues.

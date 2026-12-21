@@ -1,5 +1,5 @@
 import json,re,os,collections,sys
-W='/Volumes/Development/worktrees/hibernate/hibernate-orm/wip-9.0/'
+W='/Volumes/Development/repositories/hibernate/hibernate-orm/'
 src=json.load(open('src.json'))
 ifaces=collections.defaultdict(set)
 for d in src: ifaces[d['iface']].add(d['method'])

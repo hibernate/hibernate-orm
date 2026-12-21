@@ -1,5 +1,5 @@
 import re,json,collections
-LP='/Volumes/Development/worktrees/hibernate/hibernate-orm/wip-9.0/design/working/logger-realignment/ledger.adoc'
+LP='/Volumes/Development/repositories/hibernate/hibernate-orm/design/working/logger-realignment/ledger.adoc'
 L=open(LP).read().split('\n')
 def tables(hdr):
     out=[]

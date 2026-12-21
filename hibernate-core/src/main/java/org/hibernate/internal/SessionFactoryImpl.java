@@ -155,7 +155,6 @@ import static jakarta.persistence.SynchronizationType.SYNCHRONIZED;
 import static java.util.Collections.unmodifiableSet;
 import static java.util.Locale.ROOT;
 import static org.hibernate.cfg.AvailableSettings.CURRENT_SESSION_CONTEXT_CLASS;
-import static org.hibernate.internal.SessionFactoryLogging.SESSION_FACTORY_LOGGER;
 import static org.hibernate.internal.SessionFactorySettings.determineJndiName;
 import static org.hibernate.internal.SessionFactorySettings.getMaskedSettings;
 import static org.hibernate.internal.SessionFactorySettings.getSessionFactoryName;
@@ -164,6 +163,9 @@ import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 import static org.hibernate.jpa.HibernateHints.HINT_TENANT_ID;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
 import static org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode.DELAYED_ACQUISITION_AND_RELEASE_AFTER_STATEMENT;
+import static org.hibernate.internal.SessionFactoryJndiLogging.SESSION_FACTORY_JNDI_LOGGER;
+import static org.hibernate.internal.SessionFactorySerializationLogging.SESSION_FACTORY_SERIALIZATION_LOGGER;
+import static org.hibernate.internal.SessionFactoryLogging.SESSION_FACTORY_LOGGER;
 
 /**
  * Concrete implementation of the {@link SessionFactory} API.
@@ -329,7 +331,7 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 		);
 
 		settings = getMaskedSettings( options, serviceRegistry );
-		SESSION_FACTORY_LOGGER.instantiatingFactory( uuid, settings );
+		SESSION_FACTORY_LOGGER.instantiatingSessionFactory( uuid, settings );
 
 		sqlStringGenerationContext = runtimeComponents.sqlStringGenerationContext();
 
@@ -437,12 +439,12 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 				close();
 			}
 			catch (Exception closeException) {
-				SESSION_FACTORY_LOGGER.eatingErrorClosingFactoryAfterFailedInstantiation();
+				SESSION_FACTORY_LOGGER.ignoringSessionFactoryCloseFailureDuringCleanup();
 			}
 			throw e;
 		}
 
-		SESSION_FACTORY_LOGGER.instantiatedFactory( uuid );
+		SESSION_FACTORY_LOGGER.sessionFactoryInstantiated( uuid );
 	}
 
 	private PersistenceUnitLifecycleCallbacks persistenceUnitLifecycleCallbacks(
@@ -971,7 +973,7 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 	@Override
 	public Reference getReference() {
 		// from javax.naming.Referenceable
-		SESSION_FACTORY_LOGGER.returningReferenceToFactory();
+		SESSION_FACTORY_JNDI_LOGGER.returningSessionFactoryReference();
 		return new Reference(
 				SessionFactoryImpl.class.getName(),
 				new StringRefAddr( "uuid", getUuid() ),
@@ -1001,7 +1003,7 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 				if ( getSessionFactoryOptions().getJpaCompliance().isJpaClosedComplianceEnabled() ) {
 					throw new IllegalStateException( "EntityManagerFactory is already closed" );
 				}
-				SESSION_FACTORY_LOGGER.alreadyClosed();
+				SESSION_FACTORY_LOGGER.sessionFactoryAlreadyClosed();
 				return;
 			}
 			status = Status.CLOSING;
@@ -1010,7 +1012,7 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 		final var preCloseException = preClose();
 
 		try {
-			SESSION_FACTORY_LOGGER.closingFactory( uuid );
+			SESSION_FACTORY_LOGGER.closingSessionFactory( uuid );
 			observerChain.sessionFactoryClosing( this );
 
 			// NOTE: the null checks below handle cases where close is called
@@ -1453,9 +1455,9 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 	 */
 	@Serial
 	private void writeObject(ObjectOutputStream out) throws IOException {
-		SESSION_FACTORY_LOGGER.serializingFactory( uuid );
+		SESSION_FACTORY_SERIALIZATION_LOGGER.serializingSessionFactory( uuid );
 		out.defaultWriteObject();
-		SESSION_FACTORY_LOGGER.serializedFactory();
+		SESSION_FACTORY_SERIALIZATION_LOGGER.sessionFactorySerialized();
 	}
 
 	/**
@@ -1468,9 +1470,9 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 	 */
 	@Serial
 	private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
-		SESSION_FACTORY_LOGGER.deserializingFactory();
+		SESSION_FACTORY_SERIALIZATION_LOGGER.deserializingSessionFactory();
 		in.defaultReadObject();
-		SESSION_FACTORY_LOGGER.deserializedFactory( uuid );
+		SESSION_FACTORY_SERIALIZATION_LOGGER.sessionFactoryDeserialized( uuid );
 	}
 
 	/**
@@ -1486,7 +1488,7 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 	 */
 	@Serial
 	private Object readResolve() throws InvalidObjectException {
-		SESSION_FACTORY_LOGGER.resolvingSerializedFactory();
+		SESSION_FACTORY_SERIALIZATION_LOGGER.resolvingSerializedSessionFactory();
 		return locateSessionFactoryOnDeserialization( uuid, name );
 	}
 
@@ -1494,8 +1496,8 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 			throws InvalidObjectException{
 		final var uuidResult = SessionFactoryRegistry.INSTANCE.getSessionFactory( uuid );
 		if ( uuidResult != null ) {
-			if ( SESSION_FACTORY_LOGGER.isTraceEnabled() ) {
-				SESSION_FACTORY_LOGGER.resolvedFactoryByUuid( uuid );
+			if ( SESSION_FACTORY_SERIALIZATION_LOGGER.isTraceEnabled() ) {
+				SESSION_FACTORY_SERIALIZATION_LOGGER.sessionFactoryResolvedByUuid( uuid );
 			}
 			return uuidResult;
 		}
@@ -1505,8 +1507,8 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 		if ( name != null ) {
 			final var namedResult = SessionFactoryRegistry.INSTANCE.getNamedSessionFactory( name );
 			if ( namedResult != null ) {
-				if ( SESSION_FACTORY_LOGGER.isTraceEnabled() ) {
-					SESSION_FACTORY_LOGGER.resolvedFactoryByName( name );
+				if ( SESSION_FACTORY_SERIALIZATION_LOGGER.isTraceEnabled() ) {
+					SESSION_FACTORY_SERIALIZATION_LOGGER.sessionFactoryResolvedByName( name );
 				}
 				return namedResult;
 			}
@@ -1537,7 +1539,7 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 	 * @throws IOException indicates problems reading back serial data stream
 	 */
 	static SessionFactoryImpl deserialize(ObjectInputStream ois) throws IOException {
-		SESSION_FACTORY_LOGGER.resolvingFactoryFromDeserializedSession();
+		SESSION_FACTORY_SERIALIZATION_LOGGER.resolvingSessionFactoryFromDeserializedSession();
 		final String uuid = ois.readUTF();
 		boolean isNamed = ois.readBoolean();
 		final String name = isNamed ? ois.readUTF() : null;

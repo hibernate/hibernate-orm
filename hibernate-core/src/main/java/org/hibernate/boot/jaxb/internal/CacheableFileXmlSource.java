@@ -14,7 +14,7 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 
 import static java.lang.System.currentTimeMillis;
-import static org.hibernate.boot.jaxb.JaxbLogger.JAXB_LOGGER;
+import static org.hibernate.boot.jaxb.internal.JaxbLogging.JAXB_LOGGER;
 
 /**
  * Support for creating a mapping {@linkplain Binding binding} from "cached" XML files.
@@ -70,14 +70,14 @@ public class CacheableFileXmlSource {
 					return new Binding<>( readSerFile( serFile ), origin );
 				}
 				catch ( SerializationException e ) {
-					JAXB_LOGGER.unableToDeserializeCache( serFile.getName(), e );
+					JAXB_LOGGER.unableToDeserializeCacheFile( serFile.getName(), e );
 				}
 				catch ( FileNotFoundException e ) {
-					JAXB_LOGGER.cachedFileNotFound( serFile.getName(), e );
+					JAXB_LOGGER.cacheFileNotFound( serFile.getName(), e );
 				}
 			}
 			else {
-				JAXB_LOGGER.cachedFileObsolete( serFile );
+				JAXB_LOGGER.cacheFileObsolete( serFile );
 			}
 
 			JAXB_LOGGER.readingMappingsFromFile( xmlFile.getPath() );
@@ -122,7 +122,7 @@ public class CacheableFileXmlSource {
 
 	private static JaxbEntityMappingsImpl readSerFile(File serFile)
 			throws SerializationException, FileNotFoundException {
-		JAXB_LOGGER.readingCachedMappings( serFile );
+		JAXB_LOGGER.readingMappingsFromCacheFile( serFile );
 		return SerializationHelper.deserialize( new FileInputStream( serFile ) );
 	}
 
@@ -137,11 +137,11 @@ public class CacheableFileXmlSource {
 			SerializationHelper.serialize( jaxbModel, fileOutputStream );
 			final boolean success = serFile.setLastModified( currentTimeMillis() );
 			if ( !success ) {
-				JAXB_LOGGER.unableToUpdateCachedFileTimestamp( serFile.getAbsolutePath() );
+				JAXB_LOGGER.unableToUpdateCacheFileTimestamp( serFile.getAbsolutePath() );
 			}
 		}
 		catch ( Exception e ) {
-			JAXB_LOGGER.unableToWriteCachedFile( serFile.getAbsolutePath(), e.getMessage() );
+			JAXB_LOGGER.unableToWriteCacheFile( serFile.getAbsolutePath(), e.getMessage() );
 		}
 	}
 

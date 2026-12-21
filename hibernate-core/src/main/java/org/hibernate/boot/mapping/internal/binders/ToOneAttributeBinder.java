@@ -75,8 +75,8 @@ import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.PrimaryKeyJoinColumns;
 import jakarta.persistence.SecondaryTable;
 
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 import static org.hibernate.boot.mapping.internal.materialize.ToOneMaterializationHelper.applyOnDelete;
+import static org.hibernate.boot.mapping.internal.BootMappingLogging.BOOT_MAPPING_LOGGER;
 
 /// Binds to-one attributes and association values.
 ///
@@ -859,7 +859,7 @@ class ToOneAttributeBinder {
 			FetchType fetchType) {
 		if ( source.notFound() != null ) {
 			if ( fetchType == FetchType.LAZY ) {
-				BOOT_LOGGER.ignoreNotFoundWithFetchTypeLazy( ownerBinding.getEntityName(), source.propertyName() );
+				BOOT_MAPPING_LOGGER.eagerFetchingForcedByNotFound( ownerBinding.getEntityName(), source.propertyName() );
 			}
 			value.setLazy( false );
 			value.setUnwrapProxy( true );

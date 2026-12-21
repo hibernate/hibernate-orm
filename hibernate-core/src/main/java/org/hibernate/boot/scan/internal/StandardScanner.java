@@ -7,6 +7,8 @@ import org.hibernate.boot.scan.spi.ScanningResult;
 
 import java.net.URL;
 
+import static org.hibernate.boot.scan.internal.ScanLogging.SCAN_LOGGER;
+
 /// Standard implementation of [Scanner] used in cases
 ///
 /// @author Steve Ebersole
@@ -16,13 +18,13 @@ public class StandardScanner implements Scanner {
 
 	@Override
 	public ScanningResult scan(URL... boundaries) {
-		ScannerLogger.SCANNER_LOGGER.scanningWithNoScannerFactory();
+		SCAN_LOGGER.scanningWithoutProvider();
 		return ScanningResult.NONE;
 	}
 
 	@Override
 	public ScanningResult jpaScan(ArchiveDescriptor rootArchive, JaxbPersistenceImpl.JaxbPersistenceUnitImpl jaxbUnit) {
-		ScannerLogger.SCANNER_LOGGER.scanningWithNoScannerFactory();
+		SCAN_LOGGER.scanningWithoutProvider();
 		return ScanningResult.NONE;
 	}
 }

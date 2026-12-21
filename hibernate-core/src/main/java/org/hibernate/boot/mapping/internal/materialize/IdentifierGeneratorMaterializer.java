@@ -16,6 +16,9 @@ import org.hibernate.mapping.RootClass;
 import org.hibernate.mapping.SimpleValue;
 import org.hibernate.models.spi.MemberDetails;
 
+import static org.hibernate.boot.mapping.internal.BootMappingGeneratorLogging.BOOT_MAPPING_GENERATOR_LOGGER;
+import static org.hibernate.internal.util.StringHelper.isEmpty;
+
 /// Applies identifier-generator decisions made during categorization.
 ///
 /// @since 9.0
@@ -45,6 +48,19 @@ final class IdentifierGeneratorMaterializer {
 			MetadataBuildingContext buildingContext) {
 		if ( resolution == null ) {
 			return;
+		}
+
+		if ( BOOT_MAPPING_GENERATOR_LOGGER.isTraceEnabled() ) {
+			final var registration = resolution.registration();
+			BOOT_MAPPING_GENERATOR_LOGGER.identifierGeneratorResolved(
+					member.getDeclaringType().getName() + "." + member.getName(),
+					resolution.nature() == IdentifierGeneratorResolution.Nature.IDENTITY
+							? "IDENTITY"
+							: registration.getKind().name(),
+					registration == null || isEmpty( registration.getName() )
+							? "unnamed"
+							: registration.getName()
+			);
 		}
 
 		if ( resolution.nature() == IdentifierGeneratorResolution.Nature.IDENTITY ) {

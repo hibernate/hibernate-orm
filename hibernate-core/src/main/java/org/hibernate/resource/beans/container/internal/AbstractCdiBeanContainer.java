@@ -10,7 +10,7 @@ import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBean;
 
 import static java.util.Collections.newSetFromMap;
-import static org.hibernate.resource.beans.internal.BeansMessageLogger.BEANS_MSG_LOGGER;
+import static org.hibernate.resource.beans.internal.BeansLogging.BEANS_LOGGER;
 
 /// CDI creation and destruction tracking. Container shutdown and CDI readiness
 /// notifications require normal acquisition and release operations to be quiescent.
@@ -77,7 +77,7 @@ public abstract class AbstractCdiBeanContainer extends AbstractBeanContainer imp
 
 	@Override
 	public final void stop() {
-		BEANS_MSG_LOGGER.stoppingBeanContainer( this );
+		BEANS_LOGGER.stoppingBeanContainer( this );
 		super.stop();
 		forEachBean( this::releaseBean );
 	}

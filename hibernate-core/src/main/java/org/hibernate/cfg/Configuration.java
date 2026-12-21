@@ -65,7 +65,8 @@ import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.SharedCacheMode;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.internal.SessionFactoryLogging.SESSION_FACTORY_LOGGER;
+
 
 
 /**
@@ -1018,7 +1019,7 @@ public class Configuration {
 	 * @throws HibernateException usually indicates an invalid configuration or invalid mapping information
 	 */
 	public SessionFactory buildSessionFactory(ServiceRegistry serviceRegistry) throws HibernateException {
-		CORE_LOGGER.buildingFactoryWithProvidedRegistry();
+		SESSION_FACTORY_LOGGER.buildingSessionFactoryWithProvidedRegistry();
 		final var optionsCollector = new SessionFactoryOptionsCollector();
 
 		if ( interceptor != null && interceptor != EmptyInterceptor.INSTANCE ) {
@@ -1128,7 +1129,7 @@ public class Configuration {
 	 * @throws HibernateException usually indicates an invalid configuration or invalid mapping information
 	 */
 	public SessionFactory buildSessionFactory() throws HibernateException {
-		CORE_LOGGER.buildingFactoryWithInternalRegistryBuilder();
+		SESSION_FACTORY_LOGGER.buildingSessionFactoryWithInternalRegistryBuilder();
 		standardServiceRegistryBuilder.applySettings( properties );
 		final var lifecycle = new BootstrapRegistryLifecycle( null );
 		final var serviceRegistry = lifecycle.register( standardServiceRegistryBuilder.build() );

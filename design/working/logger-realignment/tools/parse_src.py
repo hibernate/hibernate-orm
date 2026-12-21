@@ -1,5 +1,5 @@
 import re,os,json,textwrap
-ROOT='/Volumes/Development/worktrees/hibernate/hibernate-orm/wip-9.0'
+ROOT='/Volumes/Development/repositories/hibernate/hibernate-orm'
 TOK=re.compile(r'"""(?:.|\n)*?"""|"(?:\\.|[^"\\\n])*"|/\*(?:.|\n)*?\*/|//[^\n]*')
 def strip_comments(s):
     return TOK.sub(lambda m: m.group(0) if m.group(0).startswith('"') else ' ', s)

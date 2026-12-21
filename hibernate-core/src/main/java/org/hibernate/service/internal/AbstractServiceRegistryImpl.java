@@ -29,8 +29,8 @@ import org.hibernate.service.spi.Stoppable;
 
 import jakarta.annotation.Nullable;
 
-import static org.hibernate.service.internal.ServiceLogger.SERVICE_LOGGER;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
+import static org.hibernate.service.internal.ServiceLogging.SERVICE_LOGGER;
 
 /**
  * Basic implementation of the {@link ServiceRegistry} and {@link ServiceRegistryImplementor} contracts.
@@ -158,7 +158,7 @@ public abstract class AbstractServiceRegistryImpl
 			final Class<?> bindingServiceRole = binding.getServiceRole();
 			if ( serviceRole.isAssignableFrom( bindingServiceRole ) ) {
 				// we found an alternate...
-				SERVICE_LOGGER.alternateServiceRole( serviceRole.getName(), bindingServiceRole.getName() );
+				SERVICE_LOGGER.alternateServiceRoleRequested( serviceRole.getName(), bindingServiceRole.getName() );
 				registerAlternate( serviceRole, bindingServiceRole );
 				return (ServiceBinding<R>) binding;
 			}
@@ -166,7 +166,7 @@ public abstract class AbstractServiceRegistryImpl
 				final var bindingService = binding.getService();
 				if ( serviceRole.isInstance( bindingService ) ) {
 					// we found an alternate...
-					SERVICE_LOGGER.alternateServiceRole( serviceRole.getName(), bindingServiceRole.getName() );
+					SERVICE_LOGGER.alternateServiceRoleRequested( serviceRole.getName(), bindingServiceRole.getName() );
 					registerAlternate( serviceRole, bindingServiceRole );
 					return (ServiceBinding<R>) binding;
 				}
@@ -447,7 +447,7 @@ public abstract class AbstractServiceRegistryImpl
 				destroy();
 			}
 			else {
-				SERVICE_LOGGER.skippingDestroyingServiceRegistry();
+				SERVICE_LOGGER.skippingServiceRegistryDestruction();
 			}
 		}
 	}

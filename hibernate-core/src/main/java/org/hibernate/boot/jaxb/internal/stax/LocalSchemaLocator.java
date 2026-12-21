@@ -7,7 +7,8 @@ import javax.xml.validation.Schema;
 
 import org.hibernate.boot.cfgxml.internal.XmlFactoryUtil;
 
-import static org.hibernate.boot.jaxb.JaxbLogger.JAXB_LOGGER;
+import static org.hibernate.boot.jaxb.internal.JaxbLogging.JAXB_LOGGER;
+
 
 /**
  * Helper for resolving XML Schema references locally.
@@ -55,7 +56,7 @@ public class LocalSchemaLocator {
 					schemaStream.close();
 				}
 				catch ( IOException e ) {
-					JAXB_LOGGER.problemClosingSchemaStream( e.toString() );
+					JAXB_LOGGER.unableToCloseSchemaStream( e.toString() );
 				}
 			}
 		}

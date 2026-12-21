@@ -1,18 +1,20 @@
 package org.hibernate.boot.mapping.internal.categorize;
 
 import org.hibernate.Internal;
+import org.hibernate.internal.log.SubSystemLogging;
 
-import org.jboss.logging.BasicLogger;
 import org.jboss.logging.Logger;
 
-
-/// todo : find the proper min/max id range and make message-logger
+/// Identifying entity hierarchies and managed types from mapping sources.
 ///
 /// @since 9.0
 /// @author Steve Ebersole
+@SubSystemLogging(
+		name = CategorizationLogging.NAME,
+		description = "Identifying entity hierarchies and managed types from mapping sources"
+)
 @Internal
-public interface CategorizationLogging extends BasicLogger {
-	String NAME = "org.hibernate.models.orm";
-
+public interface CategorizationLogging {
+	String NAME = SubSystemLogging.BASE + ".boot.mapping.categorization";
 	Logger CATEGORIZATION_LOGGER = Logger.getLogger( NAME );
 }

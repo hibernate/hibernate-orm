@@ -3,6 +3,7 @@ package org.hibernate.boot.pipeline.internal;
 import org.hibernate.mapping.NamedTable;
 
 import static org.hibernate.boot.model.naming.internal.PhysicalNamingStrategyHelper.logicalName;
+import static org.hibernate.service.internal.ServiceLogging.SERVICE_LOGGER;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -66,7 +67,6 @@ import org.hibernate.usertype.CompositeUserType;
 
 import jakarta.persistence.AttributeConverter;
 
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 
 /// Resolves ORM boot metadata from mapping sources and resolved settings.
 ///
@@ -573,7 +573,7 @@ public class MappingResolutionPipeline {
 			return standardServiceRegistry;
 		}
 		else if ( serviceRegistry instanceof BootstrapServiceRegistry bootstrapServiceRegistry ) {
-			BOOT_LOGGER.badServiceRegistry();
+			SERVICE_LOGGER.unexpectedBootstrapServiceRegistry();
 			return new StandardServiceRegistryBuilder( bootstrapServiceRegistry ).build();
 		}
 		else {

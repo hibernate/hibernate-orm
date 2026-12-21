@@ -30,7 +30,7 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 
-import static org.hibernate.boot.beanvalidation.BeanValidationLogger.BEAN_VALIDATION_LOGGER;
+import static org.hibernate.boot.beanvalidation.BeanValidationLogging.BEAN_VALIDATION_LOGGER;
 import static org.hibernate.internal.util.collections.CollectionHelper.setOfSize;
 import static org.hibernate.metamodel.RepresentationMode.POJO;
 

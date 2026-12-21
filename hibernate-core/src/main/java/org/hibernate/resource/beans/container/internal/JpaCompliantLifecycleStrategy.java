@@ -10,9 +10,10 @@ import org.hibernate.resource.beans.container.spi.BeanContainer;
 import org.hibernate.resource.beans.container.spi.ContainedBean;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 
-import static org.hibernate.resource.beans.internal.BeansMessageLogger.BEANS_MSG_LOGGER;
 
 import java.util.Set;
+
+import static org.hibernate.resource.beans.internal.BeansLogging.BEANS_LOGGER;
 
 /**
  * A {@link BeanLifecycleStrategy} to use when JPA compliance is required
@@ -134,7 +135,7 @@ public class JpaCompliantLifecycleStrategy implements BeanLifecycleStrategy {
 				throw e;
 			}
 			catch (Exception e) {
-				BEANS_MSG_LOGGER.errorResolvingCdiBeanUsingFallback( beanType.getName() );
+				BEANS_LOGGER.usingFallbackAfterCdiBeanResolutionFailure( beanType.getName() );
 				beanInstance = fallbackProducer.produceBeanInstance( beanType );
 
 				try {
@@ -248,7 +249,7 @@ public class JpaCompliantLifecycleStrategy implements BeanLifecycleStrategy {
 				beanInstance = bean.create( creationalContext );
 			}
 			catch (Exception e) {
-				BEANS_MSG_LOGGER.errorResolvingCdiBeanUsingFallback( beanName );
+				BEANS_LOGGER.usingFallbackAfterCdiBeanResolutionFailure( beanName );
 				beanInstance = fallbackProducer.produceBeanInstance( beanName, beanType );
 
 				try {

@@ -8,7 +8,8 @@ import org.hibernate.resource.beans.container.spi.BeanContainer;
 import org.hibernate.resource.beans.container.spi.ContainedBean;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 
-import static org.hibernate.resource.beans.internal.BeansMessageLogger.BEANS_MSG_LOGGER;
+import static org.hibernate.resource.beans.internal.BeansLogging.BEANS_LOGGER;
+
 
 /**
  * A {@link BeanLifecycleStrategy} to use when CDI compliance is required
@@ -93,7 +94,7 @@ public class ContainerManagedLifecycleStrategy implements BeanLifecycleStrategy 
 				throw e;
 			}
 			catch (Exception e) {
-				BEANS_MSG_LOGGER.errorResolvingCdiBeanUsingFallback();
+				BEANS_LOGGER.usingFallbackAfterCdiBeanResolutionFailure();
 				beanInstance = produceFallbackInstance();
 				instance = null;
 			}
@@ -121,7 +122,7 @@ public class ContainerManagedLifecycleStrategy implements BeanLifecycleStrategy 
 				}
 			}
 			catch (ContextNotActiveException e) {
-				BEANS_MSG_LOGGER.errorDestroyingManagedBeanInstanceContextNotActive( instance, e );
+				BEANS_LOGGER.unableToDestroyManagedBeanInInactiveContext( instance, e );
 			}
 			finally {
 				initialized = false;

@@ -19,8 +19,9 @@ import org.hibernate.engine.jndi.JndiNameException;
 import org.hibernate.engine.jndi.spi.JndiService;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 
-import static org.hibernate.internal.SessionFactoryRegistryMessageLogger.REGISTRY_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
+import static org.hibernate.internal.SessionFactoryJndiLogging.SESSION_FACTORY_JNDI_LOGGER;
+import static org.hibernate.internal.SessionFactoryRegistryLogging.SESSION_FACTORY_REGISTRY_LOGGER;
 
 /**
  * A registry of all {@link SessionFactory} instances for the same classloader as this class.
@@ -47,7 +48,7 @@ public class SessionFactoryRegistry {
 	private final ConcurrentHashMap<String, String> nameUuidXref = new ConcurrentHashMap<>();
 
 	private SessionFactoryRegistry() {
-		REGISTRY_LOGGER.initializingSessionFactoryRegistry( hashCode() );
+		SESSION_FACTORY_REGISTRY_LOGGER.initializingSessionFactoryRegistry( hashCode() );
 	}
 
 	/**
@@ -79,14 +80,14 @@ public class SessionFactoryRegistry {
 			throw new IllegalArgumentException( "SessionFactory UUID cannot be null" );
 		}
 
-		REGISTRY_LOGGER.registeringSessionFactory( uuid, name == null ? "<unnamed>" : name );
+		SESSION_FACTORY_REGISTRY_LOGGER.registeringSessionFactory( uuid, name == null ? "<unnamed>" : name );
 		sessionFactoryMap.put( uuid, instance );
 		if ( name != null ) {
 			nameUuidXref.put( name, uuid );
 		}
 
 		if ( jndiName == null ) {
-			REGISTRY_LOGGER.notBindingSessionFactory();
+			SESSION_FACTORY_JNDI_LOGGER.skippingSessionFactoryBindingWithoutJndiName();
 			return;
 		}
 
@@ -95,21 +96,21 @@ public class SessionFactoryRegistry {
 
 	private void bindToJndi(String jndiName, SessionFactoryImplementor instance, JndiService jndiService) {
 		try {
-			REGISTRY_LOGGER.attemptingToBindFactoryToJndi( jndiName );
+			SESSION_FACTORY_JNDI_LOGGER.bindingSessionFactoryToJndi( jndiName );
 			jndiService.bind( jndiName, instance );
-			REGISTRY_LOGGER.factoryBoundToJndiName( jndiName );
+			SESSION_FACTORY_JNDI_LOGGER.sessionFactoryBoundToJndi( jndiName );
 			try {
 				jndiService.addListener( jndiName, listener );
 			}
 			catch (Exception e) {
-				REGISTRY_LOGGER.couldNotBindJndiListener();
+				SESSION_FACTORY_JNDI_LOGGER.unableToBindJndiListener();
 			}
 		}
 		catch (JndiNameException e) {
-			REGISTRY_LOGGER.invalidJndiName( jndiName, e );
+			SESSION_FACTORY_JNDI_LOGGER.invalidJndiName( jndiName, e );
 		}
 		catch (JndiException e) {
-			REGISTRY_LOGGER.unableToBindFactoryToJndi( e );
+			SESSION_FACTORY_JNDI_LOGGER.unableToBindSessionFactoryToJndi( e );
 		}
 	}
 
@@ -132,15 +133,15 @@ public class SessionFactoryRegistry {
 
 		if ( jndiName != null ) {
 			try {
-				REGISTRY_LOGGER.attemptingToUnbindFactoryFromJndi( jndiName );
+				SESSION_FACTORY_JNDI_LOGGER.unbindingSessionFactoryFromJndi( jndiName );
 				jndiService.unbind( jndiName );
-				REGISTRY_LOGGER.factoryUnboundFromJndiName( jndiName );
+				SESSION_FACTORY_JNDI_LOGGER.sessionFactoryUnboundFromJndi( jndiName );
 			}
 			catch (JndiNameException e) {
-				REGISTRY_LOGGER.invalidJndiName( jndiName, e );
+				SESSION_FACTORY_JNDI_LOGGER.invalidJndiName( jndiName, e );
 			}
 			catch (JndiException e) {
-				REGISTRY_LOGGER.unableToUnbindFactoryFromJndi( e );
+				SESSION_FACTORY_JNDI_LOGGER.unableToUnbindSessionFactoryFromJndi( e );
 			}
 		}
 
@@ -155,18 +156,18 @@ public class SessionFactoryRegistry {
 	 * @return The SessionFactory
 	 */
 	public SessionFactoryImplementor getNamedSessionFactory(String name) {
-		REGISTRY_LOGGER.jndiLookupByName( name );
+		SESSION_FACTORY_REGISTRY_LOGGER.lookingUpSessionFactoryByName( name );
 		final String uuid = nameUuidXref.get( name );
 		// protect against NPE -- see HHH-8428
 		return uuid == null ? null : getSessionFactory( uuid );
 	}
 
 	public SessionFactoryImplementor getSessionFactory(String uuid) {
-		REGISTRY_LOGGER.jndiLookupByUuid( uuid );
+		SESSION_FACTORY_REGISTRY_LOGGER.lookingUpSessionFactoryByUuid( uuid );
 		final var sessionFactory = sessionFactoryMap.get( uuid );
-		if ( sessionFactory == null && REGISTRY_LOGGER.isDebugEnabled() ) {
-			REGISTRY_LOGGER.debugf( "Not found [%s]", uuid );
-			REGISTRY_LOGGER.debug( sessionFactoryMap.toString() );
+		if ( sessionFactory == null && SESSION_FACTORY_REGISTRY_LOGGER.isDebugEnabled() ) {
+			SESSION_FACTORY_REGISTRY_LOGGER.debugf( "Not found [%s]", uuid );
+			SESSION_FACTORY_REGISTRY_LOGGER.debug( sessionFactoryMap.toString() );
 		}
 		return sessionFactory;
 	}
@@ -205,15 +206,15 @@ public class SessionFactoryRegistry {
 	private final NamespaceChangeListener listener = new NamespaceChangeListener() {
 		@Override
 		public void objectAdded(NamingEvent evt) {
-			if ( REGISTRY_LOGGER.isDebugEnabled() ) {
-				REGISTRY_LOGGER.factoryBoundToJndi( evt.getNewBinding().getName() );
+			if ( SESSION_FACTORY_JNDI_LOGGER.isDebugEnabled() ) {
+				SESSION_FACTORY_JNDI_LOGGER.sessionFactoryBindingObserved( evt.getNewBinding().getName() );
 			}
 		}
 
 		@Override
 		public void objectRemoved(NamingEvent evt) {
 			final String jndiName = evt.getOldBinding().getName();
-			REGISTRY_LOGGER.factoryUnboundFromName( jndiName );
+			SESSION_FACTORY_JNDI_LOGGER.sessionFactoryUnbindingObserved( jndiName );
 
 			final String uuid = nameUuidXref.remove( jndiName );
 			//noinspection StatementWithEmptyBody
@@ -229,24 +230,24 @@ public class SessionFactoryRegistry {
 		public void objectRenamed(NamingEvent namingEvent) {
 			final String oldJndiName = namingEvent.getOldBinding().getName();
 			final String newJndiName = namingEvent.getNewBinding().getName();
-			REGISTRY_LOGGER.factoryJndiRename( oldJndiName, newJndiName );
+			SESSION_FACTORY_JNDI_LOGGER.sessionFactoryRenameObserved( oldJndiName, newJndiName );
 			final String uuid = nameUuidXref.remove( oldJndiName );
 			nameUuidXref.put( newJndiName, uuid );
 		}
 
 		@Override
 		public void namingExceptionThrown(NamingExceptionEvent namingExceptionEvent) {
-			REGISTRY_LOGGER.namingExceptionAccessingFactory( namingExceptionEvent.getException() );
+			SESSION_FACTORY_JNDI_LOGGER.namingExceptionAccessingSessionFactory( namingExceptionEvent.getException() );
 		}
 	};
 
 	public static class ObjectFactoryImpl implements ObjectFactory {
 		@Override
 		public Object getObjectInstance(Object reference, Name name, Context nameCtx, Hashtable<?, ?> environment) {
-			REGISTRY_LOGGER.jndiLookupByName( String.valueOf( name ) );
+			SESSION_FACTORY_REGISTRY_LOGGER.lookingUpSessionFactoryByName( String.valueOf( name ) );
 			final var refAddr = ((Reference) reference).get( 0 );
 			final String uuid = (String) refAddr.getContent();
-			REGISTRY_LOGGER.resolvedToUuid( uuid );
+			SESSION_FACTORY_JNDI_LOGGER.sessionFactoryReferenceResolvedToUuid( uuid );
 			return INSTANCE.getSessionFactory( uuid );
 		}
 	}

@@ -11,9 +11,10 @@ import java.util.Properties;
 import org.hibernate.boot.registry.BootstrapServiceRegistry;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.internal.util.config.ConfigurationException;
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 
 import jakarta.annotation.Nullable;
+
+import static org.hibernate.boot.internal.BootConfigLogging.BOOT_CONFIG_LOGGER;
 
 /**
  * Loads configuration properties.
@@ -60,7 +61,7 @@ public class ConfigLoader {
 				stream.close();
 			}
 			catch (IOException e) {
-				BOOT_LOGGER.unableToClosePropertiesFileStream( resourceName, e );
+				BOOT_CONFIG_LOGGER.unableToClosePropertiesFileStream( resourceName, e );
 			}
 		}
 	}
@@ -82,7 +83,7 @@ public class ConfigLoader {
 					stream.close();
 				}
 				catch (IOException e) {
-					BOOT_LOGGER.unableToClosePropertiesFileStream( file.getAbsolutePath(), e );
+					BOOT_CONFIG_LOGGER.unableToClosePropertiesFileStream( file.getAbsolutePath(), e );
 				}
 			}
 		}

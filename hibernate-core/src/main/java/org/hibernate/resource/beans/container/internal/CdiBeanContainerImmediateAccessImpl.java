@@ -4,7 +4,8 @@ import jakarta.enterprise.inject.spi.BeanManager;
 import org.hibernate.resource.beans.container.spi.ContainedBean;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 
-import static org.hibernate.resource.beans.internal.BeansMessageLogger.BEANS_MSG_LOGGER;
+import static org.hibernate.resource.beans.internal.BeansLogging.BEANS_LOGGER;
+
 
 /**
  * @author Steve Ebersole
@@ -14,7 +15,7 @@ public class CdiBeanContainerImmediateAccessImpl extends AbstractCdiBeanContaine
 	private final BeanManager beanManager;
 
 	CdiBeanContainerImmediateAccessImpl(BeanManager beanManager) {
-		BEANS_MSG_LOGGER.standardAccessToBeanManager();
+		BEANS_LOGGER.standardBeanManagerAccess();
 		this.beanManager = beanManager;
 	}
 

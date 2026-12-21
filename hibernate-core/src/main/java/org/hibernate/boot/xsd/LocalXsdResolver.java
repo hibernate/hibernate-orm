@@ -10,7 +10,8 @@ import org.hibernate.internal.util.xml.XsdException;
 
 import org.xml.sax.SAXException;
 
-import static org.hibernate.boot.jaxb.JaxbLogger.JAXB_LOGGER;
+import static org.hibernate.boot.jaxb.internal.JaxbLogging.JAXB_LOGGER;
+
 
 /**
  * When Hibernate loads an XSD we fully expect that to be resolved from our
@@ -86,7 +87,7 @@ public class LocalXsdResolver {
 					schemaStream.close();
 				}
 				catch ( IOException e ) {
-					JAXB_LOGGER.problemClosingSchemaStream( e.toString() );
+					JAXB_LOGGER.unableToCloseSchemaStream( e.toString() );
 				}
 			}
 		}

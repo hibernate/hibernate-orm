@@ -20,7 +20,7 @@ import org.hibernate.service.spi.ServiceRegistryImplementor;
 import static org.hibernate.cfg.ManagedBeanSettings.BEAN_CONTAINER;
 import static org.hibernate.cfg.ManagedBeanSettings.CDI_BEAN_MANAGER;
 import static org.hibernate.cfg.ManagedBeanSettings.JAKARTA_CDI_BEAN_MANAGER;
-import static org.hibernate.resource.beans.internal.BeansMessageLogger.BEANS_MSG_LOGGER;
+import static org.hibernate.resource.beans.internal.BeansLogging.BEANS_LOGGER;
 
 /**
  * Standard initializer for the {@link ManagedBeanRegistry} service.
@@ -80,7 +80,7 @@ public class ManagedBeanRegistryInitiator implements StandardServiceInitiator<Ma
 		}
 		else {
 			if ( isCdiAvailable ) {
-				BEANS_MSG_LOGGER.noBeanManagerButCdiAvailable();
+				BEANS_LOGGER.cdiAvailableWithoutExplicitBeanManager();
 			}
 			return null;
 		}

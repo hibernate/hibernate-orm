@@ -33,7 +33,6 @@ import org.hibernate.boot.model.relational.SimpleAuxiliaryDatabaseObject;
 import org.hibernate.boot.model.internal.QueryBinder;
 import org.hibernate.boot.spi.BasicTypeRegistration;
 import org.hibernate.boot.models.AnnotationPlacementException;
-import org.hibernate.boot.mapping.ModelBindingLogging;
 import org.hibernate.boot.mapping.internal.model.EntityHierarchyBinding;
 import org.hibernate.boot.mapping.internal.model.EntityTypeBinding;
 import org.hibernate.boot.mapping.internal.model.EmbeddableTypeBinding;
@@ -95,6 +94,9 @@ import jakarta.persistence.AttributeConverter;
 
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.internal.util.StringHelper.unqualify;
+
+import static org.hibernate.boot.mapping.internal.BootMappingBindingLogging.BOOT_MAPPING_BINDING_LOGGER;
+import static org.hibernate.boot.mapping.internal.BootMappingLogging.BOOT_MAPPING_LOGGER;
 
 /// Coordinates binding of a categorized domain model into Hibernate's boot-time
 /// mapping model.
@@ -382,8 +384,9 @@ public class BindingCoordinator {
 		categorizedDomainModel.forEachEntityHierarchy( (index, hierarchy) -> {
 			final EntityTypeBinder typeBinder = (EntityTypeBinder) bindingState.getTypeBinder( hierarchy.getRoot() );
 			final RootClass binding = (RootClass) typeBinder.getTypeBinding();
-			ModelBindingLogging.MODEL_BINDING_LOGGER.tracef( "Bound entity hierarchy - %s", binding.getEntityName() );
+			BOOT_MAPPING_BINDING_LOGGER.tracef( "Bound entity hierarchy - %s", binding.getEntityName() );
 		} );
+		BoundMappingTracer.trace( bindingState.getMetadataBuildingContext().getMetadataCollector() );
 	}
 
 	private void runComponentCustomMappingPhase() {
@@ -756,10 +759,12 @@ public class BindingCoordinator {
 		}
 		if ( profile.getSource() != MetadataSource.ANNOTATIONS
 				&& registration.getSource() == MetadataSource.ANNOTATIONS ) {
+			BOOT_MAPPING_LOGGER.fetchProfileSourceSelected( registration.getName(), profile.getSource().name() );
 			return null;
 		}
 		if ( profile.getSource() == MetadataSource.ANNOTATIONS
 				&& registration.getSource() != MetadataSource.ANNOTATIONS ) {
+			BOOT_MAPPING_LOGGER.fetchProfileSourceSelected( registration.getName(), registration.getSource().name() );
 			profile = new FetchProfile( registration.getName(), registration.getSource() );
 			bindingState.addFetchProfile( profile );
 		}

@@ -19,7 +19,7 @@ import org.hibernate.engine.jndi.JndiNameException;
 import org.hibernate.engine.jndi.spi.JndiService;
 import org.hibernate.internal.util.NullnessUtil;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.engine.jndi.internal.JndiLogging.JNDI_LOGGER;
 
 
 /**
@@ -136,7 +136,7 @@ final class JndiServiceImpl implements JndiService {
 			initialContext.close();
 		}
 		catch ( NamingException e ) {
-			CORE_LOGGER.unableToCloseInitialContext(e.toString());
+			JNDI_LOGGER.unableToCloseInitialContext(e.toString());
 		}
 	}
 
@@ -154,7 +154,7 @@ final class JndiServiceImpl implements JndiService {
 
 	private void bind(Name name, Object value, Context context) {
 		try {
-			CORE_LOGGER.tracef( "Binding: %s", name );
+			JNDI_LOGGER.tracef( "Binding: %s", name );
 			context.rebind( name, value );
 		}
 		catch ( Exception initialException ) {
@@ -172,7 +172,7 @@ final class JndiServiceImpl implements JndiService {
 
 				Context intermediateContext = null;
 				try {
-					CORE_LOGGER.tracef( "Intermediate lookup: %s", intermediateContextName );
+					JNDI_LOGGER.tracef( "Intermediate lookup: %s", intermediateContextName );
 					intermediateContext = (Context) intermediateContextBase.lookup( intermediateContextName );
 				}
 				catch ( NameNotFoundException handledBelow ) {
@@ -183,10 +183,10 @@ final class JndiServiceImpl implements JndiService {
 				}
 
 				if ( intermediateContext != null ) {
-					CORE_LOGGER.tracef( "Found intermediate context: %s", intermediateContextName );
+					JNDI_LOGGER.tracef( "Found intermediate context: %s", intermediateContextName );
 				}
 				else {
-					CORE_LOGGER.tracef( "Creating subcontext: %s", intermediateContextName );
+					JNDI_LOGGER.tracef( "Creating subcontext: %s", intermediateContextName );
 					try {
 						intermediateContext = intermediateContextBase.createSubcontext( intermediateContextName );
 					}
@@ -197,7 +197,7 @@ final class JndiServiceImpl implements JndiService {
 				intermediateContextBase = intermediateContext;
 				name = name.getSuffix( 1 );
 			}
-			CORE_LOGGER.tracef( "Binding: %s", name );
+			JNDI_LOGGER.tracef( "Binding: %s", name );
 			try {
 				intermediateContextBase.rebind( name, value );
 			}
@@ -205,7 +205,7 @@ final class JndiServiceImpl implements JndiService {
 				throw new JndiException( "Error performing intermediate bind [" + name + "]", e );
 			}
 		}
-		CORE_LOGGER.tracef( "Bound name: %s", name );
+		JNDI_LOGGER.tracef( "Bound name: %s", name );
 	}
 
 	@Override

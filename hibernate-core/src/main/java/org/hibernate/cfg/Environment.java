@@ -10,7 +10,8 @@ import org.hibernate.Internal;
 import org.hibernate.Version;
 import org.hibernate.internal.util.config.ConfigurationHelper;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.boot.internal.BootConfigLogging.BOOT_CONFIG_LOGGER;
+
 
 /**
  * Provides access to configuration properties passed in {@link Properties} objects.
@@ -139,18 +140,18 @@ public final class Environment implements AvailableSettings {
 					GLOBAL_PROPERTIES.load(stream);
 					final var masked = (Properties) GLOBAL_PROPERTIES.clone();
 					masked.replaceAll( ConfigurationHelper::maskSensitiveSetting );
-					CORE_LOGGER.propertiesLoaded( masked );
+					BOOT_CONFIG_LOGGER.propertiesLoaded( masked );
 				}
 				catch (Exception e) {
-					CORE_LOGGER.unableToLoadProperties();
+					BOOT_CONFIG_LOGGER.unableToLoadProperties();
 				}
 			}
 			catch (IOException ioe) {
-				CORE_LOGGER.unableToCloseStreamError( ioe );
+				BOOT_CONFIG_LOGGER.unableToCloseHibernatePropertiesStream( ioe );
 			}
 		}
 		catch (HibernateException he) {
-			CORE_LOGGER.propertiesNotFound();
+			BOOT_CONFIG_LOGGER.propertiesNotFound();
 		}
 
 		try {
@@ -163,7 +164,7 @@ public final class Environment implements AvailableSettings {
 			}
 		}
 		catch (SecurityException se) {
-			CORE_LOGGER.unableToCopySystemProperties();
+			BOOT_CONFIG_LOGGER.unableToCopySystemProperties();
 		}
 	}
 

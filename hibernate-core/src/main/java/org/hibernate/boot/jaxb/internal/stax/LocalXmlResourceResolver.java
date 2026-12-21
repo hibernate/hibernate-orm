@@ -11,7 +11,8 @@ import org.hibernate.boot.xsd.ConfigXsdSupport;
 import org.hibernate.boot.xsd.MappingXsdSupport;
 import org.hibernate.boot.xsd.XsdDescriptor;
 
-import static org.hibernate.boot.jaxb.JaxbLogger.JAXB_LOGGER;
+import static org.hibernate.boot.jaxb.internal.JaxbLogging.JAXB_LOGGER;
+
 
 /**
  * @author Steve Ebersole
@@ -28,7 +29,7 @@ public class LocalXmlResourceResolver implements javax.xml.stream.XMLResolver {
 
 	@Override
 	public Object resolveEntity(String publicID, String systemID, String baseURI, String namespace) throws XMLStreamException {
-		JAXB_LOGGER.resolveEntityInvocation( publicID, systemID, baseURI, namespace );
+		JAXB_LOGGER.resolvingXmlEntity( publicID, systemID, baseURI, namespace );
 
 		if ( systemID != null ) {
 			for ( var descriptor : List.of( MappingXsdSupport._310, MappingXsdSupport._70, MappingXsdSupport._80 ) ) {
@@ -85,7 +86,7 @@ public class LocalXmlResourceResolver implements javax.xml.stream.XMLResolver {
 		if ( systemID != null ) {
 			// technically, "classpath://..." identifiers should only be declared as SYSTEM identifiers
 			if ( systemID.startsWith( CLASSPATH_EXTENSION_URL_BASE ) ) {
-				JAXB_LOGGER.recognizedClasspathIdentifierAttemptingToResolve( systemID );
+				JAXB_LOGGER.resolvingClasspathIdentifier( systemID );
 				final String path = systemID.substring( CLASSPATH_EXTENSION_URL_BASE.length() );
 				// todo : for this to truly work consistently, we need access to ClassLoaderService
 				final InputStream stream = resolveInLocalNamespace( path );

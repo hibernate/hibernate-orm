@@ -41,10 +41,6 @@ public interface ConnectionInfoLogger extends BasicLogger {
 	@Message(value = "Using built-in connection pool (not intended for production use)", id = 10001002)
 	void usingHibernateBuiltInConnectionPool();
 
-	@LogMessage(level = INFO)
-	@Message(value = "Database info:\n%s", id = 10001005)
-	void logConnectionInfoDetails(String databaseConnectionInfo);
-
 	@LogMessage(level = WARN)
 	@Message(id = 10001006,
 			value = "No JDBC Driver class was specified by property '"

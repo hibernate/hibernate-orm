@@ -21,9 +21,10 @@ import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
 import org.hibernate.type.spi.TypeConfiguration;
 
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 import static org.hibernate.cfg.PersistenceSettings.SCANNER;
 import static org.hibernate.cfg.PersistenceSettings.SCANNER_ARCHIVE_INTERPRETER;
+import static org.hibernate.boot.registry.classloading.internal.ClassLoadingLogging.CLASS_LOADING_LOGGER;
+import static org.hibernate.boot.scan.internal.ScanLogging.SCAN_LOGGER;
 
 /**
  * @author Andrea Boriero
@@ -183,15 +184,15 @@ public class BootstrapContextImpl extends AbstractExtensible implements Bootstra
 	// Mutations
 
 	void injectJpaTempClassLoader(ClassLoader classLoader) {
-		if ( BOOT_LOGGER.isTraceEnabled() && classLoader != getJpaTempClassLoader() ) {
-			BOOT_LOGGER.injectingJpaTempClassLoader( classLoader, getJpaTempClassLoader() );
+		if ( CLASS_LOADING_LOGGER.isTraceEnabled() && classLoader != getJpaTempClassLoader() ) {
+			CLASS_LOADING_LOGGER.injectingJpaTempClassLoader( classLoader, getJpaTempClassLoader() );
 		}
 		this.classLoaderAccess.injectTempClassLoader( classLoader );
 	}
 
 	public void injectScanning(ScanningProvider scanningProvider) {
 		if ( scanningProvider != this.scanningSetting ) {
-			BOOT_LOGGER.injectingScanner( scanningProvider, this.scanningSetting );
+			SCAN_LOGGER.injectingScanner( scanningProvider, this.scanningSetting );
 		}
 		this.scanningSetting = scanningProvider;
 
@@ -199,7 +200,7 @@ public class BootstrapContextImpl extends AbstractExtensible implements Bootstra
 
 	void injectArchiveDescriptorFactory(ArchiveDescriptorFactory factory) {
 		if ( factory != archiveDescriptorFactory ) {
-			BOOT_LOGGER.injectingArchiveDescriptorFactory( factory, archiveDescriptorFactory );
+			SCAN_LOGGER.injectingArchiveDescriptorFactory( factory, archiveDescriptorFactory );
 		}
 		this.archiveDescriptorFactory = factory;
 	}

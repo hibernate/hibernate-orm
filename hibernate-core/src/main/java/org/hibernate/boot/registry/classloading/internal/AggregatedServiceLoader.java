@@ -11,7 +11,8 @@ import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.Set;
 
-import static org.hibernate.service.internal.ServiceLogger.SERVICE_LOGGER;
+import static org.hibernate.service.internal.ServiceLogging.SERVICE_LOGGER;
+
 
 /**
  * A service loader bound to an {@link AggregatedClassLoader}.

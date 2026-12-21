@@ -1,7 +1,7 @@
 import json,re,sys,collections
 sys.path.insert(0,'.')
 from overrides import OV
-D='/Volumes/Development/worktrees/hibernate/hibernate-orm/wip-9.0/design/working/logger-realignment/'
+D='/Volumes/Development/repositories/hibernate/hibernate-orm/design/working/logger-realignment/'
 text=open(D+'ledger.adoc').read(); L=text.split('\n')
 res=json.load(open('joined.json'))
 # inventory: iface -> declared category constants

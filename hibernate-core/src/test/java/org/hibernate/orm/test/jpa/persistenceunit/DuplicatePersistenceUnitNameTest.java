@@ -4,7 +4,7 @@ import java.util.List;
 
 import org.hibernate.jpa.boot.spi.PersistenceXmlParser;
 
-import org.hibernate.jpa.internal.JpaLogger;
+import org.hibernate.jpa.internal.PersistenceUnitLogging;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.LoggingInspections;
 import org.hibernate.testing.orm.junit.LoggingInspectionsScope;
@@ -19,8 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @LoggingInspections(
 		messages = {
 				@LoggingInspections.Message(
-						messageKey = "HHH008518",
-						loggers = @org.hibernate.testing.orm.junit.Logger(loggerName = JpaLogger.NAME)
+						messageKey = "ORM214202",
+						loggers = @org.hibernate.testing.orm.junit.Logger(loggerName = PersistenceUnitLogging.NAME)
 				)
 		}
 )
@@ -32,7 +32,7 @@ public class DuplicatePersistenceUnitNameTest {
 				DuplicatePersistenceUnitNameTest.class.getResource( "/org/hibernate/jpa/test/persistenceunit/META-INF/persistence.xml" ),
 				DuplicatePersistenceUnitNameTest.class.getResource( "/org/hibernate/jpa/test/persistenceunit/META-INF/persistenceUnitForNameDuplicationTest.xml" )
 		) );
-		assertTrue( scope.getWatcher( "HHH008518", JpaLogger.NAME ).wasTriggered(),
-				"The warning HHH015018 was not logged" );
+		assertTrue( scope.getWatcher( "ORM214202", PersistenceUnitLogging.NAME ).wasTriggered(),
+				"The warning ORM214202 was not logged" );
 	}
 }

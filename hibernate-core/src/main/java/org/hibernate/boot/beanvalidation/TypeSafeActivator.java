@@ -56,7 +56,6 @@ import jakarta.validation.metadata.PropertyDescriptor;
 import static java.util.Collections.disjoint;
 import static org.hibernate.cfg.SchemaToolingSettings.APPLY_VALIDATION_CONSTRAINTS;
 import static org.hibernate.tool.schema.ValidationConstraintDdlInfluence.DISABLED;
-import static org.hibernate.boot.beanvalidation.BeanValidationLogger.BEAN_VALIDATION_LOGGER;
 import static org.hibernate.boot.beanvalidation.GroupsPerOperation.buildGroupsForOperation;
 import static org.hibernate.boot.model.internal.BinderHelper.findPropertyByName;
 import static org.hibernate.cfg.ValidationSettings.CHECK_NULLABILITY;
@@ -64,6 +63,7 @@ import static org.hibernate.cfg.ValidationSettings.JAKARTA_VALIDATION_FACTORY;
 import static org.hibernate.cfg.ValidationSettings.JPA_VALIDATION_FACTORY;
 import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
+import static org.hibernate.boot.beanvalidation.BeanValidationLogging.BEAN_VALIDATION_LOGGER;
 
 /**
  * Sets up Bean Validation {@linkplain BeanValidationEventListener event listener} and DDL-based constraints.
@@ -102,7 +102,7 @@ class TypeSafeActivator {
 						+ APPLY_VALIDATION_CONSTRAINTS + "' was resolved to 'REQUIRED'", e );
 			}
 			if ( e.getCause() instanceof NoProviderFoundException ) {
-				BEAN_VALIDATION_LOGGER.validationFactorySkipped();
+				BEAN_VALIDATION_LOGGER.validationSkippedWithoutValidatorFactory();
 				return;
 			}
 			throw e;
@@ -143,7 +143,7 @@ class TypeSafeActivator {
 				if ( exception.getCause() instanceof NoProviderFoundException ) {
 					// all good, we are looking at the ValidationMode.AUTO, and there are no providers available.
 					// Hence, we just don't enable the Jakarta Validation integration:
-					BEAN_VALIDATION_LOGGER.validationFactorySkipped();
+					BEAN_VALIDATION_LOGGER.validationSkippedWithoutValidatorFactory();
 					return null;
 				}
 				else {
@@ -442,7 +442,7 @@ class TypeSafeActivator {
 							return result != null && "OR".equals( result.toString() );
 					}
 					catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException ex) {
-						BEAN_VALIDATION_LOGGER.constraintCompositionTypeUnknown( ex );
+						BEAN_VALIDATION_LOGGER.unknownConstraintCompositionType( ex );
 						return false;
 					}
 					}

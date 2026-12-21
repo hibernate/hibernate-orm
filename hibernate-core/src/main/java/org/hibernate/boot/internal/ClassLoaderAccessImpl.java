@@ -7,7 +7,8 @@ import org.hibernate.boot.registry.classloading.spi.ClassLoadingException;
 import org.hibernate.boot.spi.ClassLoaderAccess;
 import org.hibernate.service.ServiceRegistry;
 
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
+import static org.hibernate.boot.registry.classloading.internal.ClassLoadingLogging.CLASS_LOADING_LOGGER;
+
 
 /**
  * Standard implementation of ClassLoaderAccess
@@ -51,7 +52,7 @@ public class ClassLoaderAccessImpl implements ClassLoaderAccess {
 		else {
 			// Could not determine that the given class is safe to load with live ClassLoader
 			if ( jpaTempClassLoader == null ) {
-				BOOT_LOGGER.noTempClassLoaderProvidedUsingLiveClassLoader( name );
+				CLASS_LOADING_LOGGER.usingLiveClassLoaderWithoutTempClassLoader( name );
 				return classLoaderService.classForName( name );
 			}
 			else {

@@ -10,8 +10,8 @@ import org.hibernate.jpa.HibernatePersistenceProvider;
 
 import static org.hibernate.cfg.PersistenceSettings.JAKARTA_PERSISTENCE_PROVIDER;
 import static org.hibernate.cfg.PersistenceSettings.JPA_PERSISTENCE_PROVIDER;
-import static org.hibernate.jpa.internal.JpaLogger.JPA_LOGGER;
 import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
+import static org.hibernate.jpa.internal.PersistenceUnitLogging.PERSISTENCE_UNIT_LOGGER;
 
 /**
  * Helper for handling checks to see whether Hibernate is the requested
@@ -59,7 +59,7 @@ public final class ProviderChecker {
 	 * @return {@code true} if Hibernate should be the provider; {@code false} otherwise.
 	 */
 	public static boolean hibernateProviderNamesContain(String requestedProviderName) {
-		JPA_LOGGER.checkingRequestedPersistenceProviderName( requestedProviderName );
+		PERSISTENCE_UNIT_LOGGER.checkingRequestedPersistenceProviderName( requestedProviderName );
 		return HibernatePersistenceProvider.class.getName().equals( requestedProviderName );
 	}
 
@@ -77,13 +77,13 @@ public final class ProviderChecker {
 	public static String extractRequestedProviderName(PersistenceUnitDescriptor persistenceUnit, Map integration) {
 		final String integrationProviderName = extractProviderName( integration );
 		if ( integrationProviderName != null ) {
-			JPA_LOGGER.integrationProvidedExplicitPersistenceProvider( integrationProviderName );
+			PERSISTENCE_UNIT_LOGGER.integrationProvidedExplicitPersistenceProvider( integrationProviderName );
 			return integrationProviderName;
 		}
 
 		final String persistenceUnitRequestedProvider = extractProviderName( persistenceUnit );
 		if ( persistenceUnitRequestedProvider != null ) {
-			JPA_LOGGER.persistenceUnitRequestedPersistenceProvider(
+			PERSISTENCE_UNIT_LOGGER.persistenceUnitRequestedPersistenceProvider(
 					persistenceUnit.getName(),
 					persistenceUnitRequestedProvider
 			);
@@ -91,7 +91,7 @@ public final class ProviderChecker {
 		}
 
 		// NOTE: if no provider requested, we assume we are the provider (the calls got to us somehow...)
-		JPA_LOGGER.noPersistenceProviderExplicitlySpecified();
+		PERSISTENCE_UNIT_LOGGER.noPersistenceProviderExplicitlySpecified();
 		return HibernatePersistenceProvider.class.getName();
 	}
 

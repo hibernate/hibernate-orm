@@ -37,7 +37,6 @@ import static org.hibernate.id.PersistentIdentifierGenerator.PK;
 import static org.hibernate.id.PersistentIdentifierGenerator.SCHEMA;
 import static org.hibernate.id.PersistentIdentifierGenerator.TABLE;
 import static org.hibernate.id.PersistentIdentifierGenerator.TABLES;
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 import static org.hibernate.id.enhanced.SequenceStyleGenerator.SEQUENCE_PARAM;
 import static org.hibernate.id.enhanced.TableGenerator.CONFIG_PREFER_SEGMENT_PER_ENTITY;
 import static org.hibernate.id.enhanced.TableGenerator.SEGMENT_COLUMN_PARAM;
@@ -46,6 +45,7 @@ import static org.hibernate.id.enhanced.TableGenerator.TABLE_PARAM;
 import static org.hibernate.id.enhanced.TableGenerator.VALUE_COLUMN_PARAM;
 import static org.hibernate.internal.util.StringHelper.isNotBlank;
 import static org.hibernate.internal.util.collections.CollectionHelper.isNotEmpty;
+import static org.hibernate.boot.mapping.internal.BootMappingGeneratorLogging.BOOT_MAPPING_GENERATOR_LOGGER;
 
 /**
  * Responsible for setting up the parameters which are passed to
@@ -240,7 +240,7 @@ public class GeneratorParameters {
 
 		// TODO: implement unique constraint support
 		if ( isNotEmpty( tableGeneratorAnnotation.uniqueConstraints() ) ) {
-			BOOT_LOGGER.ignoringTableGeneratorConstraints( tableGeneratorAnnotation.name() );
+			BOOT_MAPPING_GENERATOR_LOGGER.ignoringTableGeneratorConstraints( tableGeneratorAnnotation.name() );
 		}
 	}
 

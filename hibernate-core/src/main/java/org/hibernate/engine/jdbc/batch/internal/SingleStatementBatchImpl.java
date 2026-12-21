@@ -26,9 +26,8 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.sql.spi.mutation.jdbc.PreparableMutationOperation;
 
 import static java.util.Objects.requireNonNull;
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
-import static org.hibernate.engine.jdbc.batch.JdbcBatchLogging.BATCH_MESSAGE_LOGGER;
 import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
+import static org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging.JDBC_BATCH_LOGGER;
 
 /**
  * Batch implementation for a single JDBC statement shape.
@@ -68,8 +67,8 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 		this.sqlString = operation.getSqlString();
 		this.resultCheckers = new BatchedResultChecker[batchSizeToUse];
 
-		if ( BATCH_MESSAGE_LOGGER.isTraceEnabled() ) {
-			BATCH_MESSAGE_LOGGER.createBatch(
+		if ( JDBC_BATCH_LOGGER.isTraceEnabled() ) {
+			JDBC_BATCH_LOGGER.jdbcBatchCreated(
 					batchSizeToUse,
 					key.toLoggableString()
 			);
@@ -90,8 +89,8 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 	@Override
 	public void addToBatch(StatementBinder statementBinder, BatchedResultChecker resultChecker) {
 		final int currentBatchPosition = batchPosition;
-		if ( BATCH_MESSAGE_LOGGER.isTraceEnabled() ) {
-			BATCH_MESSAGE_LOGGER.addToBatch(
+		if ( JDBC_BATCH_LOGGER.isTraceEnabled() ) {
+			JDBC_BATCH_LOGGER.addingToBatch(
 					currentBatchPosition + 1,
 					batchSizeToUse,
 					key.toLoggableString()
@@ -158,8 +157,8 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 		notifyObserversExplicitExecution();
 		try {
 			if ( statement == null || batchPosition == 0 ) {
-				if ( !batchExecuted && BATCH_MESSAGE_LOGGER.isTraceEnabled() ) {
-					BATCH_MESSAGE_LOGGER.emptyBatch( key.toLoggableString() );
+				if ( !batchExecuted && JDBC_BATCH_LOGGER.isTraceEnabled() ) {
+					JDBC_BATCH_LOGGER.noBatchStatementsToExecute( key.toLoggableString() );
 				}
 			}
 			else {
@@ -172,8 +171,8 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 	}
 
 	private void performExecution() {
-		if ( BATCH_MESSAGE_LOGGER.isTraceEnabled() ) {
-			BATCH_MESSAGE_LOGGER.executeBatch(
+		if ( JDBC_BATCH_LOGGER.isTraceEnabled() ) {
+			JDBC_BATCH_LOGGER.executingBatch(
 					batchPosition,
 					batchSizeToUse,
 					key.toLoggableString()
@@ -257,9 +256,9 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 			do {
 				// Even though a failure happened, we reach this line of code, which means to retry,
 				// but this time, we don't allow another retry and let the exception bubble up
-				final boolean loggerTraceEnabled = BATCH_MESSAGE_LOGGER.isTraceEnabled();
+				final boolean loggerTraceEnabled = JDBC_BATCH_LOGGER.isTraceEnabled();
 				if ( loggerTraceEnabled ) {
-					BATCH_MESSAGE_LOGGER.retryingBatch( getKey().toLoggableString() );
+					JDBC_BATCH_LOGGER.retryingBatch( getKey().toLoggableString() );
 				}
 				statement.clearBatch();
 				int retryBatchPosition = 1;
@@ -341,10 +340,10 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 	private void checkRowCounts(int[] rowCounts) {
 		final int numberOfRowCounts = rowCounts.length;
 		if ( batchPosition != 0 && numberOfRowCounts != batchPosition ) {
-			JDBC_LOGGER.unexpectedRowCounts(
+			JDBC_BATCH_LOGGER.unexpectedBatchResultCount(
 					operation.getTableDetails().getTableName(),
-					numberOfRowCounts,
-					batchPosition
+					batchPosition,
+					numberOfRowCounts
 			);
 		}
 
@@ -431,7 +430,7 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 				}
 			}
 			catch ( SQLException e ) {
-				BATCH_MESSAGE_LOGGER.unableToReleaseBatchStatement();
+				JDBC_BATCH_LOGGER.unableToReleaseBatchStatement();
 			}
 			jdbcCoordinator.getLogicalConnection().getResourceRegistry().release( statement );
 			jdbcCoordinator.afterStatementExecution();

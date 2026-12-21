@@ -23,7 +23,7 @@ import org.hibernate.resource.transaction.spi.TransactionObserver;
 import org.hibernate.resource.transaction.spi.TransactionStatus;
 
 import static java.util.Collections.emptyList;
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
+import static org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging.LOCAL_TRANSACTION_LOGGER;
 
 /**
  * An implementation of {@link TransactionCoordinator} based on managing a
@@ -96,7 +96,7 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 	@Override
 	public void explicitJoin() {
 		// nothing to do here, but log a warning
-		JDBC_LOGGER.callingJoinTransactionOnNonJtaEntityManager();
+		LOCAL_TRANSACTION_LOGGER.ignoringJoinTransactionOnNonJtaEntityManager();
 	}
 
 	@Override
@@ -159,7 +159,7 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 		// report entering into a "transactional context"
 		transactionCoordinatorOwner.startTransactionBoundary();
 
-		JDBC_LOGGER.notifyingResourceLocalObserversAfterBegin();
+		LOCAL_TRANSACTION_LOGGER.notifyingResourceLocalObserversAfterBegin();
 
 		// trigger the Transaction-API-only after-begin callback
 		transactionCoordinatorOwner.afterTransactionBegin();
@@ -171,7 +171,7 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 	}
 
 	private void beforeCompletionCallback() {
-		JDBC_LOGGER.notifyingResourceLocalObserversBeforeCompletion();
+		LOCAL_TRANSACTION_LOGGER.notifyingResourceLocalObserversBeforeCompletion();
 		try {
 			transactionCoordinatorOwner.validateBeforeCompletion();
 			for ( var observer : observers() ) {
@@ -194,7 +194,7 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 	}
 
 	private void afterCompletionCallback(int status) {
-		JDBC_LOGGER.notifyingResourceLocalObserversAfterCompletion();
+		LOCAL_TRANSACTION_LOGGER.notifyingResourceLocalObserversAfterCompletion();
 		synchronizationRegistry.notifySynchronizationsAfterTransactionCompletion( status );
 		final boolean successful = status == Status.STATUS_COMMITTED;
 		transactionCoordinatorOwner.afterTransactionCompletion( successful, false );
@@ -301,7 +301,7 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 		}
 
 		private void commitRollbackOnly() {
-			JDBC_LOGGER.onCommitMarkedRollbackOnlyRollingBack();
+			LOCAL_TRANSACTION_LOGGER.rollingBackInsteadOfCommitting();
 			rollback();
 			if ( jpaCompliance.isJpaTransactionComplianceEnabled() ) {
 				throw new RollbackException( "Transaction was marked for rollback only" );
@@ -340,8 +340,8 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 		@Override
 		public void markRollbackOnly() {
 			if ( getStatus() != TransactionStatus.ROLLED_BACK ) {
-				if ( JDBC_LOGGER.isTraceEnabled() ) {
-					JDBC_LOGGER.jdbcTransactionMarkedForRollbackOnly(
+				if ( LOCAL_TRANSACTION_LOGGER.isTraceEnabled() ) {
+					LOCAL_TRANSACTION_LOGGER.jdbcTransactionMarkedRollbackOnly(
 							new Exception( "exception just for purpose of providing stack trace" ) );
 				}
 				jdbcResourceTransaction.markRollbackOnly();

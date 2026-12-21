@@ -13,7 +13,8 @@ import org.hibernate.engine.jdbc.dialect.spi.DialectResolutionInfo;
 import org.hibernate.engine.jdbc.dialect.spi.DialectResolver;
 import org.hibernate.exception.JDBCConnectionException;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.dialect.DialectLogging.DIALECT_LOGGER;
+
 
 /**
  * A {@link DialectResolver} implementation which coordinates resolution by delegating to sub-resolvers.
@@ -51,7 +52,7 @@ public class DialectResolverSet implements DialectResolver {
 				throw e;
 			}
 			catch ( Exception e ) {
-				CORE_LOGGER.exceptionInSubResolver( e.getMessage() );
+				DIALECT_LOGGER.dialectResolverFailed( e.getMessage() );
 			}
 		}
 

@@ -39,8 +39,8 @@ import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
 import static org.hibernate.cfg.MappingSettings.DEFAULT_CATALOG;
 import static org.hibernate.cfg.MappingSettings.DEFAULT_SCHEMA;
 import static org.hibernate.engine.config.spi.StandardConverters.STRING;
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
 import static org.hibernate.engine.jdbc.env.internal.LobCreatorBuilderImpl.makeLobCreatorBuilder;
+import static org.hibernate.engine.jdbc.internal.JdbcStatementLogging.JDBC_STATEMENT_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -399,10 +399,10 @@ public class JdbcEnvironmentImpl implements JdbcEnvironment {
 	private static void logJdbcFetchSize(int defaultFetchSize, @Nonnull ConfigurationService cfgService) {
 		if ( !cfgService.getSettings().containsKey( JdbcSettings.STATEMENT_FETCH_SIZE ) ) {
 			if ( defaultFetchSize > 0 && defaultFetchSize < 100 ) {
-				JDBC_LOGGER.warnLowFetchSize( defaultFetchSize );
+				JDBC_STATEMENT_LOGGER.lowDefaultFetchSize( defaultFetchSize );
 			}
 			else {
-				JDBC_LOGGER.usingFetchSize( defaultFetchSize );
+				JDBC_STATEMENT_LOGGER.usingDefaultFetchSize( defaultFetchSize );
 			}
 		}
 	}

@@ -1,7 +1,10 @@
 package org.hibernate.resource.jdbc.internal;
 
+import org.hibernate.ConnectionReleaseMode;
 import org.hibernate.Internal;
+import org.hibernate.internal.log.MessageIdBlock;
 import org.hibernate.internal.log.SubSystemLogging;
+
 import org.jboss.logging.BasicLogger;
 import org.jboss.logging.Logger;
 import org.jboss.logging.annotations.Cause;
@@ -17,118 +20,96 @@ import static org.hibernate.cfg.JdbcSettings.CONNECTION_PROVIDER_DISABLES_AUTOCO
 import static org.jboss.logging.Logger.Level.DEBUG;
 import static org.jboss.logging.Logger.Level.TRACE;
 import static org.jboss.logging.Logger.Level.WARN;
+import static org.jboss.logging.annotations.Message.NONE;
 
-/**
- * Logging related to logical JDBC connection handling in the resource.jdbc.internal package
- */
-@MessageLogger(projectCode = "HHH")
-@ValidIdRange(min = 10003001, max = 10003100)
+/// Acquisition, release and closing of the JDBC connection held by a session.
+///
+/// @since 9.0
+///
+/// @author Steve Ebersole
+@MessageLogger(projectCode = SubSystemLogging.PROJECT_CODE)
+@MessageIdBlock(min = 424100, max = 424199)
+@ValidIdRange(min = 424101, max = 424199)
 @SubSystemLogging(
-		name = LogicalConnectionLogging.LOGGER_NAME,
-		description = "Logging related to logical JDBC connection handling"
+		name = LogicalConnectionLogging.NAME,
+		description = "Acquisition, release and closing of the JDBC connection held by a session"
 )
 @Internal
 public interface LogicalConnectionLogging extends BasicLogger {
-	String LOGGER_NAME = SubSystemLogging.BASE + ".resource.jdbc";
-	LogicalConnectionLogging CONNECTION_LOGGER = Logger.getMessageLogger(
-			MethodHandles.lookup(), LogicalConnectionLogging.class, LOGGER_NAME, Locale.ROOT
+	String NAME = SubSystemLogging.BASE + ".jdbc.resource.connection";
+
+	LogicalConnectionLogging LOGICAL_CONNECTION_LOGGER = Logger.getMessageLogger(
+			MethodHandles.lookup(),
+			LogicalConnectionLogging.class,
+			NAME,
+			Locale.ROOT
 	);
-
-	// ---- TRACE: lifecycle around JDBC transactions on logical connection ----
-	@LogMessage(level = TRACE)
-	@Message(id = 10003001, value = "Preparing to begin transaction via JDBC Connection.setAutoCommit(false)")
-	void preparingToBeginViaSetAutoCommitFalse();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003002, value = "Transaction begun via JDBC Connection.setAutoCommit(false)")
-	void transactionBegunViaSetAutoCommitFalse();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003003, value = "Preparing to commit transaction via JDBC Connection.commit()")
-	void preparingToCommitViaConnectionCommit();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003004, value = "Transaction committed via JDBC Connection.commit()")
-	void transactionCommittedViaConnectionCommit();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003005, value = "Preparing to roll back transaction via JDBC Connection.rollback()")
-	void preparingToRollbackViaConnectionRollback();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003006, value = "Transaction rolled back via JDBC Connection.rollback()")
-	void transactionRolledBackViaConnectionRollback();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003007, value = "Re-enabling auto-commit on JDBC Connection after completion of JDBC-based transaction")
-	void reenablingAutoCommitAfterJdbcTransaction();
-
-	// ---- DEBUG/TRACE for auto-commit reset issues ----
-	@LogMessage(level = DEBUG)
-	@Message(id = 10003008, value = "Could not re-enable auto-commit on JDBC Connection after completion of JDBC-based transaction")
-	void couldNotReEnableAutoCommit(@Cause Exception e);
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 10003009, value = "Unable to ascertain initial auto-commit state of provided connection; assuming auto-commit")
-	void unableToAscertainInitialAutoCommit();
-
-	// ---- TRACE around manual reconnect in provided logical connection ----
-	@LogMessage(level = TRACE)
-	@Message(id = 10003010, value = "Reconnecting the same connection that is already connected; should this connection have been disconnected?")
-	void reconnectingSameConnectionAlreadyConnected();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003011, value = "Manually reconnected logical connection")
-	void manuallyReconnectedLogicalConnection();
-
-	// ---- TRACE around connection release timing in managed logical connection ----
-	@LogMessage(level = TRACE)
-	@Message(id = 10003012, value = "Skipping aggressive release of JDBC connection @%s from 'afterStatement' due to held resources")
-	void skipConnectionReleaseAfterStatementDueToResources(int hashCode);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003013, value = "Initiating release of JDBC connection @%s from 'afterStatement'")
-	void initiatingConnectionReleaseAfterStatement(int hashCode);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003014, value = "Initiating release of JDBC connection @%s from 'beforeTransactionCompletion'")
-	void initiatingConnectionReleaseBeforeTransactionCompletion(int hashCode);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003015, value = "Initiating release of JDBC connection @%s from 'afterTransaction'")
-	void initiatingConnectionReleaseAfterTransaction(int hashCode);
-
-	@LogMessage(level = WARN)
-	@Message(id = 10003016, value = "Error before releasing JDBC connection @%s")
-	void errorBeforeReleasingJdbcConnection(int hashCode, @Cause Throwable e);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003017, value = "Closing logical connection @%s")
-	void closingLogicalConnection(int hashCode);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003018, value = "Closed logical connection @%s")
-	void logicalConnectionClosed(int hashCode);
-
-	// Variants without hashCode used by provided logical connection
-	@LogMessage(level = TRACE)
-	@Message(id = 10003019, value = "Closing logical connection")
-	void closingLogicalConnection();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 10003020, value = "Closed logical connection")
-	void logicalConnectionClosed();
 
 	@LogMessage(level = DEBUG)
 	@Message(
-			id = 10003030,
-			value =
-					"'" + CONNECTION_PROVIDER_DISABLES_AUTOCOMMIT + "' " +
-					"""
-					was enabled. This setting should only be enabled when JDBC Connections obtained by Hibernate \
-					from the ConnectionProvider have auto-commit disabled. Enabling this setting when connections \
-					have auto-commit enabled leads to execution of SQL operations outside of any JDBC transaction.\
-					"""
+			id = 424101,
+			value = "'" + CONNECTION_PROVIDER_DISABLES_AUTOCOMMIT + "' was enabled. This setting should only be enabled when JDBC Connections"
+					+ " obtained by Hibernate from the ConnectionProvider have auto-commit disabled. Enabling this setting"
+					+ " when connections have auto-commit enabled leads to execution of SQL operations outside of any"
+					+ " JDBC transaction."
 	)
-	void connectionProviderDisablesAutoCommitEnabled();
+	void providerDisablesAutoCommitSettingEnabled();
+
+	@LogMessage(level = TRACE)
+	@Message(
+			id = NONE,
+			value = "Reconnecting the same connection that is already connected; should this connection have been disconnected?"
+	)
+	void reconnectingWithSameConnection();
+
+	@LogMessage(level = TRACE)
+	@Message(id = NONE, value = "Manually reconnected logical connection")
+	void logicalConnectionManuallyReconnected();
+
+	@LogMessage(level = TRACE)
+	@Message(id = NONE, value = "Statement execution complete (connection release mode %s) in JdbcCoordinator @%s")
+	void statementExecutionCompleted(ConnectionReleaseMode connectionReleaseMode, int hashCode);
+
+	@LogMessage(level = DEBUG)
+	@Message(id = 424102, value = "Skipping aggressive release in AFTER_STATEMENT mode (%s)")
+	void skippingAggressiveConnectionRelease(String reason);
+
+	@LogMessage(level = TRACE)
+	@Message(
+			id = 424103,
+			value = "Skipping aggressive release of JDBC connection @%s from 'afterStatement' due to held resources"
+	)
+	void skippingConnectionReleaseWithRegisteredResources(int hashCode);
+
+	@LogMessage(level = TRACE)
+	@Message(id = NONE, value = "Initiating release of JDBC connection @%s from 'afterStatement'")
+	void releasingConnectionAfterStatement(int hashCode);
+
+	@LogMessage(level = TRACE)
+	@Message(id = NONE, value = "Initiating release of JDBC connection @%s from 'beforeTransactionCompletion'")
+	void releasingConnectionBeforeTransactionCompletion(int hashCode);
+
+	@LogMessage(level = TRACE)
+	@Message(id = NONE, value = "Initiating release of JDBC connection @%s from 'afterTransaction'")
+	void releasingConnectionAfterTransaction(int hashCode);
+
+	@LogMessage(level = WARN)
+	@Message(id = 424104, value = "Error before releasing JDBC connection @%s")
+	void beforeReleaseConnectionCallbackFailed(int hashCode, @Cause Throwable e);
+
+	@LogMessage(level = TRACE)
+	@Message(id = NONE, value = "Closing logical connection")
+	void closingLogicalConnection();
+
+	@LogMessage(level = TRACE)
+	@Message(id = NONE, value = "Closing logical connection @%s")
+	void closingLogicalConnection(int hashCode);
+
+	@LogMessage(level = TRACE)
+	@Message(id = NONE, value = "Closed logical connection")
+	void logicalConnectionClosed();
+
+	@LogMessage(level = TRACE)
+	@Message(id = NONE, value = "Closed logical connection @%s")
+	void logicalConnectionClosed(int hashCode);
 }

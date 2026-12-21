@@ -1,46 +1,64 @@
 package org.hibernate.engine.jdbc.connections.internal;
 
+import org.hibernate.Internal;
+import org.hibernate.internal.log.MessageIdBlock;
 import org.hibernate.internal.log.SubSystemLogging;
+
+import org.jboss.logging.BasicLogger;
 import org.jboss.logging.Logger;
+import org.jboss.logging.annotations.Cause;
 import org.jboss.logging.annotations.LogMessage;
 import org.jboss.logging.annotations.Message;
 import org.jboss.logging.annotations.MessageLogger;
 import org.jboss.logging.annotations.ValidIdRange;
 
 import java.lang.invoke.MethodHandles;
+import java.sql.SQLException;
 import java.util.Locale;
 
 import static org.jboss.logging.Logger.Level.INFO;
 import static org.jboss.logging.Logger.Level.WARN;
 
-/**
- * Subsystem logging related to ConnectionProvider
- *
- * @author Steve Ebersole
- */
+/// Selection, instantiation and configuration of the connection provider.
+///
+/// @since 9.0
+///
+/// @author Steve Ebersole
+@MessageLogger(projectCode = SubSystemLogging.PROJECT_CODE)
+@MessageIdBlock(min = 402000, max = 402999)
+@ValidIdRange(min = 402001, max = 402099)
 @SubSystemLogging(
 		name = ConnectionProviderLogging.NAME,
-		description = "Logging related to ConnectionProvider"
+		description = "Selection, instantiation and configuration of the connection provider"
 )
-@MessageLogger(projectCode = "HHH")
-@ValidIdRange(min = 102001, max = 102100)
-interface ConnectionProviderLogging {
-	String NAME = SubSystemLogging.BASE + ".connection";
-	ConnectionProviderLogging CONNECTION_PROVIDER_LOGGER = Logger.getMessageLogger( MethodHandles.lookup(), ConnectionProviderLogging.class, NAME, Locale.ROOT );
+@Internal
+public interface ConnectionProviderLogging extends BasicLogger {
+	String NAME = SubSystemLogging.BASE + ".connections.provider";
 
-	@LogMessage(level = WARN)
-	@Message(id = 102001,
-			value = "Configuration settings with for connection provider '%s' are set, but the connection provider is not on the classpath; these properties will be ignored")
-	void providerClassNotFound(String c3p0ProviderClassName);
+	ConnectionProviderLogging CONNECTION_PROVIDER_LOGGER = Logger.getMessageLogger(
+			MethodHandles.lookup(),
+			ConnectionProviderLogging.class,
+			NAME,
+			Locale.ROOT
+	);
 
 	@LogMessage(level = INFO)
-	@Message(id = 102002,
-			value = "Instantiating explicit connection provider: %s")
+	@Message(id = 402001, value = "Ignoring setting '%s' for connection provider [%s]")
+	void ignoringConnectionProviderSetting(String setting, Class<?> provider);
+
+	@LogMessage(level = INFO)
+	@Message(id = 402002, value = "Instantiating explicit connection provider: %s")
 	void instantiatingExplicitConnectionProvider(String providerClassName);
 
 	@LogMessage(level = WARN)
-	@Message(id = 102003,
-			value = "No appropriate connection provider encountered; client must supply connections")
-	void noAppropriateConnectionProvider();
+	@Message(id = 402003, value = "Unable to instantiate connection provider '%s'")
+	void unableToInstantiateConnectionProvider(String strategy);
 
+	@LogMessage(level = WARN)
+	@Message(id = 402004, value = "No appropriate connection provider encountered; client must supply connections")
+	void noSuitableConnectionProvider();
+
+	@LogMessage(level = WARN)
+	@Message(id = 402005, value = "Could not set login timeout")
+	void unableToSetLoginTimeout(@Cause SQLException e);
 }

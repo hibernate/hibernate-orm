@@ -13,7 +13,8 @@ import org.hibernate.jdbc.WorkExecutor;
 import org.hibernate.jdbc.WorkExecutorVisitable;
 import org.hibernate.resource.transaction.spi.TransactionCoordinatorOwner;
 
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging.CONNECTION_ACCESS_LOGGER;
+
 
 /**
  * @author Andrea Boriero
@@ -94,7 +95,7 @@ public final class JdbcIsolationDelegate implements IsolationDelegate {
 			connectionAccess.releaseConnection( connection );
 		}
 		catch ( Exception exception ) {
-			JDBC_LOGGER.unableToReleaseIsolatedConnection( exception );
+			CONNECTION_ACCESS_LOGGER.unableToReleaseIsolatedConnection( exception );
 		}
 	}
 
@@ -105,7 +106,7 @@ public final class JdbcIsolationDelegate implements IsolationDelegate {
 			}
 		}
 		catch ( Exception exception ) {
-			JDBC_LOGGER.unableToRollBackIsolatedConnection( exception );
+			CONNECTION_ACCESS_LOGGER.unableToRollBackIsolatedConnection( exception );
 			original.addSuppressed( exception );
 		}
 	}
@@ -116,7 +117,7 @@ public final class JdbcIsolationDelegate implements IsolationDelegate {
 				connection.setAutoCommit( true );
 			}
 			catch ( Exception exception ) {
-				JDBC_LOGGER.unableToResetAutoCommitEnabled( exception );
+				CONNECTION_ACCESS_LOGGER.unableToRestoreEnabledAutoCommit( exception );
 			}
 		}
 	}

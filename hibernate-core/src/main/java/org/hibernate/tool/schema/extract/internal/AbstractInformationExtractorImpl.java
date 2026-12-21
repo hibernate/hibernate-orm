@@ -45,7 +45,7 @@ import static java.util.Collections.addAll;
 import static org.hibernate.boot.model.naming.DatabaseIdentifier.toIdentifier;
 import static org.hibernate.cfg.SchemaToolingSettings.ENABLE_SYNONYMS;
 import static org.hibernate.cfg.SchemaToolingSettings.EXTRA_PHYSICAL_TABLE_TYPES;
-import static org.hibernate.engine.jdbc.spi.SQLExceptionLogging.ERROR_LOG;
+import static org.hibernate.engine.jdbc.internal.JdbcErrorLogging.JDBC_ERROR_LOGGER;
 import static org.hibernate.internal.util.StringHelper.EMPTY_STRINGS;
 import static org.hibernate.internal.util.StringHelper.isBlank;
 import static org.hibernate.internal.util.StringHelper.splitTrimmingTokens;
@@ -416,7 +416,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 									.toIdentifier( getConnection().getSchema() );
 				}
 				catch (SQLException sqle) {
-					ERROR_LOG.logErrorCodes( sqle.getErrorCode(), sqle.getSQLState() );
+					JDBC_ERROR_LOGGER.sqlErrorCodeAndState( sqle.getErrorCode(), sqle.getSQLState() );
 				}
 				catch (AbstractMethodError ignore) {
 					// jConnect and jTDS report that they "support" schemas, but they don't really
@@ -445,7 +445,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 									.toIdentifier( getConnection().getCatalog() );
 				}
 				catch (SQLException sqle) {
-					ERROR_LOG.logErrorCodes( sqle.getErrorCode(), sqle.getSQLState() );
+					JDBC_ERROR_LOGGER.sqlErrorCodeAndState( sqle.getErrorCode(), sqle.getSQLState() );
 				}
 			}
 			return currentCatalog;
@@ -465,7 +465,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				currentCatalogFilter = getConnection().getCatalog();
 			}
 			catch (SQLException sqle) {
-				ERROR_LOG.logErrorCodes( sqle.getErrorCode(), sqle.getSQLState() );
+				JDBC_ERROR_LOGGER.sqlErrorCodeAndState( sqle.getErrorCode(), sqle.getSQLState() );
 			}
 		}
 		return currentCatalogFilter;
@@ -484,7 +484,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				currentSchemaFilter = getConnection().getSchema();
 			}
 			catch (SQLException sqle) {
-				ERROR_LOG.logErrorCodes( sqle.getErrorCode(), sqle.getSQLState() );
+				JDBC_ERROR_LOGGER.sqlErrorCodeAndState( sqle.getErrorCode(), sqle.getSQLState() );
 			}
 			catch (AbstractMethodError ignore) {
 				// jConnect and jTDS report that they "support" schemas, but they don't really

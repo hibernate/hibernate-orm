@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 
-import static org.hibernate.resource.jdbc.internal.ResourceRegistryLogger.RESOURCE_REGISTRY_LOGGER;
+import static org.hibernate.resource.jdbc.internal.ResourceRegistryLogging.RESOURCE_REGISTRY_LOGGER;
 
 @DomainModel(
 		annotatedClasses = {

@@ -18,7 +18,7 @@ import org.hibernate.resource.jdbc.spi.LogicalConnectionImplementor;
 
 import jakarta.annotation.Nullable;
 
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
+import static org.hibernate.engine.jdbc.internal.JdbcStatementLogging.JDBC_STATEMENT_LOGGER;
 
 /**
  * Standard implementation of {@link StatementPreparer}.
@@ -252,18 +252,18 @@ class StatementPreparerImpl implements StatementPreparer {
 	private void setStatementFetchSize(@Nonnull PreparedStatement statement) throws SQLException {
 		final Integer fetchSize = settings().getFetchSizeOrNull();
 		if ( fetchSize != null ) {
-			JDBC_LOGGER.settingFetchSize( fetchSize );
+			JDBC_STATEMENT_LOGGER.settingFetchSize( fetchSize );
 			statement.setFetchSize( fetchSize );
 		}
 		else {
-			if ( JDBC_LOGGER.isDebugEnabled() ) {
+			if ( JDBC_STATEMENT_LOGGER.isDebugEnabled() ) {
 				final int defaultFetchSize = statement.getFetchSize();
 				if ( defaultFetchSize > 0 && defaultFetchSize < 100 ) {
-					JDBC_LOGGER.lowFetchSize( defaultFetchSize );
+					JDBC_STATEMENT_LOGGER.lowStatementFetchSize( defaultFetchSize );
 				}
 			}
-			else if ( JDBC_LOGGER.isTraceEnabled() ) {
-				JDBC_LOGGER.fetchSize( statement.getFetchSize() );
+			else if ( JDBC_STATEMENT_LOGGER.isTraceEnabled() ) {
+				JDBC_STATEMENT_LOGGER.statementFetchSize( statement.getFetchSize() );
 			}
 		}
 	}

@@ -40,7 +40,7 @@ import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionI
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.getIsolation;
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.hasCatalog;
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.hasSchema;
-import static org.hibernate.internal.log.ConnectionInfoLogger.CONNECTION_INFO_LOGGER;
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionPoolLogging.CONNECTION_POOL_LOGGER;
 
 /**
  * {@link ConnectionProvider} based on the Oracle Universal Connection Pool.
@@ -67,7 +67,7 @@ public class UCPConnectionProvider implements ConnectionProvider, Configurable, 
 	@Override
 	public void configure(@Nonnull Map<String, Object> props) throws HibernateException {
 		try {
-			CONNECTION_INFO_LOGGER.configureConnectionPool( "UCP" );
+			CONNECTION_POOL_LOGGER.configuringConnectionPool( "UCP" );
 
 			isolation = ConnectionProviderInitiator.extractIsolation( props );
 			autoCommit = ConfigurationHelper.getBoolean( JdbcSettings.AUTOCOMMIT, props );
@@ -80,7 +80,7 @@ public class UCPConnectionProvider implements ConnectionProvider, Configurable, 
 			poolManager.startConnectionPool( ucpDS.getConnectionPoolName() );
 		}
 		catch (Exception e) {
-			CONNECTION_INFO_LOGGER.unableToInstantiateConnectionPool( e );
+			CONNECTION_POOL_LOGGER.unableToInstantiateConnectionPool( e );
 			throw new HibernateException( e );
 		}
 	}
@@ -278,14 +278,14 @@ public class UCPConnectionProvider implements ConnectionProvider, Configurable, 
 	@Override
 	public void stop() {
 		if ( this.ucpDS != null && ucpDS.getConnectionPoolName() != null ) {
-			CONNECTION_INFO_LOGGER.cleaningUpConnectionPool( UCP_CONFIG_PREFIX + " [" + ucpDS.getConnectionPoolName() + "]" );
+			CONNECTION_POOL_LOGGER.cleaningUpConnectionPool( UCP_CONFIG_PREFIX + " [" + ucpDS.getConnectionPoolName() + "]" );
 			try {
 				UniversalConnectionPoolManager poolManager = getUniversalConnectionPoolManager();
 				poolManager.stopConnectionPool( ucpDS.getConnectionPoolName() );
 				poolManager.destroyConnectionPool( ucpDS.getConnectionPoolName() );
 			}
 			catch (UniversalConnectionPoolException e) {
-				CONNECTION_INFO_LOGGER.unableToDestroyConnectionPool( e );
+				CONNECTION_POOL_LOGGER.unableToDestroyConnectionPool( e );
 			}
 		}
 	}

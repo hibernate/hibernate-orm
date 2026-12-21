@@ -11,7 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.dialect.DialectLogging.DIALECT_LOGGER;
 
 /**
  * @author Jan Schatteman
@@ -21,17 +21,17 @@ public class DialectMinimumVersionTest {
 	private Triggerable triggerable;
 
 	@RegisterExtension
-	public LoggerInspectionExtension logger = LoggerInspectionExtension.builder().setLogger( CORE_LOGGER ).build();
+	public LoggerInspectionExtension logger = LoggerInspectionExtension.builder().setLogger( DIALECT_LOGGER ).build();
 
 	@BeforeEach
 	public void setUp() {
-		triggerable = logger.watchForLogMessages("HHH000511" );
+		triggerable = logger.watchForLogMessages("ORM410002" );
 		triggerable.reset();
 	}
 
 	@Test
 	public void testLessThanDialectMinimumVersion() {
-		String failMsg = "HHH000511: The version for ... is no longer supported ... should have been logged";
+		String failMsg = "ORM410002: The version for ... is no longer supported ... should have been logged";
 
 		DummyDialect dummyDialect = new DummyDialect( new SimpleDatabaseVersion( 9, 5, 1 ) );
 		Assertions.assertTrue( triggerable.wasTriggered(),  failMsg);
@@ -45,7 +45,7 @@ public class DialectMinimumVersionTest {
 
 	@Test
 	public void testMoreThanDialectMinimumVersion() {
-		String failMsg = "HHH000511: The version for ... is no longer supported ... should not have been logged";
+		String failMsg = "ORM410002: The version for ... is no longer supported ... should not have been logged";
 
 		DummyDialect dummyDialect = new DummyDialect( new SimpleDatabaseVersion( 11, 5, 1 ) );
 		Assertions.assertFalse( triggerable.wasTriggered(), failMsg );
@@ -60,7 +60,7 @@ public class DialectMinimumVersionTest {
 	@Test
 	public void testSameAsDialectMinimumVersion() {
 		DummyDialect dummyDialect = new DummyDialect( new SimpleDatabaseVersion( 10, 5, 1 ) );
-		Assertions.assertFalse( triggerable.wasTriggered(), "HHH000511: The version for ... is no longer supported ... should not have been logged" );
+		Assertions.assertFalse( triggerable.wasTriggered(), "ORM410002: The version for ... is no longer supported ... should not have been logged" );
 	}
 
 	private final static class DummyDialect extends Dialect {

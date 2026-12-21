@@ -7,7 +7,8 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
+import static org.hibernate.resource.jdbc.internal.ResourceRegistryLogging.RESOURCE_REGISTRY_LOGGER;
+
 
 /**
  * We used to record Statement(s) and their associated ResultSet(s) in a Map
@@ -173,7 +174,7 @@ final class ResultsetsTrackingContainer {
 		// proxy/wrapper around the JDBC Statement,
 		// causing excessive logging here. See HHH-8210.
 		if ( existingEntry == null ) {
-			JDBC_LOGGER.resultSetStatementWasNotRegistered();
+			RESOURCE_REGISTRY_LOGGER.unregisteredStatementDuringResultSetTracking();
 		}
 		return true;
 	}

@@ -22,16 +22,17 @@ def main():
 	for e in gen.read_catalog():
 		if e['cat'] in config['CATEGORIES']:
 			for code in re.findall(r'HHH\d+', e['note']):
-				codes[code] = '%s %s.%s' % (e['id'], e['cat'], e['method'])
+				codes[code] = (codes[code] + ' or ' if code in codes else '') + '%s %s.%s' % (e['id'], e['cat'], e['method'])
 	entries = json.load(open(os.path.join(TOOLS, 'rewrite-%s.json' % config['GROUP'])))
 	consts = json.load(open(os.path.join(TOOLS, 'consts.json')))
 	new_types = set(v['type'] for v in config['CATEGORIES'].values())
 	names = set(e['iface'] for e in entries if e['iface'] not in ('CoreMessageLogger',) and e['iface'] not in new_types)
 	for iface in list(names):
 		names |= set(c for c in consts.get(iface, []) if len(c) > 8)
-	pattern = '|'.join(sorted(codes) + [r'\b%s\b' % n for n in sorted(names)])
+	# whole-word matching through -w; \b is not portable across git grep builds
+	pattern = '(%s)' % '|'.join(sorted(codes) + sorted(names))
 	out = subprocess.run(
-		['git', 'grep', '-n', '-E', pattern, '--', '*/src/test/*', '*/src/intTest/*', '*.adoc', '*.properties', ':!design'],
+		['git', 'grep', '-n', '-w', '-E', pattern, '--', '*/src/test/*', '*/src/intTest/*', '*.adoc', '*.properties', ':!design'],
 		capture_output=True, text=True
 	).stdout
 	for line in out.split('\n'):

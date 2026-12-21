@@ -7,7 +7,8 @@ import jakarta.persistence.PersistenceException;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
 import org.hibernate.engine.jdbc.connections.spi.JdbcConnectionAccess;
 
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging.CONNECTION_ACCESS_LOGGER;
+
 
 /**
  * Implementation of JdbcConnectionAccess for use in cases where we
@@ -53,7 +54,7 @@ public class JdbcConnectionAccessConnectionProviderImpl implements JdbcConnectio
 			wasInitiallyAutoCommit = false;
 		}
 
-		JDBC_LOGGER.initialAutoCommit( wasInitiallyAutoCommit );
+		CONNECTION_ACCESS_LOGGER.initialAutoCommitState( wasInitiallyAutoCommit );
 		this.wasInitiallyAutoCommit = wasInitiallyAutoCommit;
 	}
 
@@ -83,7 +84,7 @@ public class JdbcConnectionAccessConnectionProviderImpl implements JdbcConnectio
 				}
 			}
 			catch (SQLException exception) {
-				JDBC_LOGGER.unableToResetAutoCommitDisabled( exception );
+				CONNECTION_ACCESS_LOGGER.unableToRestoreDisabledAutoCommit( exception );
 			}
 		}
 

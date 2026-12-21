@@ -40,7 +40,8 @@ import jakarta.persistence.PessimisticLockException;
 import jakarta.persistence.QueryTimeoutException;
 import jakarta.persistence.RollbackException;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.engine.transaction.internal.TransactionLogging.TRANSACTION_LOGGER;
+
 
 /**
  * @author Andrea Boriero
@@ -147,7 +148,7 @@ public class ExceptionConverterImpl implements ExceptionConverter {
 			}
 			catch (Exception ne) {
 				//we do not want the subsequent exception to swallow the original one
-				CORE_LOGGER.unableToMarkForRollbackOnTransientObjectException( ne );
+				TRANSACTION_LOGGER.unableToMarkForRollbackOnTransientObjectException( ne );
 			}
 			//Spec 3.2.3 Synchronization rules
 			return new IllegalStateException( exception );
@@ -158,7 +159,7 @@ public class ExceptionConverterImpl implements ExceptionConverter {
 			}
 			catch (Exception ne) {
 				//we do not want the subsequent exception to swallow the original one
-				CORE_LOGGER.unableToMarkForRollbackOnDetachedObjectException( ne );
+				TRANSACTION_LOGGER.unableToMarkForRollbackOnDetachedObjectException( ne );
 			}
 			throw new IllegalArgumentException( exception );
 		}
@@ -269,7 +270,7 @@ public class ExceptionConverterImpl implements ExceptionConverter {
 			}
 			catch (Exception ne) {
 				//we do not want the subsequent exception to swallow the original one
-				CORE_LOGGER.unableToMarkForRollbackOnPersistenceException( ne );
+				TRANSACTION_LOGGER.unableToMarkForRollbackOnPersistenceException( ne );
 			}
 		}
 	}

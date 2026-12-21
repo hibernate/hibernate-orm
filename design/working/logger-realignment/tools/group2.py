@@ -67,3 +67,10 @@ PARAMS = {
 	('boot.mapping.generator', 'identifierGeneratorResolved'): [('String attributePath, String kind, String registrationName', [])],
 	('boot.mapping.query', 'resultSetMappingRegistered'): [('String name, String registration', [])],
 }
+# texts built from setting-name constants; applied by hand after the group was generated
+TEMPLATES = {
+	('beanvalidation', 'multipleValidationModes'): (
+		'"\'" + JAKARTA_VALIDATION_MODE + "\' named multiple values: %s"',
+		['org.hibernate.cfg.ValidationSettings.JAKARTA_VALIDATION_MODE'],
+	),
+}

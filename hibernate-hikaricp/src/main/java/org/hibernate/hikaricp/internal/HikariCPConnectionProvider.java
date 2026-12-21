@@ -30,9 +30,9 @@ import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionI
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.hasCatalog;
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.hasSchema;
 import static org.hibernate.hikaricp.internal.HikariConfigurationUtil.loadConfiguration;
-import static org.hibernate.internal.log.ConnectionInfoLogger.CONNECTION_INFO_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isBlank;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getInteger;
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionPoolLogging.CONNECTION_POOL_LOGGER;
 
 /**
  * {@link ConnectionProvider} based on HikariCP connection pool.
@@ -66,7 +66,7 @@ public class HikariCPConnectionProvider implements ConnectionProvider, Configura
 	@Override
 	public void configure(@Nonnull Map<String, Object> configuration) throws HibernateException {
 		try {
-			CONNECTION_INFO_LOGGER.configureConnectionPool( "HikariCP" );
+			CONNECTION_POOL_LOGGER.configuringConnectionPool( "HikariCP" );
 			hikariConfig = loadConfiguration( configuration );
 			hikariDataSource = new HikariDataSource( hikariConfig );
 			final Integer loginTimeout = getInteger( LOGIN_TIMEOUT, configuration );
@@ -75,7 +75,7 @@ public class HikariCPConnectionProvider implements ConnectionProvider, Configura
 			}
 		}
 		catch (Exception e) {
-			CONNECTION_INFO_LOGGER.unableToInstantiateConnectionPool( e );
+			CONNECTION_POOL_LOGGER.unableToInstantiateConnectionPool( e );
 			throw new ConnectionProviderConfigurationException(
 					"Could not configure HikariCP: " + e.getMessage(),  e );
 		}
@@ -176,7 +176,7 @@ public class HikariCPConnectionProvider implements ConnectionProvider, Configura
 	@Override
 	public void stop() {
 		if ( hikariDataSource != null ) {
-			CONNECTION_INFO_LOGGER.cleaningUpConnectionPool( "HikariCP" );
+			CONNECTION_POOL_LOGGER.cleaningUpConnectionPool( "HikariCP" );
 			hikariDataSource.close();
 		}
 	}

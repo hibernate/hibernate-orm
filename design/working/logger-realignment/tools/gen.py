@@ -6,7 +6,10 @@ Usage, from the repository root:
 
 The group config defines CATEGORIES (category -> dict(pkg, type, const, desc, module)),
 PARAMS (overrides keyed by (category, method) -> list of (params, extra imports)) and
-optionally SKIP_SRC (source declarations which must not be mapped).
+optionally SKIP_SRC (source declarations which must not be mapped) and EXCLUDE
+(catalog events, as (category, method), which are declared by hand elsewhere).
+TEMPLATES maps (category, method) to (Java expression, static imports) for a message
+whose text is built from constants; the catalog shows the resolved text.
 Without --write it only reports. It also writes rewrite-<group>.json, the map from
 former (interface, method, params) to the new constant and method, for rewrite.py.
 """
@@ -77,14 +80,26 @@ def read_blocks():
 	return blocks
 
 
+SOURCES = os.path.join(TOOLS, 'sources.json')
+SOURCE_CACHE = json.load(open(SOURCES)) if os.path.exists(SOURCES) else {}
+
+
 def source_imports(module, iface):
-	for base, _dirs, files in os.walk(os.path.join(ROOT, module, 'src/main/java')):
-		if iface + '.java' in files:
-			text = open(os.path.join(base, iface + '.java')).read()
-			found = dict((m.group(2), m.group(1)) for m in re.finditer(r'^import ((?:[\w]+\.)+(\w+));', text, re.M))
-			pkg = re.search(r'^package ([\w.]+);', text, re.M).group(1)
-			return found, pkg, base
-	return {}, None, None
+	# The first lookup of a former interface is remembered in sources.json, since
+	# generation may replace or remove the file its imports are read from.
+	key = module + ':' + iface
+	if key not in SOURCE_CACHE:
+		SOURCE_CACHE[key] = [{}, None, None]
+		for base, _dirs, files in os.walk(os.path.join(ROOT, module, 'src/main/java')):
+			if iface + '.java' in files:
+				text = open(os.path.join(base, iface + '.java')).read()
+				found = dict((m.group(2), m.group(1)) for m in re.finditer(r'^import ((?:[\w]+\.)+(\w+));', text, re.M))
+				pkg = re.search(r'^package ([\w.]+);', text, re.M).group(1)
+				SOURCE_CACHE[key] = [found, pkg, os.path.relpath(base, ROOT)]
+				break
+		json.dump(SOURCE_CACHE, open(SOURCES, 'w'), indent=1, sort_keys=True)
+	found, pkg, base = SOURCE_CACHE[key]
+	return found, pkg, os.path.join(ROOT, base) if base else None
 
 
 def imports_for(params, src, target_pkg):
@@ -119,13 +134,18 @@ def main():
 	categories = config['CATEGORIES']
 	param_overrides = config.get('PARAMS', {})
 	skip_src = config.get('SKIP_SRC', set())
+	template_overrides = config.get('TEMPLATES', {})
 	group = config['GROUP']
 
-	catalog = [e for e in read_catalog() if e['cat'] in categories]
+	exclude = config.get('EXCLUDE', set())
+	catalog = [e for e in read_catalog() if e['cat'] in categories and (e['cat'], e['method']) not in exclude]
 	blocks = read_blocks()
 	joined = dict(((e['cat'], e['method']), e) for e in json.load(open(os.path.join(TOOLS, 'joined.json'))))
 	rewrite = []
 	problems = []
+	for e in catalog:
+		for src in joined.get((e['cat'], e['method']), {}).get('src', []):
+			source_imports(src['module'], src['iface'])
 
 	for cat, info in categories.items():
 		block, direct = blocks[cat]
@@ -150,7 +170,8 @@ def main():
 			variants = []
 			if key in param_overrides:
 				for index, (params, extra) in enumerate(param_overrides[key]):
-					variants.append((params, set(extra), srcs[index] if index < len(srcs) else None))
+					same = [x for x in srcs if x['params'] == params]
+					variants.append((params, set(extra), same[0] if same else srcs[index] if index < len(srcs) else None))
 			elif not srcs:
 				problems.append('no parameters known for %s.%s' % key)
 				continue
@@ -158,6 +179,11 @@ def main():
 				for s in srcs:
 					variants.append((s['params'], imports_for(s['params'], s, info['pkg']), s))
 			templates = [e['template']] + [t for _p, t in e['overloads']]
+			if key in template_overrides:
+				# the catalog shows the resolved text; the declaration keeps the setting-name constants
+				expression, extra_static = template_overrides[key]
+				templates = [expression]
+				static_imports |= set(extra_static)
 			if len(variants) != len(templates):
 				problems.append('%s.%s: %d parameter lists for %d templates' % (cat, e['method'], len(variants), len(templates)))
 			numeric = e['id'] != 'NONE'
@@ -173,18 +199,23 @@ def main():
 				else:
 					msg_id = 'INHERIT'
 					static_imports.add('org.jboss.logging.annotations.Message.INHERIT')
-				placeholders = len(re.findall(r'%(?:\d+\$)?[sd]', template))
+				placeholders = len(re.findall(r'%(?:\d+\$)?[sd]', e['template'] if key in template_overrides else template))
 				plain = len([p for p in params.split(',') if p.strip() and '@Cause' not in p])
 				if '%1$' not in template and placeholders != plain:
 					problems.append('%s.%s: %d placeholders, %d arguments (%s)' % (cat, e['method'], placeholders, plain, params))
 				imports |= extra
 				body.append(message(e['level'], msg_id, template, e['method'], params))
 				if src:
-					rewrite.append({
-						'iface': src['iface'], 'method': src['method'], 'params': src['params'],
-						'const': info['const'], 'type': info['pkg'] + '.' + info['type'],
-						'newMethod': e['method'], 'newParams': params, 'note': e['note'],
-					})
+					mapped = [src]
+					if len(variants) == 1:
+						# several former declarations merged into the one declared here
+						mapped = srcs
+					for one in mapped:
+						rewrite.append({
+							'iface': one['iface'], 'method': one['method'], 'params': one['params'],
+							'const': info['const'], 'type': info['pkg'] + '.' + info['type'],
+							'newMethod': e['method'], 'newParams': params, 'note': e['note'],
+						})
 
 		annotations = []
 		lines = []

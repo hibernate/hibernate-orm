@@ -15,7 +15,8 @@ import org.hibernate.sql.exec.spi.JdbcOperationQueryInsert;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
+import static org.hibernate.engine.jdbc.internal.JdbcStatementLogging.JDBC_STATEMENT_LOGGER;
+
 
 /**
  * @author Steve Ebersole
@@ -50,7 +51,7 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 				if ( Timeouts.isRealTimeout( timeout ) ) {
 					// JDBC expects timeout in seconds
 					final int timeoutInSeconds = Timeouts.getTimeoutInSeconds( timeout );
-					JDBC_LOGGER.settingQueryTimeout( timeoutInSeconds );
+					JDBC_STATEMENT_LOGGER.settingQueryTimeout( timeoutInSeconds );
 					preparedStatement.setQueryTimeout( timeoutInSeconds );
 				}
 

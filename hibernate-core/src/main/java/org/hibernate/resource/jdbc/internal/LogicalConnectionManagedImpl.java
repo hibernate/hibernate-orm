@@ -23,8 +23,8 @@ import static org.hibernate.ConnectionReleaseMode.AFTER_STATEMENT;
 import static org.hibernate.ConnectionReleaseMode.AFTER_TRANSACTION;
 import static org.hibernate.ConnectionReleaseMode.BEFORE_TRANSACTION_COMPLETION;
 import static org.hibernate.ConnectionReleaseMode.ON_CLOSE;
-import static org.hibernate.resource.jdbc.internal.LogicalConnectionLogging.CONNECTION_LOGGER;
 import static org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode.DELAYED_ACQUISITION_AND_RELEASE_AFTER_TRANSACTION;
+import static org.hibernate.resource.jdbc.internal.LogicalConnectionLogging.LOGICAL_CONNECTION_LOGGER;
 
 /**
  * Represents a {@link LogicalConnection} where we manage obtaining and releasing the {@link Connection} as needed.
@@ -55,7 +55,7 @@ public class LogicalConnectionManagedImpl extends AbstractLogicalConnectionImple
 		}
 
 		if ( sessionOwner.getJdbcSessionContext().doesConnectionProviderDisableAutoCommit() ) {
-			CONNECTION_LOGGER.connectionProviderDisablesAutoCommitEnabled();
+			LOGICAL_CONNECTION_LOGGER.providerDisablesAutoCommitSettingEnabled();
 		}
 	}
 
@@ -140,10 +140,10 @@ public class LogicalConnectionManagedImpl extends AbstractLogicalConnectionImple
 		super.afterStatement();
 		if ( resolvedConnectionReleaseMode() == AFTER_STATEMENT ) {
 			if ( getResourceRegistry().hasRegisteredResources() ) {
-				CONNECTION_LOGGER.skipConnectionReleaseAfterStatementDueToResources( hashCode() );
+				LOGICAL_CONNECTION_LOGGER.skippingConnectionReleaseWithRegisteredResources( hashCode() );
 			}
 			else {
-				CONNECTION_LOGGER.initiatingConnectionReleaseAfterStatement( hashCode() );
+				LOGICAL_CONNECTION_LOGGER.releasingConnectionAfterStatement( hashCode() );
 				releaseConnectionIfNeeded();
 			}
 		}
@@ -153,7 +153,7 @@ public class LogicalConnectionManagedImpl extends AbstractLogicalConnectionImple
 	public void beforeTransactionCompletion() {
 		super.beforeTransactionCompletion();
 		if ( resolvedConnectionReleaseMode() == BEFORE_TRANSACTION_COMPLETION ) {
-			CONNECTION_LOGGER.initiatingConnectionReleaseBeforeTransactionCompletion( hashCode() );
+			LOGICAL_CONNECTION_LOGGER.releasingConnectionBeforeTransactionCompletion( hashCode() );
 			releaseConnectionIfNeeded();
 		}
 	}
@@ -166,7 +166,7 @@ public class LogicalConnectionManagedImpl extends AbstractLogicalConnectionImple
 			// - AFTER_STATEMENT cases that were circumvented due to held resources
 			// - BEFORE_TRANSACTION_COMPLETION cases that were circumvented because a rollback occurred
 			//   (we don't get a beforeTransactionCompletion event on rollback).
-			CONNECTION_LOGGER.initiatingConnectionReleaseAfterTransaction( hashCode() );
+			LOGICAL_CONNECTION_LOGGER.releasingConnectionAfterTransaction( hashCode() );
 			releaseConnectionIfNeeded();
 		}
 	}
@@ -247,7 +247,7 @@ public class LogicalConnectionManagedImpl extends AbstractLogicalConnectionImple
 			jdbcSessionOwner.beforeReleaseConnection( physicalConnection );
 		}
 		catch (SQLException e) {
-			CONNECTION_LOGGER.errorBeforeReleasingJdbcConnection( hashCode(), e );
+			LOGICAL_CONNECTION_LOGGER.beforeReleaseConnectionCallbackFailed( hashCode(), e );
 		}
 	}
 
@@ -269,14 +269,14 @@ public class LogicalConnectionManagedImpl extends AbstractLogicalConnectionImple
 				getResourceRegistry().releaseResources();
 			}
 			finally {
-				CONNECTION_LOGGER.closingLogicalConnection( hashCode() );
+				LOGICAL_CONNECTION_LOGGER.closingLogicalConnection( hashCode() );
 				try {
 					releaseConnectionIfNeeded();
 				}
 				finally {
 					// no matter what
 					closed = true;
-					CONNECTION_LOGGER.logicalConnectionClosed( hashCode() );
+					LOGICAL_CONNECTION_LOGGER.logicalConnectionClosed( hashCode() );
 				}
 			}
 		}

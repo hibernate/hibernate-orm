@@ -20,6 +20,10 @@ The catalog scripts were written to run from a scratch directory and use relativ
 `gen.py`:: Generates the typed interfaces and grouping holders of one number group from the ledger catalog and a group configuration, and writes `rewrite-<group>.json`. Run from the repository root.
 `group2.py`:: The 2xxxxx configuration for `gen.py`: type, package, constant and description per category, and parameter lists for new or changed events.
 `group3.py`:: The 3xxxxx configuration for `gen.py`.
+`group4.py`:: The 4xxxxx configuration for `gen.py`. It excludes the community dialect event, which is declared by hand,
+and supplies the two texts built from setting-name constants.
+`sources.json`:: The imports of each former interface, remembered by `gen.py` at its first lookup.
+Generation replaces or removes those files, so a later run resolves parameter types from this record.
 `prune.py`:: Removes moved message methods from a former interface which is only partly consumed.
 `guards.py`:: Moves an enabled check to the logger used by the call it guards. Review its output.
 `plain.py`:: Routes the plain calls and enabled checks of one logger constant in given files to another.

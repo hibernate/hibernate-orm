@@ -15,6 +15,7 @@ import org.jboss.logging.annotations.ValidIdRange;
 import java.lang.invoke.MethodHandles;
 import java.util.Locale;
 
+import static org.hibernate.cfg.ValidationSettings.JAKARTA_VALIDATION_MODE;
 import static org.jboss.logging.Logger.Level.DEBUG;
 import static org.jboss.logging.Logger.Level.INFO;
 import static org.jboss.logging.Logger.Level.WARN;
@@ -47,7 +48,7 @@ public interface BeanValidationLogging extends BasicLogger {
 	void unknownConstraintCompositionType(@Cause Throwable ex);
 
 	@LogMessage(level = INFO)
-	@Message(id = 240002, value = "'' named multiple values: %s")
+	@Message(id = 240002, value = "'" + JAKARTA_VALIDATION_MODE + "' named multiple values: %s")
 	void multipleValidationModes(String modes);
 
 	@LogMessage(level = DEBUG)

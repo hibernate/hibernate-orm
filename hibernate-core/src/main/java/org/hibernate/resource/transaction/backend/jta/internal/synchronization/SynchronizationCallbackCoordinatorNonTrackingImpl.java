@@ -3,7 +3,7 @@ package org.hibernate.resource.transaction.backend.jta.internal.synchronization;
 import jakarta.transaction.Status;
 
 import static org.hibernate.engine.transaction.internal.jta.JtaStatusHelper.isCommitted;
-import static org.hibernate.resource.transaction.backend.jta.internal.JtaLogging.JTA_LOGGER;
+import static org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging.JTA_SYNCHRONIZATION_LOGGER;
 
 /**
  * Manages callbacks from the {@link jakarta.transaction.Synchronization} registered by Hibernate.
@@ -31,7 +31,7 @@ public class SynchronizationCallbackCoordinatorNonTrackingImpl implements Synchr
 
 	@Override
 	public void beforeCompletion() {
-		JTA_LOGGER.synchronizationCoordinatorBeforeCompletion();
+		JTA_SYNCHRONIZATION_LOGGER.synchronizationCoordinatorBeforeCompletion();
 		target.validateBeforeCompletion();
 		if ( target.isActive() ) {
 			target.beforeCompletion();
@@ -40,7 +40,7 @@ public class SynchronizationCallbackCoordinatorNonTrackingImpl implements Synchr
 
 	@Override
 	public void afterCompletion(int status) {
-		JTA_LOGGER.synchronizationCoordinatorAfterCompletion( status );
+		JTA_SYNCHRONIZATION_LOGGER.synchronizationCoordinatorAfterCompletion( status );
 		doAfterCompletion( status, false );
 	}
 
@@ -49,7 +49,7 @@ public class SynchronizationCallbackCoordinatorNonTrackingImpl implements Synchr
 	}
 
 	protected void doAfterCompletion(int status, boolean delayed) {
-		JTA_LOGGER.synchronizationCoordinatorDoAfterCompletion( isCommitted( status ), delayed );
+		JTA_SYNCHRONIZATION_LOGGER.processingSynchronizationAfterCompletion( isCommitted( status ), delayed );
 		try {
 			target.afterCompletion( status, delayed );
 		}

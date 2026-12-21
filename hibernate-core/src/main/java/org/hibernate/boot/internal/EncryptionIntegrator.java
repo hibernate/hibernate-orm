@@ -23,9 +23,9 @@ import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 import org.hibernate.sql.ast.internal.encryption.JvmEncryption;
 
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
 import static org.hibernate.engine.jdbc.env.JdbcMetadataOnBoot.DISALLOW;
 import static org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator.jdbcMetadataAccess;
+import static org.hibernate.dialect.encryption.internal.EncryptionLogging.ENCRYPTION_LOGGER;
 
 /// Collect encrypted attributes during binding. Initialize their SQL and derive
 /// shared keys when building a session factory, before creating the runtime model.
@@ -119,14 +119,14 @@ public final class EncryptionIntegrator implements Integrator {
 			connection = access.obtainConnection();
 		}
 		catch (SQLException | HibernateException e) {
-			JDBC_LOGGER.couldNotCheckEncryptionSettings( e );
+			ENCRYPTION_LOGGER.unableToVerifyEncryptionSettings( e );
 			return;
 		}
 		try {
 			check.execute( connection );
 		}
 		catch (SQLException e) {
-			JDBC_LOGGER.couldNotCheckEncryptionSettings( e );
+			ENCRYPTION_LOGGER.unableToVerifyEncryptionSettings( e );
 		}
 		finally {
 			try {

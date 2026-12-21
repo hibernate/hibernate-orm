@@ -19,8 +19,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Objects;
 
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.engine.jdbc.internal.JdbcStatementLogging.JDBC_STATEMENT_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -132,14 +132,14 @@ public class DeferredResultSetAccess extends AbstractResultSetAccess {
 		if ( queryOptions != null ) {
 			final Integer fetchSize = queryOptions.getFetchSize();
 			if ( fetchSize != null ) {
-				JDBC_LOGGER.settingFetchSize( fetchSize );
+				JDBC_STATEMENT_LOGGER.settingFetchSize( fetchSize );
 				preparedStatement.setFetchSize( fetchSize );
 			}
 			final Timeout timeout = queryOptions.getTimeout();
 			if ( Timeouts.isRealTimeout( timeout ) ) {
 				// JDBC expects timeout in seconds
 				final int timeoutInSeconds = Timeouts.getTimeoutInSeconds( timeout );
-				JDBC_LOGGER.settingQueryTimeout( timeoutInSeconds );
+				JDBC_STATEMENT_LOGGER.settingQueryTimeout( timeoutInSeconds );
 				preparedStatement.setQueryTimeout( timeoutInSeconds );
 			}
 		}

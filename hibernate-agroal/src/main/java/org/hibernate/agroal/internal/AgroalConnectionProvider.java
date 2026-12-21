@@ -42,7 +42,7 @@ import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionI
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.getSchema;
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.hasCatalog;
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.hasSchema;
-import static org.hibernate.internal.log.ConnectionInfoLogger.CONNECTION_INFO_LOGGER;
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionPoolLogging.CONNECTION_POOL_LOGGER;
 
 /**
  * {@link ConnectionProvider} based on Agroal connection pool.
@@ -103,7 +103,7 @@ public class AgroalConnectionProvider implements ConnectionProvider, Configurabl
 
 	@Override
 	public void configure(@Nonnull Map<String, Object> properties) throws HibernateException {
-		CONNECTION_INFO_LOGGER.configureConnectionPool( "Agroal" );
+		CONNECTION_POOL_LOGGER.configuringConnectionPool( "Agroal" );
 		try {
 			final var config = toStringValuedProperties( properties );
 			if ( !properties.containsKey( AgroalSettings.AGROAL_MAX_SIZE ) ) {
@@ -131,7 +131,7 @@ public class AgroalConnectionProvider implements ConnectionProvider, Configurabl
 			agroalDataSource = AgroalDataSource.from( agroalProperties );
 		}
 		catch ( Exception e ) {
-			CONNECTION_INFO_LOGGER.unableToInstantiateConnectionPool( e );
+			CONNECTION_POOL_LOGGER.unableToInstantiateConnectionPool( e );
 			throw new ConnectionProviderConfigurationException(
 					"Could not configure Agroal: " + e.getMessage(),  e );
 		}
@@ -231,7 +231,7 @@ public class AgroalConnectionProvider implements ConnectionProvider, Configurabl
 	@Override
 	public void stop() {
 		if ( agroalDataSource != null ) {
-			CONNECTION_INFO_LOGGER.cleaningUpConnectionPool(
+			CONNECTION_POOL_LOGGER.cleaningUpConnectionPool(
 					agroalDataSource.getConfiguration()
 							.connectionPoolConfiguration()
 							.connectionFactoryConfiguration()

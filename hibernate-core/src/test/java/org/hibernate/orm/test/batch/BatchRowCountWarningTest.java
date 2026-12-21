@@ -1,7 +1,7 @@
 package org.hibernate.orm.test.batch;
 
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.engine.jdbc.JdbcLogging;
+import org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging;
 
 import org.hibernate.testing.logger.LogInspectionHelper;
 import org.hibernate.testing.logger.TriggerOnPrefixLogListener;
@@ -46,8 +46,8 @@ public class BatchRowCountWarningTest {
 
 	@BeforeAll
 	public void setUp(SessionFactoryScope scope) {
-		trigger = new TriggerOnPrefixLogListener( "HHH100001" );
-		LogInspectionHelper.registerListener( trigger, JdbcLogging.JDBC_LOGGER );
+		trigger = new TriggerOnPrefixLogListener( "ORM421002" );
+		LogInspectionHelper.registerListener( trigger, JdbcBatchLogging.JDBC_BATCH_LOGGER );
 		scope.inTransaction( session -> {
 			session.persist( new MyEntity( 1L, "Nicola", null ) );
 			session.persist( new MyEntity( 2L, "Stefano", "Ste" ) );
@@ -62,7 +62,7 @@ public class BatchRowCountWarningTest {
 
 	@AfterAll
 	public void tearDown(SessionFactoryScope scope) {
-		LogInspectionHelper.clearAllListeners( JdbcLogging.JDBC_LOGGER );
+		LogInspectionHelper.clearAllListeners( JdbcBatchLogging.JDBC_BATCH_LOGGER );
 		scope.inTransaction( session -> {
 			session.createMutationQuery( "delete from BaseEntity" ).executeUpdate();
 			session.createQuery( "from JoinTableEntity", JoinTableEntity.class )

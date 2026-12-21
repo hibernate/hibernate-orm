@@ -24,10 +24,10 @@ import org.hibernate.resource.transaction.backend.jta.internal.JtaIsolationDeleg
 import org.hibernate.resource.transaction.spi.TransactionCoordinatorBuilder;
 
 import static jakarta.transaction.Status.STATUS_NO_TRANSACTION;
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
 import static org.hibernate.engine.transaction.internal.jta.JtaStatusHelper.getStatus;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging.CONNECTION_ACCESS_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -109,7 +109,7 @@ public class TemporaryTableHelper {
 				connectionAccess.releaseConnection( connection );
 			}
 			catch (SQLException e) {
-				JDBC_LOGGER.unableToReleaseConnection( e );
+				CONNECTION_ACCESS_LOGGER.unableToReleaseConnection( e );
 			}
 		}
 	}

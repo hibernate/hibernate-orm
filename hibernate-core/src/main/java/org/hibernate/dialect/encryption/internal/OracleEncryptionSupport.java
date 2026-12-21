@@ -15,8 +15,8 @@ import org.hibernate.jdbc.Work;
 
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.MAC_KEY;
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
 import static org.hibernate.type.SqlTypes.VARBINARY;
+import static org.hibernate.dialect.encryption.internal.EncryptionLogging.ENCRYPTION_LOGGER;
 
 /// Encryption using Oracle DBMS_CRYPTO.
 public final class OracleEncryptionSupport extends AbstractEncryptionSupport {
@@ -163,7 +163,7 @@ public final class OracleEncryptionSupport extends AbstractEncryptionSupport {
 			throw new MappingException( "@Encrypted requires Oracle SQL tracing with binds to be disabled" );
 		}
 		if ( traceBinds == null ) {
-			JDBC_LOGGER.incompleteOracleEncryptionSettings( "V$SESSION" );
+			ENCRYPTION_LOGGER.unableToVerifyOracleBindLogging( "V$SESSION" );
 		}
 		final var parameters = oracleSettings( connection, """
 				select name, value from v$parameter
@@ -175,7 +175,7 @@ public final class OracleEncryptionSupport extends AbstractEncryptionSupport {
 			if ( destination != null && level != null ) {
 				throw unsafe( "cursor_bind_capture_destination", "cursor_bind_capture_destination=off" );
 			}
-			JDBC_LOGGER.incompleteOracleEncryptionSettings( "V$PARAMETER" );
+			ENCRYPTION_LOGGER.unableToVerifyOracleBindLogging( "V$PARAMETER" );
 		}
 	}
 

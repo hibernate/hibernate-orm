@@ -27,9 +27,11 @@ import org.hibernate.resource.transaction.spi.TransactionStatus;
 
 import static java.util.Collections.addAll;
 import static java.util.Collections.emptyList;
-import static org.hibernate.resource.transaction.backend.jta.internal.JtaLogging.JTA_LOGGER;
 import static org.hibernate.resource.transaction.spi.TransactionStatus.ACTIVE;
 import static org.hibernate.resource.transaction.spi.TransactionStatus.NOT_ACTIVE;
+import static org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformLogging.JTA_PLATFORM_LOGGER;
+import static org.hibernate.resource.transaction.backend.jta.internal.JtaLogging.JTA_LOGGER;
+import static org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging.JTA_SYNCHRONIZATION_LOGGER;
 
 /**
  * An implementation of TransactionCoordinator based on managing a transaction through the JTA API (either TM or UT)
@@ -134,7 +136,7 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 		if ( autoJoinTransactions && !synchronizationRegistered ) {
 			// Can we register a synchronization according to the JtaPlatform?
 			if ( !jtaPlatform.canRegisterSynchronization() ) {
-				JTA_LOGGER.cannotRegisterSynchronization();
+				JTA_SYNCHRONIZATION_LOGGER.skippingSynchronizationRegistration();
 			}
 			else {
 				joinJtaTransaction();
@@ -152,7 +154,7 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 					new RegisteredSynchronization( getSynchronizationCallbackCoordinator() ) );
 			getSynchronizationCallbackCoordinator().synchronizationRegistered();
 			synchronizationRegistered = true;
-			JTA_LOGGER.registeredSynchronization();
+			JTA_SYNCHRONIZATION_LOGGER.jtaSynchronizationRegistered();
 			// report entering into a "transactional context"
 			getTransactionCoordinatorOwner().startTransactionBoundary();
 		}
@@ -161,7 +163,7 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 	@Override
 	public void explicitJoin() {
 		if ( synchronizationRegistered ) {
-			JTA_LOGGER.alreadyJoinedJtaTransaction();
+			JTA_LOGGER.jtaTransactionAlreadyJoined();
 		}
 		else {
 			if ( getTransactionDriverControl().getStatus() != ACTIVE ) {
@@ -229,7 +231,7 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 	private JtaTransactionAdapter getTransactionAdapterPreferringTransactionManager() {
 		final var adapter = makeTransactionManagerAdapter();
 		if ( adapter == null ) {
-			JTA_LOGGER.unableToAccessTransactionManagerTryingUserTransaction();
+			JTA_PLATFORM_LOGGER.tryingUserTransactionAsFallback();
 			return makeUserTransactionAdapter();
 		}
 		else {
@@ -241,7 +243,7 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 	private JtaTransactionAdapter getTransactionAdapterPreferringUserTransaction() {
 		final var adapter = makeUserTransactionAdapter();
 		if ( adapter == null ) {
-			JTA_LOGGER.unableToAccessUserTransactionTryingTransactionManager();
+			JTA_PLATFORM_LOGGER.tryingTransactionManagerAsFallback();
 			return makeTransactionManagerAdapter();
 		}
 		else {
@@ -254,7 +256,7 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 		try {
 			final var userTransaction = jtaPlatform.retrieveUserTransaction();
 			if ( userTransaction == null ) {
-				JTA_LOGGER.userTransactionReturnedNull();
+				JTA_PLATFORM_LOGGER.userTransactionLookupReturnedNull();
 				return null;
 			}
 			else {
@@ -262,7 +264,7 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 			}
 		}
 		catch ( Exception exception ) {
-			JTA_LOGGER.exceptionRetrievingUserTransaction( exception.getMessage(), exception );
+			JTA_PLATFORM_LOGGER.unableToRetrieveUserTransaction( exception.getMessage(), exception );
 			return null;
 		}
 	}
@@ -272,7 +274,7 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 		try {
 			final var transactionManager = jtaPlatform.retrieveTransactionManager();
 			if ( transactionManager == null ) {
-				JTA_LOGGER.transactionManagerReturnedNull();
+				JTA_PLATFORM_LOGGER.transactionManagerLookupReturnedNull();
 				return null;
 			}
 			else {
@@ -280,7 +282,7 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 			}
 		}
 		catch ( Exception exception ) {
-			JTA_LOGGER.exceptionRetrievingTransactionManager( exception.getMessage(), exception );
+			JTA_PLATFORM_LOGGER.unableToRetrieveTransactionManager( exception.getMessage(), exception );
 			return null;
 		}
 	}
@@ -371,7 +373,7 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 
 	@Override
 	public void beforeCompletion() {
-		JTA_LOGGER.notifyingJtaObserversBeforeCompletion();
+		JTA_SYNCHRONIZATION_LOGGER.notifyingJtaObserversBeforeCompletion();
 		RuntimeException failure = null;
 		try {
 			transactionCoordinatorOwner.beforeTransactionCompletion();
@@ -412,7 +414,7 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 	public void afterCompletion(int status, boolean delayed) {
 		final boolean successful = status == Status.STATUS_COMMITTED;
 		if ( transactionCoordinatorOwner.isActive() ) {
-			JTA_LOGGER.notifyingJtaObserversAfterCompletion();
+			JTA_SYNCHRONIZATION_LOGGER.notifyingJtaObserversAfterCompletion();
 
 			synchronizationRegistry.notifySynchronizationsAfterTransactionCompletion( status );
 

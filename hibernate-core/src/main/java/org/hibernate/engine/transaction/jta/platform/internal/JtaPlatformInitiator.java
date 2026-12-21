@@ -13,7 +13,7 @@ import org.hibernate.service.spi.ServiceRegistryImplementor;
 
 import jakarta.annotation.Nullable;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformLogging.JTA_PLATFORM_LOGGER;
 
 /**
  * Standard initiator for the standard {@link JtaPlatform}
@@ -37,21 +37,21 @@ public class JtaPlatformInitiator implements StandardServiceInitiator<JtaPlatfor
 						.resolveStrategy( JtaPlatform.class, setting );
 
 		if ( platform == null ) {
-			CORE_LOGGER.trace( "No JtaPlatform was specified, checking resolver" );
+			JTA_PLATFORM_LOGGER.trace( "No JtaPlatform was specified, checking resolver" );
 			platform = registry.requireService( JtaPlatformResolver.class )
 					.resolveJtaPlatform( configurationValues, registry );
 		}
 
 		if ( platform == null ) {
-			CORE_LOGGER.trace( "No JtaPlatform was specified, checking fallback provider" );
+			JTA_PLATFORM_LOGGER.trace( "No JtaPlatform was specified, checking fallback provider" );
 			platform = getFallbackProvider( configurationValues, registry );
 		}
 
 		if ( platform == null || platform instanceof NoJtaPlatform ) {
-			CORE_LOGGER.noJtaPlatform();
+			JTA_PLATFORM_LOGGER.noJtaPlatform();
 		}
 		else {
-			CORE_LOGGER.usingJtaPlatform( platform.getClass().getName() );
+			JTA_PLATFORM_LOGGER.usingJtaPlatform( platform.getClass().getName() );
 		}
 		return platform;
 	}

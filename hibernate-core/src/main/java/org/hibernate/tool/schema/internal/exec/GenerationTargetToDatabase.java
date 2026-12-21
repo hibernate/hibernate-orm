@@ -12,8 +12,8 @@ import org.hibernate.tool.schema.spi.CommandAcceptanceException;
 import org.hibernate.tool.schema.spi.GenerationTarget;
 import org.hibernate.tool.schema.spi.ScriptSourceInput;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.engine.jdbc.internal.JdbcWarningLogging.JDBC_WARNING_LOGGER;
 
 /**
  * A {@link GenerationTarget} which exports DDL directly to the database.
@@ -98,7 +98,7 @@ public class GenerationTargetToDatabase implements GenerationTarget {
 			}
 		}
 		catch( SQLException e ) {
-			CORE_LOGGER.unableToLogSqlWarnings( e );
+			JDBC_WARNING_LOGGER.unableToRetrieveStatementWarnings( e );
 		}
 	}
 

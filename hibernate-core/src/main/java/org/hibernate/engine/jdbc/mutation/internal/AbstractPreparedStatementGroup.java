@@ -7,7 +7,8 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 
-import static org.hibernate.engine.jdbc.batch.JdbcBatchLogging.BATCH_MESSAGE_LOGGER;
+import static org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging.JDBC_BATCH_LOGGER;
+
 
 public abstract class AbstractPreparedStatementGroup implements PreparedStatementGroup {
 	private final SharedSessionContractImplementor session;
@@ -32,14 +33,14 @@ public abstract class AbstractPreparedStatementGroup implements PreparedStatemen
 			}
 		}
 		catch ( SQLException e ) {
-			BATCH_MESSAGE_LOGGER.unableToReleaseBatchStatement();
+			JDBC_BATCH_LOGGER.unableToReleaseBatchStatement();
 		}
 	}
 
 	protected void release(PreparedStatementDetails statementDetails) {
 		if ( statementDetails.toRelease() ) {
 			if ( statementDetails.getStatement() == null ) {
-				BATCH_MESSAGE_LOGGER.noPreparedStatements( statementDetails.getSqlString() );
+				JDBC_BATCH_LOGGER.missingPreparedStatementOnRelease( statementDetails.getSqlString() );
 			}
 			else {
 				clearBatch( statementDetails );

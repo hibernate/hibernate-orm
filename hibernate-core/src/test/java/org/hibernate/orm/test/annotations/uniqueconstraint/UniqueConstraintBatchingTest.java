@@ -3,7 +3,7 @@ package org.hibernate.orm.test.annotations.uniqueconstraint;
 import jakarta.persistence.PersistenceException;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.H2Dialect;
-import org.hibernate.engine.jdbc.spi.SQLExceptionLogging;
+import org.hibernate.engine.jdbc.internal.JdbcErrorLogging;
 import org.hibernate.testing.logger.Triggerable;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 public class UniqueConstraintBatchingTest {
 	@RegisterExtension
 	public LoggerInspectionExtension logInspection =
-			LoggerInspectionExtension.builder().setLogger( SQLExceptionLogging.ERROR_LOG ).build();
+			LoggerInspectionExtension.builder().setLogger( JdbcErrorLogging.JDBC_ERROR_LOGGER ).build();
 
 	private Triggerable triggerable;
 

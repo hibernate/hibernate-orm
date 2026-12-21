@@ -1,6 +1,5 @@
 package org.hibernate.internal;
 
-import java.io.IOException;
 import java.io.Serializable;
 import java.lang.invoke.MethodHandles;
 import java.sql.SQLException;
@@ -43,10 +42,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	String NAME = SubSystemLogging.BASE + ".core";
 
 	CoreMessageLogger CORE_LOGGER = Logger.getMessageLogger( MethodHandles.lookup(), CoreMessageLogger.class, NAME, Locale.ROOT );
-
-	@LogMessage(level = INFO)
-	@Message(value = "Sub-resolver threw unexpected exception, continuing to next: %s", id = 89)
-	void exceptionInSubResolver(String message);
 
 	@LogMessage(level = ERROR)
 	@Message(value = "an assertion failure occurred" + " (this may indicate a bug in Hibernate, but is more likely due"
@@ -102,40 +97,12 @@ public interface CoreMessageLogger extends BasicLogger {
 	void unableToCleanupTemporaryIdTable(Throwable t);
 
 	@LogMessage(level = WARN)
-	@Message(value = "Could not close input stream", id = 287)
-	void unableToCloseInputStream(@Cause IOException e);
-
-	@LogMessage(level = WARN)
-	@Message(value = "IOException occurred closing output stream", id = 292)
-	void unableToCloseOutputStream(@Cause IOException e);
-
-	@LogMessage(level = WARN)
-	@Message(value = "IOException occurred closing stream", id = 296)
-	void unableToCloseStream(@Cause IOException e);
-
-	@LogMessage(level = WARN)
 	@Message(value = "Could not create proxy factory for:%s", id = 305)
 	void unableToCreateProxyFactory(String entityName, @Cause HibernateException e);
 
 	@LogMessage(level = WARN)
 	@Message(value = "Entity is missing a proxyable (public, protected, package-private) default constructor; runtime proxy creation will not be possible: %s", id = 306)
 	void missingProxyableConstructor(String entityName);
-
-	@LogMessage(level = WARN)
-	@Message(value = "Unable to log SQLWarnings: %s", id = 335)
-	void unableToLogSqlWarnings(SQLException sqle);
-
-	@LogMessage(level = ERROR)
-	@Message(value = "Unable to mark for rollback on PersistenceException: ", id = 337)
-	void unableToMarkForRollbackOnPersistenceException(@Cause Exception e);
-
-	@LogMessage(level = ERROR)
-	@Message(value = "Unable to mark for rollback on TransientObjectException: ", id = 338)
-	void unableToMarkForRollbackOnTransientObjectException(@Cause Exception e);
-
-	@LogMessage(level = ERROR)
-	@Message(value = "Unable to mark for rollback on DetachedObjectException: ", id = 339)
-	void unableToMarkForRollbackOnDetachedObjectException(@Cause Exception e);
 
 	@LogMessage(level = ERROR)
 	@Message(value = "Could not release a cache lock: %s", id = 353)
@@ -148,14 +115,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@LogMessage(level = WARN)
 	@Message(value = "Unable to retrieve type info result set: %s", id = 362)
 	void unableToRetrieveTypeInfoResultSet(String string);
-
-	@LogMessage(level = WARN)
-	@Message(
-			value = """
-					The %s.%s.%s version of H2 implements temporary table creation such that it commits current transaction;\
-					multi-table, bulk HQL/JPQL will not work properly""",
-			id = 393)
-	void unsupportedMultiTableBulkHqlJpaql(int majorVersion, int minorVersion, int buildId);
 
 	@LogMessage(level = ERROR)
 	@Message(value = "Don't use old DTDs, read the Hibernate 3.x Migration Guide", id = 404)
@@ -206,14 +165,6 @@ public interface CoreMessageLogger extends BasicLogger {
 			id = 488)
 	void immutableEntityUpdateQueryAllowed(String sourceQuery, String querySpaces);
 
-	@LogMessage(level = INFO)
-	@Message(value = "No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)", id = 489)
-	void noJtaPlatform();
-
-	@LogMessage(level = INFO)
-	@Message(value = "Using JTA platform [%s]", id = 490)
-	void usingJtaPlatform(String jtaPlatformClassName);
-
 	@LogMessage(level = WARN)
 	@Message(value = "Attempt to merge an uninitialized collection with queued operations; queued operations will be ignored: %s", id = 494)
 	void ignoreQueuedOperationsOnMerge(String collectionInfoString);
@@ -225,14 +176,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@LogMessage(level = WARN)
 	@Message(value = "Multi-table insert is not available due to missing identity and window function support for: %s", id = 509)
 	void multiTableInsertNotAvailable(String entityName);
-
-	@LogMessage(level = WARN)
-	@Message(
-			value = """
-					The %2$s version for [%s] is no longer supported, hence certain features may not work properly.\
-					The minimum supported version is %3$s. Check the community dialects project for available legacy versions.""",
-			id = 511)
-	void unsupportedDatabaseVersion(String databaseName, String actualVersion, String minimumVersion);
 
 	@LogMessage(level = DEBUG)
 	@Message(value = "Unable to create the ReflectionOptimizer for [%s]: %s",
@@ -387,34 +330,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	void initializingLazyPropertiesOf(String info, String fieldName);
 
 	// TransactionImpl
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 6581, value = "TransactionImpl created on closed Session/EntityManager")
-	void transactionCreatedOnClosedSession();
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 6582, value = "TransactionImpl created in JPA compliant mode")
-	void transactionCreatedInJpaCompliantMode();
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 6583, value = "Beginning transaction")
-	void beginningTransaction();
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 6584, value = "Committing transaction")
-	void committingTransaction();
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 6585, value = "Rolling back transaction")
-	void rollingBackTransaction();
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 6586, value = "rollback() called with inactive transaction")
-	void rollbackCalledOnInactiveTransaction();
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 6587, value = "setRollbackOnly() called with inactive transaction")
-	void setRollbackOnlyCalledOnInactiveTransaction();
 
 	// session builders
 

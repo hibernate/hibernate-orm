@@ -3,7 +3,7 @@ package org.hibernate.orm.test.batch;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.engine.jdbc.batch.JdbcBatchLogging;
+import org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging;
 import org.hibernate.testing.logger.LogInspectionHelper;
 import org.hibernate.testing.logger.LogListener;
 import org.hibernate.testing.logger.Triggerable;
@@ -35,7 +35,7 @@ public class BatchReleaseStatementDebugMessageTest {
 	@BeforeAll
 	public void setUp(SessionFactoryScope scope) {
 		trigger = new TriggerOnDebugMessageListener();
-		LogInspectionHelper.registerListener( trigger, JdbcBatchLogging.BATCH_MESSAGE_LOGGER );
+		LogInspectionHelper.registerListener( trigger, JdbcBatchLogging.JDBC_BATCH_LOGGER );
 	}
 
 	@Test

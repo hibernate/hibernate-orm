@@ -21,7 +21,7 @@ import org.hibernate.sql.spi.mutation.TableMapping;
 import org.hibernate.sql.spi.mutation.jdbc.JdbcInsertMutation;
 
 import static java.util.Collections.emptyList;
-import static org.hibernate.engine.jdbc.batch.JdbcBatchLogging.BATCH_MESSAGE_LOGGER;
+import static org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging.JDBC_BATCH_LOGGER;
 
 /**
  * A builder for {@link Batch} instances.
@@ -39,9 +39,9 @@ public class BatchBuilderImpl implements BatchBuilder {
 	 */
 	public BatchBuilderImpl(int globalBatchSize) {
 		if ( globalBatchSize > 1 ) {
-			BATCH_MESSAGE_LOGGER.batchingEnabled( globalBatchSize );
+			JDBC_BATCH_LOGGER.jdbcBatchingEnabled( globalBatchSize );
 		}
-		BATCH_MESSAGE_LOGGER.usingStandardBatchBuilder();
+		JDBC_BATCH_LOGGER.usingStandardBatchBuilder();
 		this.globalBatchSize = globalBatchSize;
 	}
 

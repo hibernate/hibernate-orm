@@ -23,6 +23,7 @@ import org.hibernate.jdbc.WorkExecutor;
 import org.hibernate.jdbc.WorkExecutorVisitable;
 import org.hibernate.resource.transaction.spi.TransactionCoordinatorOwner;
 
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging.CONNECTION_ACCESS_LOGGER;
 import static org.hibernate.resource.transaction.backend.jta.internal.JtaLogging.JTA_LOGGER;
 
 /**
@@ -216,7 +217,7 @@ public final class JtaIsolationDelegate implements IsolationDelegate {
 			connectionAccess.releaseConnection( connection );
 		}
 		catch ( Throwable throwable ) {
-			JTA_LOGGER.unableToReleaseIsolatedConnection( throwable );
+			CONNECTION_ACCESS_LOGGER.unableToReleaseIsolatedConnection( throwable );
 		}
 	}
 

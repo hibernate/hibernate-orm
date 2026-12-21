@@ -39,9 +39,9 @@ import org.hibernate.type.TypeHelper;
 
 import static java.util.Arrays.fill;
 import static org.hibernate.engine.internal.Collections.skipRemoval;
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.event.internal.RemoveLogging.REMOVE_LOGGER;
 import jakarta.annotation.Nonnull;
 
 /**
@@ -148,7 +148,7 @@ public class DefaultDeleteEventListener implements DeleteEventListener {
 			@Nonnull DeleteEvent event,
 			@Nonnull DeleteContext transientEntities,
 			@Nonnull Object entity) {
-		EVENT_LISTENER_LOGGER.deletedEntityNotAssociatedWithSession();
+		REMOVE_LOGGER.removalTargetNotAssociatedWithSession();
 		final var source = event.getSession();
 		final var persister = source.getEntityPersister( event.getEntityName(), entity );
 		if ( ForeignKeys.isTransient( persister.getEntityName(), entity, null, source ) ) {
@@ -236,7 +236,7 @@ public class DefaultDeleteEventListener implements DeleteEventListener {
 				return true;
 			}
 			else {
-				EVENT_LISTENER_LOGGER.flushAndEvictOnRemove( key.getEntityName() );
+				REMOVE_LOGGER.flushingBeforeDetachedEntityRemoval( key.getEntityName() );
 				source.flush();
 				if ( !persister.isVersioned()
 						|| persister.getVersionType()
@@ -260,12 +260,12 @@ public class DefaultDeleteEventListener implements DeleteEventListener {
 			@Nonnull DeleteContext transientEntities,
 			@Nonnull Object entity,
 			@Nonnull EntityEntry entityEntry) {
-		EVENT_LISTENER_LOGGER.deletingPersistentInstance();
+		REMOVE_LOGGER.processingPersistentEntityRemoval();
 		final var source = event.getSession();
 		if ( entityEntry.getStatus().isDeletedOrGone()
 				|| source.getPersistenceContextInternal()
 						.containsDeletedUnloadedEntityKey( entityEntry.getEntityKey() ) ) {
-			EVENT_LISTENER_LOGGER.alreadyDeleted();
+			REMOVE_LOGGER.entityAlreadyDeletedOrScheduledForDeletion();
 		}
 		else {
 			deleteEntity(
@@ -337,13 +337,13 @@ public class DefaultDeleteEventListener implements DeleteEventListener {
 			@Nonnull Object entity,
 			@Nonnull EntityPersister persister,
 			@Nonnull DeleteContext transientEntities) {
-		EVENT_LISTENER_LOGGER.handlingTransientEntity();
+		REMOVE_LOGGER.processingTransientEntityRemoval();
 		if ( transientEntities.add( entity ) ) {
 			cascadeBeforeDelete( session, persister, entity, transientEntities );
 			cascadeAfterDelete( session, persister, entity, transientEntities );
 		}
 		else {
-			EVENT_LISTENER_LOGGER.alreadyHandledTransient();
+			REMOVE_LOGGER.transientEntityAlreadyProcessed();
 		}
 	}
 
@@ -368,8 +368,8 @@ public class DefaultDeleteEventListener implements DeleteEventListener {
 			@Nonnull final EntityPersister persister,
 			@Nonnull final DeleteContext transientEntities) {
 
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.deleting(
+		if ( REMOVE_LOGGER.isTraceEnabled() ) {
+			REMOVE_LOGGER.deletingEntity(
 					infoString( persister, entityEntry.getId(), session.getFactory() ) );
 		}
 

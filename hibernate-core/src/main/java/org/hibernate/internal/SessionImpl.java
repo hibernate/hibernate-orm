@@ -164,7 +164,7 @@ import static org.hibernate.event.spi.LoadEventListener.INTERNAL_LOAD_EAGER;
 import static org.hibernate.event.spi.LoadEventListener.INTERNAL_LOAD_LAZY;
 import static org.hibernate.event.spi.LoadEventListener.INTERNAL_LOAD_NULLABLE;
 import static org.hibernate.internal.LockOptionsHelper.applyPropertiesToLockOptions;
-import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
+import static org.hibernate.internal.LegacySessionLogging.LEGACY_SESSION_LOGGER;
 import static org.hibernate.jpa.HibernateHints.HINT_BATCH_FETCH_SIZE;
 import static org.hibernate.jpa.HibernateHints.HINT_ENABLE_SUBSELECT_FETCH;
 import static org.hibernate.jpa.HibernateHints.HINT_FETCH_PROFILE;
@@ -180,6 +180,11 @@ import static org.hibernate.jpa.internal.util.ConfigurationHelper.getBoolean;
 import static org.hibernate.jpa.internal.util.FlushModeTypeHelper.getFlushModeType;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.event.internal.RemoveLogging.REMOVE_LOGGER;
+import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
+import static org.hibernate.internal.SessionSerializationLogging.SESSION_SERIALIZATION_LOGGER;
+import static org.hibernate.internal.SessionTransactionLogging.SESSION_TRANSACTION_LOGGER;
+import static org.hibernate.proxy.ProxyLogging.PROXY_LOGGER;
 
 /**
  * Concrete implementation of the {@link Session} API.
@@ -274,7 +279,7 @@ public class SessionImpl
 			}
 
 			if ( SESSION_LOGGER.isTraceEnabled() ) {
-				SESSION_LOGGER.openedSession( getSessionIdentifier(), currentTimeMillis() );
+				SESSION_LOGGER.sessionOpened( getSessionIdentifier(), currentTimeMillis() );
 			}
 		}
 		finally {
@@ -402,7 +407,7 @@ public class SessionImpl
 			if ( getSessionFactoryOptions().getJpaCompliance().isJpaClosedComplianceEnabled() ) {
 				throw new IllegalStateException( "EntityManager was already closed" );
 			}
-			SESSION_LOGGER.alreadyClosed();
+			SESSION_LOGGER.sessionAlreadyClosed();
 		}
 		else {
 			final var preCloseException = getFactory().preClose( this );
@@ -460,7 +465,7 @@ public class SessionImpl
 			// Hence, we don't want to clear out the action queue callbacks at this point:
 			if ( !isJtaTransactionCompletionProcessing()
 					&& actionQueue.hasAfterTransactionActions() ) {
-				SESSION_LOGGER.closingSessionWithUnprocessedBulkOperations();
+				SESSION_LOGGER.checkingForBulkCleanupAtSessionClose();
 				actionQueue.executePendingBulkOperationCleanUpActions();
 			}
 			final var statistics = getSessionFactory().getStatistics();
@@ -502,7 +507,7 @@ public class SessionImpl
 		if ( !isJtaTransactionCompletionProcessing() ) {
 			final var actionQueue = getActionQueue();
 			if ( actionQueue.hasBeforeTransactionActions() || actionQueue.hasAfterTransactionActions() ) {
-				SESSION_LOGGER.closingSharedSessionWithUnprocessedTxCompletions();
+				SESSION_LOGGER.closingJdbcCoordinatorWithPendingTransactionActions();
 			}
 		}
 	}
@@ -532,7 +537,7 @@ public class SessionImpl
 
 	protected void checkSessionFactoryOpen() {
 		if ( !getFactory().isOpen() ) {
-			SESSION_LOGGER.forcingCloseBecauseFactoryClosed();
+			SESSION_LOGGER.forcingSessionCloseAfterSessionFactoryClosure();
 			setClosed();
 		}
 	}
@@ -540,10 +545,10 @@ public class SessionImpl
 	private void managedFlush() {
 		if ( !isOpenOrWaitingForAutoClose() ) {
 			validateBeforeCompletion();
-			SESSION_LOGGER.skippingAutoFlushSessionClosed();
+			LEGACY_SESSION_LOGGER.skippingAutoFlushSessionClosed();
 		}
 		else {
-			SESSION_LOGGER.automaticallyFlushingSession();
+			LEGACY_SESSION_LOGGER.automaticallyFlushingSession();
 			fireFlush();
 		}
 	}
@@ -919,7 +924,7 @@ public class SessionImpl
 	public void delete(@Nonnull String entityName, @Nonnull Object object, boolean isCascadeDeleteEnabled, @Nonnull DeleteContext transientEntities) {
 		checkOpenOrWaitingForAutoClose();
 		final boolean removingOrphanBeforeUpdates = persistenceContext.isRemovingOrphanBeforeUpdates();
-		final boolean traceEnabled = SESSION_LOGGER.isTraceEnabled();
+		final boolean traceEnabled = REMOVE_LOGGER.isTraceEnabled();
 		if ( traceEnabled && removingOrphanBeforeUpdates ) {
 			logRemoveOrphanBeforeUpdates( "before continuing", entityName, object );
 		}
@@ -949,9 +954,9 @@ public class SessionImpl
 	}
 
 	private void logRemoveOrphanBeforeUpdates(String timing, String entityName, Object entity) {
-		if ( SESSION_LOGGER.isTraceEnabled() ) {
+		if ( REMOVE_LOGGER.isTraceEnabled() ) {
 			final var entityEntry = persistenceContext.getEntry( entity );
-			SESSION_LOGGER.removeOrphanBeforeUpdates( timing,
+			REMOVE_LOGGER.orphanRemovalBeforeUpdates( timing,
 					entityEntry == null ? entityName : infoString( entityName, entityEntry.getId() ) );
 		}
 	}
@@ -1040,9 +1045,9 @@ public class SessionImpl
 	 */
 	@Override
 	public Object immediateLoad(@Nonnull String entityName, @Nonnull Object id) {
-		if ( SESSION_LOGGER.isDebugEnabled() ) {
+		if ( PROXY_LOGGER.isDebugEnabled() ) {
 			final var persister = requireEntityPersister( entityName );
-			SESSION_LOGGER.initializingProxy( infoString( persister, id, getFactory() ) );
+			PROXY_LOGGER.initializingProxy( infoString( persister, id, getFactory() ) );
 		}
 		final var event = makeLoadEvent( entityName, id, getReadOnlyFromLoadQueryInfluencers(), true );
 		fireLoadNoChecks( event, IMMEDIATE_LOAD );
@@ -1512,7 +1517,7 @@ public class SessionImpl
 		}
 		if ( !isReadOnly() ) {
 			try {
-				SESSION_LOGGER.automaticallyFlushingChildSession();
+				LEGACY_SESSION_LOGGER.automaticallyFlushingChildSession();
 				eventListenerGroups.eventListenerGroup_FLUSH
 						.fireEventOnEachListener( new FlushEvent( this ),
 								FlushEventListener::onFlush );
@@ -1575,8 +1580,8 @@ public class SessionImpl
 
 	@Override
 	public void forceFlush(@Nonnull EntityKey key) {
-		if ( SESSION_LOGGER.isTraceEnabled() ) {
-			SESSION_LOGGER.flushingToForceDeletion(
+		if ( LEGACY_SESSION_LOGGER.isTraceEnabled() ) {
+			LEGACY_SESSION_LOGGER.flushingToForceDeletion(
 					infoString( key.getPersister(), key.getIdentifier(), getFactory() ) );
 		}
 
@@ -1890,7 +1895,7 @@ public class SessionImpl
 						.append( "SessionImpl(" )
 						.append( System.identityHashCode( this ) );
 		if ( !isClosed() ) {
-			if ( SESSION_LOGGER.isTraceEnabled() ) {
+			if ( SESSION_TRANSACTION_LOGGER.isTraceEnabled() ) {
 				string.append( persistenceContext )
 					.append( ";" )
 					.append( actionQueue );
@@ -2060,7 +2065,7 @@ public class SessionImpl
 
 	@Override
 	public void beforeTransactionCompletion() {
-		SESSION_LOGGER.beforeTransactionCompletion();
+		SESSION_TRANSACTION_LOGGER.beforeTransactionCompletion();
 		flushBeforeTransactionCompletion();
 		actionQueue.beforeTransactionCompletion();
 		beforeTransactionCompletionEvents();
@@ -2069,8 +2074,8 @@ public class SessionImpl
 
 	@Override
 	public void afterTransactionCompletion(boolean successful, boolean delayed) {
-		if ( SESSION_LOGGER.isTraceEnabled() ) {
-			SESSION_LOGGER.afterTransactionCompletion( successful, delayed );
+		if ( SESSION_TRANSACTION_LOGGER.isTraceEnabled() ) {
+			SESSION_TRANSACTION_LOGGER.afterTransactionCompletion( successful, delayed );
 		}
 
 		try {
@@ -2914,8 +2919,8 @@ public class SessionImpl
 	 */
 	@Serial
 	private void writeObject(ObjectOutputStream oos) throws IOException {
-		if ( SESSION_LOGGER.isTraceEnabled() ) {
-			SESSION_LOGGER.serializingSession( getSessionIdentifier() );
+		if ( SESSION_SERIALIZATION_LOGGER.isTraceEnabled() ) {
+			SESSION_SERIALIZATION_LOGGER.serializingSession( getSessionIdentifier() );
 		}
 
 		oos.defaultWriteObject();
@@ -2935,8 +2940,8 @@ public class SessionImpl
 	 */
 	@Serial
 	private void readObject(ObjectInputStream ois) throws IOException, ClassNotFoundException, SQLException {
-		if ( SESSION_LOGGER.isTraceEnabled() ) {
-			SESSION_LOGGER.deserializingSession( getSessionIdentifier() );
+		if ( SESSION_SERIALIZATION_LOGGER.isTraceEnabled() ) {
+			SESSION_SERIALIZATION_LOGGER.deserializingSession( getSessionIdentifier() );
 		}
 
 		ois.defaultReadObject();

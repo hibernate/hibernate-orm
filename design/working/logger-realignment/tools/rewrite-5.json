@@ -1,0 +1,1182 @@
+[
+ {
+  "iface": "CoreMessageLogger",
+  "method": "openingSession",
+  "params": "Object tenantIdentifier",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "openingSession",
+  "newParams": "Object tenantIdentifier",
+  "note": "`core` HHH006588"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "openingStatelessSession",
+  "params": "Object tenantIdentifier",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "openingStatelessSession",
+  "newParams": "Object tenantIdentifier",
+  "note": "`core` HHH006589"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "nonSerializableProperty",
+  "params": "String propertyName",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "ignoringNonSerializableSessionProperty",
+  "newParams": "String propertyName",
+  "note": "`session` HHH90010104"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "closingSessionWithUnprocessedBulkOperations",
+  "params": "",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "checkingForBulkCleanupAtSessionClose",
+  "newParams": "",
+  "note": "`session` HHH90010108"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "closingSharedSessionWithUnprocessedTxCompletions",
+  "params": "",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "closingJdbcCoordinatorWithPendingTransactionActions",
+  "newParams": "",
+  "note": "`session` HHH90010101"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "alreadyClosed",
+  "params": "",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "sessionAlreadyClosed",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "automaticallyClosingChildSession",
+  "params": "",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "automaticallyClosingChildSession",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "automaticallyClosingSession",
+  "params": "",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "automaticallyClosingSession",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "clearingEffectiveEntityGraph",
+  "params": "",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "clearingEffectiveEntityGraph",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "closingSession",
+  "params": "UUID sessionIdentifier",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "closingSession",
+  "newParams": "UUID sessionIdentifier",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "forcingCloseBecauseFactoryClosed",
+  "params": "",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "forcingSessionCloseAfterSessionFactoryClosure",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "invalidAutoJoinTransactionsWithSharedConnection",
+  "params": "",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "ignoringAutoJoinTransactionsWithSharedConnection",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "invalidPhysicalConnectionHandlingModeWithSharedConnection",
+  "params": "",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "ignoringConnectionHandlingModeWithSharedConnection",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "openedSession",
+  "params": "UUID sessionIdentifier, long timestamp",
+  "const": "SESSION_LOGGER",
+  "type": "org.hibernate.internal.SessionLogging",
+  "newMethod": "sessionOpened",
+  "newParams": "UUID sessionIdentifier, long timestamp",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "stalePersistenceContextInEntityEntry",
+  "params": "String msg",
+  "const": "PERSISTENCE_CONTEXT_LOGGER",
+  "type": "org.hibernate.engine.internal.PersistenceContextLogging",
+  "newMethod": "stalePersistenceContextInEntityEntry",
+  "newParams": "String msg",
+  "note": "`core` HHH000480"
+ },
+ {
+  "iface": "PersistenceContextLogging",
+  "method": "detachedManagedContainsChild",
+  "params": "String containsOrNot",
+  "const": "PERSISTENCE_CONTEXT_LOGGER",
+  "type": "org.hibernate.engine.internal.PersistenceContextLogging",
+  "newMethod": "detachedChildLookupForManagedEntity",
+  "newParams": "String containsOrNot",
+  "note": "`persistenceContext` unnumbered"
+ },
+ {
+  "iface": "PersistenceContextLogging",
+  "method": "detachedManagedIndexedContainsDetachedChild",
+  "params": "String containsOrNot",
+  "const": "PERSISTENCE_CONTEXT_LOGGER",
+  "type": "org.hibernate.engine.internal.PersistenceContextLogging",
+  "newMethod": "detachedChildIndexLookupForManagedEntity",
+  "newParams": "String containsOrNot",
+  "note": "`persistenceContext` unnumbered"
+ },
+ {
+  "iface": "PersistenceContextLogging",
+  "method": "detachedParentIndexedContainsDetachedChild",
+  "params": "String containsOrNot",
+  "const": "PERSISTENCE_CONTEXT_LOGGER",
+  "type": "org.hibernate.engine.internal.PersistenceContextLogging",
+  "newMethod": "detachedChildIndexLookupForCachedParent",
+  "newParams": "String containsOrNot",
+  "note": "`persistenceContext` unnumbered"
+ },
+ {
+  "iface": "PersistenceContextLogging",
+  "method": "detachedProxyContainsDetachedChild",
+  "params": "String containsOrNot",
+  "const": "PERSISTENCE_CONTEXT_LOGGER",
+  "type": "org.hibernate.engine.internal.PersistenceContextLogging",
+  "newMethod": "detachedChildLookupForDetachedProxy",
+  "newParams": "String containsOrNot",
+  "note": "`persistenceContext` unnumbered"
+ },
+ {
+  "iface": "PersistenceContextLogging",
+  "method": "detachedProxyContainsManagedChild",
+  "params": "String containsOrNot",
+  "const": "PERSISTENCE_CONTEXT_LOGGER",
+  "type": "org.hibernate.engine.internal.PersistenceContextLogging",
+  "newMethod": "managedChildLookupForDetachedProxy",
+  "newParams": "String containsOrNot",
+  "note": "`persistenceContext` unnumbered"
+ },
+ {
+  "iface": "PersistenceContextLogging",
+  "method": "settingProxyIdentifier",
+  "params": "Object id",
+  "const": "PERSISTENCE_CONTEXT_LOGGER",
+  "type": "org.hibernate.engine.internal.PersistenceContextLogging",
+  "newMethod": "settingProxyIdentifier",
+  "newParams": "Object id",
+  "note": "`persistenceContext` unnumbered"
+ },
+ {
+  "iface": "CurrentSessionLogging",
+  "method": "alreadySessionBound",
+  "params": "",
+  "const": "CURRENT_SESSION_LOGGER",
+  "type": "org.hibernate.context.internal.CurrentSessionLogging",
+  "newMethod": "sessionAlreadyBound",
+  "newParams": "",
+  "note": "`current_session` HHH90070001"
+ },
+ {
+  "iface": "CurrentSessionLogging",
+  "method": "unableToRollbackTransactionForOrphanedSession",
+  "params": "@Cause Throwable t",
+  "const": "CURRENT_SESSION_LOGGER",
+  "type": "org.hibernate.context.internal.CurrentSessionLogging",
+  "newMethod": "unableToRollBackOrphanedSessionTransaction",
+  "newParams": "@Cause Throwable t",
+  "note": "`current_session` HHH90070011"
+ },
+ {
+  "iface": "CurrentSessionLogging",
+  "method": "unableToCloseOrphanedSession",
+  "params": "@Cause Throwable t",
+  "const": "CURRENT_SESSION_LOGGER",
+  "type": "org.hibernate.context.internal.CurrentSessionLogging",
+  "newMethod": "unableToCloseOrphanedSession",
+  "newParams": "@Cause Throwable t",
+  "note": "`current_session` HHH90070012"
+ },
+ {
+  "iface": "CurrentSessionLogging",
+  "method": "unableToReleaseGeneratedCurrentSessionOnFailedSynchronizationRegistration",
+  "params": "@Cause Throwable t",
+  "const": "CURRENT_SESSION_LOGGER",
+  "type": "org.hibernate.context.internal.CurrentSessionLogging",
+  "newMethod": "unableToCloseCurrentSessionAfterSynchronizationRegistrationFailure",
+  "newParams": "@Cause Throwable t",
+  "note": "`current_session` HHH90070013"
+ },
+ {
+  "iface": "CurrentSessionLogging",
+  "method": "allowingInvocationToProceed",
+  "params": "String methodName",
+  "const": "CURRENT_SESSION_LOGGER",
+  "type": "org.hibernate.context.internal.CurrentSessionLogging",
+  "newMethod": "allowingSessionInvocation",
+  "newParams": "String methodName",
+  "note": "`current_session` unnumbered"
+ },
+ {
+  "iface": "CurrentSessionLogging",
+  "method": "allowingInvocationToProceedToClosedSession",
+  "params": "String methodName",
+  "const": "CURRENT_SESSION_LOGGER",
+  "type": "org.hibernate.context.internal.CurrentSessionLogging",
+  "newMethod": "allowingInvocationOnClosedSession",
+  "newParams": "String methodName",
+  "note": "`current_session` unnumbered"
+ },
+ {
+  "iface": "CurrentSessionLogging",
+  "method": "allowingInvocationToProceedToNonTransactedSession",
+  "params": "String methodName",
+  "const": "CURRENT_SESSION_LOGGER",
+  "type": "org.hibernate.context.internal.CurrentSessionLogging",
+  "newMethod": "allowingInvocationWithoutActiveTransaction",
+  "newParams": "String methodName",
+  "note": "`current_session` unnumbered"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "attemptingToInterpretExternalSettingAsFlushModeName",
+  "params": "String externalName",
+  "const": "FLUSH_MODE_LOGGER",
+  "type": "org.hibernate.jpa.internal.util.FlushModeLogging",
+  "newMethod": "interpretingSettingAsHibernateFlushMode",
+  "newParams": "String externalName",
+  "note": "`jpa` HHH008548"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "attemptingToInterpretExternalSettingAsFlushModeTypeName",
+  "params": "String externalName",
+  "const": "FLUSH_MODE_LOGGER",
+  "type": "org.hibernate.jpa.internal.util.FlushModeLogging",
+  "newMethod": "interpretingSettingAsJpaFlushModeType",
+  "newParams": "String externalName",
+  "note": "`jpa` HHH008549"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "interpretingFlushModeAlwaysAsJpaAuto",
+  "params": "",
+  "const": "FLUSH_MODE_LOGGER",
+  "type": "org.hibernate.jpa.internal.util.FlushModeLogging",
+  "newMethod": "interpretingFlushModeAlwaysAsJpaAuto",
+  "newParams": "",
+  "note": "`jpa` HHH008546"
+ },
+ {
+  "iface": "JpaLogger",
+  "method": "interpretingFlushModeManualAsJpaCommit",
+  "params": "",
+  "const": "FLUSH_MODE_LOGGER",
+  "type": "org.hibernate.jpa.internal.util.FlushModeLogging",
+  "newMethod": "interpretingFlushModeManualAsJpaCommit",
+  "newParams": "",
+  "note": "`jpa` HHH008547"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "startingEntityEntrySerialization",
+  "params": "int count",
+  "const": "SESSION_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionSerializationLogging",
+  "newMethod": "serializingEntityEntries",
+  "newParams": "int count",
+  "note": "`core` HHH006051"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "startingEntityEntryDeserialization",
+  "params": "int count",
+  "const": "SESSION_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionSerializationLogging",
+  "newMethod": "deserializingEntityEntries",
+  "newParams": "int count",
+  "note": "`core` HHH006052"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToDeserialize",
+  "params": "String entityEntryClassName",
+  "const": "SESSION_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionSerializationLogging",
+  "newMethod": "unableToDeserializeEntityEntry",
+  "newParams": "String entityEntryClassName",
+  "note": "`core` HHH006053"
+ },
+ {
+  "iface": "PersistenceContextLogging",
+  "method": "deserializingPersistenceContext",
+  "params": "",
+  "const": "SESSION_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionSerializationLogging",
+  "newMethod": "deserializingPersistenceContext",
+  "newParams": "",
+  "note": "`persistenceContext` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "deserializingSession",
+  "params": "UUID sessionIdentifier",
+  "const": "SESSION_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionSerializationLogging",
+  "newMethod": "deserializingSession",
+  "newParams": "UUID sessionIdentifier",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "PersistenceContextLogging",
+  "method": "encounteredPrunedProxy",
+  "params": "",
+  "const": "SESSION_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionSerializationLogging",
+  "newMethod": "prunedProxyEncountered",
+  "newParams": "",
+  "note": "`persistenceContext` unnumbered"
+ },
+ {
+  "iface": "PersistenceContextLogging",
+  "method": "serializingPersistenceContext",
+  "params": "",
+  "const": "SESSION_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionSerializationLogging",
+  "newMethod": "serializingPersistenceContext",
+  "newParams": "",
+  "note": "`persistenceContext` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "serializingSession",
+  "params": "UUID sessionIdentifier",
+  "const": "SESSION_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionSerializationLogging",
+  "newMethod": "serializingSession",
+  "newParams": "UUID sessionIdentifier",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "PersistenceContextLogging",
+  "method": "startingDeserializationOfEntries",
+  "params": "int count, String keysName",
+  "const": "SESSION_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionSerializationLogging",
+  "newMethod": "deserializingPersistenceContextEntries",
+  "newParams": "int count, String keysName",
+  "note": "`persistenceContext` unnumbered"
+ },
+ {
+  "iface": "PersistenceContextLogging",
+  "method": "startingSerializationOfEntries",
+  "params": "int count, String keysName",
+  "const": "SESSION_SERIALIZATION_LOGGER",
+  "type": "org.hibernate.internal.SessionSerializationLogging",
+  "newMethod": "serializingPersistenceContextEntries",
+  "newParams": "int count, String keysName",
+  "note": "`persistenceContext` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "exceptionInBeforeTransactionCompletionInterceptor",
+  "params": "@Cause Throwable e",
+  "const": "SESSION_TRANSACTION_LOGGER",
+  "type": "org.hibernate.internal.SessionTransactionLogging",
+  "newMethod": "interceptorBeforeTransactionCompletionFailed",
+  "newParams": "@Cause Throwable e",
+  "note": "`session` HHH90010106"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "exceptionInAfterTransactionCompletionInterceptor",
+  "params": "@Cause Throwable e",
+  "const": "SESSION_TRANSACTION_LOGGER",
+  "type": "org.hibernate.internal.SessionTransactionLogging",
+  "newMethod": "interceptorAfterTransactionCompletionFailed",
+  "newParams": "@Cause Throwable e",
+  "note": "`session` HHH90010107"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "afterTransactionCompletion",
+  "params": "boolean successful, boolean delayed",
+  "const": "SESSION_TRANSACTION_LOGGER",
+  "type": "org.hibernate.internal.SessionTransactionLogging",
+  "newMethod": "afterTransactionCompletion",
+  "newParams": "boolean successful, boolean delayed",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "beforeTransactionCompletion",
+  "params": "",
+  "const": "SESSION_TRANSACTION_LOGGER",
+  "type": "org.hibernate.internal.SessionTransactionLogging",
+  "newMethod": "beforeTransactionCompletion",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "ignoringPersistentInstance",
+  "params": "String infoString",
+  "const": "LIFECYCLE_LOGGER",
+  "type": "org.hibernate.event.internal.LifecycleLogging",
+  "newMethod": "ignoringPersistentInstance",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060023"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "generatedId",
+  "params": "String loggableString, String name",
+  "const": "LIFECYCLE_LOGGER",
+  "type": "org.hibernate.event.internal.LifecycleLogging",
+  "newMethod": "entityIdentifierGenerated",
+  "newParams": "String loggableString, String name",
+  "note": "`event` HHH90060076"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "persisting",
+  "params": "String infoString",
+  "const": "LIFECYCLE_LOGGER",
+  "type": "org.hibernate.event.internal.LifecycleLogging",
+  "newMethod": "persistingEntity",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060058"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "idUnsavedValue",
+  "params": "Object value",
+  "const": "LIFECYCLE_LOGGER",
+  "type": "org.hibernate.event.internal.LifecycleLogging",
+  "newMethod": "idUnsavedValue",
+  "newParams": "Object value",
+  "note": "`core` HHH006592; reports the transient-or-detached decision, declared on `id` in earlier drafts"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "idUnsavedValueStrategy",
+  "params": "String strategy",
+  "const": "LIFECYCLE_LOGGER",
+  "type": "org.hibernate.event.internal.LifecycleLogging",
+  "newMethod": "idUnsavedValueStrategy",
+  "newParams": "String strategy",
+  "note": "`core` HHH006591; reports the transient-or-detached decision, declared on `id` in earlier drafts"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "versionUnsavedValue",
+  "params": "Object value",
+  "const": "LIFECYCLE_LOGGER",
+  "type": "org.hibernate.event.internal.LifecycleLogging",
+  "newMethod": "versionUnsavedValue",
+  "newParams": "Object value",
+  "note": "`core` HHH006594; reports the transient-or-detached decision, declared on `versioning` in earlier drafts"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "versionUnsavedValueStrategy",
+  "params": "String strategy",
+  "const": "LIFECYCLE_LOGGER",
+  "type": "org.hibernate.event.internal.LifecycleLogging",
+  "newMethod": "versionUnsavedValueStrategy",
+  "newParams": "String strategy",
+  "note": "`core` HHH006593; reports the transient-or-detached decision, declared on `versioning` in earlier drafts"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "persistingTransientInstance",
+  "params": "",
+  "const": "PERSIST_LOGGER",
+  "type": "org.hibernate.event.internal.PersistLogging",
+  "newMethod": "persistingTransientInstance",
+  "newParams": "",
+  "note": "`event` HHH90060040"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "ignoringUninitializedProxy",
+  "params": "",
+  "const": "MERGE_LOGGER",
+  "type": "org.hibernate.event.internal.MergeLogging",
+  "newMethod": "ignoringUninitializedProxy",
+  "newParams": "",
+  "note": "`event` HHH90060019"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "ignoringUninitializedEnhancedProxy",
+  "params": "",
+  "const": "MERGE_LOGGER",
+  "type": "org.hibernate.event.internal.MergeLogging",
+  "newMethod": "ignoringUninitializedEnhancedProxy",
+  "newParams": "",
+  "note": "`event` HHH90060020"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "alreadyInMergeProcess",
+  "params": "",
+  "const": "MERGE_LOGGER",
+  "type": "org.hibernate.event.internal.MergeLogging",
+  "newMethod": "entityAlreadyBeingMerged",
+  "newParams": "",
+  "note": "`event` HHH90060021"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "alreadyInMergeContext",
+  "params": "",
+  "const": "MERGE_LOGGER",
+  "type": "org.hibernate.event.internal.MergeLogging",
+  "newMethod": "entityAlreadyInMergeContext",
+  "newParams": "",
+  "note": "`event` HHH90060022"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "mergingTransientInstance",
+  "params": "String infoString",
+  "const": "MERGE_LOGGER",
+  "type": "org.hibernate.event.internal.MergeLogging",
+  "newMethod": "mergingTransientInstance",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060024"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "mergingDetachedInstance",
+  "params": "String infoString",
+  "const": "MERGE_LOGGER",
+  "type": "org.hibernate.event.internal.MergeLogging",
+  "newMethod": "mergingDetachedInstance",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060025"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "detachedInstanceNotFoundInDatabase",
+  "params": "",
+  "const": "MERGE_LOGGER",
+  "type": "org.hibernate.event.internal.MergeLogging",
+  "newMethod": "mergeTargetNotFound",
+  "newParams": "",
+  "note": "`event` HHH90060026"
+ },
+ {
+  "iface": "EntityCopyLogging",
+  "method": "configuredEntityCopyObserverStrategy",
+  "params": "String strategyName",
+  "const": "ENTITY_COPY_LOGGER",
+  "type": "org.hibernate.event.internal.EntityCopyLogging",
+  "newMethod": "entityCopyObserverStrategyConfigured",
+  "newParams": "String strategyName",
+  "note": "`event.copy` HHH90080100"
+ },
+ {
+  "iface": "EntityCopyLogging",
+  "method": "configuredEntityCopyObserverCustomImplementation",
+  "params": "String typeName",
+  "const": "ENTITY_COPY_LOGGER",
+  "type": "org.hibernate.event.internal.EntityCopyLogging",
+  "newMethod": "customEntityCopyObserverConfigured",
+  "newParams": "String typeName",
+  "note": "`event.copy` HHH90080101"
+ },
+ {
+  "iface": "EntityCopyLogging",
+  "method": "duplicateRepresentationBeingMerged",
+  "params": "String infoString",
+  "const": "ENTITY_COPY_LOGGER",
+  "type": "org.hibernate.event.internal.EntityCopyLogging",
+  "newMethod": "multipleEntityRepresentationsDetected",
+  "newParams": "String infoString",
+  "note": "`event.copy` HHH90080001"
+ },
+ {
+  "iface": "EntityCopyLogging",
+  "method": "mergeSummaryMultipleRepresentations",
+  "params": "String entityName, int count",
+  "const": "ENTITY_COPY_LOGGER",
+  "type": "org.hibernate.event.internal.EntityCopyLogging",
+  "newMethod": "entityCopyMergeSummary",
+  "newParams": "String entityName, int count",
+  "note": "`event.copy` HHH90080002"
+ },
+ {
+  "iface": "EntityCopyLogging",
+  "method": "noEntityCopiesMerged",
+  "params": "",
+  "const": "ENTITY_COPY_LOGGER",
+  "type": "org.hibernate.event.internal.EntityCopyLogging",
+  "newMethod": "noEntityCopiesMerged",
+  "newParams": "",
+  "note": "`event.copy` HHH90080003"
+ },
+ {
+  "iface": "EntityCopyLogging",
+  "method": "mergeDetails",
+  "params": "int numberOfRepresentations, String entityInfo, String mergedEntitiesList, String managedEntityString",
+  "const": "ENTITY_COPY_LOGGER",
+  "type": "org.hibernate.event.internal.EntityCopyLogging",
+  "newMethod": "entityCopyMergeDetails",
+  "newParams": "int numberOfRepresentations, String entityInfo, String mergedEntitiesList, String managedEntityString",
+  "note": "`event.copy` HHH90080010"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "alreadyRefreshed",
+  "params": "",
+  "const": "REFRESH_LOGGER",
+  "type": "org.hibernate.event.internal.RefreshLogging",
+  "newMethod": "entityAlreadyInRefreshContext",
+  "newParams": "",
+  "note": "`event` HHH90060042"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "refreshing",
+  "params": "String infoString",
+  "const": "REFRESH_LOGGER",
+  "type": "org.hibernate.event.internal.RefreshLogging",
+  "newMethod": "refreshingManagedEntity",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060044"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "refreshingTransient",
+  "params": "String infoString",
+  "const": "REFRESH_LOGGER",
+  "type": "org.hibernate.event.internal.RefreshLogging",
+  "newMethod": "refreshingEntityInStatelessSession",
+  "newParams": "String entityInfo",
+  "note": "`event`, `session` HHH90060043 and unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "refreshingTransient",
+  "params": "String entityInfo",
+  "const": "REFRESH_LOGGER",
+  "type": "org.hibernate.event.internal.RefreshLogging",
+  "newMethod": "refreshingEntityInStatelessSession",
+  "newParams": "String entityInfo",
+  "note": "`event`, `session` HHH90060043 and unnumbered"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "evicting",
+  "params": "String infoString",
+  "const": "EVICT_LOGGER",
+  "type": "org.hibernate.event.internal.EvictLogging",
+  "newMethod": "evictingEntity",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060048"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "evictingCollection",
+  "params": "String collectionInfo",
+  "const": "EVICT_LOGGER",
+  "type": "org.hibernate.event.internal.EvictLogging",
+  "newMethod": "evictingCollection",
+  "newParams": "String collectionInfo",
+  "note": "`event` HHH90060049"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "deletedEntityNotAssociatedWithSession",
+  "params": "",
+  "const": "REMOVE_LOGGER",
+  "type": "org.hibernate.event.internal.RemoveLogging",
+  "newMethod": "removalTargetNotAssociatedWithSession",
+  "newParams": "",
+  "note": "`event` HHH90060045"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "handlingTransientEntity",
+  "params": "",
+  "const": "REMOVE_LOGGER",
+  "type": "org.hibernate.event.internal.RemoveLogging",
+  "newMethod": "processingTransientEntityRemoval",
+  "newParams": "",
+  "note": "`event` HHH90060002"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "alreadyHandledTransient",
+  "params": "",
+  "const": "REMOVE_LOGGER",
+  "type": "org.hibernate.event.internal.RemoveLogging",
+  "newMethod": "transientEntityAlreadyProcessed",
+  "newParams": "",
+  "note": "`event` HHH90060046"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "flushAndEvictOnRemove",
+  "params": "String entityName",
+  "const": "REMOVE_LOGGER",
+  "type": "org.hibernate.event.internal.RemoveLogging",
+  "newMethod": "flushingBeforeDetachedEntityRemoval",
+  "newParams": "String entityName",
+  "note": "`event` HHH90060001"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "deletingPersistentInstance",
+  "params": "",
+  "const": "REMOVE_LOGGER",
+  "type": "org.hibernate.event.internal.RemoveLogging",
+  "newMethod": "processingPersistentEntityRemoval",
+  "newParams": "",
+  "note": "`event` HHH90060009"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "alreadyDeleted",
+  "params": "",
+  "const": "REMOVE_LOGGER",
+  "type": "org.hibernate.event.internal.RemoveLogging",
+  "newMethod": "entityAlreadyDeletedOrScheduledForDeletion",
+  "newParams": "",
+  "note": "`event` HHH90060010"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "deleting",
+  "params": "String infoString",
+  "const": "REMOVE_LOGGER",
+  "type": "org.hibernate.event.internal.RemoveLogging",
+  "newMethod": "deletingEntity",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060047"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "removeOrphanBeforeUpdates",
+  "params": "String timing, String entityInfo",
+  "const": "REMOVE_LOGGER",
+  "type": "org.hibernate.event.internal.RemoveLogging",
+  "newMethod": "orphanRemovalBeforeUpdates",
+  "newParams": "String timing, String entityInfo",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "checkingListenerMatch",
+  "params": "Object listener, Object existingListener",
+  "const": "EVENT_LISTENER_REGISTRY_LOGGER",
+  "type": "org.hibernate.event.service.internal.EventListenerRegistryLogging",
+  "newMethod": "checkingListenerMatch",
+  "newParams": "Object listener, Object existingListener",
+  "note": "`event` HHH90060077"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "listenerMatchFound",
+  "params": "Object listener, Object existingListener",
+  "const": "EVENT_LISTENER_REGISTRY_LOGGER",
+  "type": "org.hibernate.event.service.internal.EventListenerRegistryLogging",
+  "newMethod": "listenerMatchFound",
+  "newParams": "Object listener, Object existingListener",
+  "note": "`event` HHH90060078"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "skippingListenerRegistration",
+  "params": "DuplicationStrategy.Action action, Object listener",
+  "const": "EVENT_LISTENER_REGISTRY_LOGGER",
+  "type": "org.hibernate.event.service.internal.EventListenerRegistryLogging",
+  "newMethod": "skippingListenerRegistration",
+  "newParams": "DuplicationStrategy.Action action, Object listener",
+  "note": "`event` HHH90060079"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "replacingListenerRegistration",
+  "params": "DuplicationStrategy.Action action, Object existingListener, Object listener",
+  "const": "EVENT_LISTENER_REGISTRY_LOGGER",
+  "type": "org.hibernate.event.service.internal.EventListenerRegistryLogging",
+  "newMethod": "replacingListenerRegistration",
+  "newParams": "DuplicationStrategy.Action action, Object existingListener, Object listener",
+  "note": "`event` HHH90060080"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "listenerDoesNotImplementExtendedContract",
+  "params": "String listenerClassName, String eventName, String contractName",
+  "const": "EVENT_LISTENER_REGISTRY_LOGGER",
+  "type": "org.hibernate.event.service.internal.EventListenerRegistryLogging",
+  "newMethod": "listenerMissingPostCommitContract",
+  "newParams": "String listenerClassName, String eventName, String contractName",
+  "note": "`event` HHH90060081"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "processingCascade",
+  "params": "CascadingAction<?> action, String entityName",
+  "const": "CASCADE_LOGGER",
+  "type": "org.hibernate.cascade.internal.CascadeLogging",
+  "newMethod": "processingEntityCascade",
+  "newParams": "CascadingAction<?> action, String entityName",
+  "note": "`core` HHH006008"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "cascading",
+  "params": "CascadingAction<?> delete, String childEntityName",
+  "const": "CASCADE_LOGGER",
+  "type": "org.hibernate.cascade.internal.CascadeLogging",
+  "newMethod": "cascadingToChildEntity",
+  "newParams": "CascadingAction<?> delete, String childEntityName",
+  "note": "`core` HHH006005"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "deletingOrphan",
+  "params": "String info",
+  "const": "CASCADE_LOGGER",
+  "type": "org.hibernate.cascade.internal.CascadeLogging",
+  "newMethod": "deletingToOneOrphan",
+  "newParams": "String info",
+  "note": "`core` HHH006012"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "cascadingCollection",
+  "params": "CascadingAction<?> delete, String collectionRole",
+  "const": "CASCADE_LOGGER",
+  "type": "org.hibernate.cascade.internal.CascadeLogging",
+  "newMethod": "cascadingToCollection",
+  "newParams": "CascadingAction<?> delete, String collectionRole",
+  "note": "`core` HHH006006"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "doneCascadingCollection",
+  "params": "CascadingAction<?> delete, String collectionRole",
+  "const": "CASCADE_LOGGER",
+  "type": "org.hibernate.cascade.internal.CascadeLogging",
+  "newMethod": "collectionCascadeCompleted",
+  "newParams": "CascadingAction<?> delete, String collectionRole",
+  "note": "`core` HHH006007"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "deletingOrphans",
+  "params": "String role",
+  "const": "CASCADE_LOGGER",
+  "type": "org.hibernate.cascade.internal.CascadeLogging",
+  "newMethod": "deletingCollectionOrphans",
+  "newParams": "String role",
+  "note": "`core` HHH006013"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "deletingOrphanOfType",
+  "params": "String entityName",
+  "const": "CASCADE_LOGGER",
+  "type": "org.hibernate.cascade.internal.CascadeLogging",
+  "newMethod": "deletingCollectionOrphan",
+  "newParams": "String entityName",
+  "note": "`core` HHH006011"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "doneDeletingOrphans",
+  "params": "String role",
+  "const": "CASCADE_LOGGER",
+  "type": "org.hibernate.cascade.internal.CascadeLogging",
+  "newMethod": "collectionOrphanDeletionCompleted",
+  "newParams": "String role",
+  "note": "`core` HHH006014"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "doneProcessingCascade",
+  "params": "CascadingAction<?> action, String entityName",
+  "const": "CASCADE_LOGGER",
+  "type": "org.hibernate.cascade.internal.CascadeLogging",
+  "newMethod": "entityCascadeCompleted",
+  "newParams": "CascadingAction<?> action, String entityName",
+  "note": "`core` HHH006009"
+ },
+ {
+  "iface": "CollectionLogger",
+  "method": "queuedOperationWhenAttachToSession",
+  "params": "String collectionInfoString",
+  "const": "QUEUED_OPERATION_LOGGER",
+  "type": "org.hibernate.collection.internal.QueuedOperationLogging",
+  "newMethod": "queuedOperationOnSessionAttachment",
+  "newParams": "String collectionInfoString",
+  "note": "`collection` HHH90030004"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "ignoreQueuedOperationsOnMerge",
+  "params": "String collectionInfoString",
+  "const": "QUEUED_OPERATION_LOGGER",
+  "type": "org.hibernate.collection.internal.QueuedOperationLogging",
+  "newMethod": "ignoringQueuedOperationsOnMerge",
+  "newParams": "String collectionInfoString",
+  "note": "`core` HHH000494"
+ },
+ {
+  "iface": "CollectionLogger",
+  "method": "queuedOperationWhenDetachFromSession",
+  "params": "String collectionInfoString",
+  "const": "QUEUED_OPERATION_LOGGER",
+  "type": "org.hibernate.collection.internal.QueuedOperationLogging",
+  "newMethod": "queuedOperationOnSessionDetachment",
+  "newParams": "String collectionInfoString",
+  "note": "`collection` HHH90030005"
+ },
+ {
+  "iface": "CollectionLogger",
+  "method": "queuedOperationWhenDetachFromSessionOnRollback",
+  "params": "String collectionInfoString",
+  "const": "QUEUED_OPERATION_LOGGER",
+  "type": "org.hibernate.collection.internal.QueuedOperationLogging",
+  "newMethod": "queuedOperationOnSessionDetachmentAfterRollback",
+  "newParams": "String collectionInfoString",
+  "note": "`collection` HHH90030006"
+ },
+ {
+  "iface": "CollectionLogger",
+  "method": "logUnexpectedSessionInCollectionNotConnected",
+  "params": "String msg",
+  "const": "COLLECTION_SESSION_LOGGER",
+  "type": "org.hibernate.collection.internal.CollectionSessionLogging",
+  "newMethod": "unexpectedDisconnectedSessionInCollection",
+  "newParams": "String msg",
+  "note": "`collection` HHH90030008"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "collectionDereferencedWhileTransient",
+  "params": "String infoString",
+  "const": "COLLECTION_SESSION_LOGGER",
+  "type": "org.hibernate.collection.internal.CollectionSessionLogging",
+  "newMethod": "schedulingCollectionRemovalOnReattachment",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060066"
+ },
+ {
+  "iface": "CollectionLogger",
+  "method": "enabledFiltersWhenDetachFromSession",
+  "params": "String collectionInfoString",
+  "const": "COLLECTION_SESSION_LOGGER",
+  "type": "org.hibernate.collection.internal.CollectionSessionLogging",
+  "newMethod": "enabledFiltersOnSessionDetachment",
+  "newParams": "String collectionInfoString",
+  "note": "`collection` HHH90030002"
+ },
+ {
+  "iface": "CollectionLogger",
+  "method": "logCannotUnsetUnexpectedSessionInCollection",
+  "params": "String msg",
+  "const": "COLLECTION_SESSION_LOGGER",
+  "type": "org.hibernate.collection.internal.CollectionSessionLogging",
+  "newMethod": "cannotUnsetUnexpectedSessionInCollection",
+  "newParams": "String msg",
+  "note": "`collection` HHH90030007"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "createdCollectionWrapper",
+  "params": "String s",
+  "const": "COLLECTION_WRAPPER_LOGGER",
+  "type": "org.hibernate.collection.internal.CollectionWrapperLogging",
+  "newMethod": "collectionWrapperCreated",
+  "newParams": "String s",
+  "note": "`core` HHH006049"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "wrappedCollectionInRole",
+  "params": "String role",
+  "const": "COLLECTION_WRAPPER_LOGGER",
+  "type": "org.hibernate.collection.internal.CollectionWrapperLogging",
+  "newMethod": "collectionWrappedForRole",
+  "newParams": "String role",
+  "note": "`event` HHH90060067"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "resetStoredSnapshot",
+  "params": "Serializable storedSnapshot, CollectionEntry collectionEntry",
+  "const": "COLLECTION_WRAPPER_LOGGER",
+  "type": "org.hibernate.collection.internal.CollectionWrapperLogging",
+  "newMethod": "collectionSnapshotResetRequested",
+  "newParams": "Serializable storedSnapshot, CollectionEntry collectionEntry",
+  "note": "`core` HHH006022"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToCreateProxyFactory",
+  "params": "String entityName, @Cause HibernateException e",
+  "const": "PROXY_LOGGER",
+  "type": "org.hibernate.proxy.ProxyLogging",
+  "newMethod": "unableToCreateProxyFactory",
+  "newParams": "String entityName, @Cause HibernateException e",
+  "note": "`core` HHH000305"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "missingProxyableConstructor",
+  "params": "String entityName",
+  "const": "PROXY_LOGGER",
+  "type": "org.hibernate.proxy.ProxyLogging",
+  "newMethod": "missingAccessibleDefaultConstructorForProxy",
+  "newParams": "String entityName",
+  "note": "`core` HHH000306"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "entityProxyFoundInSessionCache",
+  "params": "",
+  "const": "PROXY_LOGGER",
+  "type": "org.hibernate.proxy.ProxyLogging",
+  "newMethod": "entityProxyFoundInSessionCache",
+  "newParams": "",
+  "note": "`event`, `session` HHH90060005 and unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "entityProxyFoundInSessionCache",
+  "params": "",
+  "const": "PROXY_LOGGER",
+  "type": "org.hibernate.proxy.ProxyLogging",
+  "newMethod": "entityProxyFoundInSessionCache",
+  "newParams": "",
+  "note": "`event`, `session` HHH90060005 and unnumbered"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "ignoringNoProxyToHonorLaziness",
+  "params": "",
+  "const": "PROXY_LOGGER",
+  "type": "org.hibernate.proxy.ProxyLogging",
+  "newMethod": "ignoringNoProxyToHonorLaziness",
+  "newParams": "",
+  "note": "`event`, `session` HHH90060007 and unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "ignoringNoProxyToHonorLaziness",
+  "params": "",
+  "const": "PROXY_LOGGER",
+  "type": "org.hibernate.proxy.ProxyLogging",
+  "newMethod": "ignoringNoProxyToHonorLaziness",
+  "newParams": "",
+  "note": "`event`, `session` HHH90060007 and unnumbered"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "creatingNewProxy",
+  "params": "",
+  "const": "PROXY_LOGGER",
+  "type": "org.hibernate.proxy.ProxyLogging",
+  "newMethod": "creatingEntityProxy",
+  "newParams": "",
+  "note": "`event` HHH90060050"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "narrowingProxy",
+  "params": "Class<?> concreteProxyClass",
+  "const": "PROXY_LOGGER",
+  "type": "org.hibernate.proxy.ProxyLogging",
+  "newMethod": "narrowingProxy",
+  "newParams": "Class<?> concreteProxyClass",
+  "note": "`core`, `persistenceContext` HHH000179 and unnumbered"
+ },
+ {
+  "iface": "PersistenceContextLogging",
+  "method": "narrowingProxy",
+  "params": "Class<?> concreteProxyClass",
+  "const": "PROXY_LOGGER",
+  "type": "org.hibernate.proxy.ProxyLogging",
+  "newMethod": "narrowingProxy",
+  "newParams": "Class<?> concreteProxyClass",
+  "note": "`core`, `persistenceContext` HHH000179 and unnumbered"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "attemptToAssociateProxyWithTwoOpenSessions",
+  "params": "String entityName, Object id",
+  "const": "PROXY_LOGGER",
+  "type": "org.hibernate.proxy.ProxyLogging",
+  "newMethod": "rejectingProxyAssociationWithTwoOpenSessions",
+  "newParams": "String entityName, Object id",
+  "note": "`core` HHH000485"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "creatingHibernateProxyToHonorLaziness",
+  "params": "",
+  "const": "PROXY_LOGGER",
+  "type": "org.hibernate.proxy.ProxyLogging",
+  "newMethod": "creatingHibernateProxyToHonorLaziness",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "initializingProxy",
+  "params": "String entityInfo",
+  "const": "PROXY_LOGGER",
+  "type": "org.hibernate.proxy.ProxyLogging",
+  "newMethod": "initializingProxy",
+  "newParams": "String entityInfo",
+  "note": "`session` unnumbered"
+ }
+]

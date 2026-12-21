@@ -36,8 +36,8 @@ import org.hibernate.type.Type;
 import static java.util.Collections.EMPTY_LIST;
 import static java.util.Collections.emptyIterator;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isHibernateProxy;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
+import static org.hibernate.cascade.internal.CascadeLogging.CASCADE_LOGGER;
 
 /**
  * Delegate responsible for, in conjunction with the various
@@ -163,9 +163,9 @@ public final class Cascade {
 			) );
 		}
 		if ( anythingToCascade ) { // performance opt
-			final boolean traceEnabled = CORE_LOGGER.isTraceEnabled();
+			final boolean traceEnabled = CASCADE_LOGGER.isTraceEnabled();
 			if ( traceEnabled ) {
-				CORE_LOGGER.processingCascade( action, persister.getEntityName() );
+				CASCADE_LOGGER.processingEntityCascade( action, persister.getEntityName() );
 			}
 			final var bytecodeEnhancement = persister.getBytecodeEnhancementMetadata();
 			final EntityEntry entry;
@@ -390,7 +390,7 @@ public final class Cascade {
 			}
 
 			if ( traceEnabled ) {
-				CORE_LOGGER.doneProcessingCascade( action, persister.getEntityName() );
+				CASCADE_LOGGER.entityCascadeCompleted( action, persister.getEntityName() );
 			}
 		}
 	}
@@ -647,8 +647,8 @@ public final class Cascade {
 						if ( context.executeEffects() ) {
 							final var persister = valueEntry.getPersister();
 							final String entityName = persister.getEntityName();
-							if ( CORE_LOGGER.isTraceEnabled() ) {
-								CORE_LOGGER.deletingOrphan(
+							if ( CASCADE_LOGGER.isTraceEnabled() ) {
+								CASCADE_LOGGER.deletingToOneOrphan(
 										infoString( entityName, persister.getIdentifier( loadedValue, eventSource ) ) );
 							}
 							if ( isForeignKeyToParent( type ) ) {
@@ -833,7 +833,7 @@ public final class Cascade {
 					type instanceof EntityType entityType
 							? entityType.getAssociatedEntityName()
 							: null;
-			CORE_LOGGER.cascading( action, childEntityName );
+			CASCADE_LOGGER.cascadingToChildEntity( action, childEntityName );
 			try {
 				action.cascade(
 						eventSource,
@@ -882,9 +882,9 @@ public final class Cascade {
 				) );
 			}
 			if ( reallyDoCascade ) {
-				final boolean traceEnabled = CORE_LOGGER.isTraceEnabled();
+				final boolean traceEnabled = CASCADE_LOGGER.isTraceEnabled();
 				if ( traceEnabled ) {
-					CORE_LOGGER.cascadingCollection( action, collectionType.getRole() );
+					CASCADE_LOGGER.cascadingToCollection( action, collectionType.getRole() );
 				}
 				final var iterator = action.getCascadableChildrenIterator( eventSource, collectionType, child );
 				if ( context.traceEnabled() ) {
@@ -918,7 +918,7 @@ public final class Cascade {
 				);
 				}
 				if ( traceEnabled ) {
-					CORE_LOGGER.doneCascadingCollection( action, collectionType.getRole() );
+					CASCADE_LOGGER.collectionCascadeCompleted( action, collectionType.getRole() );
 				}
 			}
 		}
@@ -959,9 +959,9 @@ public final class Cascade {
 		}
 
 		if ( deleteOrphans ) {
-			final boolean traceEnabled = context.executeEffects() && CORE_LOGGER.isTraceEnabled();
+			final boolean traceEnabled = context.executeEffects() && CASCADE_LOGGER.isTraceEnabled();
 			if ( traceEnabled ) {
-				CORE_LOGGER.deletingOrphans( collectionType.getRole() );
+				CASCADE_LOGGER.deletingCollectionOrphans( collectionType.getRole() );
 			}
 			// we can do the cast since orphan-delete does not apply to:
 			// 1. newly instantiated collections
@@ -969,7 +969,7 @@ public final class Cascade {
 			final String elementEntityName = collectionType.getAssociatedEntityName( eventSource.getFactory() );
 			deleteOrphans( context, elementEntityName, persistentCollection );
 			if ( traceEnabled ) {
-				CORE_LOGGER.doneDeletingOrphans( collectionType.getRole() );
+				CASCADE_LOGGER.collectionOrphanDeletionCompleted( collectionType.getRole() );
 			}
 		}
 	}
@@ -1006,7 +1006,7 @@ public final class Cascade {
 		//TODO: suck this logic into the collection!
 		for ( Object orphan : getOrphans( context.session(), entityName, collection ) ) {
 			if ( orphan != null && context.executeEffects() ) {
-				CORE_LOGGER.deletingOrphanOfType( entityName );
+				CASCADE_LOGGER.deletingCollectionOrphan( entityName );
 				context.session().delete( entityName, orphan, false, DeleteContext.create() );
 			}
 		}

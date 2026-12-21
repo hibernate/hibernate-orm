@@ -6,6 +6,7 @@ Usage, from the repository root:
 
 Only typed calls are rewritten. Plain calls and enabled checks on a former constant
 are left for manual routing; the compiler finds them once the former interface is gone.
+A former interface only partly consumed by its group may live on as Legacy<Interface>.
 """
 import json
 import os
@@ -33,13 +34,13 @@ def main():
 		original = text
 		needed = set()
 		for (iface, method), targets in by_method.items():
-			if (iface, method) in ambiguous or path.endswith('/' + iface + '.java'):
+			if (iface, method) in ambiguous or path.endswith('/' + iface + '.java') or path.endswith('/Legacy' + iface + '.java'):
 				continue
 			target = targets[0]
 			for const in consts.get(iface, []):
 				if const not in text:
 					continue
-				pattern = re.compile(r'(?<![\w.])(?:%s\s*\.\s*)?%s(\s*\.\s*)%s(\s*\()' % (iface, const, re.escape(method)))
+				pattern = re.compile(r'(?<![\w.])(?:(?:Legacy)?%s\s*\.\s*)?%s(\s*\.\s*)%s(\s*\()' % (iface, const, re.escape(method)))
 				text, count = pattern.subn(lambda m: target['const'] + m.group(1) + target['newMethod'] + m.group(2), text)
 				if count:
 					total += count
@@ -50,9 +51,9 @@ def main():
 		package = re.search(r'^package ([\w.]+);', text, re.M).group(1)
 		for new_type, new_const, iface, old_const in sorted(needed):
 			new_import = 'import static %s.%s;' % (new_type, new_const)
-			old_import = re.compile(r'^import static [\w.]+\.%s\.%s;\n' % (iface, old_const), re.M)
+			old_import = re.compile(r'^import static [\w.]+\.(?:Legacy)?%s\.%s;\n' % (iface, old_const), re.M)
 			body = re.sub(r'^import .*$', '', text, flags=re.M)
-			old_used = re.search(r'(?<![\w.])(?:%s\s*\.\s*)?%s\b' % (iface, old_const), body) if old_const != new_const else None
+			old_used = re.search(r'(?<![\w.])(?:(?:Legacy)?%s\s*\.\s*)?%s\b' % (iface, old_const), body) if old_const != new_const else None
 			if not old_used:
 				text = old_import.sub('', text)
 			if new_import in text:

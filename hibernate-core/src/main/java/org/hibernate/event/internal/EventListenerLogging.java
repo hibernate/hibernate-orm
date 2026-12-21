@@ -1,6 +1,5 @@
 package org.hibernate.event.internal;
 
-import org.hibernate.event.service.spi.DuplicationStrategy;
 import org.hibernate.internal.log.SubSystemLogging;
 
 import org.jboss.logging.BasicLogger;
@@ -15,7 +14,6 @@ import java.util.Locale;
 
 import static org.jboss.logging.Logger.Level.DEBUG;
 import static org.jboss.logging.Logger.Level.TRACE;
-import static org.jboss.logging.Logger.Level.WARN;
 
 /**
  * Subsystem logging related to event listeners
@@ -36,18 +34,6 @@ public interface EventListenerLogging extends BasicLogger {
 	@LogMessage(level = TRACE)
 	@Message(id = 90060008, value = "Loading entity %s")
 	void loadingEntity(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060005, value = "Entity proxy found in session cache")
-	void entityProxyFoundInSessionCache(); // dupe of SessionLogging
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 90060007, value = "Ignoring NO_PROXY to honor laziness")
-	void ignoringNoProxyToHonorLaziness(); // dupe of SessionLogging
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060050, value = "Creating new proxy for entity")
-	void creatingNewProxy();
 
 	@LogMessage(level = TRACE)
 	@Message(id = 90060051, value = "Searching caches for entity %s")
@@ -141,38 +127,6 @@ public interface EventListenerLogging extends BasicLogger {
 
 	// Merge
 
-	@LogMessage(level = TRACE)
-	@Message(id = 90060019, value = "Ignoring uninitialized proxy in merge")
-	void ignoringUninitializedProxy();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060020, value = "Ignoring uninitialized enhanced proxy in merge")
-	void ignoringUninitializedEnhancedProxy();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060021, value = "Already in merge process")
-	void alreadyInMergeProcess();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060022, value = "Already in merge context; adding to merge process")
-	void alreadyInMergeContext();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060023, value = "Ignoring persistent instance %s")
-	void ignoringPersistentInstance(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060024, value = "Merging transient instance %s")
-	void mergingTransientInstance(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060025, value = "Merging detached instance %s")
-	void mergingDetachedInstance(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060026, value = "Detached instance not found in database")
-	void detachedInstanceNotFoundInDatabase();
-
 	// Initialize collection
 
 	@LogMessage(level = TRACE)
@@ -197,75 +151,15 @@ public interface EventListenerLogging extends BasicLogger {
 
 	// Persist
 
-	@LogMessage(level = TRACE)
-	@Message(id = 90060058, value = "Persisting %s")
-	void persisting(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060040, value = "Persisting transient instance")
-	void persistingTransientInstance();
-
 //	@LogMessage(level = TRACE)
 //	@Message(id = 90060041, value = "Unscheduling entity deletion %s")
 //	void unschedulingEntityDeletion(String infoString);
 
-	@LogMessage(level = TRACE)
-	@Message(id = 90060076, value ="Generated identifier [%s] using generator '%s'")
-	void generatedId(String loggableString, String name);
-
 	// Refresh
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060044, value = "Refreshing %s")
-	void refreshing(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060043, value = "Refreshing transient %s")
-	void refreshingTransient(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060042, value = "Already refreshed")
-	void alreadyRefreshed();
 
 	// Delete
 
-	@LogMessage(level = TRACE)
-	@Message(id = 90060047, value = "Deleting %s")
-	void deleting(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060045, value = "Deleted entity was not associated with current session")
-	void deletedEntityNotAssociatedWithSession();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060046, value = "Already handled transient entity; skipping")
-	void alreadyHandledTransient();
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 90060001, value = "Flushing and evicting managed instance of type [%s] before removing detached instance with same id")
-	void flushAndEvictOnRemove(String entityName);
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 90060002, value = "Handling transient entity in delete processing")
-	void handlingTransientEntity();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060009, value = "Deleting a persistent instance")
-	void deletingPersistentInstance();
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060010, value = "Persistent instance was already deleted or scheduled for deletion")
-	void alreadyDeleted();
-
 	// Evict
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060048, value = "Evicting %s")
-	void evicting(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060049, value = "Evicting collection %s")
-	void evictingCollection(String collectionInfo);
 
 	// Lock
 
@@ -293,31 +187,4 @@ public interface EventListenerLogging extends BasicLogger {
 
 	// Reattach / wrap
 
-	@LogMessage(level = TRACE)
-	@Message(id = 90060066, value = "Collection dereferenced while transient %s")
-	void collectionDereferencedWhileTransient(String infoString);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060067, value = "Wrapped collection in role: %s")
-	void wrappedCollectionInRole(String role);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060077, value = "Checking incoming listener [`%s`] for match against existing listener [`%s`]")
-	void checkingListenerMatch(Object listener, Object existingListener);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060078, value = "Found listener match between `%s` and `%s`")
-	void listenerMatchFound(Object listener, Object existingListener);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060079, value = "Skipping listener registration (%s) : `%s`")
-	void skippingListenerRegistration(DuplicationStrategy.Action action, Object listener);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 90060080, value = "Replacing listener registration (%s) : `%s` -> `%s`")
-	void replacingListenerRegistration(DuplicationStrategy.Action action, Object existingListener, Object listener);
-
-	@LogMessage(level = WARN)
-	@Message(id = 90060081, value = "Encountered event listener [%s] for post-commit event [%s] which did not implement the corresponding extended listener contract [%s]")
-	void listenerDoesNotImplementExtendedContract(String listenerClassName, String eventName, String contractName);
 }

@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Test for HHH-20863: BeforeCompletionCallbacks are not cleared on rollback.
  * When a transaction is rolled back after a flush that registered BeforeCompletionCallbacks,
- * the callbacks remain in the ActionQueue. This causes a HHH90010101 warning when the
+ * the callbacks remain in the ActionQueue. This causes a ORM500003 warning when the
  * session is closed.
  *
  * @author Andrea Boriero
@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DomainModel(annotatedClasses = {BeforeCompletionCallbackRollbackTest.Product.class})
 @SessionFactory
 @MessageKeyInspection(
-		messageKey = "HHH90010101",
+		messageKey = "ORM500003",
 		logger = @Logger(loggerName = "org.hibernate.orm.session")
 )
 @JiraKey("HHH-20863")
@@ -57,10 +57,10 @@ public class BeforeCompletionCallbackRollbackTest {
 			} )
 		);
 
-		// The HHH90010101 warning should NOT be logged because the callbacks should be cleared
+		// The ORM500003 warning should NOT be logged because the callbacks should be cleared
 		assertFalse(
 				watcher.wasTriggered(),
-				"HHH90010101 warning should not be logged after rollback: " + watcher.getTriggeredMessages()
+				"ORM500003 warning should not be logged after rollback: " + watcher.getTriggeredMessages()
 		);
 	}
 
@@ -80,10 +80,10 @@ public class BeforeCompletionCallbackRollbackTest {
 		// The callback should NOT have been invoked since we rolled back
 		assertFalse( beforeCompletionCallbackInvoked.get(), "Callback should not be invoked on rollback" );
 
-		// The HHH90010101 warning should NOT be logged because the callbacks should be cleared
+		// The ORM500003 warning should NOT be logged because the callbacks should be cleared
 		assertFalse(
 				watcher.wasTriggered(),
-				"HHH90010101 warning should not be logged after explicit rollback: " + watcher.getTriggeredMessages()
+				"ORM500003 warning should not be logged after explicit rollback: " + watcher.getTriggeredMessages()
 		);
 
 		// Verify the transaction was indeed rolled back

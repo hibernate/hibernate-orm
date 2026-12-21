@@ -10,8 +10,8 @@ import org.hibernate.event.spi.EntityCopyObserverFactory;
 import org.hibernate.event.spi.EventSource;
 import org.hibernate.internal.util.collections.IdentitySet;
 
-import static org.hibernate.event.internal.EntityCopyLogging.EVENT_COPY_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
+import static org.hibernate.event.internal.EntityCopyLogging.ENTITY_COPY_LOGGER;
 import jakarta.annotation.Nonnull;
 
 /**
@@ -48,8 +48,8 @@ public final class EntityCopyAllowedLoggedObserver implements EntityCopyObserver
 			@Nonnull Object mergeEntity2,
 			@Nonnull EventSource session) {
 		final String entityName = session.getEntityName( managedEntity );
-		if ( EVENT_COPY_LOGGER.isTraceEnabled() ) {
-			EVENT_COPY_LOGGER.duplicateRepresentationBeingMerged(
+		if ( ENTITY_COPY_LOGGER.isTraceEnabled() ) {
+			ENTITY_COPY_LOGGER.multipleEntityRepresentationsDetected(
 					infoString( entityName, session.getIdentifier( managedEntity ) )
 			);
 		}
@@ -106,18 +106,18 @@ public final class EntityCopyAllowedLoggedObserver implements EntityCopyObserver
 		// Log the summary.
 		if ( countsByEntityName != null ) {
 			for ( var entry : countsByEntityName.entrySet() ) {
-				EVENT_COPY_LOGGER.mergeSummaryMultipleRepresentations(
+				ENTITY_COPY_LOGGER.entityCopyMergeSummary(
 						entry.getKey(), entry.getValue() );
 			}
 		}
 		else {
-			EVENT_COPY_LOGGER.noEntityCopiesMerged();
+			ENTITY_COPY_LOGGER.noEntityCopiesMerged();
 		}
 
 		if ( managedToMergeEntitiesXref != null ) {
 			for ( var entry : managedToMergeEntitiesXref.entrySet() ) {
 				final Object managedEntity = entry.getKey();
-				EVENT_COPY_LOGGER.mergeDetails(
+				ENTITY_COPY_LOGGER.entityCopyMergeDetails(
 						entry.getValue().size(),
 						infoString( session.getEntityName( managedEntity ),
 								session.getIdentifier( managedEntity ) ),

@@ -28,10 +28,10 @@ import static org.hibernate.engine.internal.ManagedTypeHelper.processIfManagedEn
 import static org.hibernate.engine.internal.ManagedTypeHelper.processIfSelfDirtinessTracker;
 import static org.hibernate.engine.internal.Versioning.getVersion;
 import static org.hibernate.engine.internal.Versioning.seedVersion;
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.generator.EventType.INSERT;
 import static org.hibernate.id.IdentifierGeneratorHelper.SHORT_CIRCUIT_INDICATOR;
 import static org.hibernate.pretty.MessageHelper.infoString;
+import static org.hibernate.event.internal.LifecycleLogging.LIFECYCLE_LOGGER;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -161,9 +161,9 @@ public abstract class AbstractSaveEventListener<C> {
 			throw new IdentifierGenerationException( "Null id generated for entity '" + persister.getEntityName() + "'" );
 		}
 		else {
-			if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
+			if ( LIFECYCLE_LOGGER.isTraceEnabled() ) {
 				// TODO: define toString()s for generators
-				EVENT_LISTENER_LOGGER.generatedId(
+				LIFECYCLE_LOGGER.entityIdentifierGenerated(
 						persister.getIdentifierType().toLoggableString( id, source.getFactory() ),
 						generator.getClass().getName()
 				);
@@ -215,8 +215,8 @@ public abstract class AbstractSaveEventListener<C> {
 			}
 		}
 
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.persisting(
+		if ( LIFECYCLE_LOGGER.isTraceEnabled() ) {
+			LIFECYCLE_LOGGER.persistingEntity(
 					infoString( persister, id, source.getFactory() ) );
 		}
 

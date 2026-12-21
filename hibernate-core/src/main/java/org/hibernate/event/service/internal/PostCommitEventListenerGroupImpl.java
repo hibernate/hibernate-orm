@@ -5,8 +5,9 @@ import org.hibernate.event.spi.PostCommitDeleteEventListener;
 import org.hibernate.event.spi.PostCommitInsertEventListener;
 import org.hibernate.event.spi.PostCommitUpdateEventListener;
 
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import jakarta.annotation.Nonnull;
+
+import static org.hibernate.event.service.internal.EventListenerRegistryLogging.EVENT_LISTENER_REGISTRY_LOGGER;
 
 /**
  * Historically, the listeners for the post-commit events simply reused the
@@ -47,7 +48,7 @@ class PostCommitEventListenerGroupImpl<T> extends EventListenerGroupImpl<T> {
 
 	private void checkAgainstExtendedContract(@Nonnull T listener) {
 		if ( !extendedListenerContract.isInstance( listener ) ) {
-			EVENT_LISTENER_LOGGER.listenerDoesNotImplementExtendedContract(
+			EVENT_LISTENER_REGISTRY_LOGGER.listenerMissingPostCommitContract(
 					listener.getClass().getName(),
 					getEventType().eventName(),
 					extendedListenerContract.getName()

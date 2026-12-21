@@ -12,7 +12,8 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
+
 
 /**
  * @author Steve Ebersole
@@ -57,7 +58,7 @@ public abstract class SharedSessionBuilderImpl
 	@Override
 	@Nonnull
 	public SessionImplementor open() {
-		CORE_LOGGER.openingSession( options.getTenantIdentifierValue() );
+		SESSION_LOGGER.openingSession( options.getTenantIdentifierValue() );
 		if ( original.getFactory().getSessionFactoryOptions().isMultiTenancyEnabled() ) {
 			if ( options.isTransactionCoordinatorShared() ) {
 				if ( tenantIdChanged ) {

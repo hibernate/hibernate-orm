@@ -10,7 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
-import org.hibernate.collection.internal.CollectionLogger;
+import org.hibernate.collection.internal.CollectionSessionLogging;
 import org.hibernate.collection.spi.AbstractPersistentCollection;
 import org.hibernate.collection.spi.PersistentSet;
 import org.hibernate.collection.spi.PersistentCollection;
@@ -44,8 +44,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @LoggingInspections(
 		messages = {
 				@LoggingInspections.Message(
-						messageKey = "HHH90030007",
-						loggers = @Logger(loggerName = CollectionLogger.NAME)
+						messageKey = "ORM542004",
+						loggers = @Logger(loggerName = CollectionSessionLogging.NAME)
 				)
 		}
 )
@@ -82,7 +82,7 @@ public class MultipleSessionCollectionWarningTest {
 								s2 -> {
 									s2.getTransaction().begin();
 									try {
-										final var watcher = loggingScope.getWatcher( "HHH90030007", CollectionLogger.NAME );
+										final var watcher = loggingScope.getWatcher( "ORM542004", CollectionSessionLogging.NAME );
 										assertFalse( watcher.wasTriggered() );
 
 										// The following should trigger warning because we're unsetting a different session.
@@ -137,7 +137,7 @@ public class MultipleSessionCollectionWarningTest {
 								s2 -> {
 									s2.getTransaction().begin();
 									try {
-										final var watcher = loggingScope.getWatcher( "HHH90030007", CollectionLogger.NAME );
+										final var watcher = loggingScope.getWatcher( "ORM542004", CollectionSessionLogging.NAME );
 										assertFalse( watcher.wasTriggered() );
 
 										// The following should trigger warning because we're unsetting a different session
@@ -192,7 +192,7 @@ public class MultipleSessionCollectionWarningTest {
 								s2 -> {
 									s2.getTransaction().begin();
 									try {
-										final var watcher = loggingScope.getWatcher( "HHH90030007", CollectionLogger.NAME );
+										final var watcher = loggingScope.getWatcher( "ORM542004", CollectionSessionLogging.NAME );
 										assertFalse( watcher.wasTriggered() );
 
 										// The following should trigger warning because we're unsetting a different session

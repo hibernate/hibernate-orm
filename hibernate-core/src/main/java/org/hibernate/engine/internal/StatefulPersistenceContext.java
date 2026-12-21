@@ -72,11 +72,13 @@ import static org.hibernate.engine.internal.ManagedTypeHelper.asHibernateProxy;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asManagedEntity;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asPersistentAttributeInterceptable;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isPersistentAttributeInterceptable;
-import static org.hibernate.engine.internal.PersistenceContextLogging.PERSISTENCE_CONTEXT_LOGGER;
 import static org.hibernate.internal.util.collections.CollectionHelper.mapOfSize;
 import static org.hibernate.internal.util.collections.CollectionHelper.setOfSize;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.engine.internal.PersistenceContextLogging.PERSISTENCE_CONTEXT_LOGGER;
+import static org.hibernate.internal.SessionSerializationLogging.SESSION_SERIALIZATION_LOGGER;
+import static org.hibernate.proxy.ProxyLogging.PROXY_LOGGER;
 
 /**
  * A <em>stateful</em> implementation of the {@link PersistenceContext} contract, meaning that we maintain this
@@ -861,7 +863,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 		final boolean alreadyNarrow = concreteProxyClass.isInstance( proxy );
 
 		if ( !alreadyNarrow ) {
-			PERSISTENCE_CONTEXT_LOGGER.narrowingProxy( concreteProxyClass );
+			PROXY_LOGGER.narrowingProxy( concreteProxyClass );
 
 			// If an impl is passed, there is really no point in creating a proxy.
 			// It would just be extra processing.  Just return the impl
@@ -1604,7 +1606,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 								collectionPersister,
 								unmergedInstance
 						);
-						PERSISTENCE_CONTEXT_LOGGER.detachedManagedContainsChild(
+						PERSISTENCE_CONTEXT_LOGGER.detachedChildLookupForManagedEntity(
 								found ? "contains" : "does not contain" );
 					}
 				}
@@ -1632,7 +1634,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 								collectionPersister,
 								mergeMap.get( proxy )
 						);
-						PERSISTENCE_CONTEXT_LOGGER.detachedProxyContainsManagedChild(
+						PERSISTENCE_CONTEXT_LOGGER.managedChildLookupForDetachedProxy(
 								found ? "contains" : "does not contain" );
 						if ( !found ) {
 							final Object unmergedChild = mergeMap.get( childEntity );
@@ -1643,7 +1645,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 									collectionPersister,
 									mergeMap.get( proxy )
 							);
-							PERSISTENCE_CONTEXT_LOGGER.detachedProxyContainsDetachedChild(
+							PERSISTENCE_CONTEXT_LOGGER.detachedChildLookupForDetachedProxy(
 									found ? "contains" : "does not contain" );
 						}
 						if ( found ) {
@@ -1700,7 +1702,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 					if ( unMergedInstance != null && unMergedChild != null ) {
 						index = getIndexInParent( property, unMergedChild, persister, collectionPersister, unMergedInstance );
 						if ( debugEnabled ) {
-							PERSISTENCE_CONTEXT_LOGGER.detachedParentIndexedContainsDetachedChild(
+							PERSISTENCE_CONTEXT_LOGGER.detachedChildIndexLookupForCachedParent(
 									index == null ? "does not contain" : "contains" );
 						}
 					}
@@ -1727,7 +1729,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 					if ( unMergedInstance != null && unMergedChild!=null ) {
 						index = getIndexInParent( property, unMergedChild, persister, collectionPersister, unMergedInstance );
 						if ( debugEnabled ) {
-							PERSISTENCE_CONTEXT_LOGGER.detachedManagedIndexedContainsDetachedChild(
+							PERSISTENCE_CONTEXT_LOGGER.detachedChildIndexLookupForManagedEntity(
 									index == null ? "does not contain" : "contains" );
 						}
 					}
@@ -1881,7 +1883,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 	 * @throws IOException serialization errors.
 	 */
 	public void serialize(ObjectOutputStream oos) throws IOException {
-		PERSISTENCE_CONTEXT_LOGGER.serializingPersistenceContext();
+		SESSION_SERIALIZATION_LOGGER.serializingPersistenceContext();
 
 		oos.writeBoolean( defaultReadOnly );
 		oos.writeBoolean( hasNonReadOnlyEntities );
@@ -1964,7 +1966,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 		else {
 			final int size = collection.size();
 			oos.writeInt( size );
-			PERSISTENCE_CONTEXT_LOGGER.startingSerializationOfEntries( size, keysName );
+			SESSION_SERIALIZATION_LOGGER.serializingPersistenceContextEntries( size, keysName );
 			for ( E entry : collection ) {
 				serializer.serialize( entry, oos );
 			}
@@ -2002,7 +2004,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 	 */
 	public static StatefulPersistenceContext deserialize(ObjectInputStream ois, SessionImplementor session)
 				throws IOException, ClassNotFoundException {
-		PERSISTENCE_CONTEXT_LOGGER.deserializingPersistenceContext();
+		SESSION_SERIALIZATION_LOGGER.deserializingPersistenceContext();
 		final var context = new StatefulPersistenceContext( session );
 		final var factory = session.getFactory();
 
@@ -2016,12 +2018,12 @@ class StatefulPersistenceContext implements PersistenceContext {
 			// todo : we can actually just determine this from the incoming EntityEntry-s
 			context.hasNonReadOnlyEntities = ois.readBoolean();
 
-			final boolean traceEnabled = PERSISTENCE_CONTEXT_LOGGER.isTraceEnabled();
+			final boolean traceEnabled = SESSION_SERIALIZATION_LOGGER.isTraceEnabled();
 
 			{
 				int count = ois.readInt();
 				if ( traceEnabled ) {
-					PERSISTENCE_CONTEXT_LOGGER.startingDeserializationOfEntries( count, "entitiesByUniqueKey" );
+					SESSION_SERIALIZATION_LOGGER.deserializingPersistenceContextEntries( count, "entitiesByUniqueKey" );
 				}
 				if ( count != 0 ) {
 					context.entitiesByUniqueKey = mapOfSize( Math.max( count, INIT_COLL_SIZE ) );
@@ -2034,7 +2036,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 			{
 				final int count = ois.readInt();
 				if ( traceEnabled ) {
-					PERSISTENCE_CONTEXT_LOGGER.startingDeserializationOfEntries( count, "entitySnapshotsByKey" );
+					SESSION_SERIALIZATION_LOGGER.deserializingPersistenceContextEntries( count, "entitySnapshotsByKey" );
 				}
 				context.entitySnapshotsByKey = mapOfSize( Math.max( count, INIT_COLL_SIZE ) );
 				for ( int i = 0; i < count; i++ ) {
@@ -2047,7 +2049,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 			{
 				final int count = ois.readInt();
 				if ( traceEnabled ) {
-					PERSISTENCE_CONTEXT_LOGGER.startingDeserializationOfEntries( count, "entitiesByKey" );
+					SESSION_SERIALIZATION_LOGGER.deserializingPersistenceContextEntries( count, "entitiesByKey" );
 				}
 				context.entitiesByKey = mapOfSize( Math.max( count, INIT_COLL_SIZE ) );
 				final var metamodel = factory.getMappingMetamodel();
@@ -2068,7 +2070,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 						else {
 							// otherwise, the proxy was pruned during the serialization process
 							if ( traceEnabled ) {
-								PERSISTENCE_CONTEXT_LOGGER.encounteredPrunedProxy();
+								SESSION_SERIALIZATION_LOGGER.prunedProxyEncountered();
 							}
 						}
 					}
@@ -2102,7 +2104,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 			{
 				final int count = ois.readInt();
 				if ( traceEnabled ) {
-					PERSISTENCE_CONTEXT_LOGGER.startingDeserializationOfEntries( count, "collectionsByKey" );
+					SESSION_SERIALIZATION_LOGGER.deserializingPersistenceContextEntries( count, "collectionsByKey" );
 				}
 				context.collectionsByKey = mapOfSize( Math.max( count, INIT_COLL_SIZE ) );
 				for ( int i = 0; i < count; i++ ) {
@@ -2114,7 +2116,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 			{
 				final int count = ois.readInt();
 				if ( traceEnabled ) {
-					PERSISTENCE_CONTEXT_LOGGER.startingDeserializationOfEntries( count, "collectionEntries" );
+					SESSION_SERIALIZATION_LOGGER.deserializingPersistenceContextEntries( count, "collectionEntries" );
 				}
 				for ( int i = 0; i < count; i++ ) {
 					final var collection = (PersistentCollection<?>) ois.readObject();
@@ -2132,7 +2134,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 			{
 				final int count = ois.readInt();
 				if ( traceEnabled ) {
-					PERSISTENCE_CONTEXT_LOGGER.startingDeserializationOfEntries( count, "arrayHolders" );
+					SESSION_SERIALIZATION_LOGGER.deserializingPersistenceContextEntries( count, "arrayHolders" );
 				}
 				if ( count != 0 ) {
 					context.arrayHolders = new IdentityHashMap<>( Math.max( count, INIT_COLL_SIZE ) );
@@ -2146,7 +2148,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 			{
 				final int count = ois.readInt();
 				if ( traceEnabled ) {
-					PERSISTENCE_CONTEXT_LOGGER.startingDeserializationOfEntries( count, "nullifiableEntityKey" );
+					SESSION_SERIALIZATION_LOGGER.deserializingPersistenceContextEntries( count, "nullifiableEntityKey" );
 				}
 				context.nullifiableEntityKeys = new HashSet<>();
 				for ( int i = 0; i < count; i++ ) {
@@ -2157,7 +2159,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 			{
 				final int count = ois.readInt();
 				if ( traceEnabled ) {
-					PERSISTENCE_CONTEXT_LOGGER.startingDeserializationOfEntries( count, "deletedUnloadedEntityKeys" );
+					SESSION_SERIALIZATION_LOGGER.deserializingPersistenceContextEntries( count, "deletedUnloadedEntityKeys" );
 				}
 				context.deletedUnloadedEntityKeys = new HashSet<>();
 				for ( int i = 0; i < count; i++ ) {

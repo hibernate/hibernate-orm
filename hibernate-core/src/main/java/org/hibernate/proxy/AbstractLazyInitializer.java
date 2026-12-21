@@ -14,6 +14,7 @@ import org.hibernate.internal.SessionFactoryRegistry;
 import org.hibernate.persister.entity.EntityPersister;
 
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.proxy.ProxyLogging.PROXY_LOGGER;
 
 /**
  * Convenience base class for lazy initialization handlers.  Centralizes the basic plumbing of doing lazy
@@ -123,7 +124,7 @@ public abstract class AbstractLazyInitializer implements LazyInitializer {
 			}
 			else if ( isConnectedToSession() ) {
 				//TODO: perhaps this should be some other RuntimeException...
-				CORE_LOGGER.attemptToAssociateProxyWithTwoOpenSessions( entityName, id );
+				PROXY_LOGGER.rejectingProxyAssociationWithTwoOpenSessions( entityName, id );
 				throw new HibernateException( "Illegally attempted to associate proxy ["
 						+ entityName + "#" + id + "] with two open sessions" );
 			}

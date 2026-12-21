@@ -30,6 +30,7 @@ import static org.hibernate.metamodel.mapping.internal.CurrentState.loadByKey;
 import static org.hibernate.loader.internal.CacheLoadHelper.loadFromSessionCache;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.proxy.ProxyLogging.PROXY_LOGGER;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -325,9 +326,9 @@ public class DefaultLoadEventListener implements LoadEventListener {
 			// existing proxy associated with the PC - and if so, use it
 			final Object proxy = holder == null ? null : holder.getProxy();
 			if ( proxy != null ) {
-				EVENT_LISTENER_LOGGER.entityProxyFoundInSessionCache();
-				if ( EVENT_LISTENER_LOGGER.isDebugEnabled() && extractLazyInitializer( proxy ).isUnwrap() ) {
-					EVENT_LISTENER_LOGGER.ignoringNoProxyToHonorLaziness();
+				PROXY_LOGGER.entityProxyFoundInSessionCache();
+				if ( PROXY_LOGGER.isDebugEnabled() && extractLazyInitializer( proxy ).isUnwrap() ) {
+					PROXY_LOGGER.ignoringNoProxyToHonorLaziness();
 				}
 				return persistenceContext.narrowProxy( proxy, persister, keyToLoad, null );
 			}
@@ -395,8 +396,8 @@ public class DefaultLoadEventListener implements LoadEventListener {
 			@Nonnull EntityKey keyToLoad,
 			@Nonnull LoadType options,
 			@Nullable Object proxy) {
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-				EVENT_LISTENER_LOGGER.entityProxyFoundInSessionCache();
+		if ( PROXY_LOGGER.isTraceEnabled() ) {
+				PROXY_LOGGER.entityProxyFoundInSessionCache();
 		}
 		final var li = extractLazyInitializer( proxy );
 		if ( li.isUnwrap() ) {
@@ -466,7 +467,7 @@ public class DefaultLoadEventListener implements LoadEventListener {
 					? null : existing;
 		}
 		else {
-			EVENT_LISTENER_LOGGER.creatingNewProxy();
+			PROXY_LOGGER.creatingEntityProxy();
 			return createProxy( event, persister, keyToLoad );
 		}
 	}

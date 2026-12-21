@@ -22,7 +22,8 @@ import org.hibernate.proxy.ProxyFactory;
 import org.hibernate.proxy.map.MapProxyFactory;
 import org.hibernate.type.descriptor.java.JavaType;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.proxy.ProxyLogging.PROXY_LOGGER;
+
 
 /**
  * @author Steve Ebersole
@@ -62,7 +63,7 @@ public class EntityRepresentationStrategyMap implements EntityRepresentationStra
 			return proxyFactory;
 		}
 		catch (HibernateException he) {
-			CORE_LOGGER.unableToCreateProxyFactory( bootType.getEntityName(), he );
+			PROXY_LOGGER.unableToCreateProxyFactory( bootType.getEntityName(), he );
 			return null;
 		}
 	}

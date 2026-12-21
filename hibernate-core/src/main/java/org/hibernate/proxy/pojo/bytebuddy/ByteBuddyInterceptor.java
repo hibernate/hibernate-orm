@@ -8,8 +8,8 @@ import org.hibernate.proxy.ProxyConfiguration;
 import org.hibernate.proxy.pojo.BasicLazyInitializer;
 import org.hibernate.type.CompositeType;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.isPublic;
+import static org.hibernate.proxy.ProxyLogging.PROXY_LOGGER;
 
 public class ByteBuddyInterceptor
 		extends BasicLazyInitializer
@@ -62,7 +62,7 @@ public class ByteBuddyInterceptor
 					return proxy;
 				}
 				else {
-					CORE_LOGGER.narrowingProxy( returnValueClass );
+					PROXY_LOGGER.narrowingProxy( returnValueClass );
 				}
 			}
 			return returnValue;

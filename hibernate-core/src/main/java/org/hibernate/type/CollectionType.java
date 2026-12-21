@@ -37,12 +37,13 @@ import org.hibernate.persister.entity.Joinable;
 import jakarta.annotation.Nullable;
 
 import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_BOOLEAN_ARRAY;
 import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_INT_ARRAY;
 import static org.hibernate.internal.util.collections.CollectionHelper.mapOfSize;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.collection.internal.CollectionWrapperLogging.COLLECTION_WRAPPER_LOGGER;
+import static org.hibernate.collection.internal.QueuedOperationLogging.QUEUED_OPERATION_LOGGER;
 
 /**
  * A type that handles Hibernate {@code PersistentCollection}s (including arrays).
@@ -779,7 +780,7 @@ public abstract class CollectionType extends AbstractType implements Association
 			else {
 				// original is a detached copy of the collection;
 				// it contains queued operations, which will be ignored
-				CORE_LOGGER.ignoreQueuedOperationsOnMerge(
+				QUEUED_OPERATION_LOGGER.ignoringQueuedOperationsOnMerge(
 						collectionInfoString( getRole(), collection.getKey() ) );
 			}
 		}
@@ -889,8 +890,8 @@ public abstract class CollectionType extends AbstractType implements Association
 		if ( hasHolder() ) {
 			persistenceContext.addCollectionHolder( collection );
 		}
-		if ( CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.createdCollectionWrapper(
+		if ( COLLECTION_WRAPPER_LOGGER.isTraceEnabled() ) {
+			COLLECTION_WRAPPER_LOGGER.collectionWrapperCreated(
 					collectionInfoString( persister, collection, key, session ) );
 		}
 		return collection;

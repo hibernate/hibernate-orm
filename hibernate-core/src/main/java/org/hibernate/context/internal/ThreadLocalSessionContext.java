@@ -24,9 +24,10 @@ import org.hibernate.engine.jdbc.LobCreationContext;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.event.spi.EventSource;
-import static org.hibernate.context.internal.CurrentSessionLogging.CURRENT_SESSION_LOGGER;
 import org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode;
 import org.hibernate.resource.transaction.spi.TransactionStatus;
+
+import static org.hibernate.context.internal.CurrentSessionLogging.CURRENT_SESSION_LOGGER;
 
 /**
  * A {@link org.hibernate.context.spi.CurrentSessionContext} impl which scopes the notion of current
@@ -182,7 +183,7 @@ public class ThreadLocalSessionContext extends AbstractCurrentSessionContext {
 
 	private static void terminateOrphanedSession(Session orphan) {
 		if ( orphan != null ) {
-			CURRENT_SESSION_LOGGER.alreadySessionBound();
+			CURRENT_SESSION_LOGGER.sessionAlreadyBound();
 			try ( orphan ) {
 				final var orphanTransaction = orphan.getTransaction();
 				if ( orphanTransaction != null && orphanTransaction.getStatus() == TransactionStatus.ACTIVE ) {
@@ -190,7 +191,7 @@ public class ThreadLocalSessionContext extends AbstractCurrentSessionContext {
 						orphanTransaction.rollback();
 					}
 					catch (Throwable t) {
-						CURRENT_SESSION_LOGGER.unableToRollbackTransactionForOrphanedSession( t );
+						CURRENT_SESSION_LOGGER.unableToRollBackOrphanedSessionTransaction( t );
 					}
 				}
 			}
@@ -290,13 +291,13 @@ public class ThreadLocalSessionContext extends AbstractCurrentSessionContext {
 				// If close() is called, guarantee unbind()
 				if ( "close".equals( methodName ) ) {
 					unbind( realSession.getSessionFactory() );
-					CURRENT_SESSION_LOGGER.allowingInvocationToProceed(methodName);
+					CURRENT_SESSION_LOGGER.allowingSessionInvocation(methodName);
 				}
 				else if ( "getStatistics".equals( methodName )
 						|| "isOpen".equals( methodName )
 						|| "getListeners".equals( methodName ) ) {
 					// allow these to go through the real session no matter what
-					CURRENT_SESSION_LOGGER.allowingInvocationToProceed(methodName);
+					CURRENT_SESSION_LOGGER.allowingSessionInvocation(methodName);
 				}
 				else if ( !realSession.isOpen() ) {
 					// essentially, if the real session is closed, allow any method
@@ -304,7 +305,7 @@ public class ThreadLocalSessionContext extends AbstractCurrentSessionContext {
 					// throwing an appropriate exception; note that allowing close()
 					// above has the same basic effect, but we capture that there
 					// just to unbind().
-					CURRENT_SESSION_LOGGER.allowingInvocationToProceedToClosedSession(methodName);
+					CURRENT_SESSION_LOGGER.allowingInvocationOnClosedSession(methodName);
 				}
 				else if ( realSession.getTransaction().getStatus() != TransactionStatus.ACTIVE ) {
 					// limit the methods available if no transaction is active
@@ -317,7 +318,7 @@ public class ThreadLocalSessionContext extends AbstractCurrentSessionContext {
 							|| "getSessionFactory".equals( methodName )
 							|| "getJdbcCoordinator".equals( methodName )
 							|| "getTenantIdentifier".equals( methodName ) ) {
-						CURRENT_SESSION_LOGGER.allowingInvocationToProceedToNonTransactedSession(methodName);
+						CURRENT_SESSION_LOGGER.allowingInvocationWithoutActiveTransaction(methodName);
 					}
 					else {
 						throw new HibernateException( "Calling method '" + methodName

@@ -16,9 +16,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 
 import org.hibernate.Hibernate;
-import org.hibernate.collection.internal.CollectionLogger;
+import org.hibernate.collection.internal.QueuedOperationLogging;
 import org.hibernate.collection.spi.AbstractPersistentCollection;
-import org.hibernate.internal.CoreMessageLogger;
 
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -54,20 +53,20 @@ import static org.junit.jupiter.api.Assertions.fail;
 @LoggingInspections(
 		messages = {
 				@LoggingInspections.Message(
-						messageKey = "HHH000494",
-						loggers = @org.hibernate.testing.orm.junit.Logger( loggerName = CoreMessageLogger.NAME )
+						messageKey = "ORM541002",
+						loggers = @org.hibernate.testing.orm.junit.Logger( loggerName = QueuedOperationLogging.NAME )
 				),
 				@LoggingInspections.Message(
-						messageKey = "HHH90030004",
-						loggers = @org.hibernate.testing.orm.junit.Logger( loggerName = CollectionLogger.NAME )
+						messageKey = "ORM541001",
+						loggers = @org.hibernate.testing.orm.junit.Logger( loggerName = QueuedOperationLogging.NAME )
 				),
 				@LoggingInspections.Message(
-						messageKey = "HHH90030005",
-						loggers = @org.hibernate.testing.orm.junit.Logger( loggerName = CollectionLogger.NAME )
+						messageKey = "ORM541003",
+						loggers = @org.hibernate.testing.orm.junit.Logger( loggerName = QueuedOperationLogging.NAME )
 				),
 				@LoggingInspections.Message(
-						messageKey = "HHH90030006",
-						loggers = @org.hibernate.testing.orm.junit.Logger( loggerName = CollectionLogger.NAME )
+						messageKey = "ORM541004",
+						loggers = @org.hibernate.testing.orm.junit.Logger( loggerName = QueuedOperationLogging.NAME )
 				)
 		}
 )
@@ -112,10 +111,10 @@ public class DetachedBagDelayedOperationTest {
 				}
 		);
 
-		final MessageKeyWatcher opMergedWatcher = loggingScope.getWatcher( "HHH000494", CoreMessageLogger.NAME );
-		final MessageKeyWatcher opAttachedWatcher = loggingScope.getWatcher( "HHH90030004", CollectionLogger.NAME );
-		final MessageKeyWatcher opDetachedWatcher = loggingScope.getWatcher( "HHH90030005", CollectionLogger.NAME );
-		final MessageKeyWatcher opRollbackWatcher = loggingScope.getWatcher( "HHH90030006", CollectionLogger.NAME );
+		final MessageKeyWatcher opMergedWatcher = loggingScope.getWatcher( "ORM541002", QueuedOperationLogging.NAME );
+		final MessageKeyWatcher opAttachedWatcher = loggingScope.getWatcher( "ORM541001", QueuedOperationLogging.NAME );
+		final MessageKeyWatcher opDetachedWatcher = loggingScope.getWatcher( "ORM541003", QueuedOperationLogging.NAME );
+		final MessageKeyWatcher opRollbackWatcher = loggingScope.getWatcher( "ORM541004", QueuedOperationLogging.NAME );
 
 		final Parent pWithQueuedOperations = scope.fromTransaction(
 				session -> {
@@ -199,10 +198,10 @@ public class DetachedBagDelayedOperationTest {
 	public void testCollectionWithQueuedOperationsOnRollback(
 			SessionFactoryScope scope,
 			LoggingInspectionsScope loggingScope) {
-		final MessageKeyWatcher opMergedWatcher = loggingScope.getWatcher( "HHH000494", CoreMessageLogger.NAME );
-		final MessageKeyWatcher opAttachedWatcher = loggingScope.getWatcher( "HHH90030004", CollectionLogger.NAME );
-		final MessageKeyWatcher opDetachedWatcher = loggingScope.getWatcher( "HHH90030005", CollectionLogger.NAME );
-		final MessageKeyWatcher opRollbackWatcher = loggingScope.getWatcher( "HHH90030006", CollectionLogger.NAME );
+		final MessageKeyWatcher opMergedWatcher = loggingScope.getWatcher( "ORM541002", QueuedOperationLogging.NAME );
+		final MessageKeyWatcher opAttachedWatcher = loggingScope.getWatcher( "ORM541001", QueuedOperationLogging.NAME );
+		final MessageKeyWatcher opDetachedWatcher = loggingScope.getWatcher( "ORM541003", QueuedOperationLogging.NAME );
+		final MessageKeyWatcher opRollbackWatcher = loggingScope.getWatcher( "ORM541004", QueuedOperationLogging.NAME );
 
 		final Parent pOriginal = scope.fromTransaction(
 				session -> {

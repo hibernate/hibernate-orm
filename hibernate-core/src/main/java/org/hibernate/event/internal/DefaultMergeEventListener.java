@@ -40,9 +40,10 @@ import static org.hibernate.engine.internal.ManagedTypeHelper.isSelfDirtinessTra
 import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
 import static org.hibernate.engine.internal.ProxyUtil.assertInitialized;
 import static org.hibernate.event.internal.EntityState.getEntityState;
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.event.internal.LifecycleLogging.LIFECYCLE_LOGGER;
+import static org.hibernate.event.internal.MergeLogging.MERGE_LOGGER;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -99,7 +100,7 @@ public class DefaultMergeEventListener
 		final var lazyInitializer = extractLazyInitializer( original );
 		if ( lazyInitializer != null ) {
 			if ( lazyInitializer.isUninitialized() ) {
-				EVENT_LISTENER_LOGGER.ignoringUninitializedProxy();
+				MERGE_LOGGER.ignoringUninitializedProxy();
 				event.setResult( source.getReference( lazyInitializer.getEntityName(),
 						lazyInitializer.getInternalIdentifier() ) );
 			}
@@ -110,7 +111,7 @@ public class DefaultMergeEventListener
 		else if ( isPersistentAttributeInterceptable( original ) ) {
 			if ( asPersistentAttributeInterceptable( original ).$$_hibernate_getInterceptor()
 					instanceof EnhancementAsProxyLazinessInterceptor proxyInterceptor ) {
-				EVENT_LISTENER_LOGGER.ignoringUninitializedEnhancedProxy();
+				MERGE_LOGGER.ignoringUninitializedEnhancedProxy();
 				event.setResult( source.byId( proxyInterceptor.getEntityName() )
 						.getReference( proxyInterceptor.getIdentifier() ) );
 			}
@@ -126,12 +127,12 @@ public class DefaultMergeEventListener
 
 	private void doMerge(@Nonnull MergeEvent event, @Nonnull MergeContext copiedAlready, @Nonnull Object entity) {
 		if ( copiedAlready.containsKey( entity ) && copiedAlready.isOperatedOn( entity ) ) {
-			EVENT_LISTENER_LOGGER.alreadyInMergeProcess();
+			MERGE_LOGGER.entityAlreadyBeingMerged();
 			event.setResult( entity );
 		}
 		else {
 			if ( copiedAlready.containsKey( entity ) ) {
-				EVENT_LISTENER_LOGGER.alreadyInMergeContext();
+				MERGE_LOGGER.entityAlreadyInMergeContext();
 				copiedAlready.setOperatedOn( entity, true );
 			}
 			event.setEntity( entity );
@@ -263,8 +264,8 @@ public class DefaultMergeEventListener
 		final var source = event.getSession();
 		final String entityName = event.getEntityName();
 		final var persister = source.getEntityPersister( entityName, entity );
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.ignoringPersistentInstance(
+		if ( LIFECYCLE_LOGGER.isTraceEnabled() ) {
+			LIFECYCLE_LOGGER.ignoringPersistentInstance(
 					infoString( entityName, persister.getIdentifier( entity, copyCache ) ) );
 		}
 		copyCache.put( entity, entity, true );  //before cascade!
@@ -279,8 +280,8 @@ public class DefaultMergeEventListener
 		final var interceptor = session.getInterceptor();
 		final String entityName = event.getEntityName();
 		final var persister = session.getEntityPersister( entityName, entity );
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.mergingTransientInstance( infoString( entityName, id ) );
+		if ( MERGE_LOGGER.isTraceEnabled() ) {
+			MERGE_LOGGER.mergingTransientInstance( infoString( entityName, id ) );
 		}
 		final Object target = copyEntity( copyCache, entity, session, persister, id );
 
@@ -453,8 +454,8 @@ public class DefaultMergeEventListener
 						: copiedId;
 		assert clonedIdentifier != null;
 		final Object id = getDetachedEntityId( event, originalId, persister );
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.mergingDetachedInstance( infoString( entityName, id ) );
+		if ( MERGE_LOGGER.isTraceEnabled() ) {
+			MERGE_LOGGER.mergingDetachedInstance( infoString( entityName, id ) );
 		}
 		// We must clone embedded composite identifiers, or we will get
 		// back the same instance that we pass in. Apply the special MERGE
@@ -465,7 +466,7 @@ public class DefaultMergeEventListener
 								() -> session.find( entityName, clonedIdentifier ) );
 
 		if ( result == null ) {
-			EVENT_LISTENER_LOGGER.detachedInstanceNotFoundInDatabase();
+			MERGE_LOGGER.mergeTargetNotFound();
 			// we got here because we assumed that an instance
 			// with an assigned id and no version was detached
 			// when it was really transient (or deleted)

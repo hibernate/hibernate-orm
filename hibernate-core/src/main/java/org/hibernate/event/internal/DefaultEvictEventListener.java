@@ -10,9 +10,9 @@ import org.hibernate.event.spi.EvictEvent;
 import org.hibernate.event.spi.EvictEventListener;
 import org.hibernate.persister.entity.EntityPersister;
 
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.event.internal.EvictLogging.EVICT_LOGGER;
 import jakarta.annotation.Nonnull;
 
 /**
@@ -105,8 +105,8 @@ public class DefaultEvictEventListener implements EvictEventListener {
 			@Nonnull final EntityPersister persister,
 			@Nonnull final EventSource session)
 			throws HibernateException {
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.evicting( infoString( persister ) );
+		if ( EVICT_LOGGER.isTraceEnabled() ) {
+			EVICT_LOGGER.evictingEntity( infoString( persister ) );
 		}
 
 		final var persistenceContext = session.getPersistenceContextInternal();

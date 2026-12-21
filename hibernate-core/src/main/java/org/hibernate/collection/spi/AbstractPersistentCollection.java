@@ -50,6 +50,8 @@ import static org.hibernate.resource.transaction.spi.TransactionStatus.FAILED_RO
 import static org.hibernate.resource.transaction.spi.TransactionStatus.MARKED_ROLLBACK;
 import static org.hibernate.resource.transaction.spi.TransactionStatus.ROLLED_BACK;
 import static org.hibernate.resource.transaction.spi.TransactionStatus.ROLLING_BACK;
+import static org.hibernate.collection.internal.CollectionSessionLogging.COLLECTION_SESSION_LOGGER;
+import static org.hibernate.collection.internal.QueuedOperationLogging.QUEUED_OPERATION_LOGGER;
 
 /**
  * Base class implementing {@link PersistentCollection}
@@ -782,7 +784,7 @@ public abstract class AbstractPersistentCollection<E> implements Serializable, P
 				if ( allowLoadOutsideTransaction
 						&& !initialized
 						&& session.getLoadQueryInfluencers().hasEnabledFilters() ) {
-					COLLECTION_LOGGER.enabledFiltersWhenDetachFromSession(
+					COLLECTION_SESSION_LOGGER.enabledFiltersOnSessionDetachment(
 							collectionInfoString( getRole(), getKey() ) );
 				}
 				session = null;
@@ -791,7 +793,7 @@ public abstract class AbstractPersistentCollection<E> implements Serializable, P
 		}
 		else {
 			if ( session != null ) {
-				COLLECTION_LOGGER.logCannotUnsetUnexpectedSessionInCollection(
+				COLLECTION_SESSION_LOGGER.cannotUnsetUnexpectedSessionInCollection(
 						unexpectedSessionStateMessage( currentSession ) );
 			}
 			return false;
@@ -802,22 +804,22 @@ public abstract class AbstractPersistentCollection<E> implements Serializable, P
 		try {
 			if ( wasTransactionRolledBack() ) {
 				// It was due to a rollback.
-				if ( COLLECTION_LOGGER.isDebugEnabled() ) {
-					COLLECTION_LOGGER.queuedOperationWhenDetachFromSessionOnRollback(
+				if ( QUEUED_OPERATION_LOGGER.isDebugEnabled() ) {
+					QUEUED_OPERATION_LOGGER.queuedOperationOnSessionDetachmentAfterRollback(
 							collectionInfoString( getRole(), getKey() ) );
 				}
 			}
 			else {
 				// We don't know why the collection is being detached.
 				// Just log the info.
-				COLLECTION_LOGGER.queuedOperationWhenDetachFromSession(
+				QUEUED_OPERATION_LOGGER.queuedOperationOnSessionDetachment(
 						collectionInfoString( getRole(), getKey() ) );
 			}
 		}
 		catch (Exception e) {
 			// We don't know why the collection is being detached.
 			// Just log the info.
-			COLLECTION_LOGGER.queuedOperationWhenDetachFromSession(
+			QUEUED_OPERATION_LOGGER.queuedOperationOnSessionDetachment(
 					collectionInfoString( getRole(), getKey() ) );
 		}
 	}
@@ -854,11 +856,11 @@ public abstract class AbstractPersistentCollection<E> implements Serializable, P
 				);
 			}
 			else {
-				COLLECTION_LOGGER.logUnexpectedSessionInCollectionNotConnected( message );
+				COLLECTION_SESSION_LOGGER.unexpectedDisconnectedSessionInCollection( message );
 			}
 		}
 		if ( hasQueuedOperations() ) {
-			COLLECTION_LOGGER.queuedOperationWhenAttachToSession(
+			QUEUED_OPERATION_LOGGER.queuedOperationOnSessionAttachment(
 					collectionInfoString( getRole(), getKey() ) );
 		}
 		this.session = session;

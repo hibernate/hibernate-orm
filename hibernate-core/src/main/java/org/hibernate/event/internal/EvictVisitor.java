@@ -5,8 +5,8 @@ import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.event.spi.EventSource;
 import org.hibernate.type.CollectionType;
 
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
+import static org.hibernate.event.internal.EvictLogging.EVICT_LOGGER;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -64,8 +64,8 @@ public class EvictVisitor extends AbstractVisitor {
 		final var persister = ce.getLoadedPersister();
 		final Object loadedKey = ce.getLoadedKey();
 
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.evictingCollection(
+		if ( EVICT_LOGGER.isTraceEnabled() ) {
+			EVICT_LOGGER.evictingCollection(
 					collectionInfoString( persister, collection, loadedKey, session ) );
 		}
 

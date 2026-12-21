@@ -8,8 +8,8 @@ import org.hibernate.type.CompositeType;
 import org.hibernate.type.EntityType;
 import org.hibernate.type.Type;
 
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
+import static org.hibernate.collection.internal.CollectionSessionLogging.COLLECTION_SESSION_LOGGER;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -68,8 +68,8 @@ public abstract class ReattachVisitor extends ProxyVisitor {
 	 */
 	void removeCollection(@Nonnull CollectionPersister role, @Nonnull Object collectionKey, @Nonnull EventSource source)
 			throws HibernateException {
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.collectionDereferencedWhileTransient(
+		if ( COLLECTION_SESSION_LOGGER.isTraceEnabled() ) {
+			COLLECTION_SESSION_LOGGER.schedulingCollectionRemovalOnReattachment(
 					collectionInfoString( role, ownerIdentifier, source.getFactory() )
 			);
 		}

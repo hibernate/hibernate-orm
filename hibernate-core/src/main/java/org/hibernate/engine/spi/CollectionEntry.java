@@ -17,6 +17,7 @@ import static java.util.Collections.emptyList;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
+import static org.hibernate.collection.internal.CollectionWrapperLogging.COLLECTION_WRAPPER_LOGGER;
 
 /**
  * We need an entry to tell us all about the current state
@@ -303,7 +304,7 @@ public final class CollectionEntry implements Serializable {
 	 * @param storedSnapshot the new stored snapshot
 	 */
 	public void resetStoredSnapshot(PersistentCollection<?> collection, Serializable storedSnapshot) {
-		CORE_LOGGER.resetStoredSnapshot( storedSnapshot, this );
+		COLLECTION_WRAPPER_LOGGER.collectionSnapshotResetRequested( storedSnapshot, this );
 		if ( !fromMerge ) {
 			snapshot = storedSnapshot;
 			collection.setSnapshot( loadedKey, role, snapshot );

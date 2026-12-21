@@ -135,6 +135,8 @@ def main():
 	param_overrides = config.get('PARAMS', {})
 	skip_src = config.get('SKIP_SRC', set())
 	template_overrides = config.get('TEMPLATES', {})
+	# events which joined.json still records under the category of an earlier draft
+	moved = config.get('MOVED', {})
 	group = config['GROUP']
 
 	exclude = config.get('EXCLUDE', set())
@@ -144,7 +146,7 @@ def main():
 	rewrite = []
 	problems = []
 	for e in catalog:
-		for src in joined.get((e['cat'], e['method']), {}).get('src', []):
+		for src in joined.get(moved.get((e['cat'], e['method']), (e['cat'], e['method'])), {}).get('src', []):
 			source_imports(src['module'], src['iface'])
 
 	for cat, info in categories.items():
@@ -166,7 +168,7 @@ def main():
 		body = []
 		for e in events:
 			key = (cat, e['method'])
-			srcs = [s for s in joined.get(key, {}).get('src', []) if (s['iface'], s['method']) not in skip_src]
+			srcs = [s for s in joined.get(moved.get(key, key), {}).get('src', []) if (s['iface'], s['method']) not in skip_src]
 			variants = []
 			if key in param_overrides:
 				for index, (params, extra) in enumerate(param_overrides[key]):

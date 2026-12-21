@@ -1,16 +1,12 @@
 package org.hibernate.internal;
 
-import java.io.Serializable;
 import java.lang.invoke.MethodHandles;
 import java.sql.SQLException;
 import java.sql.SQLWarning;
 import java.util.Locale;
 
-import org.hibernate.HibernateException;
 import org.hibernate.Internal;
 import org.hibernate.cache.CacheException;
-import org.hibernate.cascade.spi.CascadingAction;
-import org.hibernate.engine.spi.CollectionEntry;
 import org.hibernate.internal.log.SubSystemLogging;
 
 import org.jboss.logging.BasicLogger;
@@ -31,7 +27,7 @@ import static org.jboss.logging.Logger.Level.WARN;
  * Miscellaneous logging related to Hibernate ORM Core.
  */
 @SubSystemLogging(
-		name = SessionLogging.NAME,
+		name = LegacySessionLogging.NAME,
 		description = "Miscellaneous logging related to Hibernate ORM Core"
 )
 @MessageLogger(projectCode = "HHH")
@@ -57,10 +53,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	void missingArguments(
 			int anticipatedNumberOfArguments,
 			int numberOfArguments);
-
-	@LogMessage(level = WARN)
-	@Message(value = "Narrowing proxy to %s - this operation breaks ==", id = 179)
-	void narrowingProxy(Class<?> concreteProxyClass);
 
 	@LogMessage(level = WARN)
 	@Message(
@@ -95,14 +87,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@LogMessage(level = WARN)
 	@Message(value = "Unable to cleanup temporary id table after use [%s]", id = 283)
 	void unableToCleanupTemporaryIdTable(Throwable t);
-
-	@LogMessage(level = WARN)
-	@Message(value = "Could not create proxy factory for:%s", id = 305)
-	void unableToCreateProxyFactory(String entityName, @Cause HibernateException e);
-
-	@LogMessage(level = WARN)
-	@Message(value = "Entity is missing a proxyable (public, protected, package-private) default constructor; runtime proxy creation will not be possible: %s", id = 306)
-	void missingProxyableConstructor(String entityName);
 
 	@LogMessage(level = ERROR)
 	@Message(value = "Could not release a cache lock: %s", id = 353)
@@ -144,18 +128,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	void usingFollowOnLocking();
 
 	@LogMessage(level = WARN)
-	@Message(
-			value = """
-					A ManagedEntity was associated with a stale PersistenceContext.\
-					A ManagedEntity may only be associated with one PersistenceContext at a time; %s""",
-			id = 480)
-	void stalePersistenceContextInEntityEntry(String msg);
-
-	@LogMessage(level = ERROR)
-	@Message(value = "Illegally attempted to associate a proxy for entity [%s] with id [%s] with two open sessions.", id = 485)
-	void attemptToAssociateProxyWithTwoOpenSessions(String entityName, Object id);
-
-	@LogMessage(level = WARN)
 	@Message(value = "The query [%s] updates an immutable entity: %s",
 			id = 487)
 	void immutableEntityUpdateQuery(String sourceQuery, String querySpaces);
@@ -164,10 +136,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@Message(value = "The query [%s] updates an immutable entity: %s",
 			id = 488)
 	void immutableEntityUpdateQueryAllowed(String sourceQuery, String querySpaces);
-
-	@LogMessage(level = WARN)
-	@Message(value = "Attempt to merge an uninitialized collection with queued operations; queued operations will be ignored: %s", id = 494)
-	void ignoreQueuedOperationsOnMerge(String collectionInfoString);
 
 	@LogMessage(level = WARN)
 	@Message(value = "The [%s] property of the [%s] entity was modified, but it won't be updated because the property is immutable.", id = 502)
@@ -208,48 +176,8 @@ public interface CoreMessageLogger extends BasicLogger {
 	void unableToDropTempTable(String qualifiedTableName, String creationCommand, @Cause SQLException e);
 
 	@LogMessage(level = TRACE)
-	@Message( id = 6005, value = "Cascading %s to child entity '%s'" )
-	void cascading(CascadingAction<?> delete, String childEntityName);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6006, value = "Cascading %s to collection '%s'" )
-	void cascadingCollection(CascadingAction<?> delete, String collectionRole);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6007, value = "Done cascading %s to collection '%s'" )
-	void doneCascadingCollection(CascadingAction<?> delete, String collectionRole);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6008, value = "Processing cascade %s for entity '%s'" )
-	void processingCascade(CascadingAction<?> action, String entityName);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6009, value = "Processing cascade %s for entity '%s'" )
-	void doneProcessingCascade(CascadingAction<?> action, String entityName);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6011, value = "Deleting orphaned child entity instance of type '%s'" )
-	void deletingOrphanOfType(String entityName);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6012, value = "Deleting orphaned child entity instance: %s" )
-	void deletingOrphan(String info);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6013, value = "Deleting orphans for collection '%s'" )
-	void deletingOrphans(String role);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6014, value = "Done deleting orphans for collection '%s'" )
-	void doneDeletingOrphans(String role);
-
-	@LogMessage(level = TRACE)
 	@Message( id = 6021, value = "Collection dirty: %s" )
 	void collectionDirty(String info);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6022, value = "Reset storedSnapshot to %s for %s" )
-	void resetStoredSnapshot(Serializable storedSnapshot, CollectionEntry collectionEntry);
 
 	@LogMessage(level = TRACE)
 	@Message( id = 6043, value = "Found collection with unloaded owner: %s" )
@@ -274,22 +202,6 @@ public interface CoreMessageLogger extends BasicLogger {
 	@LogMessage(level = TRACE)
 	@Message( id = 6048, value = "Collection found: %s, was: %s (uninitialized)" )
 	void collectionFoundUninitialized(String is, String was);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6049, value = "Created collection wrapper for: %s" )
-	void createdCollectionWrapper(String s);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6051, value = "Starting serialization of [%s] EntityEntry entries" )
-	void startingEntityEntrySerialization(int count);
-
-	@LogMessage(level = TRACE)
-	@Message( id = 6052, value = "Starting deserialization of [%s] EntityEntry entries" )
-	void startingEntityEntryDeserialization(int count);
-
-	@LogMessage(level = ERROR)
-	@Message( id = 6053, value = "Unable to deserialize [%s]" )
-	void unableToDeserialize(String entityEntryClassName);
 
 	@LogMessage(level = TRACE)
 	@Message( id = 6061, value = "Extracted generated values for entity %s - %s" )
@@ -332,29 +244,5 @@ public interface CoreMessageLogger extends BasicLogger {
 	// TransactionImpl
 
 	// session builders
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 6588, value = "Opening session [tenant=%s]")
-	void openingSession(Object tenantIdentifier);
-
-	@LogMessage(level = DEBUG)
-	@Message(id = 6589, value = "Opening stateless session [tenant=%s]")
-	void openingStatelessSession(Object tenantIdentifier);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 6591, value = "Identifier unsaved-value strategy %s")
-	void idUnsavedValueStrategy(String strategy);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 6592, value = "Identifier unsaved-value [%s]")
-	void idUnsavedValue(Object value);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 6593, value = "Version unsaved-value strategy %s")
-	void versionUnsavedValueStrategy(String strategy);
-
-	@LogMessage(level = TRACE)
-	@Message(id = 6594, value = "Version unsaved-value [%s]")
-	void versionUnsavedValue(Object value);
 
 }

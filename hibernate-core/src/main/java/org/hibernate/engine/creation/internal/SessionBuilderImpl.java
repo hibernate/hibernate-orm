@@ -11,7 +11,8 @@ import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
+
 
 /**
  * SessionBuilder implementation.
@@ -54,7 +55,7 @@ public abstract class SessionBuilderImpl
 	@Override
 	@Nonnull
 	public SessionImplementor openSession() {
-		CORE_LOGGER.openingSession( options.getTenantIdentifierValue() );
+		SESSION_LOGGER.openingSession( options.getTenantIdentifierValue() );
 		return createSession( options );
 	}
 

@@ -165,7 +165,6 @@ import static org.hibernate.cfg.CacheSettings.JPA_SHARED_CACHE_RETRIEVE_MODE;
 import static org.hibernate.cfg.CacheSettings.JPA_SHARED_CACHE_STORE_MODE;
 import static org.hibernate.cfg.MultiTenancySettings.MULTI_TENANT_RLS_ENABLED;
 import static org.hibernate.dialect.rowsecurity.spi.TenantIdentifierSource.DATABASE_USER;
-import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
 import static org.hibernate.internal.util.ArgumentsHelper.bindReferenceArguments;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
@@ -176,6 +175,9 @@ import static org.hibernate.jpa.SpecHints.HINT_SPEC_LOAD_GRAPH;
 import static org.hibernate.jpa.SpecHints.HINT_SPEC_LOCK_TIMEOUT;
 import static org.hibernate.jpa.SpecHints.HINT_SPEC_QUERY_TIMEOUT;
 import static org.hibernate.query.sqm.internal.SqmUtil.verifyIsSelectStatement;
+import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
+import static org.hibernate.internal.SessionSerializationLogging.SESSION_SERIALIZATION_LOGGER;
+import static org.hibernate.internal.SessionTransactionLogging.SESSION_TRANSACTION_LOGGER;
 
 /**
  * Base class for implementations of {@link org.hibernate.SharedSessionContract} and
@@ -447,7 +449,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 			throw new IllegalArgumentException( "Null property name" );
 		}
 		else if ( value != null && !(value instanceof Serializable) ) {
-			SESSION_LOGGER.nonSerializableProperty( propertyName );
+			SESSION_LOGGER.ignoringNonSerializableSessionProperty( propertyName );
 		}
 		else {
 			// the first time we explicitly set a
@@ -818,10 +820,10 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 	private void logInconsistentOptions(SharedSessionCreationOptions sharedOptions) {
 		// TODO: these should probable be exceptions!
 		if ( sharedOptions.shouldAutoJoinTransactions() ) {
-			SESSION_LOGGER.invalidAutoJoinTransactionsWithSharedConnection();
+			SESSION_LOGGER.ignoringAutoJoinTransactionsWithSharedConnection();
 		}
 		if ( sharedOptions.getPhysicalConnectionHandlingMode() != connectionHandlingMode ) {
-			SESSION_LOGGER.invalidPhysicalConnectionHandlingModeWithSharedConnection();
+			SESSION_LOGGER.ignoringConnectionHandlingModeWithSharedConnection();
 		}
 	}
 
@@ -898,18 +900,18 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 	}
 
 	void beforeTransactionCompletionEvents() {
-		SESSION_LOGGER.beforeTransactionCompletion();
+		SESSION_TRANSACTION_LOGGER.beforeTransactionCompletion();
 		try {
 			final var transaction = accessTransaction();
 			runInterceptorCallback( () -> interceptor.beforeTransactionCompletion( transaction ) );
 		}
 		catch (Throwable t) {
-			SESSION_LOGGER.exceptionInBeforeTransactionCompletionInterceptor( t );
+			SESSION_TRANSACTION_LOGGER.interceptorBeforeTransactionCompletionFailed( t );
 		}
 	}
 
 	void afterTransactionCompletionEvents(boolean successful) {
-		SESSION_LOGGER.afterTransactionCompletion( successful, false );
+		SESSION_TRANSACTION_LOGGER.afterTransactionCompletion( successful, false );
 		getEventListenerManager().transactionCompletion(successful);
 
 		final var statistics = getFactory().getStatistics();
@@ -922,7 +924,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 			runInterceptorCallback( () -> interceptor.afterTransactionCompletion( transaction ) );
 		}
 		catch (Throwable t) {
-			SESSION_LOGGER.exceptionInAfterTransactionCompletionInterceptor( t );
+			SESSION_TRANSACTION_LOGGER.interceptorAfterTransactionCompletionFailed( t );
 		}
 	}
 
@@ -2669,7 +2671,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 
 	@Serial
 	private void writeObject(ObjectOutputStream oos) throws IOException {
-		SESSION_LOGGER.serializingSession( getSessionIdentifier() );
+		SESSION_SERIALIZATION_LOGGER.serializingSession( getSessionIdentifier() );
 
 
 		if ( !jdbcCoordinator.isReadyForSerialization() ) {
@@ -2706,7 +2708,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 		// Step 1 :: read back non-transient state...
 		ois.defaultReadObject();
-		SESSION_LOGGER.deserializingSession( getSessionIdentifier() );
+		SESSION_SERIALIZATION_LOGGER.deserializingSession( getSessionIdentifier() );
 
 		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 		// Step 2 :: read back transient state...

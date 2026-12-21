@@ -13,13 +13,18 @@ import org.hibernate.Hibernate;
 import org.hibernate.annotations.Temporal;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.dialect.MariaDBDialect;
+import org.hibernate.dialect.OracleDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.OracleTableUnavailable;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.RetryOnFailure;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.testing.orm.junit.SharedDataHandling;
 import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.hibernate.testing.orm.junit.VersionMatchMode;
 import org.junit.jupiter.api.Test;
@@ -43,6 +48,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 		TemporalEntityTest.TemporalChild1.class})
 @ServiceRegistry(settings = @Setting(name = StateManagementSettings.TEMPORAL_TABLE_STRATEGY, value = "SINGLE_TABLE"))
 @SkipForDialect(dialectClass = MariaDBDialect.class, majorVersion = 10, minorVersion = 11, versionMatchMode = VersionMatchMode.OLDER, reason = "See https://jira.mariadb.org/browse/MDEV-39230")
+@Jira("https://hibernate.atlassian.net/browse/HHH-21520")
+@RetryOnFailure(
+		dialect = OracleDialect.class,
+		majorVersion = 21,
+		versionMatchMode = VersionMatchMode.SAME_OR_OLDER,
+		sharedData = SharedDataHandling.TRUNCATE,
+		condition = OracleTableUnavailable.class,
+		reason = "A table can be unavailable (ORA-00942) to the first statement after it is created",
+		delayMillis = 500
+)
 class TemporalEntityTest {
 
 	@Test

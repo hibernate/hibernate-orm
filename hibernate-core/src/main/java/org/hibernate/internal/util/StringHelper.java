@@ -22,6 +22,8 @@ public final class StringHelper {
 
 	public static final String WHITESPACE = " \n\r\f\t";
 	public static final String[] EMPTY_STRINGS = EMPTY_STRING_ARRAY;
+	public static final Pattern JAVA_IDENTIFIER_PATTERN =
+			Pattern.compile( "\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*" );
 
 	private static final Pattern COMMA_SEPARATED_PATTERN = Pattern.compile( "\\s*,\\s*" );
 

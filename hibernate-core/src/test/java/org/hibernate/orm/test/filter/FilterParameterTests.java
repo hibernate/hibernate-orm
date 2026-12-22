@@ -8,6 +8,7 @@ import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.HibernateException;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.FilterDef;
@@ -19,6 +20,7 @@ import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.community.dialect.TiDBDialect;
 import org.hibernate.dialect.CockroachDialect;
+import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
@@ -34,7 +36,9 @@ import org.hibernate.type.NumericBooleanConverter;
 import org.hibernate.type.YesNoConverter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.sql.Types;
@@ -66,6 +70,95 @@ public class FilterParameterTests extends AbstractStatefulStatelessFilterTest {
 			filter.setParameter( "yesNo", null );
 			assertThat( filter.getParameterValue( "yesNo" ) ).isNull();
 			assertThat( session.createQuery( "from EntityOne", EntityOne.class ).getResultList() ).isEmpty();
+		} );
+	}
+
+	@ParameterizedTest
+	@MethodSource("transactionKind")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21522")
+	public void testSingleCharacterName(BiConsumer<SessionFactoryScope, Consumer<? extends SharedSessionContract>> inTransaction) {
+		inTransaction.accept( scope, session -> {
+			session.disableFilter( "subDepartmentFilter" );
+			final var filter = session.enableFilter( "filterSingleCharacterName" );
+			filter.setParameter( "n", "one" );
+			assertThat( session.createSelectionQuery( "from EntityOne", EntityOne.class ).getResultList() ).hasSize( 1 );
+			filter.setParameter( "n", "two" );
+			assertThat( session.createSelectionQuery( "from EntityOne", EntityOne.class ).getResultList() ).isEmpty();
+		} );
+	}
+
+	@ParameterizedTest
+	@MethodSource("transactionKind")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21522")
+	public void testQuotedColonAndAdjacentParameters(
+			BiConsumer<SessionFactoryScope, Consumer<? extends SharedSessionContract>> inTransaction
+	) {
+		inTransaction.accept( scope, session -> {
+			session.disableFilter( "subDepartmentFilter" );
+			final var filter = session.enableFilter( "filterWithLiteral" );
+			filter.setParameter( "n", "two" );
+			filter.setParameter( "m", "one" );
+			assertThat( session.createSelectionQuery( "from EntityOne", EntityOne.class ).getResultList() ).hasSize( 1 );
+			filter.setParameter( "m", "three" );
+			assertThat( session.createSelectionQuery( "from EntityOne", EntityOne.class ).getResultList() ).isEmpty();
+		} );
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"overlapping, p",
+			"overlapping, param",
+			"commented, code",
+			"marker, code",
+			"underscore, _"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21522")
+	public void testParameterName(String filterName, String parameterName) {
+		scope.inTransaction( session -> {
+			session.disableFilter( "subDepartmentFilter" );
+			final var filter = session.enableFilter( filterName );
+			for ( var name : filter.getFilterDefinition().getParameterNames() ) {
+				filter.setParameter( name, "two" );
+			}
+			filter.setParameter( parameterName, "one" );
+			assertThat( session.createSelectionQuery( "from EntityOne", EntityOne.class ).getResultList() ).hasSize( 1 );
+			filter.setParameter( parameterName, "two" );
+			assertThat( session.createSelectionQuery( "from EntityOne", EntityOne.class ).getResultList() ).isEmpty();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21522")
+	public void testMissingArgument() {
+		scope.inSession( session -> {
+			session.disableFilter( "subDepartmentFilter" );
+			session.enableFilter( "overlapping" ).setParameter( "p", "one" );
+			assertThatThrownBy( () -> session.createSelectionQuery( "from EntityOne", EntityOne.class ).getResultList() )
+					.isInstanceOf( HibernateException.class )
+					.hasMessageContaining( "'overlapping'" )
+					.hasMessageContaining( "'param'" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21522")
+	public void testSubtractionAfterParameter() {
+		scope.inTransaction( session -> {
+			session.disableFilter( "subDepartmentFilter" );
+			session.enableFilter( "subtract" ).setParameter( "p", 2 );
+			assertThat( session.createSelectionQuery( "from EntityOne", EntityOne.class ).getResultList() ).hasSize( 1 );
+		} );
+	}
+
+	@Test
+	@RequiresDialect(H2Dialect.class)
+	@RequiresDialect(PostgreSQLDialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21522")
+	public void testParameterBeforeCast() {
+		scope.inTransaction( session -> {
+			session.disableFilter( "subDepartmentFilter" );
+			session.enableFilter( "castParameter" ).setParameter( "code", "one" );
+			assertThat( session.createSelectionQuery( "from EntityOne", EntityOne.class ).getResultList() ).hasSize( 1 );
 		} );
 	}
 
@@ -290,6 +383,39 @@ public class FilterParameterTests extends AbstractStatefulStatelessFilterTest {
 			defaultCondition = "yes_no = :yesNo",
 			parameters = @ParamDef( name = "yesNo", type = Boolean.class )
 	)
+	@FilterDef(
+			name = "filterSingleCharacterName",
+			defaultCondition = "(name = :n)",
+			parameters = @ParamDef( name = "n", type = String.class )
+	)
+	@FilterDef(
+			name = "filterWithLiteral",
+			defaultCondition = "name in ('A:B',:n,:m)",
+			parameters = {
+					@ParamDef( name = "n", type = String.class ),
+					@ParamDef( name = "m", type = String.class )
+			}
+	)
+	@FilterDef(
+			name = "overlapping",
+			parameters = {
+					@ParamDef(name = "p", type = String.class),
+					@ParamDef(name = "param", type = String.class)
+			}
+	)
+	@Filter(name = "overlapping", condition = "name in (:param,:p)")
+	@FilterDef(name = "subtract", parameters = @ParamDef(name = "p", type = Integer.class))
+	@Filter(name = "subtract", condition = "id = :p-id")
+	@FilterDef(name = "commented", parameters = @ParamDef(name = "code", type = String.class))
+	@Filter(name = "commented", condition = "/* :x :code :commented.code */ name = :code")
+	@FilterDef(name = "marker", parameters = @ParamDef(name = "code", type = String.class))
+	@Filter(name = "marker", condition = "name <> 'it''s :marker.code' and name = :code")
+	@FilterDef(name = "underscore", parameters = @ParamDef(name = "_", type = String.class))
+	@Filter(name = "underscore", condition = "name = :_")
+	@FilterDef(name = "castParameter", parameters = @ParamDef(name = "code", type = String.class))
+	@Filter(name = "castParameter", condition = "name = :code::varchar")
+	@Filter( name = "filterWithLiteral" )
+	@Filter( name = "filterSingleCharacterName" )
 	@Filter( name = "filterYesNoConverter" )
 	@Filter( name = "filterYesNoBoolean" )
 	@Entity( name = "EntityOne" )

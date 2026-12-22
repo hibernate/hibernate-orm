@@ -7,12 +7,14 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import jakarta.annotation.Nonnull;
+import org.hibernate.MappingException;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.resource.beans.spi.ManagedBean;
 
 import jakarta.annotation.Nullable;
 
 import static java.util.Collections.emptyMap;
+import static org.hibernate.internal.util.StringHelper.JAVA_IDENTIFIER_PATTERN;
 
 /**
  * Represents the definition of a {@link org.hibernate.Filter filter}.
@@ -57,6 +59,12 @@ public class FilterDefinition implements org.hibernate.engine.FilterDefinition, 
 		this.filterName = name;
 		this.defaultFilterCondition = defaultCondition;
 		if ( explicitParamJaMappings != null ) {
+			for ( var parameterName : explicitParamJaMappings.keySet() ) {
+				if ( !JAVA_IDENTIFIER_PATTERN.matcher( parameterName ).matches() ) {
+					throw new MappingException( "Parameter name '" + parameterName + "' of filter '"
+							+ name + "' must be a valid JPQL identifier" );
+				}
+			}
 			this.explicitParamJaMappings.putAll( explicitParamJaMappings );
 		}
 		if ( parameterResolverMap != null ) {

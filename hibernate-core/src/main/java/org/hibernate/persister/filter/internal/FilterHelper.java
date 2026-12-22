@@ -7,10 +7,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 import org.hibernate.Filter;
+import org.hibernate.MappingException;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.mapping.FilterConfiguration;
 import org.hibernate.metamodel.mapping.JdbcMapping;
@@ -22,8 +24,10 @@ import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.predicate.FilterPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 
-import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import static java.util.regex.Matcher.quoteReplacement;
 import static org.hibernate.internal.FilterImpl.MARKER;
+import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import static org.hibernate.internal.util.StringHelper.JAVA_IDENTIFIER_PATTERN;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.internal.util.StringHelper.replace;
 import static org.hibernate.internal.util.StringHelper.safeInterning;
@@ -37,7 +41,9 @@ import static org.hibernate.internal.util.collections.CollectionHelper.isNotEmpt
  * @author Nathan Xu
  */
 public class FilterHelper {
-	private static final Pattern FILTER_PARAMETER_PATTERN = Pattern.compile( ":((\\S+)(\\w+))" );
+	// Only capture colons outside quoted text, comments and :: casts.
+	private static final Pattern FILTER_TOKEN =
+			Pattern.compile( "'[^']*'|\"[^\"]*\"|--[^\r\n]*|/\\*.*?\\*/|::|(:)", Pattern.DOTALL );
 
 	private final String[] filterNames;
 	private final String[] filterConditions;
@@ -79,7 +85,7 @@ public class FilterHelper {
 			filterAutoAliasFlags[i] = false;
 
 			injectAliases( factory, filter, i );
-			qualifyParameterNames( i, filterName );
+			qualifyParameterNames( i, factory.getFilterDefinition( filterName ).getParameterNames() );
 		}
 	}
 
@@ -106,19 +112,38 @@ public class FilterHelper {
 	 *     in the condition</li>
 	 * </ol>
 	 */
-	private void qualifyParameterNames(int filterCount, @Nonnull String filterName) {
-		final List<String> parameterNames = new ArrayList<>();
-		boolean foundAny = false;
-		final var matcher = FILTER_PARAMETER_PATTERN.matcher( filterConditions[filterCount] );
+	private void qualifyParameterNames(int index, @Nonnull Set<String> declaredNames) {
+		final var condition = filterConditions[index];
+		final var matcher = FILTER_TOKEN.matcher( condition );
+		final var identifier = JAVA_IDENTIFIER_PATTERN.matcher( condition );
+		final var names = new ArrayList<String>();
+		final var qualified = new StringBuilder();
+		final var prefix = quoteReplacement( ":" + filterNames[index] + "." );
 		while ( matcher.find() ) {
-			parameterNames.add( matcher.group(1) );
-			foundAny = true;
+			if ( matcher.start( 1 ) >= 0 && identifier.region( matcher.end(), condition.length() ).lookingAt() ) {
+				final var name = identifier.group();
+				if ( !declaredNames.contains( name ) ) {
+					throw new MappingException( "Condition of filter '" + filterNames[index]
+							+ "' refers to undeclared parameter '" + name + "'" );
+				}
+				names.add( name );
+				matcher.appendReplacement( qualified, prefix );
+			}
 		}
-		if ( foundAny ) {
-			filterConditions[filterCount] =
-					safeInterning( matcher.replaceAll(":" + filterName +  ".$1") );
+		if ( !names.isEmpty() ) {
+			filterConditions[index] = safeInterning( matcher.appendTail( qualified ).toString() );
 		}
-		this.parameterNames[filterCount] = parameterNames;
+		parameterNames[index] = names;
+	}
+
+	public static int indexOfFilterParameter(String sql, String marker, int start) {
+		final var matcher = FILTER_TOKEN.matcher( sql ).region( start, sql.length() );
+		while ( matcher.find() ) {
+			if ( matcher.start( 1 ) >= 0 && sql.startsWith( marker, matcher.start() ) ) {
+				return matcher.start();
+			}
+		}
+		return -1;
 	}
 
 	private static boolean isTableFromPersistentClass(@Nonnull Map<String, String> aliasTableMap) {

@@ -4,7 +4,10 @@ import java.util.Set;
 
 import org.hibernate.MappingException;
 import org.hibernate.annotations.Filter;
+import org.hibernate.annotations.FilterDef;
+import org.hibernate.annotations.ParamDef;
 import org.hibernate.boot.MetadataSources;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
@@ -38,6 +41,65 @@ class UndefinedFilterTest {
 		} );
 		assertThat( failure ).hasMessageContaining( filteredType.getName() )
 				.hasMessageContaining( "undefined filter named 'noSuchFilter'" );
+	}
+
+	@ParameterizedTest
+	@ValueSource(classes = { NoParameters.class, ParameterPrefix.class })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21522")
+	void undeclaredParameter(Class<?> filteredType, ServiceRegistryScope scope) {
+		final var metadata = new MetadataSources( scope.getRegistry() )
+				.addAnnotatedClass( filteredType )
+				.buildMetadata();
+		final var failure = assertThrows( MappingException.class, () -> {
+			try ( var factory = metadata.buildSessionFactory() ) {
+				// The condition must be checked before any query is executed.
+			}
+		} );
+		assertThat( failure ).hasMessageContaining( "'byId'" )
+				.hasMessageContaining( "undeclared parameter 'param'" );
+	}
+
+	@ParameterizedTest
+	@ValueSource(classes = { DottedParameter.class, HyphenatedParameter.class })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21522")
+	void invalidParameterName(Class<?> filteredType, ServiceRegistryScope scope) {
+		final var failure = assertThrows( MappingException.class, () ->
+				new MetadataSources( scope.getRegistry() ).addAnnotatedClass( filteredType ).buildMetadata()
+		);
+		final var name = filteredType.getAnnotation( FilterDef.class ).parameters()[0].name();
+		assertThat( failure ).hasMessageContaining( "'byId'" )
+				.hasMessageContaining( "'" + name + "'" )
+				.hasMessageContaining( "JPQL identifier" );
+	}
+
+	@Entity(name = "NoParameters")
+	@FilterDef(name = "byId", defaultCondition = "id = :param")
+	@Filter(name = "byId")
+	static class NoParameters {
+		@Id
+		Long id;
+	}
+
+	@Entity(name = "ParameterPrefix")
+	@FilterDef(name = "byId", parameters = @ParamDef(name = "p", type = Long.class))
+	@Filter(name = "byId", condition = "id = :param")
+	static class ParameterPrefix {
+		@Id
+		Long id;
+	}
+
+	@Entity(name = "DottedParameter")
+	@FilterDef(name = "byId", parameters = @ParamDef(name = "user.code", type = Long.class))
+	static class DottedParameter {
+		@Id
+		Long id;
+	}
+
+	@Entity(name = "HyphenatedParameter")
+	@FilterDef(name = "byId", parameters = @ParamDef(name = "user-code", type = Long.class))
+	static class HyphenatedParameter {
+		@Id
+		Long id;
 	}
 
 	@Entity(name = "FilteredEntity")

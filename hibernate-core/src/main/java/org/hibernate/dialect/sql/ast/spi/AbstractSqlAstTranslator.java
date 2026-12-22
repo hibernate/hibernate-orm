@@ -252,6 +252,7 @@ import java.util.function.Function;
 import static java.util.Collections.emptyList;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.persister.entity.DiscriminatorHelper.jdbcLiteral;
+import static org.hibernate.persister.filter.internal.FilterHelper.indexOfFilterParameter;
 import static org.hibernate.query.common.TemporalUnit.DAY;
 import static org.hibernate.query.common.TemporalUnit.MONTH;
 import static org.hibernate.query.common.TemporalUnit.NANOSECOND;
@@ -10703,7 +10704,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	private int processFilterParameter(FilterFragmentParameter parameter, String sqlFragment, int startPosition) {
 		final String marker = ":" + parameter.getFilterName() + "." + parameter.getParameterName();
-		final int markerStart = sqlFragment.indexOf( marker, startPosition );
+		final int markerStart = indexOfFilterParameter( sqlFragment, marker, startPosition );
 
 		appendSql( sqlFragment.substring( startPosition, markerStart ) );
 

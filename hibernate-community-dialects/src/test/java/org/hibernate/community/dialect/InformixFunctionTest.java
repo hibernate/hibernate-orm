@@ -8,11 +8,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +43,11 @@ public class InformixFunctionTest {
 					session.persist( event );
 				}
 		);
+	}
+
+	@AfterAll
+	static void cleanUp(SessionFactoryScope scope) {
+		scope.dropData();
 	}
 
 	@Test
@@ -173,6 +180,22 @@ public class InformixFunctionTest {
 					}
 				}
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void compareTimestampAtColumnPrecision(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var count = session.createSelectionQuery(
+					"select count(*) from Event e where e.id = :id and cast(:value as Timestamp) = :expected",
+					Long.class
+			)
+					.setParameter( "id", event.id )
+					.setParameter( "value", Timestamp.valueOf( "2026-01-01 12:00:00.12399" ) )
+					.setParameter( "expected", Timestamp.valueOf( "2026-01-01 12:00:00.123" ) )
+					.getSingleResult();
+			assertEquals( 1L, count );
+		} );
 	}
 
 	@Test

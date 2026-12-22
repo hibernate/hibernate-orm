@@ -593,7 +593,7 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 			temporaryTableIdentitySelect =
 					sqlAstTranslatorFactory.buildTranslator( new SqlAstTranslationRequest.Select( getSessionFactory(), selectStatement ) )
 							.translate( null, executionContext.getQueryOptions() );
-			identifiers = logPlan != null && logPlan.copy() == null
+			identifiers = logPlan != null && logPlan.writesDirectly()
 					? null
 					: new StagedIdentifierUpdate(
 							temporaryTableReference,

@@ -3,6 +3,7 @@ package org.hibernate.dialect.lock.spi;
 import org.hibernate.dialect.lock.internal.StandardTransactionConcurrencyResolver;
 
 
+import jakarta.annotation.Nullable;
 import jakarta.persistence.Timeout;
 import org.hibernate.Incubating;
 import org.hibernate.LockMode;
@@ -166,6 +167,21 @@ public interface LockingSupport {
 	@SPI(SUPPLY)
 	default String getMutationLockingHint(MutationKind kind) {
 		return "";
+	}
+
+	/// Additional command required before staging the keys for an update or
+	/// delete, independent of where those keys are stored. Return `null` if the
+	/// selection itself supplies the required protection.
+	@SPI(SUPPLY)
+	default @Nullable MutationTableLocking getMutationTableLocking(TransactionConcurrency concurrency) {
+		return null;
+	}
+
+	@FunctionalInterface
+	interface MutationTableLocking {
+		/// Lock the physical mutation targets until transaction completion. If a
+		/// staging table needs declaring, include its declaration in the command.
+		String render(List<String> tableNames, @Nullable String declaration);
 	}
 
 	/// Where to acquire locks for a mutation that first selects matching rows.

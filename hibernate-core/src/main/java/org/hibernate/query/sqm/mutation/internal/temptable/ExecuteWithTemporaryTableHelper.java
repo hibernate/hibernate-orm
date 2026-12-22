@@ -154,7 +154,7 @@ public final class ExecuteWithTemporaryTableHelper {
 				true,
 				suppliedPredicate
 		);
-		if ( logPlan != null && logPlan.copy() == null ) {
+		if ( logPlan != null && logPlan.writesDirectly() ) {
 			// The log doubles as the id table. Let it supply its own extra columns.
 			return logPlan.log().append( matchingIdSelection, logPlan.change() );
 		}
@@ -354,22 +354,11 @@ public final class ExecuteWithTemporaryTableHelper {
 			TemporaryTable temporaryTable,
 			TemporaryTableStrategy temporaryTableStrategy,
 			ExecutionContext executionContext) {
-		return performBeforeTemporaryTableUseActions(
-				temporaryTable,
-				temporaryTableStrategy.getTemporaryTableBeforeUseAction(),
-				executionContext
-		);
-	}
-
-	private static boolean performBeforeTemporaryTableUseActions(
-			TemporaryTable temporaryTable,
-			BeforeUseAction beforeUseAction,
-			ExecutionContext executionContext) {
-		final var factory = executionContext.getSession().getFactory();
-		final var dialect = factory.getJdbcServices().getDialect();
-		return beforeUseAction == BeforeUseAction.CREATE
-			&& doWork( executionContext,
-				new TemporaryTableCreationWork( temporaryTable, factory ) );
+		return temporaryTableStrategy.getTemporaryTableBeforeUseAction() == BeforeUseAction.CREATE
+				&& doWork( executionContext, new TemporaryTableCreationWork(
+						temporaryTable,
+						executionContext.getSession().getFactory()
+				) );
 	}
 
 //	public static int[] loadInsertedRowNumbers(

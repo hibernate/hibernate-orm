@@ -1,13 +1,20 @@
 package org.hibernate.dialect.lock.internal;
 
+import java.util.List;
+import java.util.StringJoiner;
+
+import jakarta.annotation.Nullable;
 import jakarta.persistence.Timeout;
 import org.hibernate.LockMode;
+import org.hibernate.dialect.lock.spi.BlockingDuration;
 import org.hibernate.dialect.lock.spi.ConnectionLockTimeoutStrategy;
 import org.hibernate.dialect.lock.spi.LockTimeoutType;
 import org.hibernate.dialect.lock.spi.LockingClauseRenderer;
 import org.hibernate.dialect.lock.spi.LockingClauseRequest;
 import org.hibernate.dialect.lock.spi.LockingSupport;
+import org.hibernate.dialect.lock.spi.Operation;
 import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
+import org.hibernate.dialect.lock.spi.TransactionConcurrency;
 
 /**
  * LockingSupport for HSQLDialect
@@ -33,6 +40,25 @@ public class HSQLLockingSupport implements LockingSupport, LockingSupport.Metada
 	@Override
 	public org.hibernate.dialect.lock.spi.TransactionConcurrencyResolver getTransactionConcurrencyResolver() {
 		return HSQLTransactionConcurrencyResolver.INSTANCE;
+	}
+
+	@Override
+	public @Nullable MutationTableLocking getMutationTableLocking(TransactionConcurrency concurrency) {
+		// HyperSQL ignores LOCK TABLE in MVCC mode. In LOCKS and MVLOCKS
+		// it may release ordinary read locks after INSERT SELECT.
+		return concurrency.getBlockingDuration( Operation.READ, Operation.WRITE ) == BlockingDuration.NONE
+				? null
+				: HSQLLockingSupport::lockTables;
+	}
+
+	private static String lockTables(List<String> tableNames, @Nullable String declaration) {
+		final var locks = new StringJoiner( ", ", "lock table ", "" );
+		for ( var table : tableNames ) {
+			locks.add( table + " write" );
+		}
+		// A plain statement can combine LOCK TABLE and DECLARE. A prepared
+		// INSERT SELECT cannot contain a second statement.
+		return declaration == null ? locks.toString() : locks + "; " + declaration;
 	}
 
 	@Override

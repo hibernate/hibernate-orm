@@ -2,15 +2,12 @@ package org.hibernate.orm.test.bulkid;
 
 import java.util.ArrayList;
 import java.util.Locale;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 
-import org.hibernate.SessionEventListener;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.HANADialect;
+import org.hibernate.dialect.HSQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerDialect;
@@ -23,10 +20,9 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.Test;
 
-import static java.util.concurrent.TimeUnit.MILLISECONDS;
-import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.hibernate.orm.test.bulkid.MutationConcurrencyTestSupport.assertAfterWaiting;
+import static org.hibernate.orm.test.bulkid.MutationConcurrencyTestSupport.assumeHsqlTableLocks;
 
 /**
  * @author Vlad Mihalcea
@@ -192,6 +188,23 @@ public class DefaultMutationStrategyIdTest extends AbstractMutationStrategyIdTes
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21514")
+	@RequiresDialect(HSQLDialect.class)
+	void keepSecondaryTableLockedAfterDroppingIdTable(SessionFactoryScope scope) throws Exception {
+		assumeHsqlTableLocks( scope );
+		assertAfterWaiting(
+				scope,
+				session -> session.createMutationQuery(
+						"update Clinic set name = 'Hospital' where city = 'Berlin'"
+				).executeUpdate(),
+				session -> session.createNativeMutationQuery(
+						"update ClinicAddress set city = 'London' where clinic_id = 2"
+				).executeUpdate(),
+				1
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21514")
 	@RequiresDialect(HANADialect.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsMutationLocking.class)
 	void stageLockedRowsInSqlScript(SessionFactoryScope scope) {
@@ -244,49 +257,6 @@ public class DefaultMutationStrategyIdTest extends AbstractMutationStrategyIdTes
 				.containsIgnoringCase( "insert into" )
 				.containsIgnoringCase( "select" )
 				.doesNotContainIgnoringCase( "for update" );
-	}
-
-	private static void assertAfterWaiting(
-			SessionFactoryScope scope,
-			String sql,
-			String hql,
-			Object value,
-			int expectedCount
-	) throws Exception {
-		final var factory = scope.getSessionFactory();
-		final var started = new CountDownLatch( 1 );
-		final var listener = new SessionEventListener() {
-			@Override
-			public void jdbcExecuteStatementStart() {
-				started.countDown();
-			}
-		};
-		final var executor = Executors.newSingleThreadExecutor();
-		try ( var owner = factory.openSession() ) {
-			final var transaction = owner.beginTransaction();
-			try {
-				assertThat( owner.createNativeMutationQuery( sql ).executeUpdate() ).isOne();
-				final var contender = executor.submit( () -> {
-					try ( var session = factory.withOptions().eventListeners( listener ).openSession() ) {
-						return session.fromTransaction( tx -> session.createMutationQuery( hql )
-								.setParameter( "value", value )
-								.executeUpdate() );
-					}
-				} );
-				assertThat( started.await( 10, SECONDS ) ).isTrue();
-				assertThrows( TimeoutException.class, () -> contender.get( 200, MILLISECONDS ) );
-				transaction.commit();
-				assertThat( contender.get( 30, SECONDS ) ).isEqualTo( expectedCount );
-			}
-			finally {
-				if ( transaction.isActive() ) {
-					transaction.rollback();
-				}
-			}
-		}
-		finally {
-			executor.shutdownNow();
-		}
 	}
 
 	@Test

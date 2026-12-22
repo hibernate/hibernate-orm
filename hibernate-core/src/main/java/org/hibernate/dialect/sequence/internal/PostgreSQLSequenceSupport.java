@@ -18,6 +18,11 @@ public class PostgreSQLSequenceSupport implements SequenceSupport {
 	}
 
 	@Override
+	public boolean supportsConditionalNextValueInCte() {
+		return true;
+	}
+
+	@Override
 	public String getSelectSequenceNextValString(String sequenceName) {
 		return "nextval('" + sequenceName + "')";
 	}

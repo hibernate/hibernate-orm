@@ -118,6 +118,7 @@ import org.hibernate.query.sqm.function.SelfRenderingSqmFunction;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.query.sqm.internal.CollectionFetchPaginationHelper;
 import org.hibernate.query.sqm.internal.SqmCollectionFetchValidator;
+import org.hibernate.query.sqm.mutation.internal.PooledSequenceInsert;
 import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
 import org.hibernate.query.sqm.produce.function.internal.PatternRenderer;
 import org.hibernate.query.sqm.spi.BaseSemanticQueryWalker;
@@ -1553,14 +1554,16 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		);
 
 		insertStatement.getSourceSelectStatement().visitQuerySpecs(
-				querySpec -> {
-					final boolean appliedRowNumber =
-							additionalInsertValues.applySelections( querySpec, getSessionFactory() );
-					// Just make sure that if we get here, a row number will never be applied
-					// If this requires the special row number handling, it should use the mutation strategy
-					assert !appliedRowNumber;
-				}
+				querySpec -> additionalInsertValues.applySelections( querySpec, getSessionFactory() )
 		);
+		if ( additionalInsertValues.requiresRowNumberIntermediate() ) {
+			assert PooledSequenceInsert.canUseWindow( entityDescriptor, sqmStatement );
+			PooledSequenceInsert.applyWindow(
+					insertStatement,
+					entityDescriptor,
+					sqmStatement.getTarget().getNavigablePath()
+			);
+		}
 
 		insertStatement.setConflictClause( visitConflictClause( sqmStatement.getConflictClause() ) );
 

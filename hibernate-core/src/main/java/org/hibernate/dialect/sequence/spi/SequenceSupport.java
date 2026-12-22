@@ -45,6 +45,19 @@ public interface SequenceSupport {
 		return supportsSequences();
 	}
 
+	/// Can a window aggregate evaluate a sequence expression in a CASE
+	/// branch exactly once per qualifying input row? This lets an insert
+	/// allocate one block of identifiers per window partition.
+	default boolean supportsNextValueInWindowFunction() {
+		return false;
+	}
+
+	/// Can a CTE conditionally obtain a second sequence value using a scalar
+	/// subquery when the initial high value reserves just one identifier?
+	default boolean supportsConditionalNextValueInCte() {
+		return false;
+	}
+
 	/// Render the expression which obtains the next value inside another SQL
 	/// statement. Do not include a surrounding `select` statement.
 	///

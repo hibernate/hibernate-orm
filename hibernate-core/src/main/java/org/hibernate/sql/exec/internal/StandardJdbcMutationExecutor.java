@@ -4,11 +4,16 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
+import jakarta.annotation.Nullable;
 import jakarta.persistence.Timeout;
 import org.hibernate.Timeouts;
+import org.hibernate.engine.jdbc.batch.internal.BasicBatchKey;
+import org.hibernate.engine.jdbc.batch.spi.SingleStatementBatch;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.jdbc.Expectation;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcMutationExecutor;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryInsert;
@@ -41,30 +46,12 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 
 		final var jdbcServices = session.getJdbcServices();
 		final String finalSql = applyOptions( jdbcMutation, executionContext, jdbcServices );
-		final var queryOptions = executionContext.getQueryOptions();
 		try {
 			// prepare the query
 			final var preparedStatement = statementCreator.apply( finalSql );
 			try {
-				final Timeout timeout = queryOptions.getTimeout();
-				if ( Timeouts.isRealTimeout( timeout ) ) {
-					// JDBC expects timeout in seconds
-					final int timeoutInSeconds = Timeouts.getTimeoutInSeconds( timeout );
-					JDBC_LOGGER.settingQueryTimeout( timeoutInSeconds );
-					preparedStatement.setQueryTimeout( timeoutInSeconds );
-				}
-
-				// bind parameters
-				// 		todo : validate that all query parameters were bound?
-				int paramBindingPosition = 1;
-				for ( var parameterBinder : jdbcMutation.getParameterBinders() ) {
-					parameterBinder.bindParameterValue(
-							preparedStatement,
-							paramBindingPosition++,
-							jdbcParameterBindings,
-							executionContext
-					);
-				}
+				applyTimeout( preparedStatement, executionContext );
+				bindParameters( preparedStatement, jdbcMutation, jdbcParameterBindings, executionContext );
 
 				session.getEventListenerManager().jdbcExecuteStatementStart();
 				final var eventMonitor = session.getEventMonitor();
@@ -88,6 +75,91 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 		}
 		finally {
 			executionContext.afterStatement( logicalConnection );
+		}
+	}
+
+	@Override
+	public void executeBatch(
+			JdbcOperationQueryMutation mutation,
+			String tableName,
+			int rowCount,
+			Supplier<JdbcParameterBindings> nextBindings,
+			ExecutionContext context
+	) {
+		final var session = context.getSession();
+		final var coordinator = session.getJdbcCoordinator();
+		final var batch = createBatch( mutation, tableName, rowCount, context );
+		if ( batch == null ) {
+			JdbcMutationExecutor.super.executeBatch( mutation, tableName, rowCount, nextBindings, context );
+			return;
+		}
+
+		try {
+			session.autoFlushIfRequired( mutation.getAffectedTableNames() );
+			coordinator.executeBatch();
+			for ( int i = 0; i < rowCount; i++ ) {
+				final var bindings = nextBindings.get();
+				final boolean first = i == 0;
+				batch.addToBatch(
+						(statement, ignored) -> {
+							if ( first ) {
+								applyTimeout( statement, context );
+							}
+							bindParameters( statement, mutation, bindings, context );
+						},
+						(count, statement, position, sql, factory) -> false
+				);
+			}
+			batch.execute();
+		}
+		finally {
+			batch.release();
+		}
+	}
+
+	private static @Nullable SingleStatementBatch createBatch(
+			JdbcOperationQueryMutation mutation,
+			String tableName,
+			int rowCount,
+			ExecutionContext context
+	) {
+		final var session = context.getSession();
+		final var services = session.getJdbcServices();
+		final var size = session.getConfiguredJdbcBatchSize();
+		if ( rowCount < 2 || size == null || size < 2 || !services.getJdbcMetadata().supportsBatchUpdates() ) {
+			return null;
+		}
+
+		// Generating the next row can execute the coordinator's current batch.
+		// Keep this batch local to the query until all its rows have been added.
+		return session.getJdbcSessionContext().getBatchBuilder().buildQueryBatch(
+				new BasicBatchKey( tableName ),
+				Math.min( size, rowCount ),
+				tableName,
+				applyOptions( mutation, context, services ),
+				Expectation.RowCount.INSTANCE,
+				session.getJdbcCoordinator()
+		);
+	}
+
+	private static void applyTimeout(PreparedStatement statement, ExecutionContext context) throws SQLException {
+		final Timeout timeout = context.getQueryOptions().getTimeout();
+		if ( Timeouts.isRealTimeout( timeout ) ) {
+			final int timeoutInSeconds = Timeouts.getTimeoutInSeconds( timeout );
+			JDBC_LOGGER.settingQueryTimeout( timeoutInSeconds );
+			statement.setQueryTimeout( timeoutInSeconds );
+		}
+	}
+
+	private static void bindParameters(
+			PreparedStatement statement,
+			JdbcOperationQueryMutation mutation,
+			JdbcParameterBindings bindings,
+			ExecutionContext context
+	) throws SQLException {
+		int position = 1;
+		for ( var binder : mutation.getParameterBinders() ) {
+			binder.bindParameterValue( statement, position++, bindings, context );
 		}
 	}
 

@@ -63,9 +63,27 @@ class AuditIdentityIdTest {
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsReturningIntoInsert.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtomicInsertLogging.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
 	void insertSelectReturningKeys(SessionFactoryScope scope) {
+		final var observer = scope.getCollectingStatementObserver();
+		insertCopies( scope, () -> observer.assertQueries().filteredOn( sql -> !sql.startsWith( "create " ) )
+				.singleElement().asString()
+				.containsIgnoringCase( "HTC_" )
+				.doesNotContainIgnoringCase( "insert into HTE_" ) );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtomicInsertLogging.class, reverse = true)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void insertSelectStagedKeys(SessionFactoryScope scope) {
+		final var observer = scope.getCollectingStatementObserver();
+		insertCopies( scope, () -> observer.assertStatements().filteredOn( entry -> entry.sql().startsWith( "update " ) )
+				.extracting( entry -> entry.batchPosition() )
+				.containsExactly( 1, 2, 3, 4, 1, 2, 3, 4, 1, 2 ) );
+	}
+
+	private static void insertCopies(SessionFactoryScope scope, Runnable checkStatements) {
 		scope.inTransaction( session -> {
 			for ( int i = 0; i < 10; i++ ) {
 				final var entity = new IdentityEntity();
@@ -75,16 +93,13 @@ class AuditIdentityIdTest {
 		} );
 		final var observer = scope.getCollectingStatementObserver();
 		scope.inTransaction( session -> {
+			session.setJdbcBatchSize( 4 );
 			observer.clear();
 			final var insert = session.createMutationQuery(
 					"insert into IdentityEntity (name) select 'copy' from IdentityEntity"
 			);
 			assertEquals( 10, insert.executeUpdate() );
-			observer.assertQueries().filteredOn( sql -> !sql.startsWith( "create " ) )
-					.singleElement().asString()
-					.containsIgnoringCase( "returning" )
-					.containsIgnoringCase( "insert into HTC_" )
-					.doesNotContainIgnoringCase( "HTE_" );
+			checkStatements.run();
 		} );
 		final var ids = scope.fromSession( session -> session
 				.createSelectionQuery( "select id from IdentityEntity where name = 'copy'", Long.class )

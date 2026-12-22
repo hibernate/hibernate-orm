@@ -23,6 +23,7 @@ import org.hibernate.engine.jdbc.spi.SqlExceptionHelper;
 import org.hibernate.engine.jdbc.spi.SqlStatementLogger;
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.jdbc.Expectation;
 import org.hibernate.sql.spi.mutation.jdbc.PreparableMutationOperation;
 
 import static java.util.Objects.requireNonNull;
@@ -38,7 +39,10 @@ import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER
 public class SingleStatementBatchImpl implements SingleStatementBatch {
 	private final BatchKey key;
 	private final int batchSizeToUse;
-	private final PreparableMutationOperation operation;
+	private final String tableName;
+	private final boolean callable;
+	private final Expectation expectation;
+	private final boolean checkRowCount;
 	private final JdbcCoordinator jdbcCoordinator;
 	private final SharedSessionContractImplementor session;
 	private final String sqlString;
@@ -55,17 +59,39 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 			BatchKey key,
 			PreparableMutationOperation operation,
 			int batchSizeToUse,
-			JdbcCoordinator jdbcCoordinator) {
-		requireNonNull( key, "Batch key cannot be null" );
-		requireNonNull( operation, "Mutation operation cannot be null" );
-		requireNonNull( jdbcCoordinator, "JDBC coordinator cannot be null" );
+			JdbcCoordinator jdbcCoordinator
+	) {
+		this(
+				key,
+				operation.getTableDetails().getTableName(),
+				operation.getSqlString(),
+				operation.isCallable(),
+				operation.getExpectation(),
+				operation.getTableDetails().shouldCheckRowCount(),
+				batchSizeToUse,
+				jdbcCoordinator
+		);
+	}
 
-		this.key = key;
-		this.operation = operation;
+	SingleStatementBatchImpl(
+			BatchKey key,
+			String tableName,
+			String sqlString,
+			boolean callable,
+			Expectation expectation,
+			boolean checkRowCount,
+			int batchSizeToUse,
+			JdbcCoordinator jdbcCoordinator
+	) {
+		this.key = requireNonNull( key, "Batch key cannot be null" );
+		this.tableName = tableName;
+		this.sqlString = sqlString;
+		this.callable = callable;
+		this.expectation = expectation;
+		this.checkRowCount = checkRowCount;
 		this.batchSizeToUse = batchSizeToUse;
-		this.jdbcCoordinator = jdbcCoordinator;
+		this.jdbcCoordinator = requireNonNull( jdbcCoordinator, "JDBC coordinator cannot be null" );
 		this.session = (SharedSessionContractImplementor) jdbcCoordinator.getJdbcSessionOwner();
-		this.sqlString = operation.getSqlString();
 		this.resultCheckers = new BatchedResultChecker[batchSizeToUse];
 
 		if ( BATCH_MESSAGE_LOGGER.isTraceEnabled() ) {
@@ -74,7 +100,7 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 					key.toLoggableString()
 			);
 		}
-		statementBinders = operation.getExpectation().canRetry() ? new StatementBinder[batchSizeToUse] : null;
+		statementBinders = expectation.canRetry() ? new StatementBinder[batchSizeToUse] : null;
 	}
 
 	@Override
@@ -100,7 +126,7 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 
 		try {
 			MODEL_MUTATION_LOGGER.addBatchForTable(
-					operation.getTableDetails().getTableName(),
+					tableName,
 					currentBatchPosition + 1
 			);
 
@@ -135,8 +161,8 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 	private PreparedStatement resolveStatement() throws SQLException {
 		if ( statement == null ) {
 			statement = jdbcCoordinator.getMutationStatementPreparer()
-					.prepareStatement( sqlString, operation.isCallable() );
-			operation.getExpectation().prepare( statement );
+					.prepareStatement( sqlString, callable );
+			expectation.prepare( statement );
 		}
 		return statement;
 	}
@@ -342,20 +368,20 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 		final int numberOfRowCounts = rowCounts.length;
 		if ( batchPosition != 0 && numberOfRowCounts != batchPosition ) {
 			JDBC_LOGGER.unexpectedRowCounts(
-					operation.getTableDetails().getTableName(),
+					tableName,
 					numberOfRowCounts,
 					batchPosition
 			);
 		}
 
 		checkUnmatchedRows( rowCounts );
-		if ( !operation.getTableDetails().shouldCheckRowCount() ) {
+		if ( !checkRowCount ) {
 			return;
 		}
 
 		for ( int i = 0; i < numberOfRowCounts; i++ ) {
 			try {
-				operation.getExpectation().verifyOutcome( rowCounts[i], statement, i, sqlString );
+				expectation.verifyOutcome( rowCounts[i], statement, i, sqlString );
 			}
 			catch (StaleStateException staleStateException) {
 				mapStaleStateException( staleStateException, i );

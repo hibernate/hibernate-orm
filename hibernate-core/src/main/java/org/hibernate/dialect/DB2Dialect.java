@@ -344,7 +344,10 @@ public class DB2Dialect extends Dialect implements CurrentTemporalSupport, Tempo
 	private final CteSupport cteSupport = CteSupport.builder()
 			.placement( CteSupport.Placement.TOP_LEVEL )
 			.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
-			.mutationFeatures( CteSupport.MutationFeature.NON_QUERY )
+			.mutationFeatures(
+					CteSupport.MutationFeature.NON_QUERY,
+					CteSupport.MutationFeature.RETURNING_INTO_CTE
+			)
 			.requiresRecursiveKeyword( false )
 			.build();
 	private final MutationSyntaxSupport mutationSyntaxSupport = MutationSyntaxSupport.of( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );

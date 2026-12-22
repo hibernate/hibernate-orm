@@ -156,6 +156,10 @@ public final class CteSupport {
 	public enum MutationFeature {
 		NON_QUERY,
 		INSERT_CONFLICT,
+		/// Each table may be modified by at most one CTE in a statement.
+		SINGLE_MUTATION_PER_TABLE,
+		/// A data-modifying CTE may feed a second data-modifying CTE.
+		RETURNING_INTO_CTE,
 		/// INSERT, UPDATE and DELETE may return rows to an enclosing INSERT SELECT.
 		RETURNING_INTO_INSERT
 	}

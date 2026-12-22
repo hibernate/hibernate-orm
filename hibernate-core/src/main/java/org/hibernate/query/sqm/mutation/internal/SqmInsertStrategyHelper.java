@@ -7,12 +7,17 @@ import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.query.SortDirection;
 import org.hibernate.query.sqm.function.SelfRenderingWindowFunctionSqlAstExpression;
-import org.hibernate.sql.ast.spi.query.select.SqlSelection;
+import org.hibernate.spi.NavigablePath;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Over;
 import org.hibernate.sql.ast.spi.query.expression.SqlSelectionExpression;
+import org.hibernate.sql.ast.spi.query.from.QueryPartTableGroup;
+import org.hibernate.sql.ast.spi.query.select.QueryPart;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.ast.spi.query.select.SortSpecification;
+import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.type.BasicType;
 
 import static java.util.Collections.emptyList;
@@ -78,6 +83,37 @@ public final class SqmInsertStrategyHelper {
 			orderList = emptyList();
 		}
 		return new Over<>( functionExpression, emptyList(), orderList );
+	}
+
+	/// Expose the selections of an insert source as columns of a derived
+	/// table. This lets us number the result of a set operation or use
+	/// row numbers from the source in a second window function.
+	public static QuerySpec wrapSelection(
+			QueryPart source,
+			NavigablePath path,
+			List<ColumnReference> columns,
+			SessionFactoryImplementor factory
+	) {
+		final int size = source.getFirstQuerySpec().getSelectClause().getSqlSelections().size();
+		final var names = new ArrayList<String>( size );
+		final var query = new QuerySpec( true );
+		for ( int i = 0; i < size; i++ ) {
+			final String name = "c" + i;
+			names.add( name );
+			final var column = new ColumnReference( "src", name, false, null, columns.get( i ).getJdbcMapping() );
+			query.getSelectClause().addSqlSelection( column );
+		}
+		query.getFromClause().addRoot( new QueryPartTableGroup(
+				path,
+				null,
+				new SelectStatement( source ),
+				"src",
+				names,
+				false,
+				true,
+				factory
+		) );
+		return query;
 	}
 
 	private static boolean containsSelectionExpression(List<SortSpecification> orderList, SqlSelection sqlSelection) {

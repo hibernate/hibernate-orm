@@ -209,6 +209,7 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 		return this;
 	}
 	private static final MutationSyntaxSupport MUTATION_SYNTAX = MutationSyntaxSupport.builder()
+			.capability( MutationKind.INSERT, MutationSyntaxCapability.CHANGE_TABLE_IN_INSERT )
 			.capability( MutationKind.UPDATE, MutationSyntaxCapability.CHANGE_TABLE_IN_INSERT )
 			.capability( MutationKind.DELETE, MutationSyntaxCapability.CHANGE_TABLE_IN_INSERT )
 			.build();

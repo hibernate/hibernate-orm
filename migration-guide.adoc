@@ -497,6 +497,16 @@ An association which writes the row of a versioned entity must be so annotated, 
 The history table of a collection table is now written in the same way: when the transaction completes, the rows which the transaction deleted or rewrote are ended, and the rows of the collection table which are new are copied.
 Sessions which share a transaction now share its changeset identifier.
 
+[[bulk-mutations-audit-history]]
+=== Bulk mutations of audited and temporal entities
+
+HQL and criteria `insert`, `update`, and `delete` statements now maintain the audit log of an `@Audited` entity and the history of a `@Temporal` entity.
+If your application already writes audit rows or revisions for these statements, remove the redundant code.
+When a bulk update creates a revision of a versioned temporal entity, Hibernate increments the version unless the statement assigns it explicitly.
+
+Hibernate now rejects `on conflict` in `insert` statements targeting audited or temporal entities.
+If you manage the schema yourself, regenerate the auxiliary tables used for bulk mutations.
+
 [[audit-row-copy]]
 === Audit rows of an entity
 

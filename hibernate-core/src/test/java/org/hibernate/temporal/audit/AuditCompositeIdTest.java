@@ -9,15 +9,18 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import org.hibernate.annotations.Audited;
+import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,6 +47,72 @@ class AuditCompositeIdTest {
 			return ++currentTxId;
 		}
 
+	}
+
+	@AfterEach
+	void cleanup(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void insertWithCompositeId(SessionFactoryScope scope) {
+		currentTxId = 0;
+		scope.inTransaction( session -> {
+			final var query = session.createMutationQuery(
+					"insert into IdClassEntity (part2, data, part1) values (20L, 'initial', 10L)"
+			);
+			assertThat( query.executeUpdate() ).isOne();
+		} );
+		try ( var session = scope.getSessionFactory().withOptions().atChangeset( 1 ).openSession() ) {
+			final var entity = session.find( IdClassEntity.class, new CompositeKey( 10L, 20L ) );
+			assertThat( entity.data ).isEqualTo( "initial" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void bulkUpdateAfterRollback(SessionFactoryScope scope) {
+		final var rolledBack = new CompositeKey( 1L, 2L );
+		final var updated = new CompositeKey( 1L, 3L );
+		final var untouched = new CompositeKey( 2L, 3L );
+		scope.inTransaction( session -> {
+			for ( var key : new CompositeKey[] { rolledBack, updated, untouched } ) {
+				final var entity = new EmbeddedIdEntity();
+				entity.id = key;
+				entity.data = "initial";
+				session.persist( entity );
+			}
+		} );
+
+		final var factory = scope.getSessionFactory();
+		scope.inSession( outer -> outer.doWork( connection -> {
+			final var builder = factory.withOptions().connection( connection );
+			try ( var session = builder.openSession() ) {
+				final var tx = session.beginTransaction();
+				try {
+					assertThat( session.createMutationQuery( "update EmbeddedIdEntity set data = 'x' where id = :id" )
+							.setParameter( "id", rolledBack ).executeUpdate() ).isOne();
+				}
+				finally {
+					tx.rollback();
+				}
+			}
+			try ( var session = builder.openSession() ) {
+				session.inTransaction( tx -> assertThat( session
+						.createMutationQuery( "update EmbeddedIdEntity set data = 'y' where id = :id" )
+						.setParameter( "id", updated ).executeUpdate() ).isOne() );
+			}
+		} ) );
+
+		try ( var log = AuditLogFactory.create( factory ) ) {
+			assertThat( log.getHistory( EmbeddedIdEntity.class, rolledBack ) )
+					.extracting( entry -> entry.entity().data ).containsExactly( "initial" );
+			assertThat( log.getHistory( EmbeddedIdEntity.class, updated ) )
+					.extracting( entry -> entry.entity().data ).containsExactly( "initial", "y" );
+			assertThat( log.getHistory( EmbeddedIdEntity.class, untouched ) )
+					.extracting( entry -> entry.entity().data ).containsExactly( "initial" );
+		}
 	}
 
 	@Test

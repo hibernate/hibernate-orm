@@ -17,6 +17,11 @@ public class DB2GlobalTemporaryTableStrategy extends StandardGlobalTemporaryTabl
 	}
 
 	@Override
+	public boolean isTemporaryTableClearedOnCommit() {
+		return false;
+	}
+
+	@Override
 	public boolean supportsTemporaryTablePrimaryKey() {
 		return false;
 	}

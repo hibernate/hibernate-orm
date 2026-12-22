@@ -52,6 +52,7 @@ import org.hibernate.persister.entity.mutation.EntityMutationTarget;
 import org.hibernate.persister.entity.mutation.InsertCoordinator;
 import org.hibernate.persister.entity.mutation.RowLocator;
 import org.hibernate.persister.entity.mutation.UpdateCoordinator;
+import org.hibernate.persister.state.spi.EntityMutationQuerySupport;
 import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.persister.filter.internal.TableGroupFilterAliasGenerator;
 import org.hibernate.persister.walking.spi.AttributeSource;
@@ -224,6 +225,15 @@ public interface EntityPersister extends EntityMappingType, EntityMutationTarget
 	 */
 	@Nullable
 	SqmMultiTableMutationStrategy getSqmMultiTableMutationStrategy();
+
+	/// The strategy for updates and deletes which must first save the matching
+	/// identifiers, even for a single table if required by state management.
+	///
+	/// @since 8.1
+	@Nullable
+	default SqmMultiTableMutationStrategy getSqmUpdateOrDeleteStrategy() {
+		return getSqmMultiTableMutationStrategy();
+	}
 
 	/**
 	 * The strategy for deletes that also need to modify collection tables,
@@ -808,6 +818,15 @@ public interface EntityPersister extends EntityMappingType, EntityMutationTarget
 	@Nullable
 	default EntityAuditSupport getEntityAuditSupport() {
 		return getAuditMapping() == null ? null : new EntityAuditSupport( this, getFactory() );
+	}
+
+	/// The support for mutation queries of this entity which its state-management
+	/// strategy requires, if any.
+	///
+	/// @since 8.1
+	@Nullable
+	default EntityMutationQuerySupport getMutationQuerySupport() {
+		return null;
 	}
 
 	/// The writer of revisions of this entity, if its revisions are held in a

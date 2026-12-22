@@ -91,9 +91,9 @@ public class PostgreSQLSqlAstTranslator<T extends JdbcOperation> extends Postgre
 		super.renderDmlTargetTableExpression( tableReference );
 		final Statement currentStatement = getCurrentStatement();
 		if ( !( currentStatement instanceof UpdateStatement updateStatement )
-				|| !hasNonTrivialFromClause( updateStatement.getFromClause() ) ) {
-			// For UPDATE statements we render a full FROM clause and a join condition to match target table rows,
-			// but for that to work, we have to omit the alias for the target table reference here
+				|| !hasNonTrivialFromClause( updateStatement.getFromClause() )
+				|| hasIndependentFromClause( updateStatement ) ) {
+			// Only omit the alias when the target is repeated in the FROM clause.
 			renderTableReferenceIdentificationVariable( tableReference );
 		}
 	}

@@ -25,6 +25,7 @@ import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.internal.AuditMappingImpl;
 import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
+import org.hibernate.persister.state.spi.EntityMutationQuerySupport;
 import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.collection.mutation.DeleteRowsCoordinator;
@@ -35,11 +36,13 @@ import org.hibernate.persister.collection.mutation.RemoveCoordinator;
 import org.hibernate.persister.collection.mutation.RemoveCoordinatorAudit;
 import org.hibernate.persister.collection.mutation.RemoveCoordinatorNoOp;
 import org.hibernate.persister.collection.mutation.UpdateRowsCoordinator;
+import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.entity.AbstractEntityPersister;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
 import org.hibernate.persister.entity.mutation.DeleteCoordinator;
 import org.hibernate.persister.entity.mutation.DeleteCoordinatorAudit;
+import org.hibernate.persister.entity.mutation.EntityBulkAuditSupport;
 import org.hibernate.persister.entity.mutation.InsertCoordinator;
 import org.hibernate.persister.entity.mutation.InsertCoordinatorAudit;
 import org.hibernate.persister.entity.mutation.MergeCoordinatorAudit;
@@ -49,6 +52,7 @@ import org.hibernate.persister.state.spi.RowRestrictionCollector;
 import org.hibernate.persister.state.spi.StateManagement;
 import org.hibernate.persister.state.spi.StateManagementGraphIntegration;
 import org.hibernate.persister.state.spi.StateManagementLegacyIntegration;
+import org.hibernate.persister.state.spi.StateManagementMutationQueryIntegration;
 import org.hibernate.type.spi.TypeConfiguration;
 
 import jakarta.annotation.Nullable;
@@ -145,6 +149,26 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 	@Override
 	public StateManagementGraphIntegration getGraphIntegration() {
 		return graphIntegration;
+	}
+
+	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	// Mutation query integration
+
+	private final StateManagementMutationQueryIntegration mutationQueryIntegration =
+			new StateManagementMutationQueryIntegration() {
+				@Nonnull
+				@Override
+				public EntityMutationQuerySupport createEntityMutationQuerySupport(
+						@Nonnull EntityPersister rootEntityDescriptor,
+						@Nonnull RuntimeModelCreationContext creationContext) {
+					return new EntityBulkAuditSupport( rootEntityDescriptor, creationContext );
+				}
+			};
+
+	@Nonnull
+	@Override
+	public StateManagementMutationQueryIntegration getMutationQueryIntegration() {
+		return mutationQueryIntegration;
 	}
 
 	@Nonnull

@@ -41,6 +41,11 @@ public class StandardGlobalTemporaryTableStrategy implements TemporaryTableStrat
 	}
 
 	@Override
+	public boolean isTemporaryTableClearedOnCommit() {
+		return true;
+	}
+
+	@Override
 	public String getTemporaryTableCreateCommand() {
 		return "create global temporary table";
 	}

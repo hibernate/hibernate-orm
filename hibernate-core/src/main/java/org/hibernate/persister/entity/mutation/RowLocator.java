@@ -22,6 +22,7 @@ import org.hibernate.loader.ast.internal.SingleIdEntityLoaderSupport;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.entity.UnionSubclassEntityPersister;
 import org.hibernate.persister.entity.mutation.RowLocation.KeyValue;
 import org.hibernate.persister.state.spi.RowRestrictionCollector;
 import org.hibernate.sql.Restriction;
@@ -330,6 +331,20 @@ public final class RowLocator {
 			final var restriction = nullRestrictions.get( i );
 			if ( restriction.tableName().equals( tableName ) ) {
 				nullRestriction.accept( restriction.column().getSelectionExpression() );
+			}
+		}
+	}
+
+	/// Calls the given consumer with each column which the null restrictions
+	/// of the table with the given name require to be null.
+	public void forEachNullRestriction(@Nonnull String tableName, @Nonnull Consumer<SelectableMapping> column) {
+		for ( int i = 0; i < nullRestrictions.size(); i++ ) {
+			final var restriction = nullRestrictions.get( i );
+			// A union and each of its concrete tables expose the same restricted columns.
+			if ( restriction.tableName().equals( tableName )
+					|| persister instanceof UnionSubclassEntityPersister
+							&& restriction.tableName().equals( persister.getIdentifierTableName() ) ) {
+				column.accept( restriction.column() );
 			}
 		}
 	}

@@ -1,6 +1,10 @@
 package org.hibernate.audit.spi;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 
 import jakarta.annotation.Nullable;
@@ -10,6 +14,7 @@ import org.hibernate.Session;
 import org.hibernate.annotations.Changelog;
 import org.hibernate.audit.EntityTrackingChangesetListener;
 import org.hibernate.audit.ModificationType;
+import org.hibernate.audit.internal.BulkAuditReader;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.EntityKey;
@@ -18,6 +23,8 @@ import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.collection.mutation.CollectionAuditSupport;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.mutation.EntityAuditSupport;
+import org.hibernate.persister.entity.mutation.EntityBulkAuditSupport;
+import org.hibernate.persister.entity.mutation.EntityBulkChangeSupport;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 
@@ -46,6 +53,8 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
  */
 public class AuditWorkQueue {
 	private final AuditChangeSet<EntityAuditSupport, CollectionAuditWriter> changeSet = new AuditChangeSet<>();
+	/// The entities of each audited hierarchy which mutation queries modified
+	private final Map<EntityBulkAuditSupport, EntityBulkChangeSupport.Changes> bulkChanges = new LinkedHashMap<>();
 	private Object changelog;
 	private @Nullable Session changesetSession;
 
@@ -62,6 +71,32 @@ public class AuditWorkQueue {
 			ModificationType modificationType,
 			EntityAuditSupport support) {
 		changeSet.addEntityChange( entityKey, modificationType, support );
+	}
+
+	/// The entities of the given audited hierarchy which mutation queries modified.
+	@Internal
+	public EntityBulkChangeSupport.Changes bulkChanges(EntityBulkAuditSupport support) {
+		return bulkChanges.computeIfAbsent( support, s -> new EntityBulkChangeSupport.Changes() );
+	}
+
+	/// Log the changes to entities of the given hierarchy in its change log.
+	private void logEntityChanges(
+			EntityBulkAuditSupport support,
+			EntityBulkChangeSupport.Changes bulkChanges,
+			SharedSessionContractImplementor session) {
+		final String rootEntityName = support.getRootPersister().getEntityName();
+		final List<Object> ids = new ArrayList<>();
+		final List<Integer> kinds = new ArrayList<>();
+		for ( var change : changeSet.removeEntityChanges(
+				key -> key.getPersister().getRootEntityName().equals( rootEntityName ) ) ) {
+			ids.add( change.entityKey().getIdentifier() );
+			kinds.add( switch ( change.modificationType() ) {
+				case ADD -> EntityBulkChangeSupport.CREATED;
+				case MOD -> EntityBulkChangeSupport.UPDATED;
+				case DEL -> EntityBulkChangeSupport.DELETED;
+			} );
+		}
+		support.logEntityChanges( bulkChanges, ids, kinds, session );
 	}
 
 	public void indexedElementChanged(EntityEntry entry) {
@@ -113,11 +148,19 @@ public class AuditWorkQueue {
 	/// Write the merged audit changes after all participating sessions have flushed.
 	public void writeAuditRows(SharedSessionContractImplementor session) {
 		try {
-			if ( changeSet.isEmpty() ) {
+			if ( !bulkChanges.isEmpty() ) {
+				bulkChanges.entrySet().removeIf( entry -> entry.getKey().discardIfEmpty( entry.getValue(), session ) );
+			}
+			if ( changeSet.isEmpty() && bulkChanges.isEmpty() ) {
 				return;
 			}
 			// Resolve once at execution, independently of which kind of work was enqueued first.
 			final var trackingListener = resolveTrackingListener( session );
+			// The changes to entities of hierarchies which mutation queries modified
+			// are written with the entities in their change logs.
+			for ( var entry : bulkChanges.entrySet() ) {
+				logEntityChanges( entry.getKey(), entry.getValue(), session );
+			}
 			final var entityChanges = changeSet.entityChanges();
 			// Entity audit rows first
 			for ( var entry : entityChanges ) {
@@ -129,7 +172,8 @@ public class AuditWorkQueue {
 				);
 			}
 			// Collection audit rows (diff original snapshot vs final state)
-			for ( var entry : changeSet.collectionChanges() ) {
+			final var collectionChanges = changeSet.collectionChanges();
+			for ( var entry : collectionChanges ) {
 				entry.collectionAuditHandler().writeCollectionAuditRows(
 						entry.collection(),
 						entry.ownerId(),
@@ -137,6 +181,11 @@ public class AuditWorkQueue {
 						session
 				);
 			}
+			final var bulkEntityChanges = writeBulkAuditRows(
+					trackingListener != null,
+					!collectionChanges.isEmpty(),
+					session
+			);
 			if ( trackingListener != null ) {
 				// Complete every audit write before notifying listeners, including the final JDBC batch.
 				session.getJdbcCoordinator().executeBatch();
@@ -149,24 +198,90 @@ public class AuditWorkQueue {
 							changelog
 					);
 				}
+				for ( var change : bulkEntityChanges.changes() ) {
+					trackingListener.entityChanged(
+							change.entity().getMappedClass(),
+							change.id(),
+							change.modificationType(),
+							changelog
+					);
+				}
 			}
 			// Populate @ModifiedEntities on the changelog entity
-			populateModifiedEntityNames( session );
+			populateModifiedEntityNames( bulkEntityChanges.entityNames(), session );
 		}
 		finally {
+			for ( var entry : bulkChanges.entrySet() ) {
+				entry.getKey().clear( entry.getValue(), session );
+			}
 			clear();
 		}
+	}
+
+	private record BulkAuditResult(List<BulkAuditReader.Change> changes, Set<String> entityNames) {
+		private static final BulkAuditResult EMPTY = new BulkAuditResult( List.of(), Set.of() );
+	}
+
+	/// Write the audit rows of the hierarchies modified by mutation queries.
+	private BulkAuditResult writeBulkAuditRows(
+			boolean tracking,
+			boolean hasCollectionChanges,
+			SharedSessionContractImplementor session
+	) {
+		if ( bulkChanges.isEmpty() ) {
+			return BulkAuditResult.EMPTY;
+		}
+		// The audit rows of the collections of removed entities are replaced.
+		session.getJdbcCoordinator().executeBatch();
+		for ( var entry : bulkChanges.entrySet() ) {
+			entry.getKey().writeAuditRows( entry.getValue(), hasCollectionChanges, session );
+		}
+		final boolean names = hasModifiedEntitiesProperty( session );
+		return tracking || names ? readBulkEntityChanges( tracking, names, session ) : BulkAuditResult.EMPTY;
+	}
+
+	/// Only a tracking listener needs the identity and modification type of every
+	/// entity. For @ModifiedEntities alone, ask the database for distinct types.
+	private BulkAuditResult readBulkEntityChanges(
+			boolean tracking,
+			boolean names,
+			SharedSessionContractImplementor session) {
+		session.getJdbcCoordinator().executeBatch();
+		final Object changesetId = session.getCurrentChangesetIdentifier();
+		final List<BulkAuditReader.Change> changes = tracking ? new ArrayList<>() : List.of();
+		final Set<String> entityNames = names ? new HashSet<>() : Set.of();
+		for ( var support : bulkChanges.keySet() ) {
+			final var reader = new BulkAuditReader( support.getRootPersister(), tracking );
+			final var rows = reader.read( changesetId, session );
+			if ( tracking ) {
+				changes.addAll( rows );
+			}
+			if ( names ) {
+				for ( var row : rows ) {
+					entityNames.add( row.entity().getEntityName() );
+				}
+			}
+		}
+		return new BulkAuditResult( changes, entityNames );
+	}
+
+	private static boolean hasModifiedEntitiesProperty(SharedSessionContractImplementor session) {
+		final var supplier = ChangelogSupplier.resolve( session.getFactory().getServiceRegistry() );
+		return supplier != null && supplier.getModifiedEntitiesProperty() != null;
 	}
 
 	/// Discard pending work when writing finishes or the owning transaction completes.
 	@Internal
 	public void clear() {
 		changeSet.clear();
+		bulkChanges.clear();
 		changelog = null;
 		changesetSession = null;
 	}
 
-	private void populateModifiedEntityNames(SharedSessionContractImplementor session) {
+	private void populateModifiedEntityNames(
+			Set<String> bulkEntityNames,
+			SharedSessionContractImplementor session) {
 		// All entity changes may have canceled, leaving only empty collection work.
 		if ( changelog == null ) {
 			return;
@@ -187,6 +302,7 @@ public class AuditWorkQueue {
 			for ( var change : changeSet.entityChanges() ) {
 				entityNames.add( change.entityKey().getEntityName() );
 			}
+			entityNames.addAll( bulkEntityNames );
 			castNonNull( changesetSession ).flush();
 		}
 	}

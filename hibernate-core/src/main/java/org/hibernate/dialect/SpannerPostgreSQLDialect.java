@@ -201,6 +201,7 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	private final CteSupport cteSupport = CteSupport.builder( super.getCteSupport() )
 			.placement( CteSupport.Placement.TOP_LEVEL )
 			.recursiveFeatures()
+			.mutationFeatures( CteSupport.MutationFeature.NON_QUERY, CteSupport.MutationFeature.INSERT_CONFLICT )
 			.supportsCteHeaderColumnList( false )
 			.build();
 	private final TypeSizingProfile typeSizingProfile = TypeSizingProfile.builder( super.getTypeSizingProfile() )

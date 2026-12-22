@@ -4,7 +4,9 @@ import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.action.internal.BulkOperationCleanupAction;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
+import org.hibernate.persister.state.spi.StatementMutationSupport;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.spi.NonSelectQueryPlan;
 import org.hibernate.query.spi.QueryParameterImplementor;
@@ -14,6 +16,7 @@ import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
 import org.hibernate.query.sqm.tree.spi.SqmDmlStatement;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.sql.ast.spi.query.MutationStatement;
+import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
@@ -32,12 +35,22 @@ import static org.hibernate.query.sqm.internal.SqmUtil.generateJdbcParamsXref;
 public class SimpleNonSelectQueryPlan implements NonSelectQueryPlan {
 	private final SqmDmlStatement<?> statement;
 	private final DomainParameterXref domainParameterXref;
+	private final @Nullable StatementMutationSupport insertSupport;
 
 	private volatile CacheableSqmInterpretation<MutationStatement, JdbcOperationQueryMutation> interpretation;
 
 	public SimpleNonSelectQueryPlan(SqmDmlStatement<?> statement, DomainParameterXref domainParameterXref) {
+		this( statement, domainParameterXref, null );
+	}
+
+	public SimpleNonSelectQueryPlan(
+			SqmDmlStatement<?> statement,
+			DomainParameterXref domainParameterXref,
+			@Nullable StatementMutationSupport insertSupport
+	) {
 		this.statement = statement;
 		this.domainParameterXref = domainParameterXref;
+		this.insertSupport = insertSupport;
 	}
 
 	// For Hibernate Reactive
@@ -104,9 +117,21 @@ public class SimpleNonSelectQueryPlan implements NonSelectQueryPlan {
 
 	protected int executeUpdate(Interpretation interpretation, DomainQueryExecutionContext context) {
 		BulkOperationCleanupAction.schedule( context.getSession(), statement );
-		return execute( interpretation.interpretation,
+		final int rows = execute(
+				interpretation.interpretation,
 				interpretation.jdbcParameterBindings,
-				omittingLockingAndPaging( context ) );
+				omittingLockingAndPaging( context )
+		);
+		if ( rows != 0 ) {
+			afterExecution( context.getSession() );
+		}
+		return rows;
+	}
+
+	public void afterExecution(SharedSessionContractImplementor session) {
+		if ( insertSupport != null ) {
+			insertSupport.afterInsert( null, session );
+		}
 	}
 
 	protected int execute(
@@ -236,6 +261,7 @@ public class SimpleNonSelectQueryPlan implements NonSelectQueryPlan {
 
 		domainParameterXref = domainParameterXref.forTranslation();
 		final var sqmInterpretation = buildTranslation( sqm, domainParameterXref, executionContext );
+		final var mutation = prepareMutationStatement( sqmInterpretation.getSqlAst() );
 		final var jdbcParamsXref =
 				generateJdbcParamsXref( domainParameterXref, sqmInterpretation::getJdbcParamsBySqmParam );
 		final var parameterModelTypeResolutions =
@@ -256,12 +282,20 @@ public class SimpleNonSelectQueryPlan implements NonSelectQueryPlan {
 				session
 		);
 		return buildInterpretation(
-				sqmInterpretation.getSqlAst(),
+				mutation,
 				jdbcParamsXref,
 				parameterModelTypeResolutions,
 				jdbcParameterBindings,
 				executionContext
 		).withParameterXref( domainParameterXref );
+	}
+
+	/// Apply state management to the SQL AST before translating and caching it.
+	protected MutationStatement prepareMutationStatement(MutationStatement mutation) {
+		if ( insertSupport != null ) {
+			insertSupport.applyInsertValues( (InsertSelectStatement) mutation );
+		}
+		return mutation;
 	}
 
 	protected Interpretation buildInterpretation(

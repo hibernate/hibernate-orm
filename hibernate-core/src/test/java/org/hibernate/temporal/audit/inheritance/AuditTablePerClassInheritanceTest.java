@@ -14,7 +14,9 @@ import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
+import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
@@ -288,6 +290,26 @@ class AuditTablePerClassInheritanceTest {
 			assertThat( team.vehicles ).extracting( v -> v.name )
 					.containsExactlyInAnyOrder( "Hauler", "Lamborghini" );
 		}
+	}
+
+	@Test
+	@Order(7)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void bulkDeleteFromConcreteRoot(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new Truck( 60L, "Van", 2.5 ) ) );
+		scope.inTransaction( session -> {
+			final var delete = session.createMutationQuery( "delete from Vehicle where id = 60" );
+			assertThat( delete.executeUpdate() ).isEqualTo( 1 );
+		} );
+		try (var log = AuditLogFactory.create( scope.getSessionFactory() )) {
+			assertThat( log.getHistory( Truck.class, 60L ) ).hasSize( 2 );
+			assertThat( log.find( Truck.class, 60L, currentTxId ) ).isNull();
+		}
+	}
+
+	@AfterClassTemplate
+	void cleanup(SessionFactoryScope scope) {
+		scope.dropData();
 	}
 
 	// ---- Entity classes ----

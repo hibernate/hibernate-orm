@@ -15,6 +15,8 @@ import org.hibernate.generator.Generator;
 import org.hibernate.id.BulkInsertionCapableIdentifierGenerator;
 import org.hibernate.id.OptimizableGenerator;
 import org.hibernate.id.enhanced.Optimizer;
+import org.hibernate.id.enhanced.PooledOptimizer;
+import org.hibernate.id.enhanced.SequenceStyleGenerator;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.internal.util.collections.CollectionHelper;
 import org.hibernate.spi.Stack;
@@ -22,6 +24,7 @@ import org.hibernate.metamodel.mapping.BasicValuedMapping;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
 import org.hibernate.metamodel.mapping.SqlExpressible;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.state.spi.MutationLog;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.SortDirection;
 import org.hibernate.query.results.internal.TableGroupImpl;
@@ -113,6 +116,8 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
+import jakarta.annotation.Nullable;
+
 /**
  *
  * @author Christian Beikov
@@ -128,6 +133,7 @@ public class CteInsertHandler implements InsertHandler {
 	private final Map<SqmParameter<?>, MappingModelExpressible<?>> resolvedParameterMappingModelTypes;
 
 	private final JdbcSelect select;
+	private final @Nullable MutationLog log;
 
 	public CteInsertHandler(
 			CteTable cteTable,
@@ -141,6 +147,7 @@ public class CteInsertHandler implements InsertHandler {
 
 		final SessionFactoryImplementor factory = context.getSession().getFactory();
 		final EntityPersister entityDescriptor = factory.getMappingMetamodel().getEntityDescriptor( entityName );
+		log = entityDescriptor.getMutationQuerySupport() instanceof MutationLog mutationLog ? mutationLog : null;
 		final SqmRoot<?> target = sqmStatement.getTarget();
 		final String explicitDmlTargetAlias =
 				target.getExplicitAlias() == null
@@ -361,8 +368,21 @@ public class CteInsertHandler implements InsertHandler {
 								factory.getSqlStringGenerationContext()
 						);
 
+				final String nextValue;
+				if ( log != null && optimizer instanceof PooledOptimizer
+						&& generator instanceof SequenceStyleGenerator sequence ) {
+					// The initial sequence value reserves only one id, not an
+					// entire pool. Skip it to avoid generating identifiers below
+					// the configured initial value. PostgreSQL evaluates the
+					// second nextval only when the first returns that value.
+					final int initial = sequence.getDatabaseStructure().getInitialValue();
+					nextValue = "coalesce(nullif(" + fragment + "," + initial + ")," + fragment + ")";
+				}
+				else {
+					nextValue = fragment;
+				}
 				final Expression lowValueExpression = optimizer.createLowValueExpression(
-						new SelfRenderingSqlFragmentExpression( fragment ),
+						new SelfRenderingSqlFragmentExpression( nextValue ),
 						factory
 				);
 				rowsWithSequenceQuery.getSelectClause()
@@ -536,6 +556,14 @@ public class CteInsertHandler implements InsertHandler {
 				factory
 		);
 
+		if ( log != null ) {
+			// The base insert already returns the generated identifiers. Use
+			// the same rows for logging and for the existing count query.
+			final var table = statement.getCteStatement( baseInsertCte ).getCteTable();
+			final var append = log.append( SqmMutationStrategyHelper.selectReturnedKeys( table ) );
+			statement.addCteStatement( new CteStatement( new CteTable( "hib_logged", List.of() ), append ) );
+		}
+
 		final Expression count = createCountStar( factory, sqmConverter );
 		domainResults.add(
 				new BasicResult<>(
@@ -614,6 +642,9 @@ public class CteInsertHandler implements InsertHandler {
 	@Override
 	public int execute(JdbcParameterBindings jdbcParameterBindings, DomainQueryExecutionContext context) {
 		context.getSession().autoFlushIfRequired( select.getAffectedTableNames() );
+		if ( log != null ) {
+			log.beginStatement( context.getSession() );
+		}
 		List<Object> list = context.getSession().getFactory().getJdbcServices().getJdbcSelectExecutor().list(
 				select,
 				jdbcParameterBindings,
@@ -623,7 +654,11 @@ public class CteInsertHandler implements InsertHandler {
 				ListResultsConsumer.UniqueSemantic.NONE,
 				1
 		);
-		return ( (Number) list.get( 0 ) ).intValue();
+		final int count = ( (Number) list.get( 0 ) ).intValue();
+		if ( count != 0 && log != null ) {
+			log.recordChange( MutationLog.Change.CREATE, context.getSession() );
+		}
+		return count;
 	}
 
 	// For Hibernate Reactive

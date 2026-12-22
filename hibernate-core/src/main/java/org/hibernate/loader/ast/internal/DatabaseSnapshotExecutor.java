@@ -39,7 +39,6 @@ import java.util.List;
 import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_OBJECT_ARRAY;
 import static org.hibernate.loader.LoaderLogging.LOADER_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
-import static java.util.Collections.singletonMap;
 
 /**
  * @author Steve Ebersole
@@ -99,17 +98,7 @@ class DatabaseSnapshotExecutor {
 
 		rootQuerySpec.getFromClause().addRoot( rootTableGroup );
 		state.getFromClauseAccess().registerTableGroup( rootPath, rootTableGroup );
-		if ( tenantFilter != null ) {
-			// Snapshots ignore application filters, but must respect tenant isolation.
-			entityDescriptor.applyFilterRestrictions(
-					rootQuerySpec::applyPredicate,
-					rootTableGroup,
-					true,
-					singletonMap( tenantFilter.getName(), tenantFilter ),
-					true,
-					state
-			);
-		}
+		LoaderSelectBuilder.applyTenantFilter( entityDescriptor, rootTableGroup, tenantFilter, state );
 
 		// Full snapshots follow entity state order. Targeted snapshots follow the requested projection.
 		final List<DomainResult<?>> domainResults = new ArrayList<>();

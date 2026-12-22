@@ -1,6 +1,7 @@
 package org.hibernate.temporal;
 
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Locale;
 
 import jakarta.persistence.CheckConstraint;
@@ -15,6 +16,7 @@ import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
@@ -23,7 +25,10 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static jakarta.persistence.GenerationType.IDENTITY;
 import static org.hibernate.cfg.BatchSettings.STATEMENT_BATCH_SIZE;
@@ -49,6 +54,57 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 		@Setting(name = CHANGESET_ID_SUPPLIER, value = "org.hibernate.temporal.TemporalInsertUpdateOrderingTest$Changesets")
 })
 class TemporalSingleTableIdentityReplacementTest {
+	@AfterEach
+	void cleanup(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void bulkUpdateWithIdentity(SessionFactoryScope scope) {
+		final var item = new TemporalIdentityItem( "initial" );
+		scope.inTransaction( session -> session.persist( item ) );
+		scope.inTransaction( session -> {
+			final var query = session.createMutationQuery(
+					"update TemporalIdentityReplacementItem set label = 'later' where id = :id"
+			);
+			assertEquals( 1, query.setParameter( "id", item.id ).executeUpdate() );
+		} );
+		scope.inSession( session -> {
+			checkVersion( session.find( TemporalIdentityItem.class, item.id ), item.id, "later" );
+			assertEquals(
+					List.of( "initial", "later" ),
+					session.createNativeQuery(
+							"select label from TemporalIdentityReplacementItem where id = :id order by effective",
+							String.class
+					).setParameter( "id", item.id ).list()
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void bulkInsertDeleteWithIdentity(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var insert = session.createMutationQuery(
+					"insert into TemporalIdentityReplacementItem (label) values ('one'), ('two')"
+			);
+			assertEquals( 2, insert.executeUpdate() );
+		} );
+		scope.inTransaction( session -> {
+			final var ids = session.createSelectionQuery(
+					"select id from TemporalIdentityReplacementItem where label in ('one', 'two')",
+					Long.class
+			).list();
+			assertEquals( 2, ids.size() );
+			assertNotEquals( ids.get( 0 ), ids.get( 1 ) );
+			final var delete = session.createMutationQuery(
+					"delete from TemporalIdentityReplacementItem where label in ('one', 'two')"
+			);
+			assertEquals( 2, delete.executeUpdate() );
+		} );
+	}
+
 	@Test
 	void retainsBothGeneratedIdentifiersWhenReplacedInOneFlush(SessionFactoryScope scope) {
 		final var first = new TemporalIdentityItem( "first initial" );
@@ -86,10 +142,12 @@ class TemporalSingleTableIdentityReplacementTest {
 		}
 	}
 
-	@Test
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
 	@RequiresDialect(SybaseASEDialect.class)
 	@RequiresDialect(SQLServerDialect.class)
-	void failedReplacementRestoresIdentityInsert(SessionFactoryScope scope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void failedReplacementRestoresIdentityInsert(boolean bulk, SessionFactoryScope scope) {
 		final var item = new TemporalIdentityItem( "original" );
 		scope.inTransaction( session -> session.persist( item ) );
 
@@ -97,8 +155,17 @@ class TemporalSingleTableIdentityReplacementTest {
 			try (var session = scope.getSessionFactory().withOptions().connection( connection ).openSession()) {
 				final var transaction = session.beginTransaction();
 				try {
-					session.find( TemporalIdentityItem.class, item.id ).label = "rejected";
-					final var error = assertThrows( PersistenceException.class, session::flush );
+					final var error = assertThrows( PersistenceException.class, () -> {
+						if ( bulk ) {
+							session.createMutationQuery(
+									"update TemporalIdentityReplacementItem set label = 'rejected' where id = :id"
+							).setParameter( "id", item.id ).executeUpdate();
+						}
+						else {
+							session.find( TemporalIdentityItem.class, item.id ).label = "rejected";
+							session.flush();
+						}
+					} );
 					assertTrue( error.getMessage().toLowerCase( Locale.ROOT ).contains( "ck_temporal_label" ), error::getMessage );
 				}
 				finally {

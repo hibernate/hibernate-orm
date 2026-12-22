@@ -15,4 +15,9 @@ public class H2GlobalTemporaryTableStrategy extends StandardGlobalTemporaryTable
 	public String getTemporaryTableCreateOptions() {
 		return "transactional";
 	}
+
+	@Override
+	public boolean isTemporaryTableClearedOnCommit() {
+		return false;
+	}
 }

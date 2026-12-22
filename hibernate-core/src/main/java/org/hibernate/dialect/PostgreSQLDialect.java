@@ -129,6 +129,7 @@ import org.hibernate.query.SemanticException;
 import org.hibernate.dialect.sql.ast.spi.FetchClauseSupport;
 import org.hibernate.query.common.TemporalUnit;
 import org.hibernate.query.sqm.CastType;
+import org.hibernate.query.sqm.mutation.spi.AfterUseAction;
 import org.hibernate.dialect.temporaltype.spi.IntervalType;
 import org.hibernate.query.sqm.produce.function.StandardFunctionArgumentTypeResolvers;
 import org.hibernate.service.ServiceRegistry;
@@ -321,6 +322,7 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 			)
 			.mutationFeatures(
 					CteSupport.MutationFeature.NON_QUERY,
+					CteSupport.MutationFeature.RETURNING_INTO_INSERT,
 					CteSupport.MutationFeature.INSERT_CONFLICT
 			)
 			.build();
@@ -1156,9 +1158,18 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 		return MultiTableMutationSupport.CTE;
 	}
 
+	// PostgreSQL keeps a local table for the lifetime of the connection. A
+	// statement which creates its own staging table must also release it.
+	private static final TemporaryTableStrategy LOCAL_TEMPORARY_TABLES = new StandardLocalTemporaryTableStrategy() {
+		@Override
+		public AfterUseAction getTemporaryTableAfterUseAction() {
+			return AfterUseAction.DROP;
+		}
+	};
+
 	@Override
 	public TemporaryTableStrategy getLocalTemporaryTableStrategy() {
-		return StandardLocalTemporaryTableStrategy.INSTANCE;
+		return LOCAL_TEMPORARY_TABLES;
 	}
 
 	@Override

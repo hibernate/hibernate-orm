@@ -1,5 +1,8 @@
 package org.hibernate.persister.state.internal;
 
+import java.util.List;
+import java.util.function.Consumer;
+
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -27,10 +30,30 @@ import org.hibernate.persister.entity.mutation.InsertCoordinatorTemporal;
 import org.hibernate.persister.entity.mutation.MergeCoordinatorTemporal;
 import org.hibernate.persister.entity.mutation.UpdateCoordinator;
 import org.hibernate.persister.entity.mutation.UpdateCoordinatorTemporal;
+import org.hibernate.persister.entity.mutation.EntityBulkTemporalSupport;
+import org.hibernate.persister.state.spi.EntityMutationQuerySupport;
 import org.hibernate.persister.state.spi.StateManagementGraphIntegration;
+import org.hibernate.persister.state.spi.StateManagementMutationQueryIntegration;
+import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.query.sqm.ComparisonOperator;
+import org.hibernate.query.sqm.function.FunctionRenderer;
+import org.hibernate.query.sqm.function.SelfRenderingFunctionSqlAstExpression;
+import org.hibernate.sql.ast.spi.query.expression.CastTarget;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.type.BasicType;
+import org.hibernate.sql.ast.spi.query.MutationStatement;
+import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
+import org.hibernate.sql.ast.spi.query.update.Assignment;
+import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.temporal.TemporalTableStrategy;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.combinePredicates;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getTableIdentifierExpression;
 
 /**
@@ -78,6 +101,81 @@ public final class TemporalStateManagement extends AbstractStateManagement {
 	@Override
 	public StateManagementGraphIntegration getGraphIntegration() {
 		return graphIntegration;
+	}
+
+
+	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	// Mutation query integration
+
+	private final StateManagementMutationQueryIntegration mutationQueryIntegration =
+			new StateManagementMutationQueryIntegration() {
+				@Nonnull
+				@Override
+				public EntityMutationQuerySupport createEntityMutationQuerySupport(
+						@Nonnull EntityPersister rootEntityDescriptor,
+						@Nonnull RuntimeModelCreationContext creationContext) {
+					return new EntityBulkTemporalSupport( rootEntityDescriptor, creationContext );
+				}
+
+				@Override
+				public void interpretCollectionTableDelete(
+						@Nonnull PluralAttributeMapping attributeMapping,
+						@Nonnull DeleteStatement statement,
+						@Nonnull Consumer<? super MutationStatement> statements) {
+					final var temporalMapping = (TemporalMappingImpl) castNonNull( attributeMapping.getTemporalMapping() );
+					final var table = statement.getTargetTable();
+					final var startingMapping = temporalMapping.getStartingColumnMapping();
+					final var startingColumn = new ColumnReference( table, startingMapping );
+					final var endingColumn = new ColumnReference( table, temporalMapping.getEndingColumnMapping() );
+					final var current =
+							combinePredicates( new NullnessPredicate( endingColumn ), statement.getRestriction() );
+					// Keep the restriction shared with the delete unchanged.
+					final var older = new ComparisonPredicate(
+							startingColumn,
+							ComparisonOperator.NOT_EQUAL,
+							castChangeset(
+									temporalMapping,
+									startingMapping,
+									attributeMapping.getCollectionDescriptor().getFactory()
+							)
+					);
+					statements.accept( new UpdateStatement(
+							table,
+							List.of( new Assignment( endingColumn, temporalMapping.createCurrentChangesetExpression() ) ),
+							combinePredicates( older, current )
+					) );
+					// a row created and removed in one changeset has no period of validity
+					statements.accept( new DeleteStatement( table, current ) );
+				}
+			};
+
+	/// The current changeset, converted to the type of the column it is compared
+	/// with as it is when it is assigned to the column.
+	private static Expression castChangeset(
+			TemporalMappingImpl temporalMapping,
+			SelectableMapping mapping,
+			SessionFactoryImplementor factory) {
+		final var cast = (FunctionRenderer)
+				factory.getQueryEngine().getSqmFunctionRegistry().findFunctionDescriptor( "cast" );
+		final var type = (BasicType<?>) mapping.getJdbcMapping();
+		final Integer precision = mapping.getTemporalPrecision();
+		return new SelfRenderingFunctionSqlAstExpression<>(
+				"cast",
+				castNonNull( cast ),
+				List.of(
+						temporalMapping.createCurrentChangesetExpression(),
+						new CastTarget( type, mapping.getLength(),
+								precision == null ? mapping.getPrecision() : precision, mapping.getScale() )
+				),
+				type,
+				type
+		);
+	}
+
+	@Nonnull
+	@Override
+	public StateManagementMutationQueryIntegration getMutationQueryIntegration() {
+		return mutationQueryIntegration;
 	}
 
 

@@ -13,11 +13,16 @@ import org.hibernate.annotations.Audited;
 import org.hibernate.annotations.Changelog;
 import org.hibernate.annotations.Fetch;
 import org.hibernate.annotations.FetchMode;
+import org.hibernate.audit.AuditLog;
 import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.audit.ModificationType;
+import org.hibernate.temporal.audit.EntityTrackingChangesetListenerTest.FilteredEntity;
+import org.hibernate.temporal.audit.EntityTrackingChangesetListenerTest.RestrictedEntity;
+import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.DomainModelScope;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -47,6 +52,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DomainModel(annotatedClasses = {
 		RevChangesTrackingTest.Book.class,
 		RevChangesTrackingTest.Author.class,
+		FilteredEntity.class,
+		RestrictedEntity.class,
 		RevChangesTrackingTest.TrackingRevisionInfo.class
 })
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -145,6 +152,11 @@ class RevChangesTrackingTest {
 			final var revisions = auditLog.getChangesets( Author.class, 1L );
 			rev3 = revisions.get( revisions.size() - 1 );
 		}
+	}
+
+	@AfterClassTemplate
+	void cleanUp(SessionFactoryScope scope) {
+		scope.dropData();
 	}
 
 	// --- Schema verification ---
@@ -294,5 +306,73 @@ class RevChangesTrackingTest {
 			assertTrue( revInfo.modifiedEntityNames.stream()
 					.anyMatch( n -> n.contains( "Author" ) ) );
 		}
+	}
+
+	@Test
+	@Order(12)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void testBulkMutationsTracked(SessionFactoryScope scope) {
+		scope.getSessionFactory().inTransaction( session -> {
+			final var book = new Book();
+			book.id = 2L;
+			book.title = "Java Persistence with Hibernate";
+			session.persist( book );
+			final var author = new Author();
+			author.id = 2L;
+			author.name = "Christian Bauer";
+			session.persist( author );
+		} );
+		scope.getSessionFactory().inTransaction( session -> {
+			session.createMutationQuery( "update Book set title = 'Bulk' where id = 2" ).executeUpdate();
+			session.createMutationQuery( "delete from Author where id = 2" ).executeUpdate();
+		} );
+		try (var auditLog = AuditLogFactory.create( scope.getSessionFactory() )) {
+			final var revisions = auditLog.getChangesets( Book.class, 2L );
+			final var rev = revisions.get( revisions.size() - 1 );
+			assertEquals( Set.of( Book.class, Author.class ), auditLog.getEntityTypesModifiedAt( rev ) );
+			final var grouped = auditLog.findAllEntitiesGroupedByModificationType( rev );
+			assertTrue( grouped.get( ModificationType.ADD ).isEmpty() );
+			assertEquals( 1, grouped.get( ModificationType.MOD ).size() );
+			assertEquals( "Bulk", ( (Book) grouped.get( ModificationType.MOD ).get( 0 ) ).title );
+			assertEquals( 1, grouped.get( ModificationType.DEL ).size() );
+			assertEquals( 2, auditLog.findChangeset( TrackingRevisionInfo.class, rev ).modifiedEntityNames.size() );
+		}
+	}
+
+	@Test
+	@Order(13)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void trackTypeAfterBulkChangeHidesEntity(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new RestrictedEntity() ) );
+		scope.inTransaction( session -> assertEquals( 1, session.createMutationQuery(
+				"update RestrictedEntity set visibility = 0"
+		).executeUpdate() ) );
+		scope.inSession( session -> assertEquals( 2L, session.createNativeQuery(
+				"select count(*) from REVCHANGES where ENTITYNAME = :entity",
+				Long.class
+		).setParameter( "entity", RestrictedEntity.class.getName() )
+				.getSingleResult() ) );
+	}
+
+	@Test
+	@Order(14)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void trackTypeAfterBulkChangeHidesEntityFromFilter(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new FilteredEntity() ) );
+		scope.inTransaction( session -> assertEquals( 1, session
+				.createMutationQuery( "update FilteredEntity set visibility = 0" )
+				.executeUpdate() ) );
+		try ( var session = scope.getSessionFactory().withOptions()
+				.atChangeset( AuditLog.ALL_CHANGESETS )
+				.openSession() ) {
+			// Public audit queries must still apply the filter.
+			assertEquals( 1L, session.createSelectionQuery( "select count(*) from FilteredEntity", Long.class )
+					.getSingleResult() );
+		}
+		scope.inSession( session -> assertEquals( 2L, session.createNativeQuery(
+				"select count(*) from REVCHANGES where ENTITYNAME = :entity",
+				Long.class
+		).setParameter( "entity", FilteredEntity.class.getName() )
+				.getSingleResult() ) );
 	}
 }

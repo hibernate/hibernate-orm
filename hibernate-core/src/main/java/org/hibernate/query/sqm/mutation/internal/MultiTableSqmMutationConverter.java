@@ -22,6 +22,8 @@ import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 
+import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.rowRestriction;
+
 /**
  * Specialized BaseSqmToSqlAstConverter implementation used during conversion
  * of an SQM mutation query tree representing into the various SQL AST trees
@@ -91,13 +93,22 @@ public class MultiTableSqmMutationConverter extends BaseSqmToSqlAstConverter<Sta
 				sqmRoot.getNavigablePath(),
 				sourceAlias,
 				null,
-				() -> (predicate) -> {
-					assert this.discriminatorPredicate == null;
-					this.discriminatorPredicate = predicate;
-				},
+				// the discriminator restriction, and any row restriction of the state management
+				() -> predicate -> discriminatorPredicate =
+						SqlAstTreeHelper.combinePredicates( discriminatorPredicate, predicate ),
 				this
 		);
 
+		final var auxiliaryMapping = mutatingEntityDescriptor.getAuxiliaryMapping();
+		if ( auxiliaryMapping == null || !auxiliaryMapping.hasRowRestriction( loadQueryInfluencers ) ) {
+			// A read of the current state which is not restricted by a predicate, as with
+			// AS OF, is no restriction for a statement which modifies rows.
+			discriminatorPredicate = rowRestriction(
+					mutatingEntityDescriptor.getEntityPersister(),
+					mutatingTableGroup,
+					discriminatorPredicate
+			);
+		}
 		getFromClauseIndex().register( sqmRoot, mutatingTableGroup );
 		if ( statement instanceof SqmDeleteStatement<?> ) {
 			consumeJoins( sqmRoot, getFromClauseIndex(), mutatingTableGroup );

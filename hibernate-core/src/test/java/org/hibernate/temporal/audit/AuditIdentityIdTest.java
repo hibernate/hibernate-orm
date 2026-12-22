@@ -10,10 +10,12 @@ import org.hibernate.audit.ModificationType;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.Entity;
@@ -27,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 
 @AuditedTest
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 @DomainModel(annotatedClasses = AuditIdentityIdTest.IdentityEntity.class)
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsIdentityColumns.class)
 @JiraKey("HHH-21060")
@@ -40,6 +42,67 @@ class AuditIdentityIdTest {
 		@GeneratedValue(strategy = GenerationType.IDENTITY)
 		Long id;
 		String name;
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void insertWithIdentity(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var insert = session.createMutationQuery( "insert into IdentityEntity (name) values ('new')" );
+			assertEquals( 1, insert.executeUpdate() );
+		} );
+		final var id = scope.fromSession( session ->
+				session.createSelectionQuery( "select id from IdentityEntity where name = 'new'", Long.class )
+						.getSingleResult() );
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			final var history = log.getHistory( IdentityEntity.class, id );
+			assertEquals( 1, history.size() );
+			assertEquals( ModificationType.ADD, history.get( 0 ).modificationType() );
+			assertEquals( "new", history.get( 0 ).entity().name );
+		}
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsReturningIntoInsert.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void insertSelectReturningKeys(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( int i = 0; i < 10; i++ ) {
+				final var entity = new IdentityEntity();
+				entity.name = "original";
+				session.persist( entity );
+			}
+		} );
+		final var observer = scope.getCollectingStatementObserver();
+		scope.inTransaction( session -> {
+			observer.clear();
+			final var insert = session.createMutationQuery(
+					"insert into IdentityEntity (name) select 'copy' from IdentityEntity"
+			);
+			assertEquals( 10, insert.executeUpdate() );
+			observer.assertQueries().filteredOn( sql -> !sql.startsWith( "create " ) )
+					.singleElement().asString()
+					.containsIgnoringCase( "returning" )
+					.containsIgnoringCase( "insert into HTC_" )
+					.doesNotContainIgnoringCase( "HTE_" );
+		} );
+		final var ids = scope.fromSession( session -> session
+				.createSelectionQuery( "select id from IdentityEntity where name = 'copy'", Long.class )
+				.getResultList() );
+		assertEquals( 10, ids.size() );
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			for ( var id : ids ) {
+				final var history = log.getHistory( IdentityEntity.class, id );
+				assertEquals( 1, history.size() );
+				assertEquals( ModificationType.ADD, history.get( 0 ).modificationType() );
+				assertEquals( "copy", history.get( 0 ).entity().name );
+			}
+		}
+	}
+
+	@AfterEach
+	void cleanup(SessionFactoryScope scope) {
+		scope.dropData();
 	}
 
 	@Test

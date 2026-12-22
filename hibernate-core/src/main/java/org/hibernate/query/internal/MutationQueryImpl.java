@@ -23,10 +23,13 @@ import org.hibernate.id.OptimizableGenerator;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.SingleAttributeIdentifierMapping;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.state.spi.MutationLog;
+import org.hibernate.persister.state.spi.StatementMutationSupport;
 import org.hibernate.query.IllegalSelectQueryException;
 import jakarta.persistence.QueryFlushMode;
 import org.hibernate.query.Query;
 import org.hibernate.query.QueryParameter;
+import org.hibernate.query.SemanticException;
 import org.hibernate.query.hql.internal.QuerySplitter;
 import org.hibernate.query.named.spi.NamedMutationMemento;
 import org.hibernate.query.named.spi.NamedQueryMemento;
@@ -46,6 +49,7 @@ import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.query.sqm.internal.MultiTableDeleteQueryPlan;
 import org.hibernate.query.sqm.internal.MultiTableInsertQueryPlan;
 import org.hibernate.query.sqm.internal.MultiTableUpdateQueryPlan;
+import org.hibernate.query.sqm.internal.ReturningMutationQueryPlan;
 import org.hibernate.query.sqm.internal.SimpleDeleteQueryPlan;
 import org.hibernate.query.sqm.internal.SimpleNonSelectQueryPlan;
 import org.hibernate.query.sqm.internal.SqmUtil;
@@ -352,7 +356,11 @@ public class MutationQueryImpl<T>
 		final var entityDomainType = deleteStatement.getTarget().getModel();
 		final String entityName = entityDomainType.getHibernateEntityName();
 		final var persister = mutationTarget( entityName );
-		final var multiTableStrategy = persister.getSqmMultiTableMutationStrategy();
+		final var direct = ReturningMutationQueryPlan.tryBuild( persister, deleteStatement, domainParameterXref );
+		if ( direct != null ) {
+			return direct;
+		}
+		final var multiTableStrategy = persister.getSqmUpdateOrDeleteStrategy();
 		return multiTableStrategy != null
 				// NOTE: MultiTableDeleteQueryPlan and SqmMultiTableMutationStrategy already handle soft-deletes internally
 				? new MultiTableDeleteQueryPlan( deleteStatement, domainParameterXref, multiTableStrategy )
@@ -371,7 +379,11 @@ public class MutationQueryImpl<T>
 		final var sqmUpdate = (SqmUpdateStatement<?>) getSqmStatement();
 		final String entityName = sqmUpdate.getTarget().getModel().getHibernateEntityName();
 		final var persister = mutationTarget( entityName );
-		final var multiTableStrategy = persister.getSqmMultiTableMutationStrategy();
+		final var direct = ReturningMutationQueryPlan.tryBuild( persister, sqmUpdate, domainParameterXref );
+		if ( direct != null ) {
+			return direct;
+		}
+		final var multiTableStrategy = persister.getSqmUpdateOrDeleteStrategy();
 		return multiTableStrategy == null
 				? new SimpleNonSelectQueryPlan( sqmUpdate, domainParameterXref )
 				: new MultiTableUpdateQueryPlan( sqmUpdate, domainParameterXref, multiTableStrategy );
@@ -381,7 +393,23 @@ public class MutationQueryImpl<T>
 		final var sqmInsert = (SqmInsertStatement<?>) getSqmStatement();
 		final String entityName = sqmInsert.getTarget().getModel().getHibernateEntityName();
 		final var persister = mutationTarget( entityName );
-		if ( useMultiTableInsert( persister, sqmInsert ) ) {
+		final var support = persister.getMutationQuerySupport();
+		// A proposed row might be skipped, or update a row with a different identifier.
+		if ( sqmInsert.getConflictClause() != null && support != null ) {
+			throw new SemanticException(
+					"'on conflict' is not supported for an insert into an audited or temporal entity: " + entityName,
+					getQueryString()
+			);
+		}
+		final boolean logIds = support instanceof MutationLog;
+		final boolean multiTable = useMultiTableInsert( persister, sqmInsert );
+		if ( logIds && !multiTable ) {
+			final var direct = ReturningMutationQueryPlan.tryBuild( persister, sqmInsert, domainParameterXref );
+			if ( direct != null ) {
+				return direct;
+			}
+		}
+		if ( logIds || multiTable ) {
 			return new MultiTableInsertQueryPlan(
 					sqmInsert,
 					domainParameterXref,
@@ -389,7 +417,11 @@ public class MutationQueryImpl<T>
 			);
 		}
 		else {
-			return new SimpleNonSelectQueryPlan( sqmInsert, domainParameterXref );
+			return new SimpleNonSelectQueryPlan(
+					sqmInsert,
+					domainParameterXref,
+					(StatementMutationSupport) support
+			);
 		}
 	}
 

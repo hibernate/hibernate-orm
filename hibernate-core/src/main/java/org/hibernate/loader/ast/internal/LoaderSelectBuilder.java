@@ -7,10 +7,13 @@ import jakarta.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 import org.hibernate.FetchMethod;
+import org.hibernate.Filter;
 import org.hibernate.LockOptions;
 import org.hibernate.cascade.spi.CascadingActions;
 import org.hibernate.engine.FetchStyle;
@@ -128,6 +131,57 @@ public class LoaderSelectBuilder {
 				sqlAliasBaseGenerator
 		);
 		return process.generateSelect();
+	}
+
+	/**
+	 * Project stored values using the usual mapping and fetch machinery, including
+	 * for composite identifiers. Like a database snapshot, the projection observes
+	 * tenant isolation but ignores application filters and static restrictions.
+	 */
+	public static SelectStatement createSnapshotProjection(
+			EntityMappingType entity,
+			LoadQueryInfluencers influencers,
+			@Nullable Filter tenantFilter,
+			BiFunction<TableGroup, LoaderSqlAstCreationState, List<DomainResult<?>>> projection
+	) {
+		final var builder = new LoaderSelectBuilder(
+				influencers.getSessionFactory().getSqlTranslationEngine(),
+				entity,
+				null,
+				List.of(),
+				null,
+				0,
+				influencers,
+				LockOptions.NONE,
+				null,
+				new SqlAliasBaseManager()
+		);
+		final var query = new QuerySpec( true );
+		final var state = builder.createSqlAstCreationState( query );
+		final var table = builder.buildRootTableGroup( new NavigablePath( entity.getRootPathName() ), query, state );
+		applyTenantFilter( entity, table, tenantFilter, state );
+		return new SelectStatement( query, projection.apply( table, state ) );
+	}
+
+	/**
+	 * Snapshots ignore application filters, but must respect tenant isolation.
+	 */
+	static void applyTenantFilter(
+			EntityMappingType entity,
+			TableGroup table,
+			@Nullable Filter tenantFilter,
+			LoaderSqlAstCreationState state
+	) {
+		if ( tenantFilter != null ) {
+			entity.applyFilterRestrictions(
+					state::applyPredicate,
+					table,
+					true,
+					Map.of( tenantFilter.getName(), tenantFilter ),
+					true,
+					state
+			);
+		}
 	}
 
 	static SelectStatement createAssociationKeySelect(

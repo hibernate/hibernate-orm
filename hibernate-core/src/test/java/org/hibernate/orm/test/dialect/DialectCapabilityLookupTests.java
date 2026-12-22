@@ -20,12 +20,14 @@ import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.dialect.SybaseDialect;
 import org.hibernate.orm.test.dialect.resolver.TestingDialectResolutionInfo;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.dialect.sql.ast.spi.CteSupport.MutationFeature.INSERT_CONFLICT;
+import static org.hibernate.dialect.sql.ast.spi.CteSupport.MutationFeature.RETURNING_INTO_INSERT;
 import static org.hibernate.dialect.sql.ast.spi.CteSupport.Placement.TOP_LEVEL;
 import static org.hibernate.dialect.sql.ast.spi.CteSupport.RecursiveFeature.RECURSIVE;
 
@@ -76,12 +78,15 @@ class DialectCapabilityLookupTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
 	void inheritedCteProfilesKeepTheSubclassCapabilities() {
 		final var mariaDb = new MariaDBDialect().getCteSupport();
 		assertThat( mariaDb.getPlacement() ).isEqualTo( TOP_LEVEL );
 		assertThat( mariaDb.supports( RECURSIVE ) ).isTrue();
 
+		assertThat( new PostgreSQLDialect().getCteSupport().supports( RETURNING_INTO_INSERT ) ).isTrue();
 		final var spanner = new SpannerPostgreSQLDialect().getCteSupport();
+		assertThat( spanner.supports( RETURNING_INTO_INSERT ) ).isFalse();
 		assertThat( spanner.getPlacement() ).isEqualTo( TOP_LEVEL );
 		assertThat( spanner.supports( RECURSIVE ) ).isFalse();
 		assertThat( spanner.supportsCteHeaderColumnList() ).isFalse();

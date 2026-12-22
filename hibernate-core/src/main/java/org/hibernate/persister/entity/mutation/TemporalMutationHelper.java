@@ -21,8 +21,22 @@ public class TemporalMutationHelper {
 	public static boolean isRevisionFromCurrentTransaction(
 			@Nonnull EntityPersister persister, @Nonnull Object id, @Nonnull SharedSessionContractImplementor session) {
 		final var persistenceContext = session.getPersistenceContextInternal();
-		return persistenceContext.wasInsertedDuringTransaction( persister, id )
-				|| persistenceContext.wasTemporalRevisionUpdated( session.generateEntityKey( id, persister ) );
+		if ( persistenceContext.wasInsertedDuringTransaction( persister, id ) ) {
+			return true;
+		}
+		final var key = session.generateEntityKey( id, persister );
+		if ( persistenceContext.wasTemporalRevisionUpdated( key ) ) {
+			return true;
+		}
+		if ( persister.getMutationQuerySupport() instanceof EntityBulkTemporalSupport support
+				&& support.isRevisionCreatedByQuery( persister, id, session ) ) {
+			// A later bulk update can turn a miss into a hit, so only remember hits.
+			if ( session.getTransactionCoordinator().isTransactionActive() ) {
+				persistenceContext.registerUpdatedTemporalRevision( key );
+			}
+			return true;
+		}
+		return false;
 	}
 
 	/// A revision created and removed in one changeset has no period of validity.

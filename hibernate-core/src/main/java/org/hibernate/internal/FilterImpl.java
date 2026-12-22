@@ -208,8 +208,8 @@ public class FilterImpl implements Filter, Serializable {
 		// for each of the defined parameters, make sure its argument
 		// has been set or a resolver has been implemented and specified
 		for ( final String parameterName : definition.getParameterNames() ) {
-			if ( !hasArgument(parameterName) && !hasResolver(parameterName)) {
-				throw new HibernateException( "Filter parameter '" + getName()
+			if ( !hasArgument( parameterName ) && !hasResolver( parameterName ) ) {
+				throw new HibernateException( "Parameter '" + parameterName + "' of filter '" + getName()
 						+ "' has neither an argument nor a resolver" );
 			}
 		}

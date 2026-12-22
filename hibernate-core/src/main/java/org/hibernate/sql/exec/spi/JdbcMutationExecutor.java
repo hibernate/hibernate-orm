@@ -7,7 +7,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.hibernate.Incubating;
-import org.hibernate.jdbc.Expectation;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 
 /**
@@ -52,15 +51,24 @@ public interface JdbcMutationExecutor {
 			Supplier<JdbcParameterBindings> nextBindings,
 			ExecutionContext context
 	) {
-		final var preparer = context.getSession().getJdbcCoordinator().getStatementPreparer();
-		for ( int i = 0; i < rowCount; i++ ) {
-			execute(
-					mutation,
-					nextBindings.get(),
-					preparer::prepareStatement,
-					(count, statement) -> Expectation.RowCount.INSTANCE.verifyOutcome( count, statement, -1, mutation.getSqlString() ),
-					context
-			);
-		}
+		final var session = context.getSession();
+		session.autoFlushIfRequired( mutation.getAffectedTableNames() );
+		session.getJdbcCoordinator().executeBatch();
+		final var size = session.getConfiguredJdbcBatchSize();
+		executeBatchAfterFlush( mutation, tableName, rowCount, size == null ? 0 : size, nextBindings, context );
 	}
+
+	/**
+	 * Execute a batch of single-row mutations after the session has flushed.
+	 * This also allows work performed during transaction completion to specify
+	 * its own batch size without changing the session's batch size.
+	 */
+	void executeBatchAfterFlush(
+			JdbcOperationQueryMutation mutation,
+			String tableName,
+			int rowCount,
+			int batchSize,
+			Supplier<JdbcParameterBindings> nextBindings,
+			ExecutionContext context
+	);
 }

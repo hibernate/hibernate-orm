@@ -92,6 +92,7 @@ import static org.hibernate.type.SqlTypes.DATE;
 import static org.hibernate.type.SqlTypes.NCLOB;
 import static org.hibernate.type.SqlTypes.TIME;
 import static org.hibernate.type.SqlTypes.TIMESTAMP;
+import static org.hibernate.type.SqlTypes.TIMESTAMP_UTC;
 import static org.hibernate.type.SqlTypes.TIMESTAMP_WITH_TIMEZONE;
 import static org.hibernate.type.SqlTypes.XML_ARRAY;
 
@@ -256,16 +257,13 @@ public class SybaseASEDialect extends SybaseDialect implements CurrentTemporalSu
 							.withTypeCapacity( 3, "time" )
 							.build()
 			);
-			ddlTypeRegistry.addDescriptor(
-					StandardDdlTypes.builder( TIMESTAMP, "bigdatetime", this ).castTypeName( "bigdatetime" )
-							.withTypeCapacity( 3, "datetime" )
-							.build()
-			);
-			ddlTypeRegistry.addDescriptor(
-					StandardDdlTypes.builder( TIMESTAMP_WITH_TIMEZONE, "bigdatetime", this ).castTypeName( "bigdatetime" )
-							.withTypeCapacity( 3, "datetime" )
-							.build()
-			);
+			for ( int typeCode : new int[] { TIMESTAMP_UTC, TIMESTAMP, TIMESTAMP_WITH_TIMEZONE } ) {
+				ddlTypeRegistry.addDescriptor(
+						StandardDdlTypes.builder( typeCode, "bigdatetime", this ).castTypeName( "bigdatetime" )
+								.withTypeCapacity( 3, "datetime" )
+								.build()
+				);
+			}
 		}
 	}
 

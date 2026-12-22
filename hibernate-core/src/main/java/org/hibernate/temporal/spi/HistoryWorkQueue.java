@@ -23,6 +23,7 @@ import org.hibernate.persister.entity.mutation.EntityBulkChangeSupport;
 import org.hibernate.persister.entity.mutation.EntityBulkHistorySupport;
 import org.hibernate.persister.entity.mutation.HistoryRevisionWriter;
 import org.hibernate.persister.entity.mutation.RowLocation;
+import org.hibernate.persister.state.spi.MutationLog;
 
 /// Transaction-scoped queue of the entities and collections whose revisions
 /// must be written to a [history table][org.hibernate.temporal.TemporalTableStrategy#HISTORY_TABLE].
@@ -96,12 +97,12 @@ public class HistoryWorkQueue {
 			SharedSessionContractImplementor session) {
 		final String rootEntityName = support.getRootPersister().getEntityName();
 		final List<Object> ids = new ArrayList<>();
-		final List<Integer> kinds = new ArrayList<>();
+		final List<MutationLog.Change> kinds = new ArrayList<>();
 		for ( var iterator = changes.entrySet().iterator(); iterator.hasNext(); ) {
 			final var entry = iterator.next();
 			if ( entry.getKey().getPersister().getRootEntityName().equals( rootEntityName ) ) {
-				final int change = entry.getValue().bulkChange();
-				if ( change >= 0 ) {
+				final var change = entry.getValue().bulkChange();
+				if ( change != MutationLog.Change.NONE ) {
 					ids.add( entry.getKey().getIdentifier() );
 					kinds.add( change );
 				}
@@ -244,11 +245,15 @@ public class HistoryWorkQueue {
 			for ( var entry : bulkChanges.entrySet() ) {
 				entry.getKey().writeRevisions( entry.getValue(), session );
 			}
-		}
-		finally {
 			for ( var entry : bulkChanges.entrySet() ) {
 				entry.getKey().clear( entry.getValue(), session );
 			}
+		}
+		catch (RuntimeException | Error failure) {
+			EntityBulkChangeSupport.dropLocalLogsAfterFailure( bulkChanges, session, failure );
+			throw failure;
+		}
+		finally {
 			clear();
 		}
 	}
@@ -440,19 +445,19 @@ public class HistoryWorkQueue {
 			);
 		}
 
-		/// The change to the entity, as logged in a change log, or -1 for no change.
-		int bulkChange() {
+		/// The change to the entity as recorded in the change log.
+		MutationLog.Change bulkChange() {
 			if ( !exists ) {
-				return hadRevision ? EntityBulkChangeSupport.DELETED : -1;
+				return hadRevision ? MutationLog.Change.DELETE : MutationLog.Change.NONE;
 			}
 			else if ( !hadRevision ) {
-				return EntityBulkChangeSupport.CREATED;
+				return MutationLog.Change.CREATE;
 			}
 			else if ( newRevision ) {
-				return EntityBulkChangeSupport.UPDATED;
+				return MutationLog.Change.UPDATE;
 			}
 			else {
-				return refreshesRevision() ? EntityBulkChangeSupport.REFRESHED : -1;
+				return refreshesRevision() ? MutationLog.Change.REFRESH : MutationLog.Change.NONE;
 			}
 		}
 

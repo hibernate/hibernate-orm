@@ -121,7 +121,7 @@ public final class ReturningMutationQueryPlan extends SimpleNonSelectQueryPlan {
 				keys.getSelectClause().addSqlSelection( new SqlSelectionImpl( column ) );
 			}
 			if ( syntax == Syntax.OUTPUT ) {
-				( (AbstractMutationStatement) mutation ).applyOutput( log.append( keys ) );
+				( (AbstractMutationStatement) mutation ).applyOutput( log.append( keys, change ) );
 				return mutation;
 			}
 			keys.getFromClause().addRoot( new StandardTableGroup(
@@ -133,7 +133,7 @@ public final class ReturningMutationQueryPlan extends SimpleNonSelectQueryPlan {
 					null,
 					target.getFactory()
 			) );
-			return log.append( keys );
+			return log.append( keys, change );
 		}
 		final var returning = new ArrayList<ColumnReference>();
 		final var columns = new ArrayList<CteColumn>();
@@ -145,7 +145,7 @@ public final class ReturningMutationQueryPlan extends SimpleNonSelectQueryPlan {
 		}
 		( (AbstractMutationStatement) mutation ).applyReturningColumns( returning );
 		final var changed = new CteTable( "hib_changed", columns );
-		final var append = log.append( SqmMutationStrategyHelper.selectReturnedKeys( changed ) );
+		final var append = log.append( SqmMutationStrategyHelper.selectReturnedKeys( changed ), change );
 		append.addCteStatement( new CteStatement( changed, mutation ) );
 		return append;
 	}

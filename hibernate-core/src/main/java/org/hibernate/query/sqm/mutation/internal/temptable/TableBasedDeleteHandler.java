@@ -54,6 +54,7 @@ import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelpe
 import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.collectionKeyRestriction;
 import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.visitCollectionTableDeletes;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createIdTableSelectQuerySpec;
+import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createIdTableInsert;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createMatchingIdsIntoIdTableInsert;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createSessionUidParameter;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performAfterTemporaryTableUseActions;
@@ -198,9 +199,13 @@ public class TableBasedDeleteHandler
 						? null
 						: createMatchingIdsIntoIdTableInsert(
 								converter,
-								predicateCollector.getPredicate(),
-								idTable,
-								sessionUidParameter,
+								createIdTableInsert(
+										converter,
+										predicateCollector.getPredicate(),
+										idTable,
+										sessionUidParameter,
+										logPlan
+								),
 								jdbcParameterBindings,
 								executionContextAdapter
 						);

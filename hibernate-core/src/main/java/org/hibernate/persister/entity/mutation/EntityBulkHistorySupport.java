@@ -28,6 +28,7 @@ import static org.hibernate.persister.entity.mutation.BulkStatement.and;
 import static org.hibernate.persister.entity.mutation.BulkStatement.column;
 import static org.hibernate.persister.entity.mutation.BulkStatement.equal;
 import static org.hibernate.persister.entity.mutation.BulkStatement.isNull;
+import static org.hibernate.persister.entity.mutation.BulkStatement.not;
 import static org.hibernate.persister.entity.mutation.BulkStatement.table;
 
 /// Writes the revisions of the entities of a temporal hierarchy in the
@@ -36,7 +37,7 @@ import static org.hibernate.persister.entity.mutation.BulkStatement.table;
 ///
 /// At transaction completion, close superseded revisions, refresh the
 /// revisions which remain open, and finally copy the new revisions from
-/// the current rows. Each step takes at most one statement per history table.
+/// the current rows. Where supported, execute all steps in one statement.
 ///
 /// @author Gavin King
 /// @since 8.1
@@ -83,52 +84,64 @@ public class EntityBulkHistorySupport extends EntityBulkChangeSupport {
 
 	/// Writes the revisions of the entities in the change log.
 	public void writeRevisions(@Nonnull Changes changes, @Nonnull SharedSessionContractImplementor session) {
+		final var statement = newStatement();
+		final var mutations = statement.new Mutations( getTableStrategy().supportsMultipleReferences() );
 		final var tables = historyTables();
 		final boolean onlyRefreshes = hasOnlyRefreshes( changes );
 		// End every superseded revision before opening any new one.
 		if ( !onlyRefreshes && !hasOnlyCreations( changes ) ) {
 			for ( var table : tables ) {
-				endRevisions( table, changes, session );
+				mutations.add( endRevisions( statement, table, changes, session ) );
 			}
 		}
-		// Refresh before copying new revisions. Only entities with no recorded
-		// change still have an open revision at this point.
+		// Refresh before copying new revisions.
 		if ( hasRefreshes( changes ) ) {
 			for ( var table : tables ) {
 				if ( !table.refreshedColumns.isEmpty() ) {
-					refreshOpenRevisions( table, changes, session );
+					mutations.add( refreshOpenRevisions(
+							statement,
+							table,
+							changes,
+							mutations.combined() && !onlyRefreshes
+					) );
 				}
 			}
 		}
 		if ( !onlyRefreshes && !hasOnlyRemovals( changes ) ) {
 			for ( var table : tables ) {
-				copyCurrentRows( table, changes, session );
+				mutations.add( copyCurrentRows( statement, table, changes, session ) );
 			}
 		}
+		mutations.execute( session );
 	}
 
-	private void endRevisions(HistoryTable table, Changes changes, SharedSessionContractImplementor session) {
-		final var statement = newStatement();
+	private UpdateStatement endRevisions(
+			BulkStatement statement,
+			HistoryTable table,
+			Changes changes,
+			SharedSessionContractImplementor session
+	) {
 		final var history = table( table.historyTableName, "h" );
 		final var endingMapping = table.temporalMapping.getEndingColumnMapping();
-		statement.executeUpdate(
-				new UpdateStatement(
-						history,
-						List.of( new Assignment(
-								column( history, endingMapping ),
-								changesetId( statement, timestampFunction( table ), changesetId( table, session ), endingMapping )
-						) ),
-						and(
-								isNull( column( history, endingMapping ) ),
-								logged( statement, keyColumns( table, history ), changes, Logged.RECORDED )
-						)
-				),
-				session
+		return new UpdateStatement(
+				history,
+				List.of( new Assignment(
+						column( history, endingMapping ),
+						changesetId( statement, timestampFunction( table ), changesetId( table, session ), endingMapping )
+				) ),
+				and(
+						isNull( column( history, endingMapping ) ),
+						logged( statement, keyColumns( table, history ), changes, Logged.RECORDED )
+				)
 		);
 	}
 
-	private void copyCurrentRows(HistoryTable table, Changes changes, SharedSessionContractImplementor session) {
-		final var statement = newStatement();
+	private InsertSelectStatement copyCurrentRows(
+			BulkStatement statement,
+			HistoryTable table,
+			Changes changes,
+			SharedSessionContractImplementor session
+	) {
 		final var history = table( table.historyTableName, InsertSelectStatement.DEFAULT_ALIAS );
 		final var current = table( table.tableName, "s" );
 		final var insert = new InsertSelectStatement( history, List.of() );
@@ -147,16 +160,17 @@ public class EntityBulkHistorySupport extends EntityBulkChangeSupport {
 		) );
 		select.applyPredicate( logged( statement, keyColumns( table, current ), changes, Logged.RECORDED ) );
 		insert.setSourceSelectStatement( select );
-		statement.executeUpdate( insert, session );
+		return insert;
 	}
 
 	/// Copies the columns of the current row to the open revision of an entity
 	/// whose changes do not warrant a new revision.
-	private void refreshOpenRevisions(
+	private UpdateStatement refreshOpenRevisions(
+			BulkStatement statement,
 			HistoryTable table,
 			Changes changes,
-			SharedSessionContractImplementor session) {
-		final var statement = newStatement();
+			boolean excludeRecorded
+	) {
 		final var history = table( table.historyTableName, "h" );
 		final var types = columnTypes();
 		final var current = table( table.tableName, "s" );
@@ -171,17 +185,24 @@ public class EntityBulkHistorySupport extends EntityBulkChangeSupport {
 					joined ? value : statement.selectValue( current, value, match )
 			) );
 		}
-		final var open = and(
+		final var key = keyColumns( table, history );
+		Predicate open = and(
 				isNull( column( history, table.temporalMapping.getEndingColumnMapping() ) ),
-				logged( statement, keyColumns( table, history ), changes, Logged.ANY )
+				logged( statement, key, changes, Logged.ANY )
 		);
-		if ( joined ) {
-			final var from = statement.updateFrom( history, statement.tableGroup( current ) );
-			statement.executeUpdate( new UpdateStatement( history, from, assignments, and( match, open ) ), session );
+		if ( excludeRecorded ) {
+			// A sibling CTE sees the same snapshot, so the ending column of
+			// the revisions it closes is still null here.
+			open = and( open, not( logged( statement, key, changes, Logged.RECORDED ) ) );
 		}
-		else {
-			statement.executeUpdate( new UpdateStatement( history, assignments, open ), session );
-		}
+		return joined
+				? new UpdateStatement(
+						history,
+						statement.updateFrom( history, statement.tableGroup( current ) ),
+						assignments,
+						and( match, open )
+				)
+				: new UpdateStatement( history, assignments, open );
 	}
 
 	/// The key columns of the given reference to the current table or history table.

@@ -114,7 +114,13 @@ public final class ExecuteWithTemporaryTableHelper {
 			JdbcParameter sessionUidParameter,
 			JdbcParameterBindings jdbcParameterBindings,
 			ExecutionContext executionContext) {
-		final var insert = createIdTableInsert( sqmConverter, suppliedPredicate, idTable, sessionUidParameter );
+		final var insert = createIdTableInsert(
+				sqmConverter,
+				suppliedPredicate,
+				idTable,
+				sessionUidParameter,
+				null
+		);
 		return createMatchingIdsIntoIdTableInsert( sqmConverter, insert, jdbcParameterBindings, executionContext );
 	}
 
@@ -136,9 +142,22 @@ public final class ExecuteWithTemporaryTableHelper {
 			MultiTableSqmMutationConverter sqmConverter,
 			Predicate suppliedPredicate,
 			TemporaryTable idTable,
-			JdbcParameter sessionUidParameter) {
+			JdbcParameter sessionUidParameter,
+			@Nullable MutationLogPlan logPlan
+	) {
 		final var mutatingTableGroup = sqmConverter.getMutatingTableGroup();
 		final var mutatingEntityDescriptor = (EntityMappingType) mutatingTableGroup.getModelPart();
+
+		final var matchingIdSelection = createMatchingIdSelection(
+				mutatingEntityDescriptor,
+				mutatingTableGroup,
+				true,
+				suppliedPredicate
+		);
+		if ( logPlan != null && logPlan.copy() == null ) {
+			// The log doubles as the id table. Let it supply its own extra columns.
+			return logPlan.log().append( matchingIdSelection, logPlan.change() );
+		}
 
 		final var idTableReference = new NamedTableReference(
 				idTable.getTableExpression(),
@@ -159,12 +178,6 @@ public final class ExecuteWithTemporaryTableHelper {
 			);
 		}
 
-		final var matchingIdSelection = createMatchingIdSelection(
-				mutatingEntityDescriptor,
-				mutatingTableGroup,
-				true,
-				suppliedPredicate
-		);
 		idTableInsert.setSourceSelectStatement( matchingIdSelection );
 
 		if ( idTable.getSessionUidColumn() != null ) {

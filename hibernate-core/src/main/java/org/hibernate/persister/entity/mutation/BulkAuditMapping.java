@@ -1,0 +1,280 @@
+package org.hibernate.persister.entity.mutation;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import jakarta.annotation.Nullable;
+
+import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
+import org.hibernate.metamodel.mapping.AuditMapping;
+import org.hibernate.metamodel.mapping.JdbcMapping;
+import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.metamodel.mapping.internal.OneToManyCollectionPart;
+import org.hibernate.persister.collection.CollectionPersister;
+import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.entity.UnionSubclassEntityPersister;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+
+import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.isIndexedElementCollection;
+import static org.hibernate.persister.entity.mutation.BulkStatement.column;
+
+/// The tables copied to the audit log of an entity hierarchy. Collection
+/// mappings are needed only when a transaction removes entities.
+final class BulkAuditMapping {
+	private final EntityPersister root;
+	private final ColumnTypes types;
+	private final List<AuditedTable> tables;
+	private volatile @Nullable List<AuditedCollection> collections;
+
+	BulkAuditMapping(EntityPersister root) {
+		this.root = root;
+		types = new ColumnTypes( root, root.getFactory() );
+		final List<AuditedTable> tables = new ArrayList<>();
+		final Set<String> tableNames = new HashSet<>();
+		addTables( root, tables, tableNames );
+		for ( var subtype : root.getSubMappingTypes() ) {
+			addTables( subtype.getEntityPersister(), tables, tableNames );
+		}
+		this.tables = List.copyOf( tables );
+	}
+
+	List<AuditedTable> tables() {
+		return tables;
+	}
+
+	/// In a table-per-class hierarchy each concrete table holds its own identifier and modification type.
+	AuditedTable rootTable(AuditedTable table) {
+		return root instanceof UnionSubclassEntityPersister ? table : tables.get( 0 );
+	}
+
+	/// Only the physical column and its JDBC type are needed to copy an existing value.
+	record Column(String name, JdbcMapping type) {
+		Column(SelectableMapping selectable) {
+			this( selectable.getSelectionExpression(), selectable.getJdbcMapping() );
+		}
+
+		ColumnReference reference(NamedTableReference table) {
+			return column( table, name, type );
+		}
+	}
+
+	static List<ColumnReference> references(NamedTableReference table, List<Column> columns) {
+		final List<ColumnReference> references = new ArrayList<>( columns.size() );
+		for ( var column : columns ) {
+			references.add( column.reference( table ) );
+		}
+		return references;
+	}
+
+	/// An audit log table, with the table of the entity whose rows it records.
+	///
+	/// @param keyColumns the key columns of the table of the entity, which the audit table copies
+	/// @param copiedColumns the other columns the audit table copies
+	/// @param anchor the identifier table of the entity, if the table is optional, and so may
+	///               have no row for an entity, in which case the audit row has null columns
+	/// @param discriminated the subclass which owns an optional table in a table shared
+	///                      by the hierarchy, whose entities the rows of the anchor table
+	///                      are restricted to
+	record AuditedTable(
+			String tableName,
+			List<Column> keyColumns,
+			String auditTableName,
+			List<Column> copiedColumns,
+			SelectableMapping changesetIdMapping,
+			@Nullable SelectableMapping modificationTypeMapping,
+			@Nullable SelectableMapping invalidatingChangesetIdMapping,
+			@Nullable Anchor anchor,
+			@Nullable EntityPersister discriminated
+	) {
+	}
+
+	record Anchor(String tableName, List<Column> keyColumns) {
+	}
+
+	private void addTables(EntityPersister persister, List<AuditedTable> tables, Set<String> tableNames) {
+		if ( persister instanceof UnionSubclassEntityPersister && persister.isAbstract() ) {
+			return;
+		}
+		final var auditMapping = castNonNull( persister.getAuditMapping() );
+		for ( var table : persister.getTableMappings() ) {
+			if ( !table.isInverse() && tableNames.add( table.getTableName() ) ) {
+				tables.add( auditedTable( persister, table, auditMapping ) );
+			}
+		}
+	}
+
+	private AuditedTable auditedTable(EntityPersister persister, EntityTableMapping table, AuditMapping audit) {
+		final String tableName = table.getTableName();
+		final var key = keyColumns( table );
+		final List<Column> copied = new ArrayList<>();
+		for ( String name : audit.getCopiedColumns( tableName ) ) {
+			final var column = new Column( name, types.get( tableName, name ) );
+			if ( !key.contains( column ) ) {
+				copied.add( column );
+			}
+		}
+		Anchor anchor = null;
+		EntityPersister discriminated = null;
+		if ( table.isOptional() && !table.isIdentifierTable() ) {
+			// An optional table may have no row for an entity of the class which owns it.
+			final var ownTable = ownTable( persister );
+			anchor = new Anchor( ownTable.getTableName(), keyColumns( ownTable ) );
+			if ( persister != root && ownTable.isIdentifierTable() ) {
+				discriminated = persister;
+			}
+		}
+		return new AuditedTable(
+				tableName,
+				key,
+				audit.resolveTableName( tableName ),
+				List.copyOf( copied ),
+				audit.getChangesetIdMapping( tableName ),
+				audit.getModificationTypeMapping( tableName ),
+				audit.getInvalidatingChangesetIdMapping( tableName ),
+				anchor,
+				discriminated
+		);
+	}
+
+	/// The table to which the class itself is mapped.
+	private static EntityTableMapping ownTable(EntityPersister persister) {
+		final String ownTableName = persister.getTableName();
+		for ( var table : persister.getTableMappings() ) {
+			if ( table.getTableName().equals( ownTableName ) ) {
+				return table;
+			}
+		}
+		return persister.getIdentifierTableMapping();
+	}
+
+	private List<Column> keyColumns(EntityTableMapping table) {
+		final List<Column> columns = new ArrayList<>();
+		table.getKeyMapping().forEachKeyColumn( (position, key) -> {
+			final String name = key.getColumnName();
+			columns.add( new Column( name, types.get( table.getTableName(), name ) ) );
+		} );
+		return List.copyOf( columns );
+	}
+
+	/// The audit log table of a collection of an entity of the hierarchy.
+	///
+	/// @param columns the columns the audit table copies from the collection table
+	/// @param keyColumns the columns of the foreign key to the owner
+	/// @param identityColumns the columns which identify an element of the collection
+	/// @param targetTable the table of the owner which holds the target of the foreign key
+	/// @param targetColumns the target columns of the foreign key
+	record AuditedCollection(
+			String auditTableName,
+			List<Column> columns,
+			List<Column> keyColumns,
+			List<Column> identityColumns,
+			SelectableMapping changesetIdMapping,
+			SelectableMapping modificationTypeMapping,
+			@Nullable SelectableMapping invalidatingChangesetIdMapping,
+			AuditedTable targetTable,
+			List<Column> targetColumns
+	) {
+		boolean referencesPrimaryKey() {
+			return targetColumns.equals( targetTable.keyColumns );
+		}
+
+		boolean needsClosedOwner() {
+			return !referencesPrimaryKey() && targetTable.invalidatingChangesetIdMapping != null;
+		}
+	}
+
+	List<AuditedCollection> collections() {
+		var result = collections;
+		if ( result == null ) {
+			result = buildCollections();
+			collections = result;
+		}
+		return result;
+	}
+
+	private List<AuditedCollection> buildCollections() {
+		final List<AuditedCollection> result = new ArrayList<>();
+		root.getFactory().getMappingMetamodel().forEachCollectionDescriptor( collection -> {
+			final var attribute = collection.getAttributeMapping();
+			final var audit = attribute.getAuditMapping();
+			if ( audit != null && collection.getOwnerEntityPersister().getRootEntityName().equals( root.getEntityName() ) ) {
+				result.add( auditedCollection( collection, attribute, audit ) );
+			}
+		} );
+		return List.copyOf( result );
+	}
+
+	private AuditedCollection auditedCollection(
+			CollectionPersister collection,
+			PluralAttributeMapping attribute,
+			AuditMapping audit
+	) {
+		final String tableName = ( (CollectionMutationTarget) collection ).getCollectionTableMapping().getTableName();
+		final var key = attribute.getKeyDescriptor();
+		final List<Column> columns = new ArrayList<>();
+		key.getKeyPart().forEachSelectable( (index, selectable) -> columns.add( new Column( selectable ) ) );
+		final var keyColumns = List.copyOf( columns );
+		addIdentifierOrIndex( attribute, columns );
+		// The element of an indexed element collection is not part of its identity.
+		final int identitySize = columns.size();
+		addElement( attribute, columns );
+		final var identity = isIndexedElementCollection( attribute ) ? columns.subList( 0, identitySize ) : columns;
+
+		final var target = targetTable( key.getTargetTable() );
+		final List<Column> targetColumns = new ArrayList<>();
+		key.getTargetPart().forEachSelectable( (index, selectable) -> {
+			final String name = selectable.getSelectionExpression();
+			targetColumns.add( new Column( name, types.get( target.tableName, name ) ) );
+		} );
+		return new AuditedCollection(
+				audit.resolveTableName( tableName ),
+				List.copyOf( columns ),
+				keyColumns,
+				List.copyOf( identity ),
+				audit.getChangesetIdMapping( tableName ),
+				castNonNull( audit.getModificationTypeMapping( tableName ) ),
+				audit.getInvalidatingChangesetIdMapping( tableName ),
+				target,
+				List.copyOf( targetColumns )
+		);
+	}
+
+	private AuditedTable targetTable(String name) {
+		for ( var table : tables ) {
+			if ( table.tableName.equals( name ) ) {
+				return table;
+			}
+		}
+		return tables.get( 0 );
+	}
+
+	private static void addIdentifierOrIndex(PluralAttributeMapping attribute, List<Column> columns) {
+		final var id = attribute.getIdentifierDescriptor();
+		if ( id != null ) {
+			id.forEachSelectable( (index, selectable) -> columns.add( new Column( selectable ) ) );
+		}
+		else if ( attribute.getIndexDescriptor() != null ) {
+			attribute.getIndexDescriptor().forEachInsertable( (index, selectable) -> columns.add( new Column( selectable ) ) );
+		}
+	}
+
+	private static void addElement(PluralAttributeMapping attribute, List<Column> columns) {
+		final var element = attribute.getElementDescriptor();
+		if ( element instanceof OneToManyCollectionPart oneToMany ) {
+			oneToMany.getAssociatedEntityMappingType().getIdentifierMapping()
+					.forEachSelectable( (index, selectable) -> columns.add( new Column( selectable ) ) );
+		}
+		else {
+			element.forEachSelectable( (index, selectable) -> {
+				if ( selectable.isInsertable() && !selectable.isFormula() ) {
+					columns.add( new Column( selectable ) );
+				}
+			} );
+		}
+	}
+}

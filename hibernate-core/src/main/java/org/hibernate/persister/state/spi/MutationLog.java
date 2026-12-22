@@ -25,10 +25,11 @@ public non-sealed interface MutationLog extends EntityMutationQuerySupport {
 	Change updateKind(@Nonnull EntityPersister target, @Nonnull int[] assignedAttributes);
 
 	/// Build an insert from a fresh query projecting physical identifier columns
-	/// in mapping order. Takes ownership of the query. The caller may add CTEs
-	/// to the returned statement. Each input row must produce exactly one log row.
+	/// in mapping order, recording the kind of change alongside each key.
+	/// Takes ownership of the query. The caller may add CTEs to the returned
+	/// statement. Each input row must produce exactly one log row.
 	@Nonnull
-	InsertSelectStatement append(@Nonnull QuerySpec keys);
+	InsertSelectStatement append(@Nonnull QuerySpec keys, @Nonnull Change change);
 
 	/// Allocate the statement identifier and ensure the log exists.
 	void beginStatement(@Nonnull SharedSessionContractImplementor session);

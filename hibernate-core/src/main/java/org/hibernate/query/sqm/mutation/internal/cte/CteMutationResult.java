@@ -31,7 +31,7 @@ record CteMutationResult(@Nullable MutationLog log, MutationLog.Change change) {
 
 	void applyTo(SelectStatement statement, CteTable keys, Expression count) {
 		if ( log != null ) {
-			final var append = log.append( SqmMutationStrategyHelper.selectReturnedKeys( keys ) );
+			final var append = log.append( SqmMutationStrategyHelper.selectReturnedKeys( keys ), change );
 			// Some dialects require every data-modifying CTE to expose a column.
 			// The log guarantees exactly one row per key, so count its output.
 			final var column = append.getTargetColumns().get( 0 );

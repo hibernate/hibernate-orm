@@ -277,7 +277,8 @@ public class TableBasedUpdateHandler
 				converterDelegate,
 				suppliedPredicate,
 				idTable,
-				sessionUidParameter
+				sessionUidParameter,
+				logPlan
 		);
 
 		final var idTableSubQuery = createIdTableSelectQuerySpec(

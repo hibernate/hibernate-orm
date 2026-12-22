@@ -2,9 +2,11 @@ package org.hibernate.persister.entity.mutation;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.annotation.Nullable;
+import org.hibernate.dialect.sql.ast.spi.CteSupport;
 import org.hibernate.dialect.sql.ast.spi.MutationKind;
 import org.hibernate.dialect.sql.ast.spi.MutationSyntaxCapability;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
@@ -17,7 +19,11 @@ import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.function.FunctionRenderer;
 import org.hibernate.query.sqm.function.SelfRenderingFunctionSqlAstExpression;
 import org.hibernate.spi.NavigablePath;
+import org.hibernate.sql.ast.spi.query.AbstractMutationStatement;
 import org.hibernate.sql.ast.spi.query.MutationStatement;
+import org.hibernate.sql.ast.spi.query.cte.CteColumn;
+import org.hibernate.sql.ast.spi.query.cte.CteStatement;
+import org.hibernate.sql.ast.spi.query.cte.CteTable;
 import org.hibernate.sql.ast.spi.query.expression.CastTarget;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -32,7 +38,6 @@ import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
 import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.ExistsPredicate;
-import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Junction;
 import org.hibernate.sql.ast.spi.query.predicate.NegatedPredicate;
@@ -143,15 +148,6 @@ final class BulkStatement {
 		);
 	}
 
-	/// Restricts the given expression to the given values.
-	Predicate in(Expression expression, List<?> values, JdbcMapping jdbcMapping) {
-		final var predicate = new InListPredicate( expression );
-		for ( Object value : values ) {
-			predicate.addExpression( parameter( value, jdbcMapping ) );
-		}
-		return predicate;
-	}
-
 	/// Let the translator emulate tuple membership on dialects which need it.
 	static Predicate keyIn(List<? extends Expression> key, QuerySpec subquery) {
 		final var expression = key.size() == 1 ? key.get( 0 ) : new SqlTuple( key, null );
@@ -183,6 +179,65 @@ final class BulkStatement {
 				null,
 				factory
 		);
+	}
+
+	/// Mutations of disjoint rows which may share a snapshot. A statement
+	/// that needs the effect of an earlier one must read its RETURNING rows,
+	/// or the earlier mutations must be executed separately first.
+	final class Mutations {
+		private final List<AbstractMutationStatement> statements = new ArrayList<>();
+		private final boolean combined;
+
+		Mutations(boolean independent) {
+			final var support = factory.getJdbcServices().getDialect().getCteSupport();
+			combined = independent
+					&& support.supports( CteSupport.MutationFeature.RETURNING_INTO_INSERT )
+					&& support.supports( CteSupport.MutationFeature.RETURNING_INTO_CTE )
+					&& !support.supports( CteSupport.MutationFeature.SINGLE_MUTATION_PER_TABLE );
+		}
+
+		boolean combined() {
+			return combined;
+		}
+
+		void add(AbstractMutationStatement statement) {
+			statements.add( statement );
+		}
+
+		/// Exposes the given columns of the preceding mutation to the next.
+		NamedTableReference returning(List<ColumnReference> columns, String alias) {
+			assert combined;
+			final int index = statements.size() - 1;
+			statements.get( index ).applyReturningColumns( columns );
+			return table( cteName( index ), alias );
+		}
+
+		private static String cteName(int index) {
+			return "hib_revision" + index;
+		}
+
+		void execute(SharedSessionContractImplementor session) {
+			if ( combined && statements.size() > 1 ) {
+				final int last = statements.size() - 1;
+				final var mutation = statements.get( last );
+				for ( int i = 0; i < last; i++ ) {
+					final var preceding = statements.get( i );
+					final List<CteColumn> columns = new ArrayList<>();
+					for ( var column : preceding.getReturningColumns() ) {
+						columns.add( new CteColumn( column.getColumnExpression(), column.getJdbcMapping() ) );
+					}
+					final var table = new CteTable( cteName( i ), columns );
+					mutation.addCteStatement( new CteStatement( table, preceding ) );
+				}
+				executeUpdate( mutation, session );
+			}
+			else {
+				for ( var statement : statements ) {
+					executeUpdate( statement, session );
+				}
+			}
+			statements.clear();
+		}
 	}
 
 	boolean supportsUpdateFrom() {

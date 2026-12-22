@@ -21,6 +21,7 @@ import org.hibernate.annotations.Audited;
 import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.audit.AuditStrategy;
 import org.hibernate.testing.orm.junit.AuditedTest;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -186,6 +187,19 @@ class AuditBulkMutationCollectionTest {
 			observer.clear();
 		} );
 		final var strategy = scope.getSessionFactory().getSessionFactoryOptions().getAuditStrategy();
+		final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
+		if ( new DialectFeatureChecks.SupportsCombinedMutations().apply( dialect ) ) {
+			final var combined = observer.assertQueries()
+					.filteredOn( sql -> sql.toLowerCase( Locale.ROOT ).contains( "bulkowner_" ) )
+					.singleElement().asString().startsWith( "with " ).containsIgnoringCase( "BulkOwner_AUD" );
+			for ( var property : PROPERTIES ) {
+				combined.containsIgnoringCase( "BulkOwner_" + property + "_AUD" );
+			}
+			if ( strategy == AuditStrategy.VALIDITY ) {
+				combined.containsIgnoringCase( "returning" ).doesNotContainIgnoringCase( "exists" );
+			}
+			return;
+		}
 		for ( var property : PROPERTIES ) {
 			final var table = "bulkowner_" + property + "_aud";
 			final var statements = observer.assertQueries()
@@ -210,8 +224,10 @@ class AuditBulkMutationCollectionTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
 	void changeCollectionsThenDeleteOwner(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.persist( newOwner( 1 ) ) );
+		final var observer = scope.getCollectingStatementObserver();
 		scope.inTransaction( session -> {
 			var owner = session.find( Owner.class, 1L );
 			owner.tags.remove( "removed" );
@@ -221,7 +237,13 @@ class AuditBulkMutationCollectionTest {
 			owner.codes = new String[] {"removed", "kept", "added"};
 			session.flush();
 			session.createMutationQuery( "delete from BulkOwner" ).executeUpdate();
+			observer.clear();
 		} );
+		final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
+		if ( new DialectFeatureChecks.SupportsCombinedMutations().apply( dialect ) ) {
+			// Discard the session's rows, then copy the preceding elements.
+			observer.assertQueries().filteredOn( sql -> sql.startsWith( "with " ) ).hasSize( 2 );
+		}
 		// the elements present when the transaction began are recorded as removed
 		assertDeleted( scope, List.of( "kept", "removed" ), 4 );
 	}

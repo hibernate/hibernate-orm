@@ -73,6 +73,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 	private final List<TemporaryTableColumn> columns;
 	private final List<TemporaryTableColumn> columnsForExport;
 	private final List<TemporaryTableColumn> primaryKeyColumns;
+	private final Map<String, TemporaryTableColumn> optionalTableKeys = new LinkedHashMap<>();
 
 	private final Dialect dialect;
 
@@ -231,6 +232,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 							column.getSqlTypeCode( metadata ),
 							null
 					) ) );
+					temporaryTable.addOptionalTableKeys( persistentClass, runtimeModelCreationContext, columns );
 					return columns;
 				}
 		);
@@ -269,6 +271,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 								true
 						) );
 					}
+					temporaryTable.addOptionalTableKeys( persistentClass, runtimeModelCreationContext, columns );
 					return columns;
 				}
 		);
@@ -544,6 +547,51 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 					)
 			);
 		} );
+	}
+
+	// A row that did not exist at selection time cannot be locked. Remember
+	// its absence so a later UPDATE never overwrites a concurrent INSERT.
+	private void addOptionalTableKeys(
+			PersistentClass entity,
+			RuntimeModelCreationContext context,
+			List<TemporaryTableColumn> columns
+	) {
+		final var metadata = context.getMetadata();
+		int index = 0;
+		for ( var join : entity.getSubclassJoinClosure() ) {
+			if ( join.isOptional() && !join.isInverse() ) {
+				final var name = join.getTable().getQualifiedName( context.getSqlStringGenerationContext() );
+				if ( !optionalTableKeys.containsKey( name ) ) {
+					// A single component suffices even for a composite key.
+					final var key = join.getKey().getColumns().get( 0 );
+					while ( containsColumn( columns, "hib_present_" + index ) ) {
+						index++;
+					}
+					final var column = stagingColumn(
+							"hib_present_" + index++,
+							key,
+							metadata,
+							key.getSqlTypeCode( metadata ),
+							null
+					);
+					optionalTableKeys.put( name, column );
+					columns.add( column );
+				}
+			}
+		}
+	}
+
+	private static boolean containsColumn(List<TemporaryTableColumn> columns, String name) {
+		for ( var column : columns ) {
+			if ( name.equalsIgnoreCase( column.getColumnName() ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public @Nullable TemporaryTableColumn getOptionalTableKey(String tableExpression) {
+		return optionalTableKeys.get( tableExpression );
 	}
 
 	/// Both entity tables and id tables store the physical values of mapped

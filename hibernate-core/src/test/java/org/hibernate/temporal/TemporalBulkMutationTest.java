@@ -111,7 +111,8 @@ class TemporalBulkMutationTest extends AbstractTemporalBulkMutationTest {
 			);
 			assertEquals( 2, query.setParameter( "suffix", "x" ).executeUpdate() );
 			observer.assertQueries().filteredOn( sql -> sql.startsWith( "update " ) ).hasSize( 1 );
-			observer.assertQueries().filteredOn( sql -> sql.startsWith( "insert " ) ).hasSize( 2 );
+			// The staging insert may be inside a locking cursor block.
+			observer.assertQueries().filteredOn( sql -> sql.contains( "insert into " ) ).hasSize( 2 );
 		} );
 		scope.inSession( session -> {
 			assertEquals( "zx", session.find( Dog.class, 1 ).name );

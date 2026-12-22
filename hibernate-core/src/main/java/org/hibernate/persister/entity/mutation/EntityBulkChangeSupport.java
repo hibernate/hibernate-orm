@@ -135,7 +135,7 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 		globalLog = logKind() == TemporaryTableKind.GLOBAL ? new GlobalTemporaryTableStrategy( log, factory ) : null;
 		persistentLog = logKind() == TemporaryTableKind.PERSISTENT ? new PersistentTableStrategy( log, factory ) {} : null;
 		final List<TemporaryTableColumn> keyColumns = new ArrayList<>();
-		for ( var column : log.getColumns() ) {
+		for ( var column : log.getPrimaryKeyColumns() ) {
 			if ( column != log.getSessionUidColumn() ) {
 				keyColumns.add( column );
 			}

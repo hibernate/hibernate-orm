@@ -6,6 +6,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 
+import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.WrapperOptions;
@@ -83,6 +84,24 @@ public class BooleanJdbcType implements AdjustableJdbcType {
 			@Override
 			protected void doBind(PreparedStatement st, X value, int index, WrapperOptions options) throws SQLException {
 				st.setBoolean( index, javaType.unwrap( value, Boolean.class, options ) );
+			}
+
+			@Override
+			protected void doBind(
+					PreparedStatement st,
+					X value,
+					int index,
+					WrapperOptions options,
+					ParameterContext context
+			) throws SQLException {
+				// A cursor comparing a numeric column to a parameter needs a number.
+				// For example, setBoolean() in a PL/SQL block binds a PL/SQL BOOLEAN.
+				if ( context == ParameterContext.CURSOR_QUERY && options.getPreferredSqlTypeCodeForBoolean() == Types.BIT ) {
+					st.setInt( index, javaType.unwrap( value, Boolean.class, options ) ? 1 : 0 );
+				}
+				else {
+					doBind( st, value, index, options );
+				}
 			}
 
 			@Override

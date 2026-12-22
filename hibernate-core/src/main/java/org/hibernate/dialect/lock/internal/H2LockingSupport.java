@@ -12,6 +12,7 @@ import org.hibernate.dialect.lock.spi.LockingClauseRenderer;
 import org.hibernate.dialect.lock.spi.LockingClauseRequest;
 import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
 
 import static org.hibernate.Timeouts.NO_WAIT_MILLI;
 import static org.hibernate.Timeouts.SKIP_LOCKED_MILLI;
@@ -57,6 +58,11 @@ public class H2LockingSupport implements LockingSupport, LockingSupport.Metadata
 
 	@Override
 	public LockingClauseRenderer getLockingClauseRenderer() {
+		return this;
+	}
+
+	@Override
+	public LockingClauseRenderer getMutationLockingClauseRenderer(MutationKind kind) {
 		return this;
 	}
 

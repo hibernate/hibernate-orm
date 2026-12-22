@@ -1,7 +1,10 @@
 package org.hibernate.orm.test.annotations.secondarytable;
 
+import java.util.ArrayList;
+
 import org.hibernate.cfg.AvailableSettings;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -157,7 +160,13 @@ public class ParentChildWithSameSecondaryTableTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21514")
 	public void testUpdate2(SessionFactoryScope scope) {
+		final var tables = new ArrayList<String>();
+		scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( EntityC.class )
+				.visitConstraintOrderedTables( (table, keys) -> tables.add( table ) );
+		assertThat( tables.size(), is( 2 ) );
+
 		scope.inTransaction(
 				session -> {
 					EntityC entityC = new EntityC();
@@ -169,8 +178,9 @@ public class ParentChildWithSameSecondaryTableTest {
 		);
 		scope.inTransaction(
 				session -> {
-					session.createMutationQuery( "update EntityC c set c.attrB = 'B', c.attrC = 'C'" )
+					final int count = session.createMutationQuery( "update EntityC c set c.attrB = 'B', c.attrC = 'C'" )
 							.executeUpdate();
+					assertThat( count, is( 1 ) );
 				}
 		);
 		scope.inTransaction(

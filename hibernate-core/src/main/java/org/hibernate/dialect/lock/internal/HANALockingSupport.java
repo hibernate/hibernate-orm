@@ -12,6 +12,7 @@ import org.hibernate.dialect.lock.spi.LockingClauseRequest;
 import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
 import org.hibernate.dialect.lock.spi.RowLockStrategy;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
 
 import static org.hibernate.Timeouts.NO_WAIT_MILLI;
 import static org.hibernate.Timeouts.SKIP_LOCKED_MILLI;
@@ -23,22 +24,24 @@ import static org.hibernate.Timeouts.WAIT_FOREVER_MILLI;
  * @author Steve Ebersole
  */
 public class HANALockingSupport extends LockingSupportParameterized implements LockingClauseRenderer {
-	public static final HANALockingSupport HANA_LOCKING_SUPPORT = new HANALockingSupport( true, true	);
+	public static final HANALockingSupport HANA_LOCKING_SUPPORT = new HANALockingSupport( true, true, true );
+	public static final HANALockingSupport ROW_TABLE_LOCKING_SUPPORT = new HANALockingSupport( true, true, false );
 
 	public static LockingSupport forDialectVersion(DatabaseVersion version) {
 		final boolean supportsWait = version.isSameOrAfter( 2, 0, 10 );
 		final boolean supportsSkipLocked = version.isSameOrAfter(2, 0, 30);
-		return new HANALockingSupport( supportsWait, supportsSkipLocked );
+		return new HANALockingSupport( supportsWait, supportsSkipLocked, true );
 	}
 
 	public HANALockingSupport(boolean supportsSkipLocked) {
-		this( false, supportsSkipLocked );
+		this( false, supportsSkipLocked, true );
 	}
 
 	private final boolean supportsWait;
 	private final boolean supportsSkipLocked;
+	private final boolean columnTables;
 
-	private HANALockingSupport(boolean supportsWait, boolean supportsSkipLocked) {
+	private HANALockingSupport(boolean supportsWait, boolean supportsSkipLocked, boolean columnTables) {
 		super(
 				PessimisticLockStyle.CLAUSE,
 				RowLockStrategy.COLUMN,
@@ -51,6 +54,7 @@ public class HANALockingSupport extends LockingSupportParameterized implements L
 		);
 		this.supportsWait = supportsWait;
 		this.supportsSkipLocked = supportsSkipLocked;
+		this.columnTables = columnTables;
 	}
 
 	@Override
@@ -61,6 +65,17 @@ public class HANALockingSupport extends LockingSupportParameterized implements L
 	@Override
 	public Metadata getMetadata() {
 		return this;
+	}
+
+	@Override
+	public MutationLocking getMutationLocking(MutationKind kind) {
+		// HANA supports locking multiple tables in a cursor only for column tables.
+		return columnTables ? MutationLocking.CURSOR : MutationLocking.NONE;
+	}
+
+	@Override
+	public LockingClauseRenderer getMutationLockingClauseRenderer(MutationKind kind) {
+		return columnTables ? this : LockingClauseRenderer.NO_OP;
 	}
 
 	@Override

@@ -15,6 +15,7 @@ import org.hibernate.dialect.lock.spi.LockingClauseRequest;
 import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
 import org.hibernate.dialect.lock.spi.RowLockStrategy;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
 
 import static org.hibernate.Timeouts.NO_WAIT_MILLI;
 import static org.hibernate.Timeouts.SKIP_LOCKED_MILLI;
@@ -65,6 +66,19 @@ public class OracleLockingSupport implements LockingSupport, LockingSupport.Meta
 		// Oracle uses multiversion concurrency control: a plain read returns the last committed state of a row
 		// without waiting for the outcome of a concurrent uncommitted write
 		return false;
+	}
+
+	@Override
+	public MutationLocking getMutationLocking(MutationKind kind) {
+		return MutationLocking.CURSOR;
+	}
+
+	@Override
+	public LockingClauseRenderer getMutationLockingClauseRenderer(MutationKind kind) {
+		return request -> request.targets().isEmpty()
+				|| request.targets().get( 0 ) instanceof LockingClauseRequest.TableTarget
+				? " for update"
+				: render( request );
 	}
 
 	@Override

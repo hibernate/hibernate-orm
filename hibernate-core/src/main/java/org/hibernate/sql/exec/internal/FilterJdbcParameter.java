@@ -11,6 +11,7 @@ import org.hibernate.sql.ast.spi.query.predicate.FilterPredicate.FilterFragmentP
 import org.hibernate.sql.exec.ExecutionException;
 import org.hibernate.sql.exec.spi.JdbcParameterBinder;
 import org.hibernate.sql.exec.spi.SessionJdbcParameter;
+import org.hibernate.type.descriptor.ParameterContext;
 
 /// A filter parameter read from the session executing the statement.
 /// For an expanded parameter list, each JDBC parameter reads one element.
@@ -30,16 +31,26 @@ public final class FilterJdbcParameter extends SessionJdbcParameter {
 		this.valueIndex = valueIndex;
 	}
 
+	private FilterJdbcParameter(FilterJdbcParameter parameter, ParameterContext context) {
+		super( parameter.getSqlTypedMapping(), context );
+		filterName = parameter.filterName;
+		parameterName = parameter.parameterName;
+		valueIndex = parameter.valueIndex;
+	}
+
+	@Override
+	public JdbcParameterBinder withParameterContext(ParameterContext context) {
+		return new FilterJdbcParameter( this, context );
+	}
+
 	/// Obtain a binder which binds the value this parameter has in the given
 	/// session now, whatever happens to the filter later.
 	@Nonnull
 	public JdbcParameterBinder captureSessionValue(@Nonnull SharedSessionContractImplementor session) {
 		final var jdbcMapping = getExpressionType();
 		final Object value = jdbcMapping.convertToRelationalValue( getSessionValue( session ) );
-		return (statement, startPosition, jdbcParameterBindings, executionContext) -> {
-			//noinspection unchecked
-			jdbcMapping.getJdbcValueBinder().bind( statement, value, startPosition, executionContext.getSession() );
-		};
+		return (statement, startPosition, jdbcParameterBindings, executionContext) ->
+				bindValue( statement, startPosition, value, executionContext.getSession() );
 	}
 
 	@Nullable

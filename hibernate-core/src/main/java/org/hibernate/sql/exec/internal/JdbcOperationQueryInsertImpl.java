@@ -17,13 +17,13 @@ import org.hibernate.sql.exec.spi.JdbcParameterBinding;
 public class JdbcOperationQueryInsertImpl
 		extends AbstractJdbcOperationQueryInsert
 		implements JdbcOperationQueryMutation {
-
+	private final boolean rowCountParameter;
 
 	public JdbcOperationQueryInsertImpl(
 			String sql,
 			List<JdbcParameterBinder> parameterBinders,
 			Set<String> affectedTableNames) {
-		super( sql, parameterBinders, affectedTableNames, null );
+		this( sql, parameterBinders, affectedTableNames, null );
 	}
 
 	public JdbcOperationQueryInsertImpl(
@@ -32,6 +32,7 @@ public class JdbcOperationQueryInsertImpl
 			Set<String> affectedTableNames,
 			String uniqueConstraintNameThatMayFail) {
 		super( sql, parameterBinders, affectedTableNames, uniqueConstraintNameThatMayFail );
+		rowCountParameter = false;
 	}
 
 	public JdbcOperationQueryInsertImpl(
@@ -40,6 +41,23 @@ public class JdbcOperationQueryInsertImpl
 			Set<String> affectedTableNames,
 			Map<JdbcParameter, JdbcParameterBinding> appliedParameters,
 			String uniqueConstraintNameThatMayFail) {
+		this( sql, parameterBinders, affectedTableNames, appliedParameters, uniqueConstraintNameThatMayFail, false );
+	}
+
+	public JdbcOperationQueryInsertImpl(
+			String sql,
+			List<JdbcParameterBinder> parameterBinders,
+			Set<String> affectedTableNames,
+			Map<JdbcParameter, JdbcParameterBinding> appliedParameters,
+			String uniqueConstraintNameThatMayFail,
+			boolean rowCountParameter
+	) {
 		super( sql, parameterBinders, affectedTableNames, appliedParameters, uniqueConstraintNameThatMayFail );
+		this.rowCountParameter = rowCountParameter;
+	}
+
+	@Override
+	public boolean returnsRowCountViaParameter() {
+		return rowCountParameter;
 	}
 }

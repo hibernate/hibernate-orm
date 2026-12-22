@@ -65,6 +65,7 @@ import org.hibernate.dialect.sql.ast.spi.MutationSyntaxCapability;
 import org.hibernate.dialect.sql.ast.spi.ValuesListSupport;
 import org.hibernate.dialect.DB2Dialect;
 import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.lock.spi.LockingSupport.MutationLocking;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.engine.jdbc.env.spi.IdentifierHelperBuilder;
 import org.hibernate.engine.jdbc.env.spi.IdentifierCaseStrategy;
@@ -1048,6 +1049,16 @@ abstract public class DialectFeatureChecks {
 		@Override
 		public boolean apply(Dialect dialect) {
 			return dialect.getCteSupport().supports( CteSupport.MutationFeature.RETURNING_INTO_INSERT );
+		}
+	}
+
+	public static class SupportsMutationLocking implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			// These tests require a blocking lock. A range hint can instead
+			// validate the read at commit and abort the transaction on conflict.
+			final var strategy = dialect.getLockingSupport().getMutationLocking( MutationKind.UPDATE );
+			return strategy != MutationLocking.NONE && strategy != MutationLocking.STATEMENT_HINT;
 		}
 	}
 

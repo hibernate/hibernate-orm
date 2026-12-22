@@ -12,6 +12,7 @@ import org.hibernate.loader.ast.internal.LoaderSqlAstCreationState;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
+import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
@@ -21,11 +22,13 @@ import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter;
 import org.hibernate.query.sqm.internal.SqmUtil;
 import org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper;
+import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
 import org.hibernate.query.sqm.mutation.internal.UpdateHandler;
 import org.hibernate.query.sqm.spi.SqmParameterMappingModelResolutionAccess;
 import org.hibernate.query.sqm.sql.spi.SqmTranslation;
 import org.hibernate.query.sqm.sql.spi.SqmTranslator;
 import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
+import org.hibernate.query.sqm.tree.spi.SqmDeleteOrUpdateStatement;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.spi.NavigablePath;
@@ -62,6 +65,7 @@ import org.hibernate.sql.results.graph.internal.ImmutableFetchList;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -222,20 +226,64 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 			return 0;
 		}
 
-		final List<Expression> inListExpressions = getMatchingIdsPredicateProducer().produceIdExpressionList( ids, getEntityDescriptor() );
-		final int rows = ids.size();
-
-		final SqmJdbcExecutionContextAdapter executionContextAdapter = SqmJdbcExecutionContextAdapter.omittingLockingAndPaging( executionContext );
-		for ( TableUpdater tableUpdater : tableUpdaters ) {
-			updateTable(
-					tableUpdater,
-					inListExpressions,
-					rows,
-					jdbcParameterBindings,
-					executionContextAdapter
-			);
+		// Keep the original ID shape for the restriction producer. Extra columns
+		// determine which secondary rows to insert, independently of the update count.
+		final int keySize = getEntityDescriptor().getIdentifierMapping().getJdbcTypeCount();
+		final var results = getMatchingIdsInterpretation().statement().getDomainResultDescriptors();
+		final var keys = results.size() == keySize ? ids : ids.stream().map( row -> {
+			final var tuple = (Object[]) row;
+			return keySize == 1 ? tuple[0] : Arrays.copyOf( tuple, keySize );
+		} ).toList();
+		final var expressions = getMatchingIdsPredicateProducer().produceIdExpressionList( keys, getEntityDescriptor() );
+		final var context = SqmJdbcExecutionContextAdapter.omittingLockingAndPaging( executionContext );
+		for ( var updater : tableUpdaters ) {
+			final var table = updater.updateStatement.getTargetTable().getTableExpression();
+			final int marker = optionalTableKey( table );
+			if ( marker < 0 ) {
+				updateTable( updater, expressions, null, jdbcParameterBindings, context );
+			}
+			else {
+				final List<Expression> existing = new ArrayList<>();
+				final List<Expression> missing = new ArrayList<>();
+				for ( int i = 0; i < ids.size(); i++ ) {
+					final var row = (Object[]) ids.get( i );
+					( row[marker] == null ? missing : existing ).add( expressions.get( i ) );
+				}
+				updateTable( updater, existing, missing, jdbcParameterBindings, context );
+			}
 		}
-		return rows;
+		return ids.size();
+	}
+
+	@Override
+	final List<SelectableMapping> optionalTableKeys(SqmDeleteOrUpdateStatement<?> statement, EntityPersister entity) {
+		// Subclasses such as Hibernate Reactive consume just the identifier columns.
+		if ( getClass() != InlineUpdateHandler.class ) {
+			return List.of();
+		}
+		final var assigned = SqmMutationStrategyHelper.assignedAttributes( (SqmUpdateStatement<?>) statement, entity );
+		final List<SelectableMapping> keys = new ArrayList<>();
+		entity.forEachMutableTable( table -> {
+			if ( table.isOptional() && table.isSecondaryTable() ) {
+				for ( int position : assigned ) {
+					if ( table.containsAttributeColumns( position ) ) {
+						keys.add( table.getKeyMapping().getSelectable( 0 ) );
+						break;
+					}
+				}
+			}
+		} );
+		return keys;
+	}
+
+	private int optionalTableKey(String table) {
+		final var results = getMatchingIdsInterpretation().statement().getDomainResultDescriptors();
+		for ( int i = getEntityDescriptor().getIdentifierMapping().getJdbcTypeCount(); i < results.size(); i++ ) {
+			if ( table.equals( results.get( i ).getResultVariable() ) ) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	protected record TableUpdater(
@@ -407,16 +455,18 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 					)
 			);
 			querySpec.getFromClause().addRoot( valuesTableGroup );
-			// Only when the target row does not exist
-			querySpec.applyPredicate(
-					new NullnessPredicate(
-							new ColumnReference(
-									rootTableGroup.resolveTableReference( tableExpression ),
-									columnNames.get( 0 ),
-									entityDescriptor.getIdentifierMapping().getJdbcMapping( 0 )
-							)
-					)
-			);
+			if ( optionalTableKey( tableExpression ) < 0 ) {
+				// Only when the target row does not exist
+				querySpec.applyPredicate(
+						new NullnessPredicate(
+								new ColumnReference(
+										rootTableGroup.resolveTableReference( tableExpression ),
+										columnNames.get( 0 ),
+										entityDescriptor.getIdentifierMapping().getJdbcMapping( 0 )
+								)
+						)
+				);
+			}
 
 			// Collect the target column references from the key expressions
 			final List<ColumnReference> targetColumnReferences = new ArrayList<>();
@@ -558,40 +608,31 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 	private void updateTable(
 			TableUpdater tableUpdater,
 			List<Expression> inListExpressions,
-			int expectedUpdateCount,
+			@Nullable List<Expression> missing,
 			JdbcParameterBindings jdbcParameterBindings,
-			ExecutionContext executionContext) {
-		final SessionFactoryImplementor sessionFactory = executionContext.getSession().getFactory();
-		final JdbcServices jdbcServices = sessionFactory.getJdbcServices();
-		final int updateCount = jdbcServices.getJdbcMutationExecutor().execute(
+			ExecutionContext executionContext
+	) {
+		final var session = executionContext.getSession();
+		final var executor = session.getJdbcServices().getJdbcMutationExecutor();
+		final var preparer = session.getJdbcCoordinator().getStatementPreparer();
+		final int updated = inListExpressions.isEmpty() ? 0 : executor.execute(
 				createTableUpdate( tableUpdater, inListExpressions, jdbcParameterBindings, executionContext ),
 				jdbcParameterBindings,
-				sql -> executionContext.getSession()
-						.getJdbcCoordinator()
-						.getStatementPreparer()
-						.prepareStatement( sql ),
-				(integer, preparedStatement) -> {
-				},
+				preparer::prepareStatement,
+				(count, statement) -> {},
 				executionContext
 		);
-
-		if ( updateCount == expectedUpdateCount ) {
-			// We are done when the update count matches
-			return;
-		}
-		if ( tableUpdater.nullableInsert != null ) {
-			final int insertCount = jdbcServices.getJdbcMutationExecutor().execute(
-					createTableInsert(  tableUpdater, inListExpressions, jdbcParameterBindings, executionContext ),
+		if ( tableUpdater.nullableInsert != null
+				&& ( missing == null ? updated != inListExpressions.size() : !missing.isEmpty() ) ) {
+			final var inserts = missing == null ? inListExpressions : missing;
+			final int inserted = executor.execute(
+					createTableInsert( tableUpdater, inserts, jdbcParameterBindings, executionContext ),
 					jdbcParameterBindings,
-					sql -> executionContext.getSession()
-							.getJdbcCoordinator()
-							.getStatementPreparer()
-							.prepareStatement( sql ),
-					(integer, preparedStatement) -> {
-					},
+					preparer::prepareStatement,
+					(count, statement) -> {},
 					executionContext
 			);
-			assert insertCount + updateCount == expectedUpdateCount;
+			assert missing == null ? inserted + updated == inserts.size() : inserted == inserts.size();
 		}
 	}
 

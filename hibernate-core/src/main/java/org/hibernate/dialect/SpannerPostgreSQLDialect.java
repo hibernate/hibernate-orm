@@ -35,7 +35,6 @@ import org.hibernate.tool.schema.spi.Exporter;
 
 import org.hibernate.dialect.function.spi.Replacer;
 
-import org.hibernate.dialect.lock.spi.RowLockStrategy;
 
 import org.hibernate.dialect.aggregate.spi.FunctionalDependencyAnalysisSupport;
 
@@ -78,12 +77,8 @@ import org.hibernate.dialect.function.array.SpannerPostgreSQLArrayRemoveFunction
 import org.hibernate.dialect.function.array.SpannerPostgreSQLArrayRemoveIndexFunction;
 import org.hibernate.dialect.function.SpannerPostgreSQLRegexpLikeFunction;
 import org.hibernate.dialect.function.SpannerPostgreSQLTruncFunction;
-import org.hibernate.dialect.lock.PessimisticLockStyle;
-import org.hibernate.dialect.lock.internal.LockingSupportSimple;
-import org.hibernate.dialect.lock.spi.ConnectionLockTimeoutStrategy;
-import org.hibernate.dialect.lock.spi.LockTimeoutType;
+import org.hibernate.dialect.lock.internal.SpannerLockingSupport;
 import org.hibernate.dialect.lock.spi.LockingSupport;
-import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
 import org.hibernate.dialect.pagination.spi.LimitHandler;
 import org.hibernate.dialect.pagination.spi.LimitOffsetLimitHandler;
 import org.hibernate.dialect.rowsecurity.spi.RowLevelSecurity;
@@ -228,24 +223,6 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	private static final String USE_INTEGER_FOR_PRIMARY_KEY = "hibernate.dialect.spanner.use_integer_for_primary_key";
 
 	private boolean useIntegerForPrimaryKey;
-
-	private final LockingSupport SPANNER_LOCKING_SUPPORT = new LockingSupportSimple(
-			PessimisticLockStyle.CLAUSE,
-			RowLockStrategy.NONE,
-			LockTimeoutType.NONE,
-			OuterJoinLockingType.FULL,
-			ConnectionLockTimeoutStrategy.NONE
-	) {
-		@Override
-		public boolean canLockRowsOfLimitedDerivedTable() {
-			return true;
-		}
-
-		@Override
-		public org.hibernate.dialect.lock.spi.TransactionConcurrencyResolver getTransactionConcurrencyResolver() {
-			return new org.hibernate.dialect.lock.internal.SpannerTransactionConcurrencyResolver( true, true );
-		}
-	};
 
 	protected final static DatabaseVersion MINIMUM_POSTGRES_VERSION = DatabaseVersion.make( 15 );
 
@@ -449,7 +426,7 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 
 	@Override
 	public LockingSupport getLockingSupport() {
-		return SPANNER_LOCKING_SUPPORT;
+		return SpannerLockingSupport.POSTGRESQL;
 	}
 
 	@Override

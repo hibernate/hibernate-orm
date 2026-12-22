@@ -30,6 +30,12 @@ public class UnionTableReference extends NamedTableReference {
 		this.subclassTableSpaceExpressions = subclassTableSpaceExpressions;
 	}
 
+	/// A reference may have been pruned to a single physical table.
+	public boolean isDerivedTable() {
+		final var expression = getTableExpression();
+		return expression.startsWith( "(" ) && expression.endsWith( ")" );
+	}
+
 	@Override
 	public TableReference resolveTableReference(
 			NavigablePath navigablePath,

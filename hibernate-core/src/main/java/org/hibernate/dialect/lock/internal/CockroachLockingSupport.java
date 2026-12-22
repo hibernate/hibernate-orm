@@ -17,6 +17,7 @@ import org.hibernate.dialect.lock.spi.LockingClauseRequest;
 import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
 import org.hibernate.dialect.lock.spi.PessimisticLockKind;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 
 import java.sql.Connection;
@@ -80,6 +81,11 @@ public class CockroachLockingSupport
 	@Override
 	public LockingClauseRenderer getLockingClauseRenderer() {
 		return this;
+	}
+
+	@Override
+	public LockingClauseRenderer getMutationLockingClauseRenderer(MutationKind kind) {
+		return supportsLockingClause ? this : LockingClauseRenderer.NO_OP;
 	}
 
 	@Override

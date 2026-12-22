@@ -3402,6 +3402,22 @@ public abstract class AbstractEntityPersister
 	@Nonnull
 	public abstract Map<DiscriminatorValue, String> getSubclassByDiscriminatorValue();
 
+	// A subclass may map additional attributes to a secondary table of its parent.
+	// Keep the original join positions for mapping, but visit each physical table
+	// only once in reverse dependency order for mutations.
+	record ConstraintOrderedTables(String[] names, String[][] keyColumns) {
+		static ConstraintOrderedTables from(String[] names, String[][] keyColumns) {
+			if ( names.length == 1 ) {
+				return new ConstraintOrderedTables( names, keyColumns );
+			}
+			final var tables = new LinkedHashMap<String, String[]>( names.length );
+			for ( int i = names.length - 1; i >= 0; i-- ) {
+				tables.putIfAbsent( names[i], keyColumns[i] );
+			}
+			return new ConstraintOrderedTables( toStringArray( tables.keySet() ), to2DStringArray( tables.values() ) );
+		}
+	}
+
 	@Nonnull
 	public abstract String[] getConstraintOrderedTableNameClosure();
 

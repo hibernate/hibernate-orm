@@ -8,6 +8,7 @@ import org.hibernate.LockOptions;
 import org.hibernate.Locking;
 import org.hibernate.SPI;
 import org.hibernate.dialect.sql.ast.spi.DerivedTableRenderingSupport;
+import org.hibernate.dialect.sql.ast.spi.InsertConflictRenderingPlan;
 import org.hibernate.dialect.sql.ast.spi.InsertConflictRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.PaginationRenderingPlan;
 import org.hibernate.dialect.sql.ast.spi.PaginationRenderingRequest;
@@ -89,6 +90,32 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 		return getDialect().getVersion().isSameOrAfter( 23 )
 				? SelectItemReferenceStrategy.ALIAS
 				: SelectItemReferenceStrategy.EXPRESSION;
+	}
+
+	@Override
+	protected boolean usesInsertRowCountParameter(InsertSelectStatement statement) {
+		return statement.getSourceSelectStatement() instanceof QuerySpec query && query.getMutationLock() != null;
+	}
+
+	@Override
+	protected void renderInsertStatement(
+			InsertSelectStatement statement,
+			InsertConflictRenderingPlan conflictPlan
+	) {
+		if ( !usesInsertRowCountParameter( statement ) ) {
+			super.renderInsertStatement( statement, conflictPlan );
+			return;
+		}
+
+		// Oracle permits FOR UPDATE only on a top-level select. Fetch and
+		// stage the locked rows in bounded arrays in a single database call.
+		appendSql( "declare cursor matching_ is " );
+		renderCursorQuery( statement.getSourceSelectStatement().getFirstQuerySpec() );
+		appendSql( "; type rows_ is table of matching_%rowtype; batch_ rows_; n_ number := 0;" );
+		appendSql( " begin open matching_; loop fetch matching_ bulk collect into batch_ limit 512;" );
+		appendSql( " exit when batch_.count = 0; forall i in 1..batch_.count " );
+		renderCursorInsert( statement, "batch_(i)" );
+		appendSql( "; n_ := n_ + sql%rowcount; end loop; close matching_; ? := n_; end;" );
 	}
 
 	@Override

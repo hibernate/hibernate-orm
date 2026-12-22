@@ -15,6 +15,7 @@ import org.hibernate.dialect.lock.spi.LockingClauseRequest;
 import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
 import org.hibernate.dialect.lock.spi.PessimisticLockKind;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 
 import java.sql.Connection;
@@ -72,12 +73,19 @@ public class PostgreSQLLockingSupport
 	}
 
 	@Override
+	public LockingClauseRenderer getMutationLockingClauseRenderer(MutationKind kind) {
+		// Exclude foreign key checks too. Otherwise a concurrent insert
+		// can create an optional secondary row after identifier selection.
+		return request -> render( request, " for update" );
+	}
+
+	@Override
 	public String render(LockingClauseRequest request) {
-		final StringBuilder fragment = new StringBuilder(
-				request.lockKind() == PessimisticLockKind.SHARE
-						? " for share"
-						: " for no key update"
-		);
+		return render( request, request.lockKind() == PessimisticLockKind.SHARE ? " for share" : " for no key update" );
+	}
+
+	private String render(LockingClauseRequest request, String clause) {
+		final var fragment = new StringBuilder( clause );
 		if ( !request.targets().isEmpty() ) {
 			fragment.append( " of " );
 			LockingClauseRendererSupport.appendTargets( fragment, request.targets() );

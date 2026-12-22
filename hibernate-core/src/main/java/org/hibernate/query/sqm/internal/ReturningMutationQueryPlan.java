@@ -32,14 +32,16 @@ import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import static org.hibernate.dialect.sql.ast.spi.CteSupport.MutationFeature.RETURNING_INTO_INSERT;
 
 /// Captures affected identifiers in the same statement that modifies the rows.
-/// The outer insert into the transaction log adds one row per entity and so its
-/// JDBC update count is the result of the mutation. The original predicate is
+/// The transaction log receives one row per entity, so the update count of
+/// either the outer insert or the mutation itself is the result. The original predicate is
 /// evaluated by the mutation itself, including under concurrent updates.
 public final class ReturningMutationQueryPlan extends SimpleNonSelectQueryPlan {
 	private final EntityPersister target;
 	private final MutationLog log;
 	private final MutationLog.Change change;
-	private final @Nullable ChangeTableKind changeTable;
+	private final Syntax syntax;
+
+	private enum Syntax { RETURNING, CHANGE_TABLE, OUTPUT }
 
 	private ReturningMutationQueryPlan(
 			EntityPersister target,
@@ -47,13 +49,13 @@ public final class ReturningMutationQueryPlan extends SimpleNonSelectQueryPlan {
 			DomainParameterXref xref,
 			MutationLog log,
 			MutationLog.Change change,
-			@Nullable ChangeTableKind changeTable
+			Syntax syntax
 	) {
 		super( statement, xref );
 		this.target = target;
 		this.log = log;
 		this.change = change;
-		this.changeTable = changeTable;
+		this.syntax = syntax;
 	}
 
 	/// Caller has checked identifier generation and conflict handling for inserts.
@@ -89,21 +91,39 @@ public final class ReturningMutationQueryPlan extends SimpleNonSelectQueryPlan {
 			kind = MutationKind.INSERT;
 		}
 		final var dialect = target.getFactory().getJdbcServices().getDialect();
+		final var support = dialect.getMutationSyntaxSupport();
+		final Syntax syntax;
 		if ( dialect.getCteSupport().supports( RETURNING_INTO_INSERT ) ) {
-			return new ReturningMutationQueryPlan( target, statement, xref, log, change, null );
+			syntax = Syntax.RETURNING;
 		}
-		if ( dialect.getMutationSyntaxSupport().supports( kind, MutationSyntaxCapability.CHANGE_TABLE_IN_INSERT ) ) {
-			final var image = kind == MutationKind.DELETE ? ChangeTableKind.OLD : ChangeTableKind.FINAL;
-			return new ReturningMutationQueryPlan( target, statement, xref, log, change, image );
+		else if ( support.supports( kind, MutationSyntaxCapability.CHANGE_TABLE_IN_INSERT ) ) {
+			syntax = Syntax.CHANGE_TABLE;
 		}
-		return null;
+		else if ( support.supports( kind, MutationSyntaxCapability.OUTPUT_INTO ) ) {
+			syntax = Syntax.OUTPUT;
+		}
+		else {
+			return null;
+		}
+		return new ReturningMutationQueryPlan( target, statement, xref, log, change, syntax );
 	}
 
 	@Override
 	protected MutationStatement prepareMutationStatement(MutationStatement mutation) {
-		if ( changeTable != null ) {
-			final var source = new ChangeTableReference( changeTable, mutation, "c" );
+		if ( syntax != Syntax.RETURNING ) {
 			final var keys = new QuerySpec( false );
+			final var image = change == MutationLog.Change.DELETE ? ChangeTableKind.OLD : ChangeTableKind.FINAL;
+			final var source = syntax == Syntax.CHANGE_TABLE
+					? new ChangeTableReference( image, mutation, "c" )
+					: mutation.getTargetTable();
+			for ( var key : target.getIdentifierTableMapping().getKeyMapping().getKeyColumns() ) {
+				final var column = new ColumnReference( source, key.getColumnName(), key.getJdbcMapping() );
+				keys.getSelectClause().addSqlSelection( new SqlSelectionImpl( column ) );
+			}
+			if ( syntax == Syntax.OUTPUT ) {
+				( (AbstractMutationStatement) mutation ).applyOutput( log.append( keys ) );
+				return mutation;
+			}
 			keys.getFromClause().addRoot( new StandardTableGroup(
 					true,
 					new NavigablePath( source.getTableExpression() ),
@@ -113,10 +133,6 @@ public final class ReturningMutationQueryPlan extends SimpleNonSelectQueryPlan {
 					null,
 					target.getFactory()
 			) );
-			for ( var key : target.getIdentifierTableMapping().getKeyMapping().getKeyColumns() ) {
-				final var column = new ColumnReference( source, key.getColumnName(), key.getJdbcMapping() );
-				keys.getSelectClause().addSqlSelection( new SqlSelectionImpl( column ) );
-			}
 			return log.append( keys );
 		}
 		final var returning = new ArrayList<ColumnReference>();

@@ -2,9 +2,12 @@ package org.hibernate.engine.jdbc.batch.spi;
 
 import java.util.function.Supplier;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.Incubating;
 import org.hibernate.engine.jdbc.mutation.group.PreparedStatementGroup;
 import org.hibernate.engine.jdbc.spi.JdbcCoordinator;
+import org.hibernate.jdbc.Expectation;
 import org.hibernate.service.JavaServiceLoadable;
 import org.hibernate.service.Service;
 import org.hibernate.sql.spi.mutation.jdbc.PreparableMutationOperation;
@@ -73,5 +76,21 @@ public interface BatchBuilder extends Service {
 		throw new UnsupportedOperationException(
 				"BatchBuilder does not support single-statement batches: " + getClass().getName()
 		);
+	}
+
+	/**
+	 * Build a single-statement batch for a query mutation without a mapped
+	 * table. The query executor owns and releases the batch. Return null
+	 * to have it execute each row individually.
+	 */
+	default @Nullable SingleStatementBatch buildQueryBatch(
+			BatchKey key,
+			int batchSize,
+			String tableName,
+			String sql,
+			Expectation expectation,
+			JdbcCoordinator jdbcCoordinator
+	) {
+		return null;
 	}
 }

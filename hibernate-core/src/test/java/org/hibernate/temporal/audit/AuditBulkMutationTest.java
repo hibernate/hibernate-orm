@@ -136,6 +136,7 @@ class AuditBulkMutationTest {
 	@Entity(name = "Sub")
 	static class Sub extends Base {
 		String extra;
+		@Audited.Excluded String note;
 	}
 
 	@Audited
@@ -311,13 +312,21 @@ class AuditBulkMutationTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
 	void insertWithGeneratedIdentifiers(SessionFactoryScope scope) {
+		final var observer = scope.getCollectingStatementObserver();
 		scope.inTransaction( session -> {
+			session.setJdbcBatchSize( 0 );
 			session.createMutationQuery( "insert into GeneratedThing (name) values ('original')" ).executeUpdate();
 			final var copy = session.createMutationQuery(
 					"insert into GeneratedThing (name) select name from GeneratedThing"
 							+ " union all select name from GeneratedThing"
 			);
+			observer.clear();
 			assertEquals( 2, copy.executeUpdate() );
+			observer.assertStatements().filteredOn( entry -> {
+				final var sql = entry.sql().toLowerCase( Locale.ROOT );
+				return sql.startsWith( "update " ) && sql.contains( "hte_" );
+			} )
+					.extracting( entry -> entry.batchPosition() ).containsExactly( -1, -1 );
 		} );
 		final var ids = scope.fromSession( session ->
 				session.createSelectionQuery( "select id from GeneratedThing", Long.class ).list() );
@@ -325,6 +334,33 @@ class AuditBulkMutationTest {
 		for ( var id : ids ) {
 			assertEquals( List.of( ADD ), types( history( scope, GeneratedThing.class, id ) ) );
 		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void batchGeneratedIdentifiers(SessionFactoryScope scope) {
+		createThings( scope, 1, 2, 3, 4, 5 );
+		final var observer = scope.getCollectingStatementObserver();
+		scope.inTransaction( session -> {
+			session.setJdbcBatchSize( 4 );
+			// A compound source forces staging also on dialects with pooled CTE inserts.
+			final var insert = session.createMutationQuery(
+					"insert into GeneratedThing (name) select name from Thing"
+							+ " union all select name from Thing"
+			);
+			observer.clear();
+			assertEquals( 10, insert.executeUpdate() );
+			observer.assertStatements().filteredOn( entry -> {
+				final var sql = entry.sql().toLowerCase( Locale.ROOT );
+				return sql.startsWith( "update " ) && sql.contains( "hte_" );
+			} )
+					.extracting( entry -> entry.batchPosition() )
+					.containsExactly( 1, 2, 3, 4, 1, 2, 3, 4, 1, 2 );
+		} );
+		scope.inSession( session -> assertEquals(
+				10L,
+				session.createNativeQuery( "select count(distinct id) from GeneratedThing_AUD", Long.class ).getSingleResult()
+		) );
 	}
 
 	@Test
@@ -389,7 +425,9 @@ class AuditBulkMutationTest {
 		// Commit a competing write immediately before executing the UPDATE.
 		// An earlier selection of matching identifiers would now be stale.
 		final UnaryOperator<String> inspector = sql -> {
-			if ( sql.toLowerCase( Locale.ROOT ).contains( "update thing " ) && competed.compareAndSet( false, true ) ) {
+			final var statement = sql.toLowerCase( Locale.ROOT );
+			if ( statement.contains( "update " ) && statement.contains( "thing " )
+					&& competed.compareAndSet( false, true ) ) {
 				factory.inTransaction( other -> assertEquals( 1,
 						other.createMutationQuery( update ).setParameter( "name", "other" ).executeUpdate() ) );
 			}
@@ -559,6 +597,49 @@ class AuditBulkMutationTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsReturningIntoCte.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void logJoinedMutationOncePerEntity(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( long id = 1; id <= 3; id++ ) {
+				final var sub = new Sub();
+				sub.id = id;
+				sub.name = "a";
+				sub.extra = "x";
+				session.persist( sub );
+			}
+		} );
+		final var observer = scope.getCollectingStatementObserver();
+		scope.inTransaction( session -> {
+			final var update = session.createMutationQuery(
+					"update Sub set name = :name, extra = 'y' where extra = :old and id < 3"
+			);
+			observer.clear();
+			assertEquals( 2, update.setParameter( "name", "b" ).setParameter( "old", "x" ).executeUpdate() );
+			assertEquals( 0, update.executeUpdate() );
+			assertEquals( 1, session.createMutationQuery( "delete from Sub where id = 3" ).executeUpdate() );
+			observer.assertQueries().filteredOn( sql -> !sql.startsWith( "create " ) )
+					.hasSize( 3 ).allSatisfy( sql -> assertThat( sql )
+							.containsIgnoringCase( "HTC_" )
+							.containsIgnoringCase( "hib_logged" ) );
+		} );
+		scope.inTransaction( session -> {
+			observer.clear();
+			final var excluded = session.createMutationQuery( "update Sub set note = 'ignored'" );
+			assertEquals( 2, excluded.executeUpdate() );
+			observer.assertQueries().singleElement().asString().doesNotContainIgnoringCase( "HTC_" );
+		} );
+		for ( long id = 1; id <= 2; id++ ) {
+			final var history = history( scope, Base.class, id );
+			assertEquals( List.of( ADD, MOD ), types( history ) );
+			final var changed = (Sub) history.get( 1 ).entity();
+			assertEquals( "b", changed.name );
+			assertEquals( "y", changed.extra );
+		}
+		assertEquals( List.of( ADD, DEL ), types( history( scope, Base.class, 3 ) ) );
+	}
+
+	@Test
 	void joinedUpdateAndDelete(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( long id = 1; id <= 3; id++ ) {
@@ -658,6 +739,37 @@ class AuditBulkMutationTest {
 		assertEquals( "b", history2.get( 1 ).entity().name );
 		assertNull( history2.get( 1 ).entity().city );
 		assertEquals( "Rome", history2.get( 2 ).entity().city );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsReturningIntoCte.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void updateExistingAndMissingSecondaryRows(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( long id = 1; id <= 2; id++ ) {
+				final var located = new Located();
+				located.id = id;
+				located.name = "original";
+				located.city = id == 1 ? "Paris" : null;
+				session.persist( located );
+			}
+		} );
+		final var observer = scope.getCollectingStatementObserver();
+		scope.inTransaction( session -> {
+			final var update = session.createMutationQuery(
+					"update Located set name = 'updated', city = :city"
+			);
+			observer.clear();
+			assertEquals( 2, update.setParameter( "city", "Rome" ).executeUpdate() );
+			observer.assertQueries().filteredOn( sql -> !sql.startsWith( "create " ) )
+					.singleElement().asString().containsIgnoringCase( "HTC_" );
+		} );
+		for ( long id = 1; id <= 2; id++ ) {
+			final var history = history( scope, Located.class, id );
+			assertEquals( List.of( ADD, MOD ), types( history ) );
+			assertEquals( "updated", history.get( 1 ).entity().name );
+			assertEquals( "Rome", history.get( 1 ).entity().city );
+		}
 	}
 
 	@Test

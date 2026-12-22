@@ -274,6 +274,9 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 			.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
 			.mutationFeatures(
 					CteSupport.MutationFeature.NON_QUERY,
+					CteSupport.MutationFeature.SINGLE_MUTATION_PER_TABLE,
+					CteSupport.MutationFeature.RETURNING_INTO_CTE,
+					CteSupport.MutationFeature.RETURNING_INTO_INSERT,
 					CteSupport.MutationFeature.INSERT_CONFLICT
 			)
 			.build();

@@ -17,6 +17,11 @@ public final class H2V2SequenceSupport extends ANSISequenceSupport {
 	}
 
 	@Override
+	public boolean supportsNextValueInWindowFunction() {
+		return true;
+	}
+
+	@Override
 	public String getDropSequenceString(String sequenceName) {
 		return "drop sequence if exists " + sequenceName;
 	}

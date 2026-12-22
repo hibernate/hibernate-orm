@@ -237,6 +237,9 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 	private final MutationSyntaxSupport mutationSyntaxSupport = MutationSyntaxSupport.builder()
 			.capability( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE )
 			.capability( MutationKind.DELETE, MutationSyntaxCapability.JOIN )
+			.capability( MutationKind.INSERT, MutationSyntaxCapability.OUTPUT_INTO )
+			.capability( MutationKind.UPDATE, MutationSyntaxCapability.OUTPUT_INTO )
+			.capability( MutationKind.DELETE, MutationSyntaxCapability.OUTPUT_INTO )
 			.build();
 	private final TypeSizingProfile typeSizingProfile = TypeSizingProfile.builder( super.getTypeSizingProfile() )
 			.defaultTimestampPrecision( 7 )

@@ -4,30 +4,28 @@ import org.hibernate.sql.ast.spi.creation.SqlTreeCreationException;
 
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
-import org.hibernate.LockMode;
-import org.hibernate.LockOptions;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.MutableObject;
-import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
 import org.hibernate.metamodel.mapping.ModelPart;
-import org.hibernate.metamodel.mapping.SqlExpressible;
+import org.hibernate.persister.state.spi.MutationLog;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.spi.QueryEngine;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.spi.QueryParameterImplementor;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
-import org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter;
 import org.hibernate.query.sqm.internal.SqmUtil;
 import org.hibernate.query.sqm.mutation.internal.AbstractMutationHandler;
 import org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper;
 import org.hibernate.query.sqm.mutation.internal.MultiTableSqmMutationConverter;
+import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
 import org.hibernate.query.sqm.spi.SqmParameterMappingModelResolutionAccess;
 import org.hibernate.query.sqm.tree.spi.SqmDeleteOrUpdateStatement;
 import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.expression.SqmStar;
+import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.ast.spi.query.cte.CteColumn;
 import org.hibernate.sql.ast.spi.query.cte.CteContainer;
@@ -50,11 +48,7 @@ import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.sql.exec.spi.JdbcParametersList;
 import org.hibernate.sql.exec.spi.JdbcSelect;
-import org.hibernate.sql.results.graph.DomainResult;
-import org.hibernate.sql.results.graph.basic.BasicResult;
-import org.hibernate.sql.results.internal.RowTransformerSingularReturnImpl;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
-import org.hibernate.sql.results.spi.ListResultsConsumer;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -76,6 +70,8 @@ public abstract class AbstractCteMutationHandler extends AbstractMutationHandler
 	private final Map<SqmParameter<?>, MappingModelExpressible<?>> resolvedParameterMappingModelTypes;
 
 	private final JdbcSelect select;
+	private final CteMutationResult result;
+	protected final boolean requireVersionIncrement;
 
 	public AbstractCteMutationHandler(
 			CteTable cteTable,
@@ -88,9 +84,31 @@ public abstract class AbstractCteMutationHandler extends AbstractMutationHandler
 		super( sqmStatement, sessionFactory );
 
 		final SessionFactoryImplementor factory = context.getSession().getFactory();
-		final EntityMappingType entityDescriptor = getEntityDescriptor();
+		final var entityDescriptor = getEntityDescriptor();
+		if ( entityDescriptor.getMutationQuerySupport() instanceof MutationLog log ) {
+			if ( sqmStatement instanceof SqmUpdateStatement<?> update ) {
+				final var assigned = SqmMutationStrategyHelper.assignedAttributes( update, entityDescriptor );
+				requireVersionIncrement = SqmMutationStrategyHelper.requiresVersionIncrement(
+						update,
+						entityDescriptor,
+						assigned
+				);
+				final var change = log.updateKind( entityDescriptor, assigned );
+				result = change == MutationLog.Change.NONE
+						? CteMutationResult.COUNT_ONLY
+						: new CteMutationResult( log, change );
+			}
+			else {
+				requireVersionIncrement = false;
+				result = new CteMutationResult( log, MutationLog.Change.DELETE );
+			}
+		}
+		else {
+			requireVersionIncrement = false;
+			result = CteMutationResult.COUNT_ONLY;
+		}
 		final String explicitDmlTargetAlias;
-		// We need an alias because we try to acquire a WRITE lock for these rows in the CTE
+		// The identifier CTE needs an alias for its mutation target.
 		if ( sqmStatement.getTarget().getExplicitAlias() == null ) {
 			explicitDmlTargetAlias = "dml_target";
 		}
@@ -134,36 +152,15 @@ public abstract class AbstractCteMutationHandler extends AbstractMutationHandler
 				CteMaterialization.MATERIALIZED
 		);
 
-		// Create the main query spec that will return the count of
-		final QuerySpec querySpec = new QuerySpec( true, 1 );
-		final List<DomainResult<?>> domainResults = new ArrayList<>( 1 );
-		final SelectStatement statement = new SelectStatement( querySpec, domainResults );
+		final var statement = new SelectStatement( new QuerySpec( true, 1 ), new ArrayList<>( 1 ) );
+		statement.addCteStatement( idSelectCte );
+		addDmlCtes( statement, idSelectCte, sqmConverter, parameterResolutions, factory );
+		result.applyTo( statement, cteTable, createCountStar( factory, sqmConverter ) );
+
 		final JdbcServices jdbcServices = factory.getJdbcServices();
 		final SqlAstTranslator<JdbcSelect> translator = jdbcServices.getJdbcEnvironment()
 				.getSqlAstTranslatorFactory()
 				.buildTranslator( new SqlAstTranslationRequest.Select( factory, statement ) );
-
-		final Expression count = createCountStar( factory, sqmConverter );
-		domainResults.add(
-				new BasicResult<>(
-						0,
-						null,
-						( (SqlExpressible) count).getJdbcMapping()
-				)
-		);
-		querySpec.getSelectClause().addSqlSelection( new SqlSelectionImpl( 0, count ) );
-		querySpec.getFromClause().addRoot(
-				new CteTableGroup(
-						new NamedTableReference(
-								idSelectCte.getCteTable().getTableExpression(),
-								CTE_TABLE_IDENTIFIER
-						)
-				)
-		);
-
-		// Add all CTEs
-		statement.addCteStatement( idSelectCte );
-		addDmlCtes( statement, idSelectCte, sqmConverter, parameterResolutions, factory );
 
 		this.domainParameterXref = domainParameterXref;
 		this.jdbcParamsXref = SqmUtil.generateJdbcParamsXref( domainParameterXref, sqmConverter );
@@ -213,21 +210,8 @@ public abstract class AbstractCteMutationHandler extends AbstractMutationHandler
 	}
 
 	@Override
-	public int execute(JdbcParameterBindings jdbcParameterBindings, DomainQueryExecutionContext executionContext) {
-		final LockOptions lockOptions = executionContext.getQueryOptions().getLockOptions();
-		// Acquire a WRITE lock for the rows that are about to be modified
-		lockOptions.setLockMode( LockMode.WRITE );
-		executionContext.getSession().autoFlushIfRequired( select.getAffectedTableNames() );
-		List<Object> list = executionContext.getSession().getFactory().getJdbcServices().getJdbcSelectExecutor().list(
-				select,
-				jdbcParameterBindings,
-				SqmJdbcExecutionContextAdapter.omittingLockingAndPaging( executionContext ),
-				RowTransformerSingularReturnImpl.instance(),
-				null,
-				ListResultsConsumer.UniqueSemantic.NONE,
-				1
-		);
-		return ( (Number) list.get( 0 ) ).intValue();
+	public int execute(JdbcParameterBindings jdbcParameterBindings, DomainQueryExecutionContext context) {
+		return result.execute( select, jdbcParameterBindings, context );
 	}
 
 	// For Hibernate Reactive

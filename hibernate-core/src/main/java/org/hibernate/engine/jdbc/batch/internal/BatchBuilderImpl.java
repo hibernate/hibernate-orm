@@ -77,6 +77,28 @@ public class BatchBuilderImpl implements BatchBuilder {
 		return new SingleStatementBatchImpl( key, mutationOperation, batchSize, jdbcCoordinator );
 	}
 
+	@Override
+	public SingleStatementBatch buildQueryBatch(
+			BatchKey key,
+			int batchSize,
+			String tableName,
+			String sql,
+			Expectation expectation,
+			JdbcCoordinator jdbcCoordinator
+	) {
+		assert batchSize > 1;
+		return new SingleStatementBatchImpl(
+				key,
+				tableName,
+				sql,
+				false,
+				expectation,
+				true,
+				batchSize,
+				jdbcCoordinator
+		);
+	}
+
 	/**
 	 * Intended for use from tests
 	 */

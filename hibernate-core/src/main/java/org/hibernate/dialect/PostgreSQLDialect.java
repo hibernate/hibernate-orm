@@ -322,6 +322,7 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 			)
 			.mutationFeatures(
 					CteSupport.MutationFeature.NON_QUERY,
+					CteSupport.MutationFeature.RETURNING_INTO_CTE,
 					CteSupport.MutationFeature.RETURNING_INTO_INSERT,
 					CteSupport.MutationFeature.INSERT_CONFLICT
 			)

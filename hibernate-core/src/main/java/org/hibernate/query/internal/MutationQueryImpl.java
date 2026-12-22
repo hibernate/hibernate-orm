@@ -53,6 +53,7 @@ import org.hibernate.query.sqm.internal.ReturningMutationQueryPlan;
 import org.hibernate.query.sqm.internal.SimpleDeleteQueryPlan;
 import org.hibernate.query.sqm.internal.SimpleNonSelectQueryPlan;
 import org.hibernate.query.sqm.internal.SqmUtil;
+import org.hibernate.query.sqm.mutation.internal.PooledSequenceInsert;
 import org.hibernate.query.sqm.spi.InterpretationsKeySource;
 import org.hibernate.query.sqm.spi.SqmStatementAccess;
 import org.hibernate.query.sqm.tree.spi.AbstractSqmDmlStatement;
@@ -434,7 +435,8 @@ public class MutationQueryImpl<T>
 				final var optimizer = optimizableGenerator.getOptimizer();
 				if ( optimizer != null && optimizer.getIncrementSize() > 1
 					|| !bulkInsertionCapableGenerator.supportsBulkInsertionIdentifierGeneration() ) {
-					useMultiTableInsert = !hasIdentifierAssigned( sqmInsert, persister );
+					useMultiTableInsert = !hasIdentifierAssigned( sqmInsert, persister )
+							&& !PooledSequenceInsert.canUseWindow( persister, sqmInsert );
 				}
 			}
 		}

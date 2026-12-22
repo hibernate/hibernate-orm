@@ -16,6 +16,7 @@ import org.hibernate.dialect.sql.ast.spi.StandardTableJoinRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.TableJoinRenderingSupport;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.query.sqm.ComparisonOperator;
+import org.hibernate.sql.ast.spi.query.AbstractMutationStatement;
 import org.hibernate.sql.ast.spi.query.PathInterpretation;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorWithMerge;
@@ -32,6 +33,7 @@ import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.FromClause;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.ValuesTableGroup;
+import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.insert.Values;
 import org.hibernate.sql.ast.spi.query.select.QueryGroup;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
@@ -87,9 +89,38 @@ public class SQLServerSqlAstTranslator<T extends JdbcOperation> extends SqlAstTr
 	}
 
 	@Override
+	protected void renderInsertOutput(InsertSelectStatement statement) {
+		renderOutput( statement );
+	}
+
+	private void renderOutput(AbstractMutationStatement statement) {
+		final var output = statement.getOutput();
+		if ( output != null ) {
+			final var qualifier = statement instanceof DeleteStatement ? "deleted" : "inserted";
+			appendSql( " output " );
+			var separator = "";
+			final var source = output.getSourceSelectStatement().getFirstQuerySpec();
+			for ( var selection : source.getSelectClause().getSqlSelections() ) {
+				appendSql( separator );
+				final var expression = selection.getExpression();
+				if ( expression instanceof ColumnReference column ) {
+					renderColumnRead( column, qualifier );
+				}
+				else {
+					expression.accept( this );
+				}
+				separator = ",";
+			}
+			appendSql( " into " );
+			withClause( Clause.INSERT, () -> renderInsertDestination( output ) );
+		}
+	}
+
+	@Override
 	protected void renderDeleteClause(DeleteStatement statement) {
 		appendSql( "delete" );
 		renderTableReferenceIdentificationVariable( statement.getTargetTable() );
+		renderOutput( statement );
 		if ( statement.getFromClause().getRoots().isEmpty() ) {
 			appendSql( " from " );
 			renderDmlTargetTableExpression( statement.getTargetTable() );
@@ -115,6 +146,7 @@ public class SQLServerSqlAstTranslator<T extends JdbcOperation> extends SqlAstTr
 
 	@Override
 	protected void renderFromClauseAfterUpdateSet(UpdateStatement statement) {
+		renderOutput( statement );
 		if ( statement.getFromClause().getRoots().isEmpty() ) {
 			appendSql( " from " );
 			renderDmlTargetTableExpression( statement.getTargetTable() );

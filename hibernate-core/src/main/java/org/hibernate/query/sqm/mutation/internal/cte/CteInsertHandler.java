@@ -15,14 +15,12 @@ import org.hibernate.generator.Generator;
 import org.hibernate.id.BulkInsertionCapableIdentifierGenerator;
 import org.hibernate.id.OptimizableGenerator;
 import org.hibernate.id.enhanced.Optimizer;
-import org.hibernate.id.enhanced.PooledOptimizer;
 import org.hibernate.id.enhanced.SequenceStyleGenerator;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.internal.util.collections.CollectionHelper;
 import org.hibernate.spi.Stack;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
-import org.hibernate.metamodel.mapping.SqlExpressible;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.state.spi.MutationLog;
 import org.hibernate.query.SemanticException;
@@ -36,10 +34,10 @@ import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.spi.NodeBuilder;
 import org.hibernate.query.sqm.SetOperator;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
-import org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter;
 import org.hibernate.query.sqm.internal.SqmUtil;
 import org.hibernate.query.sqm.mutation.internal.InsertHandler;
 import org.hibernate.query.sqm.mutation.internal.MultiTableSqmMutationConverter;
+import org.hibernate.query.sqm.mutation.internal.PooledSequenceInsert;
 import org.hibernate.query.sqm.mutation.internal.SqmInsertStrategyHelper;
 import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
 import org.hibernate.query.sqm.spi.SqmParameterMappingModelResolutionAccess;
@@ -100,11 +98,7 @@ import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.sql.exec.spi.JdbcParametersList;
 import org.hibernate.sql.exec.spi.JdbcSelect;
-import org.hibernate.sql.results.graph.DomainResult;
-import org.hibernate.sql.results.graph.basic.BasicResult;
-import org.hibernate.sql.results.internal.RowTransformerSingularReturnImpl;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
-import org.hibernate.sql.results.spi.ListResultsConsumer;
 import org.hibernate.type.BasicType;
 
 import java.util.AbstractMap;
@@ -115,8 +109,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
-
-import jakarta.annotation.Nullable;
 
 /**
  *
@@ -133,7 +125,8 @@ public class CteInsertHandler implements InsertHandler {
 	private final Map<SqmParameter<?>, MappingModelExpressible<?>> resolvedParameterMappingModelTypes;
 
 	private final JdbcSelect select;
-	private final @Nullable MutationLog log;
+	private final CteMutationResult result;
+	private final List<CteColumn> keyCteColumns;
 
 	public CteInsertHandler(
 			CteTable cteTable,
@@ -147,7 +140,10 @@ public class CteInsertHandler implements InsertHandler {
 
 		final SessionFactoryImplementor factory = context.getSession().getFactory();
 		final EntityPersister entityDescriptor = factory.getMappingMetamodel().getEntityDescriptor( entityName );
-		log = entityDescriptor.getMutationQuerySupport() instanceof MutationLog mutationLog ? mutationLog : null;
+		keyCteColumns = cteTable.findCteColumns( entityDescriptor.getIdentifierMapping() );
+		result = entityDescriptor.getMutationQuerySupport() instanceof MutationLog log
+				? new CteMutationResult( log, MutationLog.Change.CREATE )
+				: CteMutationResult.COUNT_ONLY;
 		final SqmRoot<?> target = sqmStatement.getTarget();
 		final String explicitDmlTargetAlias =
 				target.getExplicitAlias() == null
@@ -196,6 +192,10 @@ public class CteInsertHandler implements InsertHandler {
 		);
 
 		final boolean assignsId = targetPathCteColumns.contains( cteTable.getCteColumns().get( 0 ) );
+		// Number identity rows only when secondary tables need to correlate
+		// the returned keys with the original insert source.
+		final boolean correlateIdentity = !assignsId && entityDescriptor.getGenerator().generatedOnExecution()
+				&& entityDescriptor.hasMultipleTables();
 
 		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 		// Create the statement that represent the source for the entity cte
@@ -217,7 +217,7 @@ public class CteInsertHandler implements InsertHandler {
 									rowNumberColumn
 							);
 						}
-						if ( !assignsId && entityDescriptor.getGenerator().generatedOnExecution() ) {
+						if ( correlateIdentity ) {
 							querySpec.getSelectClause().addSqlSelection(
 									new SqlSelectionImpl(
 											0,
@@ -265,7 +265,7 @@ public class CteInsertHandler implements InsertHandler {
 					);
 				}
 			}
-			if ( !assignsId && entityDescriptor.getGenerator().generatedOnExecution() ) {
+			if ( correlateIdentity ) {
 				querySpec.getSelectClause().addSqlSelection(
 						new SqlSelectionImpl(
 								0,
@@ -291,7 +291,7 @@ public class CteInsertHandler implements InsertHandler {
 		processingStateStack.push( oldState );
 		sqmConverter.pruneTableGroupJoins();
 
-		if ( !assignsId && entityDescriptor.getGenerator().generatedOnExecution() ) {
+		if ( correlateIdentity ) {
 			// Add the row number to the assignments
 			final CteColumn rowNumberColumn = cteTable.getCteColumns()
 					.get( cteTable.getCteColumns().size() - 1 );
@@ -300,10 +300,7 @@ public class CteInsertHandler implements InsertHandler {
 
 		final CteTable entityCteTable = createCteTable( cteTable, targetPathCteColumns );
 
-		// Create the main query spec that will return the count of rows
-		final QuerySpec querySpec = new QuerySpec( true, 1 );
-		final List<DomainResult<?>> domainResults = new ArrayList<>( 1 );
-		final SelectStatement statement = new SelectStatement( querySpec, domainResults );
+		final var statement = new SelectStatement( new QuerySpec( true, 1 ), new ArrayList<>( 1 ) );
 
 		final CteStatement entityCte;
 		if ( additionalInsertValues.requiresRowNumberIntermediate() ) {
@@ -368,19 +365,9 @@ public class CteInsertHandler implements InsertHandler {
 								factory.getSqlStringGenerationContext()
 						);
 
-				final String nextValue;
-				if ( log != null && optimizer instanceof PooledOptimizer
-						&& generator instanceof SequenceStyleGenerator sequence ) {
-					// The initial sequence value reserves only one id, not an
-					// entire pool. Skip it to avoid generating identifiers below
-					// the configured initial value. PostgreSQL evaluates the
-					// second nextval only when the first returns that value.
-					final int initial = sequence.getDatabaseStructure().getInitialValue();
-					nextValue = "coalesce(nullif(" + fragment + "," + initial + ")," + fragment + ")";
-				}
-				else {
-					nextValue = fragment;
-				}
+				final String nextValue = result.log() != null && generator instanceof SequenceStyleGenerator sequence
+						? PooledSequenceInsert.nextValue( sequence, fragment )
+						: fragment;
 				final Expression lowValueExpression = optimizer.createLowValueExpression(
 						new SelfRenderingSqlFragmentExpression( nextValue ),
 						factory
@@ -515,7 +502,7 @@ public class CteInsertHandler implements InsertHandler {
 				statement.addCteStatement( entityCte );
 			}
 		}
-		else if ( !assignsId && entityDescriptor.getGenerator().generatedOnExecution() ) {
+		else if ( correlateIdentity ) {
 			final String baseTableName = "base_" + entityCteTable.getTableExpression();
 			final CteStatement baseEntityCte = new CteStatement(
 					entityCteTable.withName( baseTableName ),
@@ -556,31 +543,10 @@ public class CteInsertHandler implements InsertHandler {
 				factory
 		);
 
-		if ( log != null ) {
-			// The base insert already returns the generated identifiers. Use
-			// the same rows for logging and for the existing count query.
-			final var table = statement.getCteStatement( baseInsertCte ).getCteTable();
-			final var append = log.append( SqmMutationStrategyHelper.selectReturnedKeys( table ) );
-			statement.addCteStatement( new CteStatement( new CteTable( "hib_logged", List.of() ), append ) );
-		}
-
-		final Expression count = createCountStar( factory, sqmConverter );
-		domainResults.add(
-				new BasicResult<>(
-						0,
-						null,
-						( (SqlExpressible) count).getJdbcMapping()
-				)
-		);
-		querySpec.getSelectClause().addSqlSelection( new SqlSelectionImpl( 0, count ) );
-		querySpec.getFromClause().addRoot(
-				new CteTableGroup(
-						new NamedTableReference(
-								// We want to return the insertion count of the base table
-								baseInsertCte,
-								CTE_TABLE_IDENTIFIER
-						)
-				)
+		result.applyTo(
+				statement,
+				statement.getCteStatement( baseInsertCte ).getCteTable(),
+				createCountStar( factory, sqmConverter )
 		);
 
 		// Execute the statement
@@ -641,24 +607,7 @@ public class CteInsertHandler implements InsertHandler {
 
 	@Override
 	public int execute(JdbcParameterBindings jdbcParameterBindings, DomainQueryExecutionContext context) {
-		context.getSession().autoFlushIfRequired( select.getAffectedTableNames() );
-		if ( log != null ) {
-			log.beginStatement( context.getSession() );
-		}
-		List<Object> list = context.getSession().getFactory().getJdbcServices().getJdbcSelectExecutor().list(
-				select,
-				jdbcParameterBindings,
-				SqmJdbcExecutionContextAdapter.omittingLockingAndPaging( context ),
-				RowTransformerSingularReturnImpl.instance(),
-				null,
-				ListResultsConsumer.UniqueSemantic.NONE,
-				1
-		);
-		final int count = ( (Number) list.get( 0 ) ).intValue();
-		if ( count != 0 && log != null ) {
-			log.recordChange( MutationLog.Change.CREATE, context.getSession() );
-		}
-		return count;
+		return result.execute( select, jdbcParameterBindings, context );
 	}
 
 	// For Hibernate Reactive
@@ -765,7 +714,8 @@ public class CteInsertHandler implements InsertHandler {
 		final ConflictClause conflictClause = sqmConverter.visitConflictClause( sqmStatement.getConflictClause() );
 
 		final int tableSpan = entityPersister.getTableSpan();
-		final List<CteColumn> keyCteColumns = queryCte.getCteTable().findCteColumns( entityPersister.getIdentifierMapping() );
+		final boolean identity = !assignsId && identifierGenerator.generatedOnExecution();
+		final boolean correlateIdentity = identity && entityPersister.hasMultipleTables();
 		for ( int tableIndex = 0; tableIndex < tableSpan; tableIndex++ ) {
 			final String tableExpression = entityPersister.getTableName( tableIndex );
 			final TableReference updatingTableReference = updatingTableGroup.getTableReference(
@@ -786,7 +736,7 @@ public class CteInsertHandler implements InsertHandler {
 			final QuerySpec insertSelectSpec = new QuerySpec( true );
 			CteStatement finalCteStatement = null;
 			final CteTable dmlResultCte;
-			if ( tableIndex == 0 && !assignsId && identifierGenerator.generatedOnExecution() ) {
+			if ( tableIndex == 0 && correlateIdentity ) {
 				// Special handling for identity generation
 				final String cteTableName = getCteTableName( tableExpression, "base_", factory );
 				if ( statement.getCteStatement( cteTableName ) != null ) {
@@ -972,19 +922,26 @@ public class CteInsertHandler implements InsertHandler {
 									null
 							)
 					);
-					insertSelectSpec.getSelectClause().addSqlSelection(
-							new SqlSelectionImpl(
-									new ColumnReference(
-											"e",
-											keyCteColumns.get( j ).getColumnExpression(),
-											false,
-											null,
-											null
-									)
-							)
-					);
+					if ( tableIndex != 0 || !identity ) {
+						final var key = keyCteColumns.get( j );
+						final var column = new ColumnReference( "e", key.getColumnExpression(), false, null, key.getJdbcMapping() );
+						insertSelectSpec.getSelectClause().addSqlSelection( new SqlSelectionImpl( column ) );
+					}
 				}
-				insertColumnReferences = returningColumnReferences;
+				// Keep the write transformation of an assigned identifier on the
+				// insert target. RETURNING must still project physical keys.
+				if ( tableIndex == 0 && identity ) {
+					insertColumnReferences = List.of();
+				}
+				else if ( tableIndex == 0 && assignsId ) {
+					insertColumnReferences = new ArrayList<>( keyColumns.length );
+					// A joined subclass may rename the key in its own table.
+					rootEntityDescriptor.getIdentifierMapping().forEachSelectable( (index, selectable) ->
+							insertColumnReferences.add( new ColumnReference( dmlTableReference, selectable ) ) );
+				}
+				else {
+					insertColumnReferences = returningColumnReferences;
+				}
 			}
 
 			final InsertSelectStatement dmlStatement = new InsertSelectStatement(
@@ -1079,7 +1036,7 @@ public class CteInsertHandler implements InsertHandler {
 			if ( finalCteStatement != null ) {
 				statement.addCteStatement( finalCteStatement );
 			}
-			if ( tableIndex == 0 && !assignsId && identifierGenerator.generatedOnExecution() ) {
+			if ( tableIndex == 0 && correlateIdentity ) {
 				// Special handling for identity generation
 				statement.addCteStatement( queryCte );
 			}

@@ -15,5 +15,7 @@ public enum MutationSyntaxCapability {
 	REQUIRES_WHERE,
 	/// The mutation may appear in a data change table in the source of
 	/// an INSERT SELECT (OLD TABLE for deletes, FINAL TABLE otherwise).
-	CHANGE_TABLE_IN_INSERT
+	CHANGE_TABLE_IN_INSERT,
+	/// Project the affected rows directly into another table using OUTPUT INTO.
+	OUTPUT_INTO
 }

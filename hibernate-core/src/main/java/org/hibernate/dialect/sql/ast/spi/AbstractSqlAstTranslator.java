@@ -1982,8 +1982,17 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 
 		renderInsertTarget( statement );
+		renderInsertOutput( statement );
 		renderInsertSource( statement, conflictPlan );
 		renderConflictClause( statement, conflictPlan );
+	}
+
+	/// Render the optional OUTPUT INTO clause between the target and source.
+	@SPI(IMPLEMENT)
+	protected void renderInsertOutput(InsertSelectStatement statement) {
+		if ( statement.getOutput() != null ) {
+			throw new UnsupportedOperationException( "INSERT with OUTPUT INTO is not supported" );
+		}
 	}
 
 	/// Renders the insert command, target and target columns inside INSERT,
@@ -1995,10 +2004,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	protected final void renderInsertTarget(InsertSelectStatement statement) {
 		withClause( Clause.INSERT, () -> {
 			renderInsertCommand();
-			renderDmlTargetTableExpression( statement.getTargetTable() );
-			renderInsertTargetColumnList( statement.getTargetColumns() );
-			appendSql( WHITESPACE );
+			renderInsertDestination( statement );
 		} );
+	}
+
+	/// The target table and column list shared by INSERT and OUTPUT INTO.
+	@SPI(USE)
+	protected final void renderInsertDestination(InsertSelectStatement statement) {
+		renderDmlTargetTableExpression( statement.getTargetTable() );
+		renderInsertTargetColumnList( statement.getTargetColumns() );
+		appendSql( WHITESPACE );
 	}
 
 	private void renderInsertCommand() {

@@ -177,7 +177,9 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 			final int idColumnSpan = getIdentifierColumnSpan();
 			final ArrayList<String> tableNames = new ArrayList<>();
 			final ArrayList<String[]> keyColumns = new ArrayList<>();
-			for ( var persistentSubclass : persistentClass.getPersistentClassClosure() ) {
+			// A table-per-class mutation can only affect the concrete tables
+			// in the target union. A superclass need not have the assigned columns.
+			for ( var persistentSubclass : unionClasses( persistentClass ) ) {
 				final Table table = persistentSubclass.getTable();
 				if ( !table.isAbstractUnionTable() ) {
 					tableNames.add( determineTableName( table ) );
@@ -197,6 +199,10 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 			constraintOrderedTableNames = new String[] { tableName };
 			constraintOrderedKeyColumnNames = new String[][] { getIdentifierColumnNames() };
 		}
+	}
+
+	private static List<PersistentClass> unionClasses(PersistentClass model) {
+		return new JoinedList<>( List.of( model ), unmodifiableList( model.getSubclasses() ) );
 	}
 
 	@Nonnull
@@ -318,8 +324,7 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 		}
 		final var metadata = creationProcess.getCreationContext().getMetadata();
 		final var expressions = new HashMap<String, String>();
-		for ( var bootClass : new JoinedList<>( List.<PersistentClass>of( rootClass ),
-				unmodifiableList( rootClass.getSubclasses() ) ) ) {
+		for ( var bootClass : unionClasses( rootClass ) ) {
 			expressions.put( determineTableName( bootClass.getTable() ),
 					determineTableName( bootClass.getAuxiliaryTable() ) );
 			if ( bootClass.hasSubclasses() ) {
@@ -544,9 +549,7 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 					: model.getTable().getQualifiedName( sqlStringGenerationContext );
 		}
 		else {
-			final var classes =
-					new JoinedList<>( List.of( model ),
-							unmodifiableList( model.getSubclasses() ) );
+			final var classes = unionClasses( model );
 			final Set<Column> columns = new LinkedHashSet<>();
 			for ( var persistentClass : classes ) {
 				final var table = persistentClass.getTable();

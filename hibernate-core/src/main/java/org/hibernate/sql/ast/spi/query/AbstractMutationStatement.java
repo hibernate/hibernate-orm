@@ -2,10 +2,13 @@ package org.hibernate.sql.ast.spi.query;
 
 import java.util.List;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.Internal;
 import org.hibernate.sql.ast.spi.query.cte.CteContainer;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.spi.mutation.MutationTarget;
 
 /**
@@ -15,6 +18,7 @@ public abstract class AbstractMutationStatement extends AbstractStatement implem
 
 	private final NamedTableReference targetTable;
 	private List<ColumnReference> returningColumns;
+	private @Nullable InsertSelectStatement output;
 	private final MutationTarget mutationTarget;
 
 	public AbstractMutationStatement(
@@ -38,10 +42,24 @@ public abstract class AbstractMutationStatement extends AbstractStatement implem
 		return returningColumns;
 	}
 
+	/// An insert whose projection is evaluated over the affected rows.
+	@Internal
+	public @Nullable InsertSelectStatement getOutput() {
+		return output;
+	}
+
+	@Internal
+	public void applyOutput(InsertSelectStatement output) {
+		if ( this.output != null || !returningColumns.isEmpty() ) {
+			throw new IllegalStateException( "Mutation already has a result" );
+		}
+		this.output = output;
+	}
+
 	/// Add the projection when a freshly translated mutation becomes a CTE.
 	@Internal
 	public void applyReturningColumns(List<ColumnReference> columns) {
-		if ( !returningColumns.isEmpty() ) {
+		if ( output != null || !returningColumns.isEmpty() ) {
 			throw new IllegalStateException( "Mutation already has a returning clause" );
 		}
 		returningColumns = List.copyOf( columns );

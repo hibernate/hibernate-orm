@@ -12,10 +12,6 @@ import org.hibernate.dialect.temptable.spi.TemporaryTableStrategy;
 import org.hibernate.engine.jdbc.connections.spi.JdbcConnectionAccess;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.id.enhanced.PooledLoOptimizer;
-import org.hibernate.id.enhanced.PooledLoThreadLocalOptimizer;
-import org.hibernate.id.enhanced.PooledOptimizer;
-import org.hibernate.id.enhanced.SequenceStyleGenerator;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
@@ -26,7 +22,9 @@ import org.hibernate.persister.state.spi.MutationLog;
 import org.hibernate.persister.state.spi.StatementMutationSupport;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
+import org.hibernate.query.sqm.mutation.internal.PooledSequenceInsert;
 import org.hibernate.query.sqm.mutation.internal.cte.CteInsertStrategy;
+import org.hibernate.query.sqm.mutation.internal.cte.CteMutationStrategy;
 import org.hibernate.query.sqm.mutation.spi.AfterUseAction;
 import org.hibernate.query.sqm.mutation.spi.BeforeUseAction;
 import org.hibernate.query.sqm.mutation.spi.MultiTableHandler;
@@ -35,26 +33,20 @@ import org.hibernate.query.sqm.mutation.spi.SqmMultiTableInsertStrategy;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategy;
 import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
 import org.hibernate.query.sqm.tree.spi.SqmDeleteOrUpdateStatement;
-import org.hibernate.query.sqm.tree.spi.insert.SqmInsertSelectStatement;
 import org.hibernate.query.sqm.tree.spi.insert.SqmInsertStatement;
-import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
-
-import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 
 /// The mutation strategy of an entity hierarchy whose state-management strategy
 /// supports mutation queries with an [EntityMutationQuerySupport].
 ///
-/// An update or delete saves the identifiers of the entities whose rows it
-/// modifies in an id table, from which the support maintains its own state.
-/// If the support supplies a [TableMutationLog], every statement saves them in
-/// the log. Otherwise, each statement saves them in an id table of the kind
-/// the dialect prefers.
+/// A mutation may share its identifier CTE with a [MutationLog]. Otherwise
+/// use the log itself as the id table when possible, or a separate id table
+/// when the support needs one.
 ///
 /// @author Gavin King
 public class StateManagedTableMutationStrategy implements SqmMultiTableMutationStrategy {
-	private final @Nullable SqmMultiTableMutationStrategy idTableStrategy;
+	private final SqmMultiTableMutationStrategy delegate;
 	private final EntityMutationQuerySupport support;
 
 	public StateManagedTableMutationStrategy(
@@ -62,9 +54,18 @@ public class StateManagedTableMutationStrategy implements SqmMultiTableMutationS
 			EntityMappingType rootEntityDescriptor,
 			RuntimeModelCreationContext creationContext) {
 		this.support = support;
-		this.idTableStrategy = support instanceof TableMutationLog
-				? null
-				: idTableStrategy( rootEntityDescriptor, creationContext );
+		final var dialect = creationContext.getDialect();
+		if ( support instanceof MutationLog
+				&& rootEntityDescriptor.getSoftDeleteMapping() == null
+				&& dialect.getCteSupport().supports( CteSupport.MutationFeature.RETURNING_INTO_CTE ) ) {
+			delegate = new CteMutationStrategy( rootEntityDescriptor, creationContext );
+		}
+		else if ( support instanceof TableMutationLog log ) {
+			delegate = new LogMutationStrategy( log );
+		}
+		else {
+			delegate = idTableStrategy( rootEntityDescriptor, creationContext );
+		}
 	}
 
 	private static TemporaryTableStrategy temporaryTableStrategy(Dialect dialect) {
@@ -109,6 +110,14 @@ public class StateManagedTableMutationStrategy implements SqmMultiTableMutationS
 			boolean needsIdGeneration
 	) {
 		final var dialect = creationContext.getDialect();
+		final var target = entityDescriptor.getEntityPersister();
+		final var cte = dialect.getCteSupport();
+		final boolean canLogInCte = target.getMutationQuerySupport() instanceof MutationLog
+				&& !target.hasMultipleTables() && target.getSoftDeleteMapping() == null
+				&& cte.supports( CteSupport.MutationFeature.RETURNING_INTO_CTE );
+		if ( canLogInCte && !needsIdGeneration && !cte.supports( CteSupport.MutationFeature.RETURNING_INTO_INSERT ) ) {
+			return new CteInsertStrategy( target, creationContext );
+		}
 		final var strategy = temporaryTableStrategy( dialect );
 		final var table = TemporaryTable.createEntityTable(
 				creationContext.getMetadata().getEntityBinding( entityDescriptor.getEntityName() ),
@@ -124,15 +133,9 @@ public class StateManagedTableMutationStrategy implements SqmMultiTableMutationS
 			case LOCAL -> new LocalTemporaryTableInsertStrategy( table, factory );
 			case PERSISTENT -> new PersistentTableInsertStrategy( table, factory );
 		};
-		final var target = entityDescriptor.getEntityPersister();
-		if ( needsIdGeneration && target.getMutationQuerySupport() instanceof MutationLog
-				&& !target.hasMultipleTables() && target.getSoftDeleteMapping() == null
-				&& dialect.getCteSupport().supports( CteSupport.MutationFeature.RETURNING_INTO_INSERT )
-				&& target.getGenerator() instanceof SequenceStyleGenerator generator
-				&& generator.supportsBulkInsertionIdentifierGeneration()
-				&& ( generator.getOptimizer() instanceof PooledOptimizer
-					|| generator.getOptimizer() instanceof PooledLoOptimizer
-					|| generator.getOptimizer() instanceof PooledLoThreadLocalOptimizer ) ) {
+		if ( canLogInCte && needsIdGeneration
+				&& dialect.getSequenceSupport().supportsConditionalNextValueInCte()
+				&& PooledSequenceInsert.supportsAllocation( target.getGenerator() ) ) {
 			return new PooledInsertStrategy( tables, new CteInsertStrategy( target, creationContext ) );
 		}
 		return tables;
@@ -158,14 +161,8 @@ public class StateManagedTableMutationStrategy implements SqmMultiTableMutationS
 				DomainParameterXref xref,
 				DomainQueryExecutionContext context
 		) {
-			// The CTE generator numbers the source rows starting at one. A
-			// set operation would restart numbering in each query part.
-			final boolean useCte = statement instanceof SqmInsertSelectStatement<?> insert
-					&& insert.getCteStatements().isEmpty()
-					&& insert.getSelectQueryPart() instanceof SqmQuerySpec<?> query
-					&& !query.isDistinct() && query.getOffsetExpression() == null
-					&& query.getFetchExpression() == null;
-			return ( useCte ? cte : tables ).buildHandler( statement, xref, context );
+			final var strategy = PooledSequenceInsert.canNumberRows( statement ) ? cte : tables;
+			return strategy.buildHandler( statement, xref, context );
 		}
 	}
 
@@ -178,17 +175,13 @@ public class StateManagedTableMutationStrategy implements SqmMultiTableMutationS
 
 	@Override
 	public void prepare(MappingModelCreationProcess mappingModelCreationProcess, JdbcConnectionAccess connectionAccess) {
-		if ( idTableStrategy != null ) {
-			idTableStrategy.prepare( mappingModelCreationProcess, connectionAccess );
-		}
+		delegate.prepare( mappingModelCreationProcess, connectionAccess );
 		support.prepare( mappingModelCreationProcess, connectionAccess );
 	}
 
 	@Override
 	public void release(SessionFactoryImplementor sessionFactory, JdbcConnectionAccess connectionAccess) {
-		if ( idTableStrategy != null ) {
-			idTableStrategy.release( sessionFactory, connectionAccess );
-		}
+		delegate.release( sessionFactory, connectionAccess );
 		support.release( sessionFactory, connectionAccess );
 	}
 
@@ -196,11 +189,18 @@ public class StateManagedTableMutationStrategy implements SqmMultiTableMutationS
 	public MultiTableHandlerBuildResult buildHandler(
 			SqmDeleteOrUpdateStatement<?> sqmStatement,
 			DomainParameterXref domainParameterXref,
-			DomainQueryExecutionContext context) {
-		if ( !( support instanceof TableMutationLog log ) ) {
-			return castNonNull( idTableStrategy ).buildHandler( sqmStatement, domainParameterXref, context );
-		}
-		else {
+			DomainQueryExecutionContext context
+	) {
+		return delegate.buildHandler( sqmStatement, domainParameterXref, context );
+	}
+
+	private record LogMutationStrategy(TableMutationLog log) implements SqmMultiTableMutationStrategy {
+		@Override
+		public MultiTableHandlerBuildResult buildHandler(
+				SqmDeleteOrUpdateStatement<?> sqmStatement,
+				DomainParameterXref domainParameterXref,
+				DomainQueryExecutionContext context
+		) {
 			final var firstJdbcParameterBindings = new MutableObject<JdbcParameterBindings>();
 			final var logStrategy = new LogTableStrategy( log.getTableStrategy() );
 			final Function<SharedSessionContractImplementor, String> statementUid = log::getStatementUid;

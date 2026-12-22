@@ -15,9 +15,11 @@ import org.hibernate.annotations.DynamicInsert;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Temporal;
 import org.hibernate.dialect.MariaDBDialect;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -87,6 +89,46 @@ class TablePerClassHistoryTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
 	void bulkMutationsHistoryTable(SessionFactoryScope scope) {
 		bulkMutations( scope );
+	}
+
+	@Test
+	@SessionFactory(useCollectingStatementObserver = true)
+	@ServiceRegistry(settings = {
+			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
+			@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "HISTORY_TABLE")
+	})
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsReturningIntoInsert.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void versionedPolymorphicMutation(SessionFactoryScope scope) {
+		try {
+			final var before = scope.fromTransaction( session -> {
+				session.persist( new Car( 1, 2 ) );
+				session.persist( new ElectricCar( 2, 4, 75 ) );
+				return session.getCurrentChangesetIdentifier();
+			} );
+			final var observer = scope.getCollectingStatementObserver();
+			final var updated = scope.fromTransaction( session -> {
+				observer.clear();
+				final var update = session.createMutationQuery( "update Car set doors = doors + 1" );
+				assertThat( update.executeUpdate() ).isEqualTo( 2 );
+				observer.assertQueries().filteredOn( sql -> !sql.startsWith( "create " ) )
+						.singleElement().asString().containsIgnoringCase( "insert into HTC_" );
+				return session.getCurrentChangesetIdentifier();
+			} );
+			withHistoryAt( scope, before, session -> {
+				assertThat( session.find( Car.class, 1 ).doors ).isEqualTo( 2 );
+				assertThat( session.find( ElectricCar.class, 2 ).doors ).isEqualTo( 4 );
+			} );
+			withHistoryAt( scope, updated, session -> {
+				assertThat( session.find( Car.class, 1 ).doors ).isEqualTo( 3 );
+				assertThat( session.find( ElectricCar.class, 2 ).doors ).isEqualTo( 5 );
+				assertThat( session.createSelectionQuery( "select version from Car", Integer.class ).list() )
+						.containsExactly( 1, 1 );
+			} );
+		}
+		finally {
+			scope.dropData();
+		}
 	}
 
 	private void bulkMutations(SessionFactoryScope scope) {

@@ -50,7 +50,10 @@ import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
 import org.hibernate.sql.exec.internal.JdbcParameterBindingsImpl;
 import org.hibernate.sql.exec.internal.JdbcParameterImpl;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
+import org.hibernate.sql.results.graph.basic.BasicResult;
+import org.hibernate.sql.results.internal.RowTransformerSingularReturnImpl;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
+import org.hibernate.sql.results.spi.ListResultsConsumer;
 import org.hibernate.type.BasicType;
 
 /// Builds a statement of SQL AST which a state-management strategy executes on
@@ -159,7 +162,7 @@ final class BulkStatement {
 		return from( table, false );
 	}
 
-	private QuerySpec from(NamedTableReference table, boolean root) {
+	QuerySpec from(NamedTableReference table, boolean root) {
 		final var querySpec = new QuerySpec( root );
 		querySpec.getFromClause().addRoot( tableGroup( table ) );
 		return querySpec;
@@ -313,39 +316,26 @@ final class BulkStatement {
 		}
 	}
 
-	/// Whether a row of the given table satisfies the given restriction.
-	boolean exists(NamedTableReference table, Predicate restriction, SharedSessionContractImplementor session) {
-		final var querySpec = from( table, true );
-		querySpec.applyPredicate( restriction );
-		querySpec.getSelectClause().addSqlSelection( new SqlSelectionImpl( one() ) );
+	/// Returns the values of a single selection of the given query.
+	<T> List<T> select(
+			QuerySpec query,
+			Expression selection,
+			BasicType<T> type,
+			SharedSessionContractImplementor session
+	) {
+		query.getSelectClause().addSqlSelection( new SqlSelectionImpl( 0, selection ) );
+		final var statement = new SelectStatement( query, List.of( new BasicResult<>( 0, null, type ) ) );
 		final var select =
 				factory.getJdbcServices().getJdbcEnvironment().getSqlAstTranslatorFactory()
-						.buildTranslator( new SqlAstTranslationRequest.Select( factory, new SelectStatement( querySpec ) ) )
+						.buildTranslator( new SqlAstTranslationRequest.Select( factory, statement ) )
 						.translate( bindings, QueryOptions.NONE );
-		final String sql = select.getSqlString();
-		final var jdbcCoordinator = session.getJdbcCoordinator();
-		final var statement = jdbcCoordinator.getStatementPreparer().prepareStatement( sql );
-		try {
-			final var executionContext = new BaseExecutionContext( session );
-			final var binders = select.getParameterBinders();
-			for ( int i = 0; i < binders.size(); i++ ) {
-				binders.get( i ).bindParameterValue( statement, i + 1, bindings, executionContext );
-			}
-			final var resultSet = jdbcCoordinator.getResultSetReturn().extract( statement, sql );
-			try {
-				return resultSet.next();
-			}
-			finally {
-				jdbcCoordinator.getLogicalConnection().getResourceRegistry().release( resultSet, statement );
-			}
-		}
-		catch (SQLException e) {
-			throw session.getJdbcServices().getSqlExceptionHelper()
-					.convert( e, "Could not read the state of entities modified by a mutation query", sql );
-		}
-		finally {
-			jdbcCoordinator.getLogicalConnection().getResourceRegistry().release( statement );
-			jdbcCoordinator.afterStatementExecution();
-		}
+		return factory.getJdbcServices().getJdbcSelectExecutor().list(
+				select,
+				bindings,
+				new BaseExecutionContext( session ),
+				RowTransformerSingularReturnImpl.instance(),
+				type.getJavaType(),
+				ListResultsConsumer.UniqueSemantic.NONE
+		);
 	}
 }

@@ -11,6 +11,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Internal;
+import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.mapping.Column;
@@ -23,11 +24,15 @@ import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
 import org.hibernate.persister.state.spi.StatementMutationSupport;
 import org.hibernate.persister.state.spi.MatchingIdTable;
+import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.query.expression.CaseSearchedExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.ValuesTableGroup;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
+import org.hibernate.sql.ast.spi.query.insert.Values;
 import org.hibernate.sql.ast.spi.query.predicate.Junction;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
@@ -35,6 +40,7 @@ import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.internal.JdbcParameterImpl;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
+import org.hibernate.type.BasicType;
 
 import static org.hibernate.boot.model.internal.TemporalHelper.ROW_END;
 import static org.hibernate.boot.model.internal.TemporalHelper.ROW_START;
@@ -375,33 +381,99 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 		);
 	}
 
-	/// Whether the open row of the entity with the given identifier holds a
-	/// revision which a mutation query created in the current changeset.
-	public boolean isRevisionCreatedByQuery(
-			@Nonnull EntityPersister persister,
-			@Nonnull Object id,
-			@Nonnull SharedSessionContractImplementor session) {
-		if ( !session.getHistoryWorkQueue().wereRevisionsCreatedByQuery( rootPersister.getEntityName() ) ) {
+	/// Check the open revisions of a batch of managed entities together. Cache
+	/// hits for the transaction, and let the batch fetch queue remember misses
+	/// for this flush only. A later mutation query can turn a miss into a hit.
+	boolean isRevisionCreatedByQuery(EntityKey key, SharedSessionContractImplementor session) {
+		final int queryCount = session.getHistoryWorkQueue().revisionQueryCount( rootPersister.getEntityName() );
+		if ( queryCount == 0 ) {
+			return false;
+		}
+		final var persister = key.getPersister();
+		final var context = session.getPersistenceContextInternal();
+		final var batch = context.getBatchFetchQueue().getTemporalRevisionBatch( key, batchSize( persister ), queryCount );
+		if ( batch.isEmpty() ) {
 			return false;
 		}
 		final var statement = newStatement();
 		final var table = table( persister.getIdentifierTableName(), "t" );
-		final var startingMapping = temporalMapping.getStartingColumnMapping();
-		final List<Predicate> restrictions = new ArrayList<>();
-		restrictions.add( isNull( column( table, temporalMapping.getEndingColumnMapping() ) ) );
-		restrictions.add( equal( column( table, startingMapping ), castChangeset( statement ) ) );
-		persister.getIdentifierMapping().breakDownJdbcValues(
-				id,
-				(valueIndex, value, jdbcValueMapping) -> {
-					final var keyColumn = persister.getIdentifierTableMapping().getKeyMapping().getKeyColumn( valueIndex );
-					final var parameter = new JdbcParameterImpl( keyColumn.getJdbcMapping() );
-					statement.bind( parameter, value );
-					// Compare the mapped identifier with the logical value from the session.
-					restrictions.add( equal( new ColumnReference( table, keyColumn ), parameter ) );
-				},
-				session
-		);
-		return statement.exists( table, and( restrictions.toArray( new Predicate[0] ) ), session );
+		final var query = statement.from( table, true );
+		final var start = column( table, temporalMapping.getStartingColumnMapping() );
+		query.applyPredicate( isNull( column( table, temporalMapping.getEndingColumnMapping() ) ) );
+		query.applyPredicate( equal( start, castChangeset( statement ) ) );
+		final var integer = factory.getTypeConfiguration().getBasicTypeForJavaType( Integer.class );
+		final var position = restrictToBatch( statement, query, table, batch, integer, session );
+		final boolean cache = session.getTransactionCoordinator().isTransactionActive();
+		boolean found = false;
+		for ( var index : statement.select( query, position, integer, session ) ) {
+			final var member = batch.get( index );
+			if ( cache ) {
+				context.registerUpdatedTemporalRevision( member );
+			}
+			found |= key.equals( member );
+		}
+		return found;
+	}
+
+	private int batchSize(EntityPersister persister) {
+		final var dialect = factory.getJdbcServices().getDialect();
+		final int columns = persister.getIdentifierMapping().getJdbcTypeCount();
+		// Leave room for the changeset parameter.
+		final int size = dialect.getBatchLoadSizingStrategy().determineOptimalBatchLoadSize( columns, 256, false );
+		final int limit = dialect.getParameterLimits().parameterCountLimit();
+		return limit > 0 && size * columns == limit ? Math.max( 1, size - 1 ) : size;
+	}
+
+	/// Let the database match identifiers, including any column transformations.
+	/// Returning the position avoids reconstructing composite identifiers and
+	/// does not assume Java and SQL agree on equality (for example, CHAR padding).
+	private Expression restrictToBatch(
+			BulkStatement statement,
+			QuerySpec query,
+			NamedTableReference table,
+			List<EntityKey> batch,
+			BasicType<Integer> integer,
+			SharedSessionContractImplementor session
+	) {
+		final var persister = batch.get( 0 ).getPersister();
+		final var columns = persister.getIdentifierTableMapping().getKeyMapping().getKeyColumns();
+		final List<Values> rows = new ArrayList<>( batch.size() );
+		for ( int i = 0; i < batch.size(); i++ ) {
+			final List<Expression> values = new ArrayList<>( columns.size() + 1 );
+			values.add( new QueryLiteral<>( i, integer ) );
+			persister.getIdentifierMapping().breakDownJdbcValues(
+					batch.get( i ).getIdentifier(),
+					(index, value, mapping) -> {
+						final var column = columns.get( index );
+						final var parameter = new JdbcParameterImpl( column.getJdbcMapping() );
+						statement.bind( parameter, value );
+						values.add( batch.size() == 1 ? parameter : statement.cast( parameter, column ) );
+					},
+					session
+			);
+			rows.add( new Values( values ) );
+		}
+		if ( batch.size() == 1 ) {
+			final var values = rows.get( 0 ).getExpressions();
+			for ( int i = 0; i < columns.size(); i++ ) {
+				query.applyPredicate( equal( new ColumnReference( table, columns.get( i ) ), values.get( i + 1 ) ) );
+			}
+			return values.get( 0 );
+		}
+		final List<String> names = new ArrayList<>( columns.size() + 1 );
+		names.add( "hib_pos" );
+		for ( int i = 0; i < columns.size(); i++ ) {
+			names.add( "k" + i );
+		}
+		final var ids = new ValuesTableGroup( new NavigablePath( "ids" ), null, rows, "ids", names, true, factory );
+		query.getFromClause().addRoot( ids );
+		final var reference = ids.getPrimaryTableReference();
+		for ( int i = 0; i < columns.size(); i++ ) {
+			final var column = columns.get( i );
+			final var id = new ColumnReference( reference, names.get( i + 1 ), column.getJdbcMapping() );
+			query.applyPredicate( equal( new ColumnReference( table, column ), id ) );
+		}
+		return new ColumnReference( reference, names.get( 0 ), integer );
 	}
 
 	/// Compare the changeset at the precision at which the database stores it.

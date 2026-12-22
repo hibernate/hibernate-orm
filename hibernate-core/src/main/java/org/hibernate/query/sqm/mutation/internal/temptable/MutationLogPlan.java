@@ -39,7 +39,7 @@ record MutationLogPlan(
 			@Nullable JdbcParameter sessionUid,
 			EntityPersister target
 	) {
-		if ( log instanceof TableMutationLog ) {
+		if ( log instanceof TableMutationLog tableLog && tableLog.getTable() == table ) {
 			return new MutationLogPlan( log, change, null );
 		}
 		if ( change == MutationLog.Change.NONE ) {
@@ -80,8 +80,12 @@ record MutationLogPlan(
 		return new MutationLogPlan( log, change, copy );
 	}
 
+	boolean writesDirectly() {
+		return copy == null;
+	}
+
 	void beforeMutation(ExecutionContext context) {
-		if ( copy == null ) {
+		if ( writesDirectly() ) {
 			log.beginStatement( context.getSession() );
 		}
 	}

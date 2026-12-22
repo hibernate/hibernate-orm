@@ -48,6 +48,7 @@ import org.hibernate.sql.exec.spi.SessionJdbcParameter;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
 import static org.hibernate.dialect.temptable.internal.TemporaryTable.CHANGE_LOG_PREFIX;
+import static org.hibernate.dialect.temptable.internal.TemporaryTableHelper.getMutationLogTableStrategy;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.persister.entity.mutation.BulkStatement.column;
 import static org.hibernate.persister.entity.mutation.BulkStatement.equal;
@@ -123,11 +124,7 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 		this.rootPersister = rootPersister;
 		this.factory = creationContext.getSessionFactory();
 		final var dialect = creationContext.getDialect();
-		final var globalStrategy = dialect.getGlobalTemporaryTableStrategy();
-		final var localStrategy = dialect.getLocalTemporaryTableStrategy();
-		logStrategy = globalStrategy != null ? globalStrategy
-				: localStrategy != null ? localStrategy
-				: dialect.getPersistentTemporaryTableStrategy();
+		logStrategy = getMutationLogTableStrategy( dialect );
 		log = TemporaryTable.createChangeLog(
 				creationContext.getBootModel().getEntityBinding( rootPersister.getEntityName() ),
 				basename -> logStrategy.adjustTemporaryTableName( CHANGE_LOG_PREFIX + basename ),

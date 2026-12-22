@@ -11,9 +11,11 @@ import org.hibernate.annotations.Audited;
 import org.hibernate.annotations.SecondaryRow;
 import org.hibernate.audit.AuditEntry;
 import org.hibernate.audit.AuditLogFactory;
+import org.hibernate.dialect.HSQLDialect;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +24,8 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.audit.ModificationType.ADD;
 import static org.hibernate.audit.ModificationType.MOD;
+import static org.hibernate.orm.test.bulkid.MutationConcurrencyTestSupport.assertAfterWaiting;
+import static org.hibernate.orm.test.bulkid.MutationConcurrencyTestSupport.assumeHsqlTableLocks;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @AuditedTest
@@ -101,6 +105,34 @@ class AuditMutationLogTest {
 			assertThat( log.getHistory( Product.class, 1 ) )
 					.extracting( AuditEntry::modificationType )
 					.containsExactly( ADD );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21514")
+	@RequiresDialect(HSQLDialect.class)
+	void lockSecondaryTableWhenStagingInTheLog(SessionFactoryScope scope) throws Exception {
+		assumeHsqlTableLocks( scope );
+		scope.inTransaction( session -> {
+			final var product = new Product();
+			product.id = 1;
+			product.details = "available";
+			session.persist( product );
+		} );
+		assertAfterWaiting(
+				scope,
+				session -> session.createMutationQuery(
+						"update LogProduct set quantity = 2 where details = :details"
+				).setParameter( "details", "available" ).executeUpdate(),
+				session -> session.createNativeMutationQuery(
+						"update ProductDetails set details = 'unavailable' where id = 1"
+				).executeUpdate(),
+				1
+		);
+		try (var log = AuditLogFactory.create( scope.getSessionFactory() )) {
+			assertThat( log.getHistory( Product.class, 1 ) )
+					.extracting( AuditEntry::modificationType )
+					.containsExactly( ADD, MOD );
 		}
 	}
 

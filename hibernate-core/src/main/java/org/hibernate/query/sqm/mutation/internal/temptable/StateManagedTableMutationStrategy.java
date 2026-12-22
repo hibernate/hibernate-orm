@@ -3,12 +3,8 @@ package org.hibernate.query.sqm.mutation.internal.temptable;
 import java.util.Map;
 import java.util.function.Function;
 
-import jakarta.annotation.Nullable;
-import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.sql.ast.spi.CteSupport;
 import org.hibernate.dialect.temptable.internal.TemporaryTable;
-import org.hibernate.dialect.temptable.spi.TemporaryTableKind;
-import org.hibernate.dialect.temptable.spi.TemporaryTableStrategy;
 import org.hibernate.engine.jdbc.connections.spi.JdbcConnectionAccess;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
@@ -25,8 +21,6 @@ import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.query.sqm.mutation.internal.PooledSequenceInsert;
 import org.hibernate.query.sqm.mutation.internal.cte.CteInsertStrategy;
 import org.hibernate.query.sqm.mutation.internal.cte.CteMutationStrategy;
-import org.hibernate.query.sqm.mutation.spi.AfterUseAction;
-import org.hibernate.query.sqm.mutation.spi.BeforeUseAction;
 import org.hibernate.query.sqm.mutation.spi.MultiTableHandler;
 import org.hibernate.query.sqm.mutation.spi.MultiTableHandlerBuildResult;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableInsertStrategy;
@@ -36,6 +30,8 @@ import org.hibernate.query.sqm.tree.spi.SqmDeleteOrUpdateStatement;
 import org.hibernate.query.sqm.tree.spi.insert.SqmInsertStatement;
 import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
+
+import static org.hibernate.dialect.temptable.internal.TemporaryTableHelper.getMutationLogTableStrategy;
 
 /// The mutation strategy of an entity hierarchy whose state-management strategy
 /// supports mutation queries with an [EntityMutationQuerySupport].
@@ -68,20 +64,11 @@ public class StateManagedTableMutationStrategy implements SqmMultiTableMutationS
 		}
 	}
 
-	private static TemporaryTableStrategy temporaryTableStrategy(Dialect dialect) {
-		final var global = dialect.getGlobalTemporaryTableStrategy();
-		if ( global != null ) {
-			return global;
-		}
-		final var local = dialect.getLocalTemporaryTableStrategy();
-		return local != null ? local : dialect.getPersistentTemporaryTableStrategy();
-	}
-
 	private SqmMultiTableMutationStrategy idTableStrategy(
 			EntityMappingType rootEntityDescriptor,
 			RuntimeModelCreationContext creationContext) {
 		final var dialect = creationContext.getDialect();
-		final var strategy = temporaryTableStrategy( dialect );
+		final var strategy = getMutationLogTableStrategy( dialect );
 		final var root = creationContext.getBootModel().getEntityBinding( rootEntityDescriptor.getEntityName() );
 		final var table = TemporaryTable.createIdTable(
 				root,
@@ -118,7 +105,7 @@ public class StateManagedTableMutationStrategy implements SqmMultiTableMutationS
 		if ( canLogInCte && !needsIdGeneration && !cte.supports( CteSupport.MutationFeature.RETURNING_INTO_INSERT ) ) {
 			return new CteInsertStrategy( target, creationContext );
 		}
-		final var strategy = temporaryTableStrategy( dialect );
+		final var strategy = getMutationLogTableStrategy( dialect );
 		final var table = TemporaryTable.createEntityTable(
 				creationContext.getMetadata().getEntityBinding( entityDescriptor.getEntityName() ),
 				name -> strategy.adjustTemporaryTableName( TemporaryTable.ENTITY_TABLE_PREFIX + name ),
@@ -202,7 +189,7 @@ public class StateManagedTableMutationStrategy implements SqmMultiTableMutationS
 				DomainQueryExecutionContext context
 		) {
 			final var firstJdbcParameterBindings = new MutableObject<JdbcParameterBindings>();
-			final var logStrategy = new LogTableStrategy( log.getTableStrategy() );
+			final var logStrategy = log.getTableStrategy();
 			final Function<SharedSessionContractImplementor, String> statementUid = log::getStatementUid;
 			final MultiTableHandler handler =
 					sqmStatement instanceof SqmDeleteStatement<?> sqmDelete
@@ -227,65 +214,6 @@ public class StateManagedTableMutationStrategy implements SqmMultiTableMutationS
 									firstJdbcParameterBindings
 							);
 			return new MultiTableHandlerBuildResult( handler, firstJdbcParameterBindings.get() );
-		}
-	}
-
-	/// The strategy of a log, whose rows are kept after each statement, and which
-	/// the support creates and drops.
-	private record LogTableStrategy(TemporaryTableStrategy strategy) implements TemporaryTableStrategy {
-		@Override
-		public String adjustTemporaryTableName(String desiredTableName) {
-			return strategy.adjustTemporaryTableName( desiredTableName );
-		}
-
-		@Override
-		public TemporaryTableKind getTemporaryTableKind() {
-			return strategy.getTemporaryTableKind();
-		}
-
-		@Override
-		public @Nullable String getTemporaryTableCreateOptions() {
-			return strategy.getTemporaryTableCreateOptions();
-		}
-
-		@Override
-		public String getTemporaryTableCreateCommand() {
-			return strategy.getTemporaryTableCreateCommand();
-		}
-
-		@Override
-		public String getTemporaryTableDropCommand() {
-			return strategy.getTemporaryTableDropCommand();
-		}
-
-		@Override
-		public String getTemporaryTableTruncateCommand() {
-			return strategy.getTemporaryTableTruncateCommand();
-		}
-
-		@Override
-		public String getCreateTemporaryTableColumnAnnotation(int sqlTypeCode) {
-			return strategy.getCreateTemporaryTableColumnAnnotation( sqlTypeCode );
-		}
-
-		@Override
-		public AfterUseAction getTemporaryTableAfterUseAction() {
-			return AfterUseAction.NONE;
-		}
-
-		@Override
-		public BeforeUseAction getTemporaryTableBeforeUseAction() {
-			return BeforeUseAction.NONE;
-		}
-
-		@Override
-		public boolean supportsTemporaryTablePrimaryKey() {
-			return strategy.supportsTemporaryTablePrimaryKey();
-		}
-
-		@Override
-		public boolean supportsTemporaryTableNullConstraint() {
-			return strategy.supportsTemporaryTableNullConstraint();
 		}
 	}
 }

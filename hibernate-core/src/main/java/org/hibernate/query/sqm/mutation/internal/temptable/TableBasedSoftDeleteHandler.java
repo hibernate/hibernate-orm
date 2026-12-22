@@ -55,7 +55,6 @@ import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTem
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createMatchingIdsIntoIdTableInsert;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createSessionUidParameter;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performAfterTemporaryTableUseActions;
-import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performBeforeTemporaryTableUseActions;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.saveIntoTemporaryTable;
 
 /**
@@ -67,8 +66,7 @@ public class TableBasedSoftDeleteHandler
 	private static final Logger LOG = Logger.getLogger( TableBasedSoftDeleteHandler.class );
 
 	private final TemporaryTable idTable;
-	private final TemporaryTableStrategy temporaryTableStrategy;
-	private final boolean forceDropAfterUse;
+	private final IdTableUse idTableUse;
 	private final Function<SharedSessionContractImplementor,String> sessionUidAccess;
 	private final DomainParameterXref domainParameterXref;
 	private final Map<QueryParameterImplementor<?>, Map<SqmParameter<?>, List<JdbcParametersList>>> jdbcParamsXref;
@@ -90,8 +88,7 @@ public class TableBasedSoftDeleteHandler
 		super( sqmDelete, context.getSession().getSessionFactory() );
 		this.idTable = idTable;
 
-		this.temporaryTableStrategy  = temporaryTableStrategy;
-		this.forceDropAfterUse = forceDropAfterUse;
+		this.idTableUse = IdTableUse.forMutation( temporaryTableStrategy, forceDropAfterUse, null );
 
 		this.sessionUidAccess = sessionUidAccess;
 
@@ -376,11 +373,7 @@ public class TableBasedSoftDeleteHandler
 				executionContext.getSession().getFactory()
 						.getJdbcServices().getJdbcMutationExecutor();
 		if ( idTableInsert != null ) {
-			performBeforeTemporaryTableUseActions(
-					idTable,
-					temporaryTableStrategy,
-					executionContext
-			);
+			idTableUse.prepare( idTable, getEntityDescriptor(), executionContext );
 
 			try {
 				final int rows = saveIntoTemporaryTable(
@@ -440,7 +433,7 @@ public class TableBasedSoftDeleteHandler
 
 	// For Hibernate Reactive
 	protected AfterUseAction getAfterUseAction() {
-		return forceDropAfterUse ? AfterUseAction.DROP : temporaryTableStrategy.getTemporaryTableAfterUseAction();
+		return idTableUse.afterUse();
 	}
 
 	// For Hibernate Reactive
@@ -450,7 +443,7 @@ public class TableBasedSoftDeleteHandler
 
 	// For Hibernate Reactive
 	protected TemporaryTableStrategy getTemporaryTableStrategy() {
-		return temporaryTableStrategy;
+		return idTableUse.strategy();
 	}
 
 	// For Hibernate Reactive

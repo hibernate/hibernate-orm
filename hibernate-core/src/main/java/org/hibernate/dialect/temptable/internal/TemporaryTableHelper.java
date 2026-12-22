@@ -9,6 +9,8 @@ import java.util.function.Function;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.temptable.spi.TemporaryTableStrategy;
 import org.hibernate.engine.jdbc.connections.spi.JdbcConnectionAccess;
 import org.hibernate.engine.jdbc.internal.FormatStyle;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
@@ -34,6 +36,19 @@ import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
 public class TemporaryTableHelper {
 
 	public static final String SESSION_ID_COLUMN_NAME = "hib_sess_id";
+
+	/**
+	 * Choose storage for a mutation log or its staging tables. Prefer tables
+	 * declared at startup, so a mutation does not need to issue DDL.
+	 */
+	public static TemporaryTableStrategy getMutationLogTableStrategy(Dialect dialect) {
+		final var global = dialect.getGlobalTemporaryTableStrategy();
+		if ( global != null ) {
+			return global;
+		}
+		final var local = dialect.getLocalTemporaryTableStrategy();
+		return local != null ? local : dialect.getPersistentTemporaryTableStrategy();
+	}
 
 	/**
 	 * Run factory startup and shutdown DDL outside the caller's JTA transaction.
@@ -106,6 +121,18 @@ public class TemporaryTableHelper {
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	// Creation
 
+	public static void executePreparationCommand(
+			Connection connection,
+			String command,
+			JdbcServices jdbcServices
+	) throws SQLException {
+		logStatement( command, jdbcServices );
+		try ( var statement = connection.createStatement() ) {
+			statement.executeUpdate( command );
+			jdbcServices.getSqlExceptionHelper().handleAndClearWarnings( statement, WARNING_HANDLER );
+		}
+	}
+
 	public static class TemporaryTableCreationWork extends AbstractReturningWork<Boolean> {
 		private final TemporaryTable temporaryTable;
 		private final TemporaryTableExporter exporter;
@@ -135,10 +162,8 @@ public class TemporaryTableHelper {
 			final var jdbcServices = sessionFactory.getJdbcServices();
 			try {
 				final String creationCommand = exporter.getSqlCreateCommand( temporaryTable );
-				logStatement( creationCommand, jdbcServices );
-				try ( var statement = connection.createStatement() ) {
-					statement.executeUpdate( creationCommand );
-					jdbcServices.getSqlExceptionHelper().handleAndClearWarnings( statement, WARNING_HANDLER );
+				try {
+					executePreparationCommand( connection, creationCommand, jdbcServices );
 					return Boolean.TRUE;
 				}
 				catch (SQLException e) {

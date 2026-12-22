@@ -1,7 +1,5 @@
 package org.hibernate.persister.entity.mutation;
 
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -304,16 +302,25 @@ final class BulkStatement {
 		);
 	}
 
-	/// Binds the parameters of the given translated statement to their current values.
-	void bindParameters(
-			JdbcOperationQueryMutation operation,
-			PreparedStatement statement,
-			SharedSessionContractImplementor session) throws SQLException {
-		final var executionContext = new BaseExecutionContext( session );
-		final var binders = operation.getParameterBinders();
-		for ( int i = 0; i < binders.size(); i++ ) {
-			binders.get( i ).bindParameterValue( statement, i + 1, bindings, executionContext );
-		}
+	/// Execute repeated single-row mutations with the given bindings after the session has flushed.
+	void executeBatch(
+			MutationStatement mutation,
+			int rows,
+			int batchSize,
+			Runnable bindNextRow,
+			SharedSessionContractImplementor session
+	) {
+		factory.getJdbcServices().getJdbcMutationExecutor().executeBatchAfterFlush(
+				translate( mutation ),
+				mutation.getTargetTable().getTableExpression(),
+				rows,
+				batchSize,
+				() -> {
+					bindNextRow.run();
+					return bindings;
+				},
+				new BaseExecutionContext( session )
+		);
 	}
 
 	/// Returns the values of a single selection of the given query.

@@ -1,6 +1,5 @@
 package org.hibernate.persister.entity.mutation;
 
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -64,7 +63,7 @@ import static org.hibernate.persister.entity.mutation.BulkStatement.table;
 /// of its own. It may insert the keys returned by the mutation, copy them from
 /// a staging table, or use the log itself as the table of matching identifiers.
 /// When the transaction completes, the changes the session made to the
-/// entities of the hierarchy are added to the log in one batch. Each row records
+/// entities of the hierarchy are added to the log in batches. Each row records
 /// the kind of change, so reconciliation never needs a list of statement uids.
 /// The net change to an entity is determined by whether it is logged, whether
 /// its row still exists, and whether the strategy kept a row for it before the
@@ -336,7 +335,10 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 		return false;
 	}
 
-	/// Logs the changes which the session made to entities of the hierarchy, in one batch.
+	/// Limit the number of log entries sent at once when ordinary entity batching is disabled.
+	private static final int DEFAULT_LOG_BATCH_SIZE = 256;
+
+	/// Logs the changes which the session made to entities of the hierarchy.
 	///
 	/// @param ids the identifiers of the entities
 	/// @param kinds the [kind][Change] of the change made to each entity
@@ -381,33 +383,25 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 		insert.addTargetColumnReference( uidColumn( table ) );
 		values.add( statement.parameter( UUID.randomUUID(), uidMapping() ) );
 		insert.setValuesList( List.of( new Values( values ) ) );
-		final var operation = statement.translate( insert );
-		final String sql = operation.getSqlString();
-		final var jdbcCoordinator = session.getJdbcCoordinator();
-		final var preparedStatement = jdbcCoordinator.getStatementPreparer().prepareStatement( sql );
-		try {
-			for ( int i = 0; i < ids.size(); i++ ) {
-				final var kind = kinds.get( i );
-				changes.kinds.add( kind );
-				statement.bind( kindParameter, kind.ordinal() );
-				identifier.breakDownJdbcValues(
-						ids.get( i ),
-						(valueIndex, value, jdbcValueMapping) -> statement.bind( keyParameters.get( valueIndex ), value ),
-						session
-				);
-				statement.bindParameters( operation, preparedStatement, session );
-				preparedStatement.addBatch();
-			}
-			preparedStatement.executeBatch();
-		}
-		catch (SQLException e) {
-			throw session.getJdbcServices().getSqlExceptionHelper()
-					.convert( e, "Could not log the entities changed by the session", sql );
-		}
-		finally {
-			jdbcCoordinator.getLogicalConnection().getResourceRegistry().release( preparedStatement );
-			jdbcCoordinator.afterStatementExecution();
-		}
+		final var size = session.getConfiguredJdbcBatchSize();
+		final var idIterator = ids.iterator();
+		final var kindIterator = kinds.iterator();
+		statement.executeBatch(
+				insert,
+				ids.size(),
+				size == null || size < 2 ? DEFAULT_LOG_BATCH_SIZE : size,
+				() -> {
+					final var kind = kindIterator.next();
+					changes.kinds.add( kind );
+					statement.bind( kindParameter, kind.ordinal() );
+					identifier.breakDownJdbcValues(
+							idIterator.next(),
+							(valueIndex, value, mapping) -> statement.bind( keyParameters.get( valueIndex ), value ),
+							session
+					);
+				},
+				session
+		);
 	}
 
 	/// Rollback discards the log rows. A DELETE in an aborted transaction

@@ -45,6 +45,7 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 			Function<String, PreparedStatement> statementCreator,
 			BiConsumer<Integer, PreparedStatement> expectationCheck,
 			ExecutionContext executionContext) {
+		executionContext.getSession().autoFlushIfRequired( jdbcMutation.getAffectedTableNames() );
 		final int countParameter = jdbcMutation instanceof JdbcOperationQueryInsert insert
 				&& insert.returnsRowCountViaParameter() ? jdbcMutation.getParameterBinders().size() + 1 : 0;
 		return execute(
@@ -79,6 +80,7 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 			ExecutionContext context
 	) {
 		final var session = context.getSession();
+		session.autoFlushIfRequired( mutation.getAffectedTableNames() );
 		final var preparer = session.getJdbcCoordinator().getStatementPreparer();
 		final List<Object> results = new ArrayList<>();
 		final int count = execute(
@@ -120,7 +122,6 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 			StatementExecution execution
 	) {
 		final var session = executionContext.getSession();
-		session.autoFlushIfRequired( jdbcMutation.getAffectedTableNames() );
 
 		final var logicalConnection =
 				session.getJdbcCoordinator().getLogicalConnection();
@@ -157,24 +158,39 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 	}
 
 	@Override
-	public void executeBatch(
+	public void executeBatchAfterFlush(
 			JdbcOperationQueryMutation mutation,
 			String tableName,
 			int rowCount,
+			int batchSize,
 			Supplier<JdbcParameterBindings> nextBindings,
 			ExecutionContext context
 	) {
 		final var session = context.getSession();
-		final var coordinator = session.getJdbcCoordinator();
-		final var batch = createBatch( mutation, tableName, rowCount, context );
+		final var batch = createBatch( mutation, tableName, Math.min( batchSize, rowCount ), context );
 		if ( batch == null ) {
-			JdbcMutationExecutor.super.executeBatch( mutation, tableName, rowCount, nextBindings, context );
+			final var preparer = session.getJdbcCoordinator().getMutationStatementPreparer();
+			for ( int i = 0; i < rowCount; i++ ) {
+				execute(
+						mutation,
+						nextBindings.get(),
+						sql -> {
+							session.getJdbcServices().getSqlStatementLogger().logStatement( sql );
+							session.getJdbcSessionContext().getStatementObserver().performingSql( sql, -1 );
+							return preparer.prepareStatement( sql, false );
+						},
+						context,
+						statement -> {
+							final int count = statement.executeUpdate();
+							Expectation.RowCount.INSTANCE.verifyOutcome( count, statement, -1, mutation.getSqlString() );
+							return count;
+						}
+				);
+			}
 			return;
 		}
 
 		try {
-			session.autoFlushIfRequired( mutation.getAffectedTableNames() );
-			coordinator.executeBatch();
 			for ( int i = 0; i < rowCount; i++ ) {
 				final var bindings = nextBindings.get();
 				final boolean first = i == 0;
@@ -198,13 +214,12 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 	private static @Nullable SingleStatementBatch createBatch(
 			JdbcOperationQueryMutation mutation,
 			String tableName,
-			int rowCount,
+			int batchSize,
 			ExecutionContext context
 	) {
 		final var session = context.getSession();
 		final var services = session.getJdbcServices();
-		final var size = session.getConfiguredJdbcBatchSize();
-		if ( rowCount < 2 || size == null || size < 2 || !services.getJdbcMetadata().supportsBatchUpdates() ) {
+		if ( batchSize < 2 || !services.getJdbcMetadata().supportsBatchUpdates() ) {
 			return null;
 		}
 
@@ -212,7 +227,7 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 		// Keep this batch local to the query until all its rows have been added.
 		return session.getJdbcSessionContext().getBatchBuilder().buildQueryBatch(
 				new BasicBatchKey( tableName ),
-				Math.min( size, rowCount ),
+				batchSize,
 				tableName,
 				applyOptions( mutation, context, services ),
 				Expectation.RowCount.INSTANCE,

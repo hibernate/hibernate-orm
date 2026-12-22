@@ -31,6 +31,8 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.audit.ModificationType.ADD;
@@ -72,17 +74,31 @@ class AuditBulkMutationTest {
 		String name;
 	}
 
-	@Test
+	@ParameterizedTest
+	@ValueSource(ints = { 0, 2 })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
-	void mixedInsertsWithTransformedIdentifier(SessionFactoryScope scope) {
+	void mixedInsertsWithTransformedIdentifier(int batchSize, SessionFactoryScope scope) {
+		final var observer = scope.getCollectingStatementObserver();
 		scope.inTransaction( session -> {
+			session.setJdbcBatchSize( batchSize );
 			session.createMutationQuery( "insert into AuditedBook (id,name) values (1,'first')" ).executeUpdate();
-			final var book = new Book();
-			book.id = 2;
-			book.name = "second";
-			session.persist( book );
+			observer.clear();
+			for ( int id = 2; id <= 4; id++ ) {
+				final var book = new Book();
+				book.id = id;
+				book.name = "book " + id;
+				session.persist( book );
+			}
 		} );
-		scope.inSession( session -> assertEquals( List.of( 11, 12 ), session.createNativeQuery(
+		if ( scope.getSessionFactory().getJdbcServices().getJdbcMetadata().supportsBatchUpdates() ) {
+			observer.assertStatements().filteredOn( entry -> {
+				final var sql = entry.sql().toLowerCase( Locale.ROOT );
+				return entry.batchPosition() > 0 && sql.startsWith( "insert " ) && sql.contains( "htc_" );
+			} )
+					.extracting( entry -> entry.batchPosition() )
+					.containsExactlyElementsOf( batchSize == 0 ? List.of( 1, 2, 3 ) : List.of( 1, 2, 1 ) );
+		}
+		scope.inSession( session -> assertEquals( List.of( 11, 12, 13, 14 ), session.createNativeQuery(
 				"select code from AuditedBook_AUD order by code",
 				Integer.class
 		).list() ) );

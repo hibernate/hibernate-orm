@@ -1,0 +1,228 @@
+= Logging
+:toc: left
+:toclevels: 3
+:sectanchors:
+:numbered:
+:core: ../hibernate-core/src/main/java/org/hibernate
+:plugins: ../local-build-plugins/src/main/java/org/hibernate/orm/post
+
+This document is a contributor-oriented guide to how Hibernate ORM declares
+its logging: which category an event belongs to, when an event gets a message
+code, how codes are allocated, and what the build enforces. The published
+logging reference, built from `documentation/src/main/asciidoc/logging`,
+is the user-facing counterpart.
+
+== Categories
+
+A category is named for the capability being investigated, not for the class
+which happens to log. Nearly all categories sit beneath `org.hibernate.orm`,
+which is `SubSystemLogging.BASE`. A few long-standing names are preserved as
+they are: `org.hibernate.SQL`, `org.hibernate.SQL_SLOW`,
+`org.hibernate.HQL_FUNCTIONS` and `org.hibernate.session.metrics`.
+
+One event has one emitting category. Choose it by asking which filter a user
+would enable to investigate the operation.
+
+* Events common to several implementations belong to the shared category.
+  All connection pools report common pool events on `connections.pooling`;
+  both action queue implementations report queue-wide events on `flush.queue`.
+* Events specific to one implementation belong to its own child category,
+  such as `connections.pooling.c3p0` or `flush.queue.graph`.
+* Do not inherit methods from a common logger in order to emit them on a
+  child category, and do not create an empty interface for events which do
+  not exist yet.
+
+=== Declaring a category
+
+Every category is declared exactly once per module on a type annotated with
+link:{core}/internal/log/SubSystemLogging.java[`@SubSystemLogging`]. There are
+three shapes.
+
+Typed logger:: A `<Capability>Logging` interface extending `BasicLogger`, in
+the internal package of the capability. This is the usual shape.
++
+[source,java]
+----
+@MessageLogger(projectCode = SubSystemLogging.PROJECT_CODE)
+@MessageIdBlock(min = 421000, max = 421999)
+@ValidIdRange(min = 421001, max = 421099)
+@SubSystemLogging(
+		name = JdbcBatchLogging.NAME,
+		description = "JDBC statement batching, including batch creation, additions, execution and release"
+)
+@Internal
+public interface JdbcBatchLogging extends BasicLogger {
+	String NAME = SubSystemLogging.BASE + ".jdbc.batch";
+
+	JdbcBatchLogging JDBC_BATCH_LOGGER = Logger.getMessageLogger(
+			MethodHandles.lookup(),
+			JdbcBatchLogging.class,
+			NAME,
+			Locale.ROOT
+	);
+
+	@LogMessage(level = INFO)
+	@Message(id = 421001, value = "Automatic JDBC statement batching enabled (maximum batch size %s)")
+	void jdbcBatchingEnabled(int batchSize);
+}
+----
+
+Grouping holder:: A node such as `jdbc.resource` which reserves a block for
+its children and logs nothing itself. It is a plain interface with `NAME`,
+`@SubSystemLogging` and `@MessageIdBlock`, and no message methods.
+
+Plain holder:: A category used only through `Logger.getLogger( NAME )`, such
+as `jdbc.bind`. It carries `@SubSystemLogging` so that it appears in the
+reference, and needs no reservation.
+
+Call sites statically import the logger constant. Keep a typed interface even
+when every method is unnumbered.
+
+`@SubSystemLogging` and `@MessageIdBlock` are not repeatable, so one type
+declares one category and at most one block. All of these types are
+`@Internal`.
+
+=== Describing a category
+
+`description` is required and says what component or operation the category
+covers. It is plain text; the reference does not interpret markup in it.
+
+`usage` is optional guidance: the level to enable, how to read the output, its
+cost, and whether it can expose sensitive data. `related` lists the full names
+of other categories commonly enabled together with this one. Parents and
+children are derived from the name and are not listed.
+
+== Events
+
+Use a lower camel case method name which reads as the event, a `void` return,
+`@LogMessage` and an explicit `@Message(id = ..., value = ...)`.
+
+* Guard expensive argument formatting with an enabled check on the logger
+  which will emit the event, at the level of the event.
+* Do not initialize proxies or collections, or render entity state, in order
+  to log. Never log secrets, and treat bound and extracted values as
+  sensitive.
+* Pass the original exception last as `@Cause` when the stack trace is useful.
+
+=== When to assign a message code
+
+A numbered event renders with a code such as `ORM421001`. Assign a number
+when the event warrants stable external identification: someone will search
+for it, match it in monitoring, cite it in a support case or read about it in
+documentation. Warnings and errors usually qualify, and so do INFO events an
+operator relies on. Level alone does not decide it.
+
+Leave developer-oriented DEBUG and TRACE events unnumbered with
+`id = Message.NONE`. Always write the `id` member; an omitted `id` is
+rejected by the build.
+
+=== Overloads
+
+An overloaded method is one event. Exactly one overload declares the number
+and every other overload writes `id = Message.INHERIT` with its own template.
+The overloads of an unnumbered event all write `id = Message.NONE`. An
+inherited id never crosses from one logger interface to another.
+
+== Message codes
+
+=== Project code
+
+The project code is `SubSystemLogging.PROJECT_CODE`, currently `ORM`. Every
+`@MessageLogger` in every module references that constant and none repeats
+the literal. No category, number, block or range depends on the project code.
+
+=== Layout
+
+Numbers are six digits within 200000 through 879999. No release ever issued a
+historical `HHH` code in that range, and 800000 through 809999 is left unused
+so that no code is a prefix of a historical eight-digit Spatial code.
+
+Reservations nest in the same way the category names do.
+
+Block:: `@MessageIdBlock` reserves an inclusive range for a category and
+everything beneath it. The block of a child lies within the block of its
+nearest declared parent, and the blocks of unrelated categories never
+overlap. Roots take units of 5000, children normally 1000.
+Direct range:: `@ValidIdRange` on a typed logger is the part of its block
+used by its own events, normally the first 100 positions. It never overlaps
+the block of a child. A typed logger declares one even when all of its events
+are unnumbered.
+
+Assign numbers ending in 01 through 99 in order. Where a category is declared
+in a second module, as `dialect` is by the community dialects, the block
+belongs to the core declaration and the second module takes a further direct
+range within it.
+
+=== Stability
+
+A code and its category survive a Java rename, a move of the implementation
+and a rewording which keeps the meaning.
+
+To remove an event, stop emitting it and keep the declaration with its number
+and `@Deprecated(since = "<first release without emissions>")`. A retired
+number stays occupied and is never reused. Removing one overload leaves the
+number in use by the rest of the family.
+
+When an event is genuinely reclassified, or its meaning changes
+fundamentally, retire the old event, add a new one in the destination
+category and document the replacement in the migration guide.
+
+=== Allocation table
+
+The current allocation is generated rather than maintained by hand:
+
+[source,bash]
+----
+./gradlew :documentation:generateLoggingReport
+----
+
+writes `documentation/target/orm/logging/allocation.adoc`, listing each block
+and direct range with its declaring type and the number of active and retired
+codes. Use it to find the next free block or number.
+
+== Build checks
+
+JBoss Logging validates each logger interface as it is compiled. Two further
+checks share link:{plugins}/LoggingValidator.java[`LoggingValidator`] and read
+the compiled classes.
+
+`:<module>:checkLogging`:: Runs as part of `check` in every Java module. It
+validates what one module declares: the shape of each annotated type, each id
+within its direct range and block, overload families, the project code, the
+layout bounds, and descriptions and related categories.
+`:documentation:checkLoggingAggregate`:: Runs in CI beside `formatChecks`
+and before the logging reference is generated. It validates what only the
+whole build shows: one block owner per category, containment and overlap of
+blocks across modules, direct ranges against blocks declared elsewhere,
+unique numbers across artifacts, and related categories which exist. It
+takes its inputs from every project applying `local.java-module`, so a new
+module cannot be left out.
+
+`:documentation:generateLoggingReport` then assembles the reference from the
+validated model and fails on a duplicate anchor or on a link from the
+authored investigations to a category which does not exist.
+
+== Change checklist
+
+Adding an event::
+. Pick the category by the operation being investigated; add a child category
+  only for events specific to one implementation or phase.
+. Decide whether it needs a code, and take the next free number in the direct
+  range of the logger.
+. Guard expensive arguments and check that nothing sensitive is rendered.
+. Assert the event in a test by its category, and by its code if it has one.
+
+Adding a category::
+. Declare it on a typed logger or holder in the natural package, with a
+  meaningful description.
+. Reserve a block inside the parent's block and, for a typed logger, a direct
+  range inside that.
+. Add `usage` and `related` where they help, and link it from an
+  investigation when it answers one of the common questions.
+
+Removing or moving an event::
+. Retire the declaration instead of deleting it, as described under Stability.
+. Describe a changed category in the migration guide. The guide covers
+  category changes and does not list codes.
+
+Finally run `./gradlew :<module>:checkLogging :documentation:checkLoggingAggregate`.

@@ -9,7 +9,7 @@ import org.jboss.logging.Logger;
 ///
 /// @author Steve Ebersole
 @SubSystemLogging(
-		name = "ProcedureOutputLogging.PROC_OUTPUT_LOGGER_NAME",
+		name = ProcedureOutputLogging.PROC_OUTPUT_LOGGER_NAME,
 		description = "Logging related to ProcedureCall output handling"
 )
 @Internal

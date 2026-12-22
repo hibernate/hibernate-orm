@@ -151,6 +151,11 @@ def checkLoggingAggregateTask = tasks.register( 'checkLoggingAggregate', org.hib
 	modelFile = layout.buildDirectory.file( 'orm/logging/logging-model.txt' )
 }
 
+// The logging reference is generated from the model the aggregate check validated
+tasks.named( 'generateLoggingReport', org.hibernate.orm.post.LoggingReportTask ) {
+	modelFile = checkLoggingAggregateTask.flatMap { it.modelFile }
+}
+
 dependencies {
 	attributesSchema { schema ->
 		schema.attribute(Bundling.BUNDLING_ATTRIBUTE) { matchStrategy ->
@@ -1064,12 +1069,14 @@ def renderDialectProviderGuideTask = tasks.register( 'renderDialectProviderGuide
 
 def renderLoggingReportTask = tasks.register( 'renderLoggingReport', AsciidoctorTask ) { task ->
 	task.group = "hibernate-reports"
-	task.description = 'Renders the logging report (generated LoggingReportTask) by in HTML format using Asciidoctor.'
+	task.description = 'Renders the logging reference (assembled by LoggingReportTask) in HTML format using Asciidoctor.'
 	task.dependsOn "generateLoggingReport"
 
 	task.inputs.property "version", hibernateVersion
 
-	task.sourceDir = layout.buildDirectory.dir( 'orm/generated/logging' )
+	// the assembled reference holds both the tracked documents and the generated fragments
+	task.sourceDir = layout.buildDirectory.dir( 'orm/logging-reference' )
+	task.baseDirFollowsSourceDir()
 	task.sources 'index.adoc'
 
 	task.outputDir = project.layout.buildDirectory.dir( 'asciidoc/logging' )

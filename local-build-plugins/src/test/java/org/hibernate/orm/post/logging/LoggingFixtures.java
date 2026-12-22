@@ -43,9 +43,19 @@ public final class LoggingFixtures {
 		@LogMessage
 		@Message("Omitted")
 		void omitted();
+
+		@Deprecated
+		@LogMessage
+		@Message(id = 731002, value = "Retired")
+		void retired();
 	}
 
-	@SubSystemLogging(name = Plain.NAME, description = "A plain category")
+	@SubSystemLogging(
+			name = Plain.NAME,
+			description = "A plain category",
+			usage = "Enable TRACE",
+			related = Typed.NAME
+	)
 	public interface Plain {
 		String NAME = SubSystemLogging.BASE + ".fixture.plain";
 	}

@@ -1,8 +1,10 @@
 package org.hibernate.orm.post;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 import org.hibernate.orm.post.LoggingDiagnostic.Cause;
@@ -52,6 +54,7 @@ public final class LoggingValidator {
 		final Map<String, Declaration> blockOwners = resolveBlockOwners( model, diagnostics );
 		validateBlocks( blockOwners, diagnostics );
 		validateDirectRanges( model, blockOwners, diagnostics );
+		validateRelated( model, diagnostics );
 		diagnostics.sort( LoggingDiagnostic.ORDERING );
 		return diagnostics;
 	}
@@ -66,6 +69,34 @@ public final class LoggingValidator {
 						owner,
 						"Declares message ids or a reservation without @SubSystemLogging"
 				) );
+			}
+			if ( declaration.getCategory() != null ) {
+				if ( declaration.getCategory().isBlank()
+						|| declaration.getDescription() == null
+						|| declaration.getDescription().isBlank() ) {
+					diagnostics.add( new LoggingDiagnostic(
+							Cause.BLANK_METADATA,
+							owner,
+							"@SubSystemLogging requires a name and a description"
+					) );
+				}
+				final Set<String> related = new HashSet<>();
+				for ( String target : declaration.getRelated() ) {
+					if ( target.equals( declaration.getCategory() ) ) {
+						diagnostics.add( new LoggingDiagnostic(
+								Cause.INVALID_RELATED,
+								owner,
+								"Names its own category " + target + " as related"
+						) );
+					}
+					else if ( !related.add( target ) ) {
+						diagnostics.add( new LoggingDiagnostic(
+								Cause.INVALID_RELATED,
+								owner,
+								"Names the related category " + target + " more than once"
+						) );
+					}
+				}
 			}
 			if ( declaration.isMessageLogger() ) {
 				if ( declaration.getDirectRanges().isEmpty() ) {
@@ -120,6 +151,26 @@ public final class LoggingValidator {
 			}
 
 			validateMessages( declaration, diagnostics );
+		}
+	}
+
+	private static void validateRelated(LoggingModel model, List<LoggingDiagnostic> diagnostics) {
+		final Set<String> categories = new HashSet<>();
+		for ( Declaration declaration : model.getDeclarations() ) {
+			if ( declaration.getCategory() != null ) {
+				categories.add( declaration.getCategory() );
+			}
+		}
+		for ( Declaration declaration : model.getDeclarations() ) {
+			for ( String target : declaration.getRelated() ) {
+				if ( !categories.contains( target ) ) {
+					diagnostics.add( new LoggingDiagnostic(
+							Cause.INVALID_RELATED,
+							declaration.describe(),
+							"Names the related category " + target + ", which no type declares"
+					) );
+				}
+			}
 		}
 	}
 

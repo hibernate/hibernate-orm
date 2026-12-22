@@ -50,7 +50,15 @@ public final class LoggingDiagnostic {
 		/// Blocks of unrelated categories which overlap.
 		OVERLAPPING_BLOCKS,
 		/// A module which declares logging metadata but is absent from the aggregate inputs.
-		MISSING_MODULE
+		MISSING_MODULE,
+		/// A category with a blank name or description.
+		BLANK_METADATA,
+		/// A related category which is repeated, names its own category or names no declared category.
+		INVALID_RELATED,
+		/// An anchor defined more than once in the logging reference.
+		DUPLICATE_ANCHOR,
+		/// A link in the logging reference which names no anchor.
+		BROKEN_LINK
 	}
 
 	private final Cause cause;

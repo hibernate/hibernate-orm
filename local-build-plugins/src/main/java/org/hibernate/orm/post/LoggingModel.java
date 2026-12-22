@@ -72,12 +72,20 @@ public final class LoggingModel {
 		private final String methodName;
 		private final String signature;
 		private final Integer id;
+		private final boolean retired;
 
 		/// @param id the declared id, or `null` when the `id` member was omitted
 		public Message(String methodName, String signature, Integer id) {
+			this( methodName, signature, id, false );
+		}
+
+		/// @param id the declared id, or `null` when the `id` member was omitted
+		/// @param retired whether the method is deprecated, and so no longer emitted
+		public Message(String methodName, String signature, Integer id, boolean retired) {
 			this.methodName = methodName;
 			this.signature = signature;
 			this.id = id;
+			this.retired = retired;
 		}
 
 		public String getMethodName() {
@@ -95,6 +103,10 @@ public final class LoggingModel {
 		public boolean isNumbered() {
 			return id != null && id > 0;
 		}
+
+		public boolean isRetired() {
+			return retired;
+		}
 	}
 
 	/// A type carrying logging metadata.
@@ -107,13 +119,10 @@ public final class LoggingModel {
 		private final Range block;
 		private final List<Range> directRanges;
 		private final List<Message> messages;
+		private final String usage;
+		private final List<String> related;
 
-		/// @param artifact the module which declares the type
-		/// @param category the `@SubSystemLogging` name, or `null` when absent
-		/// @param description the `@SubSystemLogging` description, or `null` when absent
-		/// @param projectCode the `@MessageLogger` project code, or `null` when the type is not a message logger
-		/// @param block the `@MessageIdBlock`, or `null` when absent
-		/// @param directRanges the `@ValidIdRange` declarations
+		/// A declaration without usage guidance or related categories.
 		public Declaration(
 				String artifact,
 				String typeName,
@@ -123,6 +132,30 @@ public final class LoggingModel {
 				Range block,
 				List<Range> directRanges,
 				List<Message> messages) {
+			this( artifact, typeName, category, description, projectCode, block, directRanges, messages, null, List.of() );
+		}
+
+		/// @param artifact the module which declares the type
+		/// @param category the `@SubSystemLogging` name, or `null` when absent
+		/// @param description the `@SubSystemLogging` description, or `null` when absent
+		/// @param projectCode the `@MessageLogger` project code, or `null` when the type is not a message logger
+		/// @param block the `@MessageIdBlock`, or `null` when absent
+		/// @param directRanges the `@ValidIdRange` declarations
+		/// @param usage the `@SubSystemLogging` usage guidance, or `null` when none is given
+		/// @param related the `@SubSystemLogging` related categories
+		public Declaration(
+				String artifact,
+				String typeName,
+				String category,
+				String description,
+				String projectCode,
+				Range block,
+				List<Range> directRanges,
+				List<Message> messages,
+				String usage,
+				List<String> related) {
+			this.usage = usage == null || usage.isBlank() ? null : usage;
+			this.related = Collections.unmodifiableList( new ArrayList<>( related ) );
 			this.artifact = artifact;
 			this.typeName = typeName;
 			this.category = category;
@@ -167,6 +200,15 @@ public final class LoggingModel {
 
 		public List<Message> getMessages() {
 			return messages;
+		}
+
+		/// The usage guidance, or `null` when none is given.
+		public String getUsage() {
+			return usage;
+		}
+
+		public List<String> getRelated() {
+			return related;
 		}
 
 		/// The type and its module, for diagnostics.

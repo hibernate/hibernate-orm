@@ -25,7 +25,7 @@ public class DomainResultGraphPrinter {
 	)
 	@Internal
 	interface Logging {
-		String LOGGER_NAME = ResultsLogger.LOGGER_NAME + ".graph.AST";
+		String LOGGER_NAME = ResultsLogger.LOGGER_NAME + ".graph.ast";
 		Logger AST_LOGGER = Logger.getLogger( LOGGER_NAME );
 	}
 

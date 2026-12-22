@@ -44,7 +44,7 @@ import static org.hibernate.internal.util.config.ConfigurationHelper.getInteger;
  */
 public class QueryEngineImpl implements QueryEngine {
 
-	private static final Logger LOG_HQL_FUNCTIONS = Logger.getLogger( "org.hibernate.HQL_FUNCTIONS" );
+	private static final Logger LOG_HQL_FUNCTIONS = Logger.getLogger( HqlFunctionsLogging.NAME );
 
 	private final TypeConfiguration typeConfiguration;
 	private final NamedObjectRepository namedObjectRepository;

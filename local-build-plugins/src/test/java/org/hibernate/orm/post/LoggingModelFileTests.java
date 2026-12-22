@@ -34,8 +34,11 @@ public class LoggingModelFileTests {
 				List.of(
 						new Message( "numbered", "numbered(String)", 731001 ),
 						new Message( "inherited", "inherited(String, String)", LoggingModel.INHERIT ),
-						new Message( "omitted", "omitted()", null )
-				)
+						new Message( "omitted", "omitted()", null ),
+						new Message( "retired", "retired()", 731002, true )
+				),
+				"Enable\tTRACE",
+				List.of( "org.hibernate.orm.plain", "org.hibernate.SQL" )
 		);
 		final Declaration plain = new Declaration(
 				"hibernate-core", "org.hibernate.PlainLogging", "org.hibernate.orm.plain", "-", null, null, List.of(), List.of()
@@ -57,7 +60,11 @@ public class LoggingModelFileTests {
 		assertEquals( "ORM", readTyped.getProjectCode() );
 		assertEquals( "731000-731999", readTyped.getBlock().toString() );
 		assertEquals( "[731001-731099, 731101-731199]", readTyped.getDirectRanges().toString() );
-		assertEquals( 3, readTyped.getMessages().size() );
+		assertEquals( 4, readTyped.getMessages().size() );
+		assertFalse( readTyped.getMessages().get( 0 ).isRetired() );
+		assertTrue( readTyped.getMessages().get( 3 ).isRetired() );
+		assertEquals( "Enable\tTRACE", readTyped.getUsage() );
+		assertEquals( List.of( "org.hibernate.orm.plain", "org.hibernate.SQL" ), readTyped.getRelated() );
 		assertEquals( 731001, readTyped.getMessages().get( 0 ).getId() );
 		assertEquals( "inherited(String, String)", readTyped.getMessages().get( 1 ).getSignature() );
 		assertEquals( LoggingModel.INHERIT, readTyped.getMessages().get( 1 ).getId() );
@@ -67,6 +74,8 @@ public class LoggingModelFileTests {
 		assertEquals( "-", readPlain.getDescription() );
 		assertFalse( readPlain.isMessageLogger() );
 		assertNull( readPlain.getBlock() );
+		assertNull( readPlain.getUsage() );
+		assertTrue( readPlain.getRelated().isEmpty() );
 
 		final Declaration readBare = read.get( 2 );
 		assertNull( readBare.getCategory() );

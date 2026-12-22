@@ -349,6 +349,11 @@ configurations {
     }
 }
 
+// A misplaced or duplicated message id fails the ordinary build of the module
+tasks.named( "check" ) {
+    dependsOn checkLoggingTask
+}
+
 tasks.register( "ciCheck" ) {
     // Task used by CI builds
     group = "verification"

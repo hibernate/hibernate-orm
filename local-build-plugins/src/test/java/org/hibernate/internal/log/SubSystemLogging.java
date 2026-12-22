@@ -20,4 +20,8 @@ public @interface SubSystemLogging {
 	String name();
 
 	String description();
+
+	String usage() default "";
+
+	String[] related() default {};
 }

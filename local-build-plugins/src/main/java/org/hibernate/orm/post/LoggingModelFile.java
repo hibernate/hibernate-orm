@@ -21,6 +21,7 @@ import org.hibernate.orm.post.LoggingModel.Range;
 /// @author Steve Ebersole
 public final class LoggingModelFile {
 	private static final String ABSENT = "-";
+	private static final String RETIRED = "retired";
 
 	private LoggingModelFile() {
 	}
@@ -40,6 +41,12 @@ public final class LoggingModelFile {
 					block == null ? ABSENT : Integer.toString( block.getMax() ),
 					declaration.getDescription() == null ? ABSENT : escape( declaration.getDescription() )
 			) );
+			if ( declaration.getUsage() != null ) {
+				lines.add( "U\t" + escape( declaration.getUsage() ) );
+			}
+			for ( String related : declaration.getRelated() ) {
+				lines.add( "L\t" + escape( related ) );
+			}
 			for ( Range range : declaration.getDirectRanges() ) {
 				lines.add( "R\t" + range.getMin() + "\t" + range.getMax() );
 			}
@@ -49,7 +56,8 @@ public final class LoggingModelFile {
 						"M",
 						message.getMethodName(),
 						message.getSignature(),
-						message.getId() == null ? ABSENT : message.getId().toString()
+						message.getId() == null ? ABSENT : message.getId().toString(),
+						message.isRetired() ? RETIRED : ABSENT
 				) );
 			}
 		}
@@ -62,6 +70,8 @@ public final class LoggingModelFile {
 		String[] current = null;
 		List<Range> ranges = new ArrayList<>();
 		List<Message> messages = new ArrayList<>();
+		String usage = null;
+		List<String> related = new ArrayList<>();
 		for ( String line : Files.readAllLines( file.toPath(), StandardCharsets.UTF_8 ) ) {
 			if ( line.isEmpty() ) {
 				continue;
@@ -70,11 +80,19 @@ public final class LoggingModelFile {
 			switch ( fields[0] ) {
 				case "D":
 					if ( current != null ) {
-						declarations.add( declaration( current, ranges, messages ) );
+						declarations.add( declaration( current, ranges, messages, usage, related ) );
 					}
 					current = fields;
 					ranges = new ArrayList<>();
 					messages = new ArrayList<>();
+					usage = null;
+					related = new ArrayList<>();
+					break;
+				case "U":
+					usage = unescape( fields[1] );
+					break;
+				case "L":
+					related.add( unescape( fields[1] ) );
 					break;
 				case "R":
 					ranges.add( new Range( Integer.parseInt( fields[1] ), Integer.parseInt( fields[2] ) ) );
@@ -83,7 +101,8 @@ public final class LoggingModelFile {
 					messages.add( new Message(
 							fields[1],
 							fields[2],
-							ABSENT.equals( fields[3] ) ? null : Integer.valueOf( fields[3] )
+							ABSENT.equals( fields[3] ) ? null : Integer.valueOf( fields[3] ),
+							fields.length > 4 && RETIRED.equals( fields[4] )
 					) );
 					break;
 				default:
@@ -91,12 +110,17 @@ public final class LoggingModelFile {
 			}
 		}
 		if ( current != null ) {
-			declarations.add( declaration( current, ranges, messages ) );
+			declarations.add( declaration( current, ranges, messages, usage, related ) );
 		}
 		return new LoggingModel( declarations );
 	}
 
-	private static Declaration declaration(String[] fields, List<Range> ranges, List<Message> messages) {
+	private static Declaration declaration(
+			String[] fields,
+			List<Range> ranges,
+			List<Message> messages,
+			String usage,
+			List<String> related) {
 		return new Declaration(
 				fields[1],
 				fields[2],
@@ -107,7 +131,9 @@ public final class LoggingModelFile {
 						? null
 						: new Range( Integer.parseInt( fields[5] ), Integer.parseInt( fields[6] ) ),
 				ranges,
-				messages
+				messages,
+				usage,
+				related
 		);
 	}
 

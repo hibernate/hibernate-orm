@@ -682,7 +682,7 @@ In the association-table case, without a custom `PhysicalNamingStrategy` both `I
 `ImplicitNamingStrategyLegacyHbmImpl` ("legacy-hbm"):: Historical implementation from `hbm.xml` days.
 `ImplicitNamingStrategyComponentPathImpl` ("component-path"):: Generally the same as `StandardImplicitNamingStrategy` with some minor differences.
 
-These deprecated strategies remain available during the deprecation period. Selecting one, including a subclass, emits deprecation warning HHH90000048. Migrate to "hibernate" or "jpa" after comparing resolved schema names. "hibernate" now supplies "component-path"’s embedded naming behavior, but its association-table composition uses logical dependency names, so replacing "component-path" with "hibernate" is not guaranteed to preserve every schema name.
+These deprecated strategies remain available during the deprecation period. Selecting one, including a subclass, emits deprecation warning `ORM850007`. Migrate to "hibernate" or "jpa" after comparing resolved schema names. "hibernate" now supplies "component-path"’s embedded naming behavior, but its association-table composition uses logical dependency names, so replacing "component-path" with "hibernate" is not guaranteed to preserve every schema name.
 
 To preserve an existing schema -
 
@@ -1221,6 +1221,191 @@ referenced archives are supplied, no ambient classpath search is performed.
 Generic native JSON attributes retain their subclass-specific Java views while sharing one JSON document representation. In particular, a String specialization continues to represent an already-encoded JSON document; it is not quoted as an ordinary Object-valued Java String. An Object-valued polymorphic scalar interprets that document as Object (for example, a Map for an object document), while a concrete String scalar returns document text. No stored-data rewrite or tagged format is introduced.
 
 Custom JSON descriptors participating in these shared mappings must explicitly implement the raw-document mapping capability. Custom FormatMapper implementations must declare support for conversions using factory-scoped WrapperOptions without an active session. Unsupported configurations fail during factory construction before schema export. Ordinary JSON attributes outside shared generic mappings are unaffected. Polymorphic bulk assignments which would produce different documents under different Java views reject before SQL; assign through a compatible concrete target instead.
+
+[[logging-realignment]]
+=== Logging categories and message codes
+
+Logging has been reorganized around the capability being investigated.
+Applications which configure Hibernate log categories, or which match Hibernate message codes in log filters, monitoring rules or test assertions, need to review that configuration.
+
+[[logging-message-codes]]
+==== Message codes
+
+Every message code changes.
+Codes now use the prefix `ORM` followed by six digits, for example `ORM421001`, in place of the prefix `HHH`.
+The numbers are new as well: a code does not carry over from its `HHH` form, and no table converts one to the other.
+
+Review anything which matches `HHH`:
+
+* log filters and alerting or monitoring rules,
+* log-parsing scripts and dashboards,
+* test assertions on log output.
+
+A rule which asserts that some `HHH` code is _absent_ will keep passing without checking anything, so these deserve particular attention.
+To find the current code of a message, trigger it once and read the code from the output.
+
+Many DEBUG and TRACE messages carry no code at all, as before.
+
+[[logging-categories]]
+==== Categories
+
+The table lists each category whose name was removed or whose messages moved, and the filter which replaces it.
+Names are relative to `org.hibernate.orm` unless written in full.
+A category configured in an application's logging configuration under a previous name is silently ignored, so nothing fails; the output is simply missing.
+
+[cols="3,3,6",options="header"]
+|===
+|Previous category |Replacement |Scope
+|`action`
+|`flush.queue`
+|Queue-wide events use `flush.queue`. Events of one implementation use `flush.queue.legacy` or `flush.queue.graph` and their children.
+
+|`boot`
+|`boot` and `service`
+|Messages logged directly on `boot` moved to its children, mainly `boot.classloading`, `boot.config`, `boot.mapping` and `boot.scan`, so a filter on `boot` still shows them. Strategy selection moved to `service` and `service.strategy`.
+
+|`boot.query`
+|`boot.mapping.query`
+|
+
+|`cache`
+|`cache`
+|Messages moved to the children `cache.access`, `cache.eviction`, `cache.region`, `cache.query.results` and `cache.query.timestamps`. A filter on `cache` still shows them.
+
+|`collection`
+|`collection` and `loader.collection`
+|Queued operations and session attachment stay beneath `collection`. Collection loading moved to `loader.collection`.
+
+|`connection`
+|`connections.provider`
+|
+
+|`connections.pooling`
+|`connections.pooling`
+|Messages of the built-in pool moved to `connections.pooling.builtin`, and provider selection to `connections.provider`.
+
+|`core`
+|none
+|This catch-all category is removed. Each message moved to the category of its capability, among them `cascade`, `transaction`, `type`, `loader.lazy`, `proxy`, `session` and `query.mutation.table`. The identifier and version unsaved-value traces now use `lifecycle`.
+
+|`current_session`
+|`session.current`
+|
+
+|`event`
+|`flush`, `lifecycle`, `event.listener`
+|Flush processing moved to `flush`, `flush.entity` and `flush.collection`. Persist, merge, refresh, remove and evict processing moved to `lifecycle` and its children. Listener registration moved to `event.listener`, dirty checking to `dirtychecking`, and loading to `loader.entity` and `loader.collection`.
+
+|`event.copy`
+|`lifecycle.merge.copy`
+|
+
+|`factory`
+|`factory`
+|Serialization moved to `factory.serialization` and JNDI binding to `jndi.factory`.
+
+|`factoryRegistry`
+|`factory.registry` and `jndi.factory`
+|
+
+|`graph.parsing`
+|`entitygraph.parsing`
+|
+
+|`id.optimizer`
+|`id.generation.optimizer`
+|
+
+|`id.table`
+|`id.generation.table` and `id.generation.sequence`
+|The former name was shared by the table and sequence generators.
+
+|`jdbc`
+|`jdbc`
+|Messages moved to more specific categories: `jdbc.statement`, `jdbc.metadata` and `jdbc.resource.connection` beneath `jdbc`, and `connections.access` and `transaction.local` elsewhere.
+
+|`jdbc.error`
+|`jdbc.error` and `jdbc.warn`
+|SQL warnings moved to `jdbc.warn`.
+
+|`jdbc.mutation`
+|`mutation`
+|Entity mutations use `mutation` and collection row mutations `mutation.collection`. The static SQL generated for an entity or collection at startup moved to `sql.static`.
+
+|`jpa`
+|`boot.jpa` and `session.flushmode`
+|Persistence unit processing uses `boot.jpa.unit` and class transformers `boot.jpa.transformer`.
+
+|`jta`
+|`transaction.jta`
+|Messages moved to the children `transaction.jta.manager`, `transaction.jta.user`, `transaction.jta.platform` and `transaction.jta.synchronization`. A skipped begin or commit is reported on `transaction.jta.manager` or `transaction.jta.user`, depending on which the transaction is driven through; enable both to see either.
+
+|`mapping.natural_id`
+|`id.natural`
+|
+
+|`model.mapping.creation`
+|`model.metamodel`
+|
+
+|`persistenceContext`
+|`session.context` and `session.serialization`
+|
+
+|`query`
+|`query`
+|Temporary and identifier table handling for bulk mutations moved to `query.mutation.table`, and the query plan cache to `query.plan.cache`.
+
+|`resource.jdbc`
+|`jdbc.resource.connection` and `transaction.local`
+|
+
+|`resource.registry`
+|`jdbc.resource.registry`
+|
+
+|`results.graph.AST`
+|`results.graph.ast`
+|
+
+|`results.loading`
+|`loader.entity`
+|
+
+|`schema`
+|`schema`
+|Messages moved to the children `schema.export`, `schema.update`, `schema.validate`, `schema.drop`, `schema.script` and `schema.metadata`. A filter on `schema` still shows them.
+
+|`session`
+|`session`
+|Serialization moved to `session.serialization` and transaction handling to `session.transaction`. Messages about flushing, loading, proxies and entity lifecycle moved to `flush`, `loader`, `proxy` and `lifecycle`.
+
+|`sql.exec`
+|`locking` and `cache.query.results`
+|
+
+|`synchronization`
+|`transaction.synchronization`
+|
+
+|`url`
+|`boot.scan.archive`
+|
+
+|`org.hibernate.spatial`
+|`org.hibernate.orm.spatial`
+|Also replaces the class name of `SpatialService`, which logged the activation of the Spatial integration.
+
+|`org.hibernate.statistics`
+|`org.hibernate.orm.statistics`
+|Query execution statistics use the child `statistics.query`.
+|===
+
+`org.hibernate.SQL`, `org.hibernate.SQL_SLOW`, `org.hibernate.HQL_FUNCTIONS`, `org.hibernate.session.metrics`, `org.hibernate.orm.jdbc.bind`, `org.hibernate.orm.jdbc.extract` and `org.hibernate.orm.jdbc.batch` keep their names.
+
+Some messages were previously logged under the name of the implementation class which emitted them.
+These now use a capability category too, so a filter on a Hibernate class name may no longer match.
+The link:{versionDocBase}/logging/[logging reference] lists every category with its description, and shows which categories to enable for a number of common investigations.
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // XSD changes

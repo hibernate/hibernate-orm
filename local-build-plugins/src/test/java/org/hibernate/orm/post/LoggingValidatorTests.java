@@ -44,6 +44,45 @@ public class LoggingValidatorTests {
 	}
 
 	@Test
+	public void blankDescriptionIsRejected() {
+		final Declaration blank = new Declaration(
+				"core", "BlankLogging", BASE + "blank", " ", null, null, List.of(), List.of()
+		);
+		assertCauses( validator.validateModule( model( blank ) ), Cause.BLANK_METADATA );
+	}
+
+	@Test
+	public void repeatedAndSelfReferentialRelatedCategoriesAreRejected() {
+		final Declaration plain = new Declaration(
+				"core",
+				"PlainLogging",
+				BASE + "plain",
+				"plain",
+				null,
+				null,
+				List.of(),
+				List.of(),
+				null,
+				List.of( BASE + "plain", BASE + "other", BASE + "other" )
+		);
+		assertCauses( validator.validateModule( model( plain ) ), Cause.INVALID_RELATED, Cause.INVALID_RELATED );
+	}
+
+	@Test
+	public void relatedCategoryMustBeDeclaredSomewhere() {
+		final Declaration plain = new Declaration(
+				"core", "PlainLogging", BASE + "plain", "plain", null, null, List.of(), List.of(), null, List.of( BASE + "other" )
+		);
+		final Declaration other = new Declaration(
+				"spatial", "OtherLogging", BASE + "other", "other", null, null, List.of(), List.of()
+		);
+		// one module cannot know the categories of another
+		assertNoCause( validator.validateModule( model( plain ) ), Cause.INVALID_RELATED );
+		assertCauses( validator.validateAggregate( model( plain ) ), Cause.INVALID_RELATED );
+		assertNoCause( validator.validateAggregate( model( plain, other ) ), Cause.INVALID_RELATED );
+	}
+
+	@Test
 	public void blockWithoutCategoryIsRejected() {
 		final Declaration declaration = new Declaration(
 				"core", "NoCategory", null, null, null, range( 730000, 739999 ), List.of(), List.of()

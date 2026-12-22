@@ -34,7 +34,8 @@ import static org.jboss.logging.annotations.Message.NONE;
 @ValidIdRange(min = 731001, max = 731099)
 @SubSystemLogging(
 		name = CacheAccessLogging.NAME,
-		description = "Reads from and writes to the entity, collection and natural id caches, including locking of cache items"
+		description = "Reads from and writes to the entity, collection and natural id caches, including locking of cache items",
+		related = { SubSystemLogging.BASE + ".loader.entity", SubSystemLogging.BASE + ".loader.collection" }
 )
 @Internal
 public interface CacheAccessLogging extends BasicLogger {

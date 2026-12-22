@@ -47,10 +47,16 @@ public class LoggingModelReaderTests {
 		assertEquals( LoggingModel.INHERIT, messages.get( "numbered(String, String)" ).getId() );
 		assertEquals( LoggingModel.NONE, messages.get( "unnumbered()" ).getId() );
 		assertNull( messages.get( "omitted()" ).getId() );
+		assertFalse( messages.get( "numbered(String)" ).isRetired() );
+		assertTrue( messages.get( "retired()" ).isRetired() );
+		assertNull( typed.getUsage() );
+		assertTrue( typed.getRelated().isEmpty() );
 
 		final Declaration plain = declarations.get( "org.hibernate.orm.fixture.plain" );
 		assertNull( plain.getBlock() );
 		assertFalse( plain.isMessageLogger() );
+		assertEquals( "Enable TRACE", plain.getUsage() );
+		assertEquals( List.of( "org.hibernate.orm.fixture.typed" ), plain.getRelated() );
 	}
 
 	@Test

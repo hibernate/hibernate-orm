@@ -99,7 +99,12 @@ public class ReportGenerationPlugin implements Plugin<Project> {
 		final var loggingTask = project.getTasks().register(
 				"generateLoggingReport",
 				LoggingReportTask.class,
-				(task) -> task.dependsOn( indexerTask )
+				(task) -> {
+					final var layout = project.getLayout();
+					task.getProseDirectory().convention( layout.getProjectDirectory().dir( "src/main/asciidoc/logging" ) );
+					task.getReferenceDirectory().convention( layout.getBuildDirectory().dir( "orm/logging-reference" ) );
+					task.getAllocationFile().convention( layout.getBuildDirectory().file( "orm/logging/allocation.adoc" ) );
+				}
 		);
 
 		final Configuration dialectProviderValidationSources = project.getConfigurations()

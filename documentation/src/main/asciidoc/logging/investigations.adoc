@@ -1,0 +1,215 @@
+[[investigations]]
+== Investigations
+
+Each investigation names the filters to start with and the level they need.
+A filter below the stated level shows none of the evidence described.
+The examples configure Log4j 2 with a properties file; any logging framework which JBoss Logging supports works the same way with the same category names.
+
+[[question-flush-before-query]]
+=== Why did Hibernate flush before my query?
+
+[source,properties]
+----
+logger.q1.name=org.hibernate.orm.flush
+logger.q1.level=trace
+----
+
+Look for the auto-flush decision on <<flush,`org.hibernate.orm.flush`>>: whether the flush went ahead, was skipped early, or was forced because the flush mode is `ALWAYS`.
+The decision depends on whether pending changes affect a table the query reads.
+The affected query space is reported on <<flush_queue,`org.hibernate.orm.flush.queue`>>.
+
+Follow <<flush_queue,`org.hibernate.orm.flush.queue`>> at TRACE to see the work which was scheduled as a result.
+
+NOTE: An auto flush which finds nothing to do is reported only at TRACE.
+
+[[question-unexpected-update]]
+=== Why did Hibernate update an entity I didn't change?
+
+[source,properties]
+----
+logger.q1.name=org.hibernate.orm.dirtychecking
+logger.q1.level=trace
+logger.q2.name=org.hibernate.orm.flush.entity
+logger.q2.level=trace
+----
+
+<<dirtychecking,`org.hibernate.orm.dirtychecking`>> reports the properties found dirty for each entity, and <<flush_entity,`org.hibernate.orm.flush.entity`>> reports the decision to schedule an update.
+Compare the two: an update with no dirty property of your own usually comes from a version increment or from a mutable value whose `equals()` does not recognize an unchanged state.
+
+Add <<versioning,`org.hibernate.orm.versioning`>> at TRACE to see a version increment or a forced increment.
+
+NOTE: Dirty checking runs for every managed entity at each flush, so these filters are verbose in a large persistence context.
+
+[[question-collection-recreate]]
+=== Why did Hibernate delete and recreate a collection's rows?
+
+[source,properties]
+----
+logger.q1.name=org.hibernate.orm.flush
+logger.q1.level=debug
+logger.q2.name=org.hibernate.orm.flush.collection
+logger.q2.level=trace
+logger.q3.name=org.hibernate.orm.mutation.collection
+logger.q3.level=trace
+logger.q4.name=org.hibernate.SQL
+logger.q4.level=debug
+----
+
+At DEBUG, <<flush,`org.hibernate.orm.flush`>> summarizes the queued collection work as counts of recreations, updates and removals.
+A collection which was dereferenced or replaced by another instance appears on <<flush_collection,`org.hibernate.orm.flush.collection`>>.
+The removal of all rows of a collection appears on <<mutation_collection,`org.hibernate.orm.mutation.collection`>>.
+Check the statements actually executed on <<SQL,`org.hibernate.SQL`>>.
+
+No event names the choice between recreating a collection and updating its rows for one particular collection.
+Infer it from the summary and from the dereference and whole-removal events.
+A collection which cannot update its rows individually, such as a bag without an order or index column, is always recreated and leaves no trace of the reason.
+
+[[question-insert-order]]
+=== Why did Hibernate insert entities in this order?
+
+[source,properties]
+----
+logger.q1.name=org.hibernate.orm.flush.queue
+logger.q1.level=trace
+----
+
+<<flush_queue,`org.hibernate.orm.flush.queue`>> reports the actions as they are scheduled and executed.
+The ordering itself is decided by the queue implementation in use.
+Follow <<flush_queue_legacy_dependencies,`org.hibernate.orm.flush.queue.legacy.dependencies`>> for the legacy queue, or <<flush_queue_graph_dependencies,`org.hibernate.orm.flush.queue.graph.dependencies`>> and <<flush_queue_graph_ordering,`org.hibernate.orm.flush.queue.graph.ordering`>> for the graph-based queue.
+
+The graph-based queue reports that a dependency graph was built or skipped.
+It does not report the resulting order, which is visible only in the sequence of executed statements.
+
+NOTE: Enabling the parent also enables the children of both implementations. Only the implementation in use logs anything.
+
+[[question-cache-bypass]]
+=== Why did Hibernate bypass the second-level cache?
+
+[source,properties]
+----
+logger.q1.name=org.hibernate.orm.cache.access
+logger.q1.level=trace
+logger.q2.name=org.hibernate.orm.loader.entity
+logger.q2.level=trace
+logger.q3.name=org.hibernate.orm.loader.collection
+logger.q3.level=trace
+----
+
+First check on <<cache_access,`org.hibernate.orm.cache.access`>> whether a lookup was attempted at all, before reading anything into a miss.
+For a collection, <<loader_collection,`org.hibernate.orm.loader.collection`>> reports a bypass caused by enabled filters.
+For an entity there is no explicit bypass reason: compare a resolution from the cache with a load from the datastore on <<loader_entity,`org.hibernate.orm.loader.entity`>>, and infer a bypass from a datastore load which no cache lookup precedes.
+
+NOTE: The evidence spans two branches of the hierarchy. Enabling <<cache,`org.hibernate.orm.cache`>> alone does not include the loader events.
+
+[[question-query-cache-skip]]
+=== Why did Hibernate skip the query results cache or reject a cached result?
+
+[source,properties]
+----
+logger.q1.name=org.hibernate.orm.cache.query.results
+logger.q1.level=trace
+----
+
+<<cache_query_results,`org.hibernate.orm.cache.query.results`>> distinguishes a skipped read, a miss and a stale entry.
+A skipped read states its reason: the query cache is disabled, the result consumer does not support caching, result caching is not enabled for the query, or the cache mode disallows reads.
+A skipped read can still be followed by a write of the fresh result.
+
+A stale entry was invalidated by a later change to one of the tables the query reads.
+Follow <<cache_query_timestamps,`org.hibernate.orm.cache.query.timestamps`>> at TRACE to see the invalidation.
+
+[[question-bound-values]]
+=== Which values did Hibernate bind to my SQL statement?
+
+[source,properties]
+----
+logger.q1.name=org.hibernate.SQL
+logger.q1.level=debug
+logger.q2.name=org.hibernate.orm.jdbc.bind
+logger.q2.level=trace
+----
+
+<<SQL,`org.hibernate.SQL`>> shows each statement and <<jdbc_bind,`org.hibernate.orm.jdbc.bind`>> shows each parameter with its position, JDBC type and value.
+Match the positions to the placeholders of the statement which precedes them.
+
+NOTE: Bound values can contain personal or otherwise sensitive data. Limit where this output is captured and how long it is kept.
+
+[[question-not-batched]]
+=== Why aren't my statements being batched?
+
+[source,properties]
+----
+logger.q1.name=org.hibernate.orm.jdbc.batch
+logger.q1.level=trace
+logger.q2.name=org.hibernate.orm.mutation
+logger.q2.level=trace
+----
+
+At INFO, <<jdbc_batch,`org.hibernate.orm.jdbc.batch`>> confirms that batching is enabled and reports the batch size.
+The creation of a batch, each addition to it and its execution are reported at TRACE.
+On <<mutation,`org.hibernate.orm.mutation`>>, compare a mutation which was added to a batch with one which was skipped or executed without batching.
+
+No event states why a particular mutation was not batched.
+Infer it from the mutation which was executed directly: common causes are an identity-generated identifier, a statement which differs from the one the open batch holds, and a batch size of zero.
+
+[[question-rollback-only]]
+=== Why was my transaction marked rollback-only?
+
+[source,properties]
+----
+logger.q1.name=org.hibernate.orm.transaction
+logger.q1.level=trace
+----
+
+For a resource-local transaction, find the first rollback-only marker on <<transaction_local,`org.hibernate.orm.transaction.local`>>, and the rollback performed in place of the commit which was requested.
+A failure to mark the transaction is reported at ERROR on <<transaction,`org.hibernate.orm.transaction`>>.
+
+Under JTA nothing reports the marker, and no event records what caused the marking in either case.
+Use <<transaction_jta_manager,`org.hibernate.orm.transaction.jta.manager`>> and <<transaction_jta_user,`org.hibernate.orm.transaction.jta.user`>> to see which rollback call was made, and look for the exception logged before it.
+
+[[question-connection-held]]
+=== Why is Hibernate holding onto a JDBC connection?
+
+[source,properties]
+----
+logger.q1.name=org.hibernate.orm.jdbc.resource.connection
+logger.q1.level=trace
+----
+
+<<jdbc_resource_connection,`org.hibernate.orm.jdbc.resource.connection`>> reports each acquisition and release of the JDBC connection of a session.
+A connection which is acquired and not released before the session closes, or which is released only after the transaction, is visible as an acquisition with no matching release.
+
+Then check <<connections_access,`org.hibernate.orm.connections.access`>> at TRACE for the connection being obtained from and returned to the provider, and <<jdbc_resource_registry,`org.hibernate.orm.jdbc.resource.registry`>> at TRACE for statements and result sets which remain open.
+
+[[question-builtin-pool]]
+=== How can I investigate the built-in connection pool without tracing other providers?
+
+[source,properties]
+----
+logger.q1.name=org.hibernate.orm.connections.pooling.builtin
+logger.q1.level=debug
+----
+
+<<connections_pooling_builtin,`org.hibernate.orm.connections.pooling.builtin`>> reports the activity of the built-in pool only.
+Messages common to every pool are logged on <<connections_pooling,`org.hibernate.orm.connections.pooling`>>.
+
+NOTE: This category has no TRACE events, so DEBUG shows everything. Enabling <<connections_pooling,`org.hibernate.orm.connections.pooling`>> instead also enables the categories of the other pool integrations.
+
+[[question-schema-commands]]
+=== Why did Hibernate issue unexpected schema commands?
+
+[source,properties]
+----
+logger.q1.name=org.hibernate.orm.schema
+logger.q1.level=debug
+logger.q2.name=org.hibernate.SQL
+logger.q2.level=debug
+----
+
+<<schema,`org.hibernate.orm.schema`>> reports which schema management action was selected.
+Follow the category of that action: <<schema_export,`org.hibernate.orm.schema.export`>>, <<schema_update,`org.hibernate.orm.schema.update`>>, <<schema_script,`org.hibernate.orm.schema.script`>> or <<schema_drop,`org.hibernate.orm.schema.drop`>>.
+The commands themselves appear on <<SQL,`org.hibernate.SQL`>>.
+
+No event ties a command to the action or contributor which produced it.
+Correlate the decisions on <<schema,`org.hibernate.orm.schema`>> with the statements which follow them.
+A logged command was attempted; it does not by itself show that the command succeeded.
+

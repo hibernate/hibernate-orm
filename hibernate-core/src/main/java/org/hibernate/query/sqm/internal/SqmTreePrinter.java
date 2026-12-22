@@ -5,7 +5,6 @@ import java.util.List;
 import jakarta.annotation.Nullable;
 import org.hibernate.query.sqm.spi.DiscriminatorSqmPath;
 import org.hibernate.metamodel.model.domain.internal.AnyDiscriminatorSqmPath;
-import org.hibernate.query.internal.QueryLogging;
 import org.hibernate.query.sqm.spi.SemanticQueryWalker;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
 import org.hibernate.query.sqm.tree.spi.cte.SqmCteContainer;
@@ -135,7 +134,7 @@ import static java.lang.System.lineSeparator;
 public class SqmTreePrinter implements SemanticQueryWalker<Object> {
 	private static final Logger LOG = Logger.getLogger( SqmTreePrinter.class );
 
-	private static final Logger LOGGER = Logger.getLogger( QueryLogging.NAME + ".sqm.ast" );
+	private static final Logger LOGGER = Logger.getLogger( SqmTreeLogging.NAME );
 	private static final boolean TRACE_ENABLED = LOGGER.isTraceEnabled();
 
 //	public static void logTree(SqmQuerySpec<?> sqmQuerySpec, String header) {

@@ -35,6 +35,7 @@ public final class LoggingModelReader {
 	public static final DotName VALID_ID_RANGE = createSimple( "org.jboss.logging.annotations.ValidIdRange" );
 	public static final DotName VALID_ID_RANGES = createSimple( "org.jboss.logging.annotations.ValidIdRanges" );
 	public static final DotName MESSAGE = createSimple( "org.jboss.logging.annotations.Message" );
+	private static final DotName DEPRECATED = DotName.createSimple( "java.lang.Deprecated" );
 
 	private LoggingModelReader() {
 	}
@@ -95,10 +96,17 @@ public final class LoggingModelReader {
 				.sorted( Comparator.comparing( LoggingModelReader::signature ) )
 				.map( (method) -> {
 					final AnnotationValue id = method.declaredAnnotation( MESSAGE ).value( "id" );
-					return new LoggingModel.Message( method.name(), signature( method ), id == null ? null : id.asInt() );
+					return new LoggingModel.Message(
+							method.name(),
+							signature( method ),
+							id == null ? null : id.asInt(),
+							method.hasDeclaredAnnotation( DEPRECATED )
+					);
 				} )
 				.collect( Collectors.toList() );
 
+		final AnnotationValue usage = subSystem == null ? null : subSystem.value( "usage" );
+		final AnnotationValue related = subSystem == null ? null : subSystem.value( "related" );
 		return new LoggingModel.Declaration(
 				artifact,
 				type.name().toString(),
@@ -107,7 +115,9 @@ public final class LoggingModelReader {
 				logger == null ? null : logger.value( "projectCode" ).asString(),
 				block == null ? null : readRange( block ),
 				directRanges,
-				messages
+				messages,
+				usage == null ? null : usage.asString(),
+				related == null ? List.of() : List.of( related.asStringArray() )
 		);
 	}
 

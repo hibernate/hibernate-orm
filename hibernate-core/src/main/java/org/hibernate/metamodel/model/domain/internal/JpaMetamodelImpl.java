@@ -87,6 +87,7 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 	private final Map<String, ManagedDomainType<?>> managedTypeByName = new TreeMap<>();
 	private final Map<Class<?>, ManagedDomainType<?>> managedTypeByClass = new HashMap<>();
 	private JpaMetamodelPopulationSetting jpaMetaModelPopulationSetting;
+	private JpaStaticMetamodelPopulationSetting jpaStaticMetaModelPopulationSetting;
 	private final Map<String, Set<String>> allowedEnumLiteralsToEnumTypeNames = new HashMap<>();
 	private final Map<String, EnumJavaType<?>> enumJavaTypes = new HashMap<>();
 
@@ -643,6 +644,7 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 		context.wrapUp();
 
 		this.jpaMetaModelPopulationSetting = jpaMetaModelPopulationSetting;
+		this.jpaStaticMetaModelPopulationSetting = jpaStaticMetaModelPopulationSetting;
 
 		// Identifiable types (Entities and MappedSuperclasses)
 		managedTypeByName.putAll( context.getIdentifiableTypesByName() );
@@ -689,6 +691,9 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 	}
 
 	private void populateStaticMetamodel(MetadataImplementor bootMetamodel, MetadataContext context) {
+		if ( jpaStaticMetaModelPopulationSetting == JpaStaticMetamodelPopulationSetting.DISABLED ) {
+			return;
+		}
 		bootMetamodel.visitNamedHqlQueryDefinitions( definition
 				-> injectTypedQueryReference( definition, namedQueryMetamodelClass( definition, context ) ) );
 		bootMetamodel.visitNamedNativeQueryDefinitions( definition

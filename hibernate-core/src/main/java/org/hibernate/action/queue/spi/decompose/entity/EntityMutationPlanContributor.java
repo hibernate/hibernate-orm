@@ -140,8 +140,8 @@ public interface EntityMutationPlanContributor {
 			UpdateCacheHandling.CacheUpdate cacheUpdate) {
 		/// A transaction may flush repeatedly, but all its updates belong to the same changeset.
 		public boolean requiresNewTemporalVersion() {
-			return !updatesRevisionFromCurrentTransaction()
-					&& !entityPersister.excludedFromTemporalVersioning( action.getDirtyFields(), action.hasDirtyCollection() );
+			return !entityPersister.excludedFromTemporalVersioning( action.getDirtyFields(), action.hasDirtyCollection() )
+					&& !updatesRevisionFromCurrentTransaction();
 		}
 
 		public void recordRevisionAfterInsert(FlushOperation insert) {

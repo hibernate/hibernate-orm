@@ -16,6 +16,7 @@ import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Temporal;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -64,6 +65,70 @@ class TablePerClassHistoryTest {
 	})
 	void legacyQueue(SessionFactoryScope scope) {
 		testHistory( scope );
+	}
+
+	@Test
+	@SessionFactory
+	@ServiceRegistry(settings = {
+			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
+			@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "SINGLE_TABLE")
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void bulkMutationsSingleTable(SessionFactoryScope scope) {
+		bulkMutations( scope );
+	}
+
+	@Test
+	@SessionFactory
+	@ServiceRegistry(settings = {
+			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
+			@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "HISTORY_TABLE")
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void bulkMutationsHistoryTable(SessionFactoryScope scope) {
+		bulkMutations( scope );
+	}
+
+	private void bulkMutations(SessionFactoryScope scope) {
+		try {
+			final var before = scope.fromTransaction( session -> {
+				session.persist( new Truck( 1, 16 ) );
+				session.persist( new Report( 5, "draft" ) );
+				return session.getCurrentChangesetIdentifier();
+			} );
+			final var updated = scope.fromTransaction( session -> {
+				final var truck = session.createMutationQuery( "update Truck set capacity = capacity + 1" );
+				assertThat( truck.executeUpdate() ).isEqualTo( 1 );
+				final var report = session.createMutationQuery( "update Report set title = 'published' where id = 5" );
+				assertThat( report.executeUpdate() ).isEqualTo( 1 );
+				session.find( Report.class, 5 ).title = "final";
+				return session.getCurrentChangesetIdentifier();
+			} );
+			scope.inTransaction( session -> {
+				final var delete = session.createMutationQuery( "delete from Vehicle" );
+				assertThat( delete.executeUpdate() ).isEqualTo( 1 );
+			} );
+			scope.inSession( session -> {
+				assertThat( session.find( Truck.class, 1 ) ).isNull();
+				assertThat( session.createSelectionQuery( "from Vehicle", Vehicle.class ).list() ).isEmpty();
+				assertThat( session.find( Report.class, 5 ).title ).isEqualTo( "final" );
+			} );
+			withHistoryAt( scope, before, session -> {
+				assertThat( session.createSelectionQuery( "select v.version from Vehicle v", Integer.class ).list() )
+						.containsExactly( 0 );
+				assertThat( session.find( Truck.class, 1 ).capacity ).isEqualTo( 16 );
+				assertThat( session.find( Report.class, 5 ).title ).isEqualTo( "draft" );
+			} );
+			withHistoryAt( scope, updated, session -> {
+				assertThat( session.createSelectionQuery( "select v.version from Vehicle v", Integer.class ).list() )
+						.containsExactly( 1 );
+				assertThat( session.find( Truck.class, 1 ).capacity ).isEqualTo( 17 );
+				assertThat( session.find( Report.class, 5 ).title ).isEqualTo( "final" );
+			} );
+		}
+		finally {
+			scope.dropData();
+		}
 	}
 
 	private void testHistory(SessionFactoryScope scope) {

@@ -2,6 +2,7 @@ package org.hibernate.sql.ast.spi.query;
 
 import java.util.List;
 
+import org.hibernate.Internal;
 import org.hibernate.sql.ast.spi.query.cte.CteContainer;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
@@ -13,7 +14,7 @@ import org.hibernate.sql.spi.mutation.MutationTarget;
 public abstract class AbstractMutationStatement extends AbstractStatement implements MutationStatement {
 
 	private final NamedTableReference targetTable;
-	private final List<ColumnReference> returningColumns;
+	private List<ColumnReference> returningColumns;
 	private final MutationTarget mutationTarget;
 
 	public AbstractMutationStatement(
@@ -35,6 +36,15 @@ public abstract class AbstractMutationStatement extends AbstractStatement implem
 	@Override
 	public List<ColumnReference> getReturningColumns() {
 		return returningColumns;
+	}
+
+	/// Add the projection when a freshly translated mutation becomes a CTE.
+	@Internal
+	public void applyReturningColumns(List<ColumnReference> columns) {
+		if ( !returningColumns.isEmpty() ) {
+			throw new IllegalStateException( "Mutation already has a returning clause" );
+		}
+		returningColumns = List.copyOf( columns );
 	}
 
 	@Override

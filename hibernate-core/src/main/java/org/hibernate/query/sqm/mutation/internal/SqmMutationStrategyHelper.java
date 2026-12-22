@@ -3,6 +3,8 @@ package org.hibernate.query.sqm.mutation.internal;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
@@ -11,7 +13,6 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.MutableBoolean;
 import org.hibernate.internal.util.MutableObject;
@@ -50,8 +51,13 @@ import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
 import org.hibernate.query.spi.QueryOptions;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
+import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.query.AbstractUpdateOrDeleteStatement;
+import org.hibernate.sql.ast.spi.query.MutationStatement;
+import org.hibernate.sql.ast.spi.query.cte.CteTable;
+import org.hibernate.sql.ast.spi.query.cte.CteTableGroup;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -235,7 +241,6 @@ public class SqmMutationStrategyHelper {
 			return;
 		}
 		final SessionFactoryImplementor sessionFactory = attributeMapping.getCollectionDescriptor().getFactory();
-		final JdbcServices jdbcServices = sessionFactory.getJdbcServices();
 		// element-collection or many-to-many - delete the collection-table row
 		final NamedTableReference tableReference = new NamedTableReference(
 			separateCollectionTable,
@@ -255,17 +260,28 @@ public class SqmMutationStrategyHelper {
 			);
 		}
 		else {
-			sqlAst = new DeleteStatement(
+			final var deleteStatement = new DeleteStatement(
 				tableReference,
 				restrictionProducer.apply( tableReference, attributeMapping )
 			);
+			attributeMapping.getCollectionDescriptor().getStateManagement().getMutationQueryIntegration()
+					.interpretCollectionTableDelete( attributeMapping, deleteStatement,
+							statement -> jdbcOperationConsumer.accept( translate( statement, sessionFactory,
+									jdbcParameterBindings, queryOptions ) ) );
+			return;
 		}
-		jdbcOperationConsumer.accept(
-			jdbcServices.getJdbcEnvironment()
+		jdbcOperationConsumer.accept( translate( sqlAst, sessionFactory, jdbcParameterBindings, queryOptions ) );
+	}
+
+	private static JdbcOperationQueryMutation translate(
+			MutationStatement statement,
+			SessionFactoryImplementor sessionFactory,
+			JdbcParameterBindings jdbcParameterBindings,
+			QueryOptions queryOptions) {
+		return sessionFactory.getJdbcServices().getJdbcEnvironment()
 				.getSqlAstTranslatorFactory()
-				.buildTranslator( new SqlAstTranslationRequest.QueryMutation( sessionFactory, sqlAst ) )
-				.translate( jdbcParameterBindings, queryOptions )
-		);
+				.buildTranslator( new SqlAstTranslationRequest.QueryMutation( sessionFactory, statement ) )
+				.translate( jdbcParameterBindings, queryOptions );
 	}
 
 	public static Expression collectionKeyExpression(TableReference table, PluralAttributeMapping attribute) {
@@ -565,5 +581,49 @@ public class SqmMutationStrategyHelper {
 			}
 		}
 		throw new IllegalStateException( "Couldn't find table index for [" + tableExpression + "] in: " + declaringEntityPersister.getEntityName() );
+	}
+
+	/// Project the key returned by a data-modifying CTE in identifier column order.
+	public static QuerySpec selectReturnedKeys(CteTable table) {
+		final var source = new NamedTableReference( table.getTableExpression(), "c" );
+		final var keys = new QuerySpec( false );
+		keys.getFromClause().addRoot( new CteTableGroup( source ) );
+		for ( var column : table.getCteColumns() ) {
+			final var key = new ColumnReference( source, column.getColumnExpression(), column.getJdbcMapping() );
+			keys.getSelectClause().addSqlSelection( new SqlSelectionImpl( key ) );
+		}
+		return keys;
+	}
+
+	/// A temporal strategy may require an implicit version increment for a new
+	/// revision. Do not add it if HQL already requested or assigned a version.
+	public static boolean requiresVersionIncrement(
+			SqmUpdateStatement<?> update,
+			EntityPersister target,
+			int[] assignedAttributes
+	) {
+		final var support = target.getMutationQuerySupport();
+		return support != null && target.isVersioned() && !update.isVersioned()
+				&& Arrays.binarySearch( assignedAttributes, target.getVersionPropertyIndex() ) < 0
+				&& support.requiresVersionIncrement( target, assignedAttributes );
+	}
+
+	/// The positions of the attributes of the entity which the update assigns.
+	public static int[] assignedAttributes(SqmUpdateStatement<?> sqmUpdate, EntityPersister entityDescriptor) {
+		final var positions = new BitSet();
+		for ( var assignment : sqmUpdate.getSetClause().getAssignments() ) {
+			SqmPath<?> path = assignment.getTargetPath();
+			var lhs = path.getLhs();
+			while ( lhs != null && lhs.getLhs() != null ) {
+				path = lhs;
+				lhs = path.getLhs();
+			}
+			final var attribute =
+					entityDescriptor.findAttributeMapping( path.getNavigablePath().getLocalName() );
+			if ( attribute != null ) {
+				positions.set( attribute.getStateArrayPosition() );
+			}
+		}
+		return positions.stream().toArray();
 	}
 }

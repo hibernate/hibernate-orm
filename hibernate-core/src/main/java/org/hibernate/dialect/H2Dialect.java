@@ -51,6 +51,9 @@ import org.hibernate.dialect.sql.ast.spi.NullOrdering;
 import org.hibernate.dialect.sql.ast.spi.DmlTargetColumnQualifierSupport;
 
 import org.hibernate.dialect.sql.ast.spi.CteSupport;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
+import org.hibernate.dialect.sql.ast.spi.MutationSyntaxCapability;
+import org.hibernate.dialect.sql.ast.spi.MutationSyntaxSupport;
 import org.hibernate.dialect.sql.ast.spi.PredicateSupport;
 import org.hibernate.dialect.sql.ast.spi.NullOrderingSupport;
 import org.hibernate.dialect.sql.ast.spi.RowValueSupport;
@@ -205,6 +208,10 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 	public CurrentTemporalSupport getCurrentTemporalSupport() {
 		return this;
 	}
+	private static final MutationSyntaxSupport MUTATION_SYNTAX = MutationSyntaxSupport.builder()
+			.capability( MutationKind.UPDATE, MutationSyntaxCapability.CHANGE_TABLE_IN_INSERT )
+			.capability( MutationKind.DELETE, MutationSyntaxCapability.CHANGE_TABLE_IN_INSERT )
+			.build();
 	private final CteSupport cteSupport = CteSupport.builder()
 			.placement( CteSupport.Placement.TOP_LEVEL )
 			.recursiveFeatures( CteSupport.RecursiveFeature.RECURSIVE )
@@ -1045,6 +1052,11 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 		return WindowFunctionSupport.builder()
 				.features( WindowFunctionSupport.Feature.values() )
 				.build();
+	}
+
+	@Override
+	public MutationSyntaxSupport getMutationSyntaxSupport() {
+		return MUTATION_SYNTAX;
 	}
 
 	@Override

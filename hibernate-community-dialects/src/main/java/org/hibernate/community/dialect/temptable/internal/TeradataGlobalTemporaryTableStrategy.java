@@ -16,4 +16,9 @@ public class TeradataGlobalTemporaryTableStrategy extends StandardGlobalTemporar
 		return "on commit preserve rows";
 	}
 
+	@Override
+	public boolean isTemporaryTableClearedOnCommit() {
+		return false;
+	}
+
 }

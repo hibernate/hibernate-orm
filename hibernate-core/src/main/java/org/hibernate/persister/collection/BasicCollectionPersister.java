@@ -97,6 +97,12 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 		this.removeCoordinator = legacyIntegration.createRemoveCoordinator( this );
 	}
 
+	@Nonnull
+	@Override
+	public StateManagement getStateManagement() {
+		return stateManagement;
+	}
+
 	@Override
 	public void postInstantiate() throws MappingException {
 		super.postInstantiate();

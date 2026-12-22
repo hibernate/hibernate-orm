@@ -151,8 +151,20 @@ public class ParameterContextTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
 	void hqlInsertValues(SessionFactoryScope scope) {
 		scope.inTransaction( s -> s.createMutationQuery( "insert into ContextEntity (id, plain) values (1, :p)" )
+				.setParameter( "p", "plain" )
+				.executeUpdate() );
+		assertEquals( List.of( "plain=DIRECT_COLUMN_VALUE" ), BINDINGS );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void hqlInsertMultipleValues(SessionFactoryScope scope) {
+		scope.inTransaction( s -> s.createMutationQuery(
+						"insert into ContextEntity (id, plain) values (1, :p), (2, 'other')"
+				)
 				.setParameter( "p", "plain" )
 				.executeUpdate() );
 		// Without support for a values list, the values are rendered as a select statement

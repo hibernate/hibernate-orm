@@ -66,8 +66,8 @@ public class UpdateCoordinatorTemporal extends AbstractTemporalUpdateCoordinator
 			@Nullable int[] dirtyAttributeIndexes,
 			boolean hasDirtyCollection,
 			@Nonnull SharedSessionContractImplementor session) {
-		if ( isRevisionFromCurrentTransaction( entityPersister(), id, session )
-				|| entityPersister().excludedFromTemporalVersioning( dirtyAttributeIndexes, hasDirtyCollection ) ) {
+		if ( entityPersister().excludedFromTemporalVersioning( dirtyAttributeIndexes, hasDirtyCollection )
+				|| isRevisionFromCurrentTransaction( entityPersister(), id, session ) ) {
 			return inPlaceUpdateCoordinator.update(
 					entity,
 					id,

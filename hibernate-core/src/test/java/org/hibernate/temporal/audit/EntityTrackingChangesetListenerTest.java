@@ -2,16 +2,27 @@ package org.hibernate.temporal.audit;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
+import jakarta.persistence.Inheritance;
+import jakarta.persistence.InheritanceType;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.Audited;
 import org.hibernate.annotations.Changelog;
+import org.hibernate.annotations.ColumnTransformer;
+import org.hibernate.annotations.Filter;
+import org.hibernate.annotations.FilterDef;
+import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.audit.AuditLog;
 import org.hibernate.audit.EntityTrackingChangesetListener;
 import org.hibernate.audit.ModificationType;
+import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,10 +31,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -34,7 +48,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 @SessionFactory
 @DomainModel(annotatedClasses = {
 		EntityTrackingChangesetListenerTest.TrackedEntity.class,
+		EntityTrackingChangesetListenerTest.FilteredEntity.class,
+		EntityTrackingChangesetListenerTest.RestrictedEntity.class,
 		EntityTrackingChangesetListenerTest.CollectionOwner.class,
+		EntityTrackingChangesetListenerTest.TrackedItem.class,
+		EntityTrackingChangesetListenerTest.SpecialItem.class,
 		EntityTrackingChangesetListenerTest.TrackingRevisionInfo.class
 })
 class EntityTrackingChangesetListenerTest {
@@ -42,6 +60,92 @@ class EntityTrackingChangesetListenerTest {
 	@BeforeEach
 	void clearTracker() {
 		TrackingListener.changes.clear();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void bulkChangeHidesEntity(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new RestrictedEntity() ) );
+		// Prime the public query plan before the internal changeset read.
+		assertEquals( 1, visibleChanges( scope ) );
+		TrackingListener.changes.clear();
+		scope.inTransaction( session -> assertEquals( 1, session.createMutationQuery(
+				"update RestrictedEntity set visibility = 0"
+		).executeUpdate() ) );
+		assertEquals( 1, TrackingListener.changes.size() );
+		final var change = TrackingListener.changes.get( 0 );
+		assertEquals( RestrictedEntity.class, change.entityClass );
+		assertEquals( 702L, change.entityId );
+		assertEquals( ModificationType.MOD, change.modificationType );
+		assertEquals( 0, visibleChanges( scope ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void bulkChangeHidesEntityFromFilter(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new FilteredEntity() ) );
+		TrackingListener.changes.clear();
+		scope.inTransaction( session -> assertEquals( 1, session
+				.createMutationQuery( "update FilteredEntity set visibility = 0" )
+				.executeUpdate() ) );
+		assertEquals( 1, TrackingListener.changes.size() );
+		final var change = TrackingListener.changes.get( 0 );
+		assertEquals( FilteredEntity.class, change.entityClass );
+		assertEquals( 703L, change.entityId );
+		assertEquals( ModificationType.MOD, change.modificationType );
+	}
+
+	private static int visibleChanges(SessionFactoryScope scope) {
+		final var change = TrackingListener.changes.get( 0 );
+		final int id = ( (TrackingRevisionInfo) change.changesetEntity ).id;
+		try (var session = scope.getSessionFactory().withOptions()
+				.atChangeset( AuditLog.ALL_CHANGESETS )
+				.openSession()) {
+			return session.createSelectionQuery(
+					"select type(e), id(e), modificationType(e) from " + RestrictedEntity.class.getName()
+							+ " e where changesetId(e) = :changesetId",
+					Object[].class
+			).setParameter( "changesetId", id ).getResultList().size();
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void bulkDeleteWithoutMatches(SessionFactoryScope scope) {
+		final var before = revisionCount( scope );
+		scope.inTransaction( session -> {
+			final var delete = session.createMutationQuery( "delete from TrackedEntity where id = 700" );
+			assertEquals( 0, delete.executeUpdate() );
+		} );
+		assertEquals( before, revisionCount( scope ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void bulkUpdateExcludedProperty(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var entity = new TrackedEntity();
+			entity.id = 701;
+			session.persist( entity );
+		} );
+		final var before = revisionCount( scope );
+		scope.inTransaction( session -> {
+			final var update = session.createMutationQuery( "update TrackedEntity set note = 'n' where id = 701" );
+			assertEquals( 1, update.executeUpdate() );
+		} );
+		assertEquals( before, revisionCount( scope ) );
+	}
+
+	@AfterClassTemplate
+	void cleanUp(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	private static long revisionCount(SessionFactoryScope scope) {
+		return scope.fromTransaction( session -> session.createSelectionQuery(
+				"select count(*) from TrackingRevisionInfo",
+				Long.class
+		).getSingleResult() );
 	}
 
 	@Test
@@ -175,6 +279,64 @@ class EntityTrackingChangesetListenerTest {
 		assertOwnerChange( 33L, ModificationType.MOD );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void testBulkMutationCallbacks(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( long id = 40; id <= 42; id++ ) {
+				var entity = new TrackedEntity();
+				entity.id = id;
+				entity.name = "Created";
+				session.persist( entity );
+			}
+		} );
+		TrackingListener.changes.clear();
+		scope.inTransaction( session -> {
+			session.find( TrackedEntity.class, 42L ).name = "Changed";
+			session.createMutationQuery( "update TrackedEntity set name = 'Bulk' where id in (40, 41)" )
+					.executeUpdate();
+			session.createMutationQuery( "delete from TrackedEntity where id = 41" ).executeUpdate();
+		} );
+		var changes = TrackingListener.changes.stream()
+				.sorted( Comparator.comparing( change -> (Long) change.entityId() ) )
+				.toList();
+		assertEquals( List.of( 40L, 41L, 42L ), changes.stream().map( EntityChange::entityId ).toList() );
+		assertEquals(
+				List.of( ModificationType.MOD, ModificationType.DEL, ModificationType.MOD ),
+				changes.stream().map( EntityChange::modificationType ).toList()
+		);
+		for ( var change : changes ) {
+			assertEquals( TrackedEntity.class, change.entityClass() );
+			assertEquals( changes.get( 0 ).changesetEntity(), change.changesetEntity() );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void bulkCallbacksUseConcreteTypesAndCompositeIds(SessionFactoryScope scope) {
+		final var base = new ItemId( 11, 12 );
+		final var special = new ItemId( 11, 13 );
+		scope.inTransaction( session -> {
+			final var item = new TrackedItem();
+			item.id = base;
+			session.persist( item );
+			final var other = new SpecialItem();
+			other.id = special;
+			session.persist( other );
+		} );
+		TrackingListener.changes.clear();
+		scope.inTransaction( session -> {
+			session.createMutationQuery( "update TrackedItem set name = 'changed'" ).executeUpdate();
+			session.createMutationQuery( "delete from SpecialItem" ).executeUpdate();
+		} );
+		assertThat( TrackingListener.changes )
+				.extracting( EntityChange::entityClass, EntityChange::entityId, EntityChange::modificationType )
+				.containsExactlyInAnyOrder(
+						tuple( TrackedItem.class, base, ModificationType.MOD ),
+						tuple( SpecialItem.class, special, ModificationType.DEL )
+				);
+	}
+
 	private void createCollectionOwner(SessionFactoryScope scope, long id) {
 		scope.inTransaction( session -> {
 			var owner = new CollectionOwner();
@@ -245,11 +407,53 @@ class EntityTrackingChangesetListenerTest {
 	}
 
 	@Audited
+	@Entity(name = "FilteredEntity")
+	@FilterDef(name = "visibleEntities", autoEnabled = true)
+	@Filter(name = "visibleEntities", condition = "visibility = 1")
+	static class FilteredEntity {
+		@Id
+		long id = 703;
+		int visibility = 1;
+	}
+
+	@Audited
+	@Entity(name = "RestrictedEntity")
+	@SQLRestriction("visibility = 1")
+	static class RestrictedEntity {
+		@Id
+		long id = 702;
+		int visibility = 1;
+	}
+
+	@Audited
 	@Entity(name = "TrackedEntity")
 	static class TrackedEntity {
 		@Id
 		long id;
 		String name;
+		@Audited.Excluded
+		String note;
+	}
+
+	@Embeddable
+	record ItemId(
+			int groupCode,
+			@ColumnTransformer(read = "itemCode - 10", write = "? + 10") int itemCode
+	) {
+	}
+
+	@Audited
+	@Entity(name = "TrackedItem")
+	@Inheritance(strategy = InheritanceType.JOINED)
+	static class TrackedItem {
+		@EmbeddedId ItemId id;
+		String name;
+	}
+
+	@Audited
+	@Entity(name = "SpecialItem")
+	static class SpecialItem extends TrackedItem {
+		String detail;
 	}
 
 	@Audited

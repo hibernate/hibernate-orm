@@ -2,12 +2,14 @@ package org.hibernate.orm.test.dialect;
 
 import org.hibernate.dialect.sql.ast.spi.CteSupport;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.hibernate.dialect.sql.ast.spi.CteSupport.MutationFeature.INSERT_CONFLICT;
 import static org.hibernate.dialect.sql.ast.spi.CteSupport.MutationFeature.NON_QUERY;
+import static org.hibernate.dialect.sql.ast.spi.CteSupport.MutationFeature.RETURNING_INTO_INSERT;
 import static org.hibernate.dialect.sql.ast.spi.CteSupport.Placement.NESTED;
 import static org.hibernate.dialect.sql.ast.spi.CteSupport.Placement.NONE;
 import static org.hibernate.dialect.sql.ast.spi.CteSupport.Placement.SUBQUERY;
@@ -93,7 +95,11 @@ public class CteSupportTests {
 	}
 
 	@Test
-	void insertConflictRequiresNonQueryCteSupport() {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void mutationFeaturesRequireNonQueryCteSupport() {
+		assertThatIllegalArgumentException().isThrownBy( () -> CteSupport.builder()
+				.mutationFeatures( RETURNING_INTO_INSERT )
+				.build() );
 		assertThatIllegalArgumentException().isThrownBy( () -> CteSupport.builder()
 				.mutationFeatures( INSERT_CONFLICT )
 				.build() );

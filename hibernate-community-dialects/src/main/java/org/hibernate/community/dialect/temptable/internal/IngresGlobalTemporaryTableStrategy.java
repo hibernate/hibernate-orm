@@ -22,6 +22,11 @@ public class IngresGlobalTemporaryTableStrategy extends StandardGlobalTemporaryT
 	}
 
 	@Override
+	public boolean isTemporaryTableClearedOnCommit() {
+		return false;
+	}
+
+	@Override
 	public String getTemporaryTableCreateCommand() {
 		return "declare global temporary table";
 	}

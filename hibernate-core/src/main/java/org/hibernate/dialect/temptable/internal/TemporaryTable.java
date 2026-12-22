@@ -10,6 +10,8 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.relational.Exportable;
 import org.hibernate.boot.model.relational.QualifiedNameParser;
@@ -39,6 +41,7 @@ import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
@@ -60,6 +63,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 	public static final String DEFAULT_ALIAS = "temptable_";
 	public static final String ENTITY_TABLE_IDENTITY_COLUMN = "HTE_IDENTITY";
 	public static final String ENTITY_ROW_NUMBER_COLUMN = "rn_";
+	public static final String CHANGE_LOG_PREFIX = "HTC_";
 
 	private final String contributor;
 	private final String qualifiedTableName;
@@ -68,6 +72,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 	private final TemporaryTableSessionUidColumn sessionUidColumn;
 	private final List<TemporaryTableColumn> columns;
 	private final List<TemporaryTableColumn> columnsForExport;
+	private final List<TemporaryTableColumn> primaryKeyColumns;
 
 	private final Dialect dialect;
 
@@ -75,6 +80,25 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 			PersistentClass persistentClass,
 			Function<String, String> temporaryTableNameAdjuster,
 			TemporaryTableKind temporaryTableKind,
+			Dialect dialect,
+			RuntimeModelCreationContext creationContext,
+			Function<TemporaryTable, List<TemporaryTableColumn>> columnInitializer) {
+		this(
+				persistentClass,
+				temporaryTableNameAdjuster,
+				temporaryTableKind,
+				temporaryTableKind == TemporaryTableKind.PERSISTENT,
+				dialect,
+				creationContext,
+				columnInitializer
+		);
+	}
+
+	private TemporaryTable(
+			PersistentClass persistentClass,
+			Function<String, String> temporaryTableNameAdjuster,
+			TemporaryTableKind temporaryTableKind,
+			boolean hasSessionUidColumn,
 			Dialect dialect,
 			RuntimeModelCreationContext creationContext,
 			Function<TemporaryTable, List<TemporaryTableColumn>> columnInitializer) {
@@ -108,7 +132,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 		);
 		this.temporaryTableKind = temporaryTableKind;
 		this.dialect = dialect;
-		if ( temporaryTableKind == TemporaryTableKind.PERSISTENT ) {
+		if ( hasSessionUidColumn ) {
 			final var typeConfiguration = creationContext.getTypeConfiguration();
 			final BasicType<UUID> uuidType = typeConfiguration.getBasicTypeRegistry().resolve(
 					StandardBasicTypes.UUID_CHAR
@@ -139,6 +163,9 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 			columns.add( sessionUidColumn );
 		}
 		this.columns = columns;
+		this.primaryKeyColumns = columns.stream().allMatch( TemporaryTableColumn::isPrimaryKey )
+				? columns
+				: columns.stream().filter( TemporaryTableColumn::isPrimaryKey ).toList();
 
 		if ( columns.size() > 1 ) {
 			final ArrayList<TemporaryTableColumn> columnsForExport = new ArrayList<>( columns );
@@ -157,6 +184,23 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 			TemporaryTableKind temporaryTableKind,
 			Dialect dialect,
 			RuntimeModelCreationContext runtimeModelCreationContext) {
+		return createIdTable(
+				persistentClass,
+				temporaryTableNameAdjuster,
+				temporaryTableKind,
+				dialect,
+				runtimeModelCreationContext,
+				Map.of()
+		);
+	}
+
+	public static TemporaryTable createIdTable(
+			PersistentClass persistentClass,
+			Function<String, String> temporaryTableNameAdjuster,
+			TemporaryTableKind temporaryTableKind,
+			Dialect dialect,
+			RuntimeModelCreationContext runtimeModelCreationContext,
+			Map<String, Column> updateColumns) {
 		return new TemporaryTable(
 				persistentClass,
 				temporaryTableNameAdjuster,
@@ -180,6 +224,51 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 								)
 						);
 					}
+					updateColumns.forEach( (name, column) -> columns.add( temporaryTable.stagingColumn(
+							name,
+							column,
+							metadata,
+							column.getSqlTypeCode( metadata ),
+							null
+					) ) );
+					return columns;
+				}
+		);
+	}
+
+	/**
+	 * Creates the log of the identifiers of the entities of a hierarchy which
+	 * mutation queries, and then the session, modified during the current
+	 * transaction. Each row holds an identifier with the uid of the statement,
+	 * or of the batch of changes made by the session, which logged it.
+	 */
+	public static TemporaryTable createChangeLog(
+			PersistentClass persistentClass,
+			Function<String, String> temporaryTableNameAdjuster,
+			TemporaryTableKind temporaryTableKind,
+			Dialect dialect,
+			RuntimeModelCreationContext runtimeModelCreationContext) {
+		return new TemporaryTable(
+				persistentClass,
+				temporaryTableNameAdjuster,
+				temporaryTableKind,
+				true,
+				dialect,
+				runtimeModelCreationContext,
+				temporaryTable -> {
+					final var metadata = runtimeModelCreationContext.getMetadata();
+					final List<TemporaryTableColumn> columns = new ArrayList<>();
+					for ( var column : persistentClass.getKey().getColumns() ) {
+						columns.add( new TemporaryTableColumn(
+								temporaryTable,
+								column.getText( dialect ),
+								column.getType(),
+								column.getSqlType( metadata ),
+								column.getColumnSize( dialect, metadata ),
+								column.isNullable(),
+								true
+						) );
+					}
 					return columns;
 				}
 		);
@@ -191,6 +280,24 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 			TemporaryTableKind temporaryTableKind,
 			Dialect dialect,
 			RuntimeModelCreationContext runtimeModelCreationContext) {
+		return createEntityTable(
+				persistentClass,
+				temporaryTableNameAdjuster,
+				temporaryTableKind,
+				dialect,
+				runtimeModelCreationContext,
+				false
+		);
+	}
+
+	public static TemporaryTable createEntityTable(
+			PersistentClass persistentClass,
+			Function<String, String> temporaryTableNameAdjuster,
+			TemporaryTableKind temporaryTableKind,
+			Dialect dialect,
+			RuntimeModelCreationContext runtimeModelCreationContext,
+			boolean useEntityIdentifier
+	) {
 		return new TemporaryTable(
 				persistentClass,
 				temporaryTableNameAdjuster,
@@ -229,6 +336,11 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 										true
 								)
 						);
+					}
+					else if ( useEntityIdentifier ) {
+						// The identifier is already available in the staging insert.
+						// There is no need for a synthetic row number.
+						isExternallyGenerated = false;
 					}
 					else {
 						// This is a bit fishy, because for the generator to exist in this map,
@@ -417,25 +529,43 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 		final var dialect = metadata.getDatabase().getDialect();
 		SqmMutationStrategyHelper.forEachSelectableMapping( "", value, (attributePath, selectable) -> {
 			final var transformer = selectable.getValueTransformer( creationContext.getSessionFactory() );
+			// A transformed column stores values of its own SQL type.
+			final int sqlTypeCode = transformer == null
+					? selectable.getType().getJdbcType().getDdlTypeCode()
+					: selectable.getSqlTypeCode( metadata );
 			consumer.accept(
 					selectable.getValue().getTable(),
-					new TemporaryTableColumn(
-							temporaryTable,
+					temporaryTable.stagingColumn(
 							selectable.getQuotedName( dialect ),
-							selectable.getType(),
-							selectable.getSqlType( metadata ),
-							selectable.getColumnSize( dialect, metadata ),
-							// Treat regular temporary table columns as nullable for simplicity
-							true,
-							false,
-							// A transformed column stores values of its own SQL type
-							transformer == null
-									? selectable.getType().getJdbcType().getDdlTypeCode()
-									: selectable.getSqlTypeCode( metadata ),
+							selectable,
+							metadata,
+							sqlTypeCode,
 							transformer
 					)
 			);
 		} );
+	}
+
+	/// Both entity tables and id tables store the physical values of mapped
+	/// columns. A statement can omit any column it does not assign.
+	private TemporaryTableColumn stagingColumn(
+			String name,
+			Column column,
+			MetadataImplementor metadata,
+			int sqlTypeCode,
+			@Nullable ColumnValueTransformer transformer
+	) {
+		return new TemporaryTableColumn(
+				this,
+				name,
+				column.getType(),
+				column.getSqlType( metadata ),
+				column.getColumnSize( dialect, metadata ),
+				true,
+				false,
+				sqlTypeCode,
+				transformer
+		);
 	}
 
 	public List<TemporaryTableColumn> findTemporaryTableColumns(EntityPersister entityDescriptor, ModelPart modelPart) {
@@ -541,6 +671,12 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 	@Override
 	public TemporaryTableKind getTemporaryTableKind() {
 		return temporaryTableKind;
+	}
+
+	/// The key of an id table, including its session uid but excluding any
+	/// values saved only by update statements.
+	public List<TemporaryTableColumn> getPrimaryKeyColumns() {
+		return primaryKeyColumns;
 	}
 
 	public List<TemporaryTableColumn> getColumns() {

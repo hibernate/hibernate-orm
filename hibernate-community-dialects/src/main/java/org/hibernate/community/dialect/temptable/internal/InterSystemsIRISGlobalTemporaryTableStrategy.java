@@ -20,6 +20,11 @@ public final class InterSystemsIRISGlobalTemporaryTableStrategy extends Standard
 	}
 
 	@Override
+	public boolean isTemporaryTableClearedOnCommit() {
+		return false;
+	}
+
+	@Override
 	public String getTemporaryTableCreateCommand() {
 		return "create global temporary table if not exists";
 	}

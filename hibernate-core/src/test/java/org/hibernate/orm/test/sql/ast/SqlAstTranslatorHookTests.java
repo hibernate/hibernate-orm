@@ -6,10 +6,13 @@ import java.util.List;
 
 import org.hibernate.LockMode;
 import org.hibernate.LockOptions;
+import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.H2Dialect;
+import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.lock.spi.LockingClauseStrategy;
+import org.hibernate.dialect.sql.ast.internal.OracleSqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.AbstractSqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.ChangeTableKind;
 import org.hibernate.dialect.sql.ast.spi.DerivedColumnAliasing;
@@ -64,6 +67,7 @@ import org.hibernate.sql.ast.spi.query.from.QueryPartTableGroup;
 import org.hibernate.sql.ast.spi.query.from.QueryPartTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
+import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
 import org.hibernate.sql.ast.spi.query.from.ValuesTableGroup;
 import org.hibernate.sql.ast.spi.query.from.ValuesTableReference;
 import org.hibernate.sql.ast.spi.query.insert.ConflictClause;
@@ -161,6 +165,21 @@ class SqlAstTranslatorHookTests {
 		assertThat( translator.returningColumns ).containsExactlyElementsOf( statement.getReturningColumns() );
 		assertThatExceptionOfType( UnsupportedOperationException.class )
 				.isThrownBy( () -> translator.returningColumns.clear() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void singleRowInsertPreservesValuesForOracleGeneratedKeys() {
+		final var dialect = new OracleDialect( DatabaseVersion.make( 19 ) );
+		final var statement = insert( false );
+		final var subquery = new QuerySpec( false );
+		subquery.getSelectClause().addSqlSelection( new SqlSelectionImpl( 0, literal( 1 ) ) );
+		statement.setValuesList( List.of( new Values( List.of( new SelectStatement( subquery ) ) ) ) );
+		final var translator = new OracleSqlAstTranslator<JdbcOperationQueryMutation>(
+				new SqlAstTranslationRequest.QueryMutation( factory( dialect ), statement )
+		);
+		final var operation = translator.translate( null, new QueryOptionsImpl() );
+		assertThat( operation.getSqlString() ).isEqualTo( "insert into work_item(id) values ((select 1 from dual))" );
 	}
 
 	@Test
@@ -711,7 +730,24 @@ class SqlAstTranslatorHookTests {
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
 	void joinedUpdateCollectsTheRealRowMatchingPredicateBeforeTheWhereHook(boolean replace) {
+		final var translator = updateWithLookup( replace, true );
+		assertThat( translator.additional ).isInstanceOf( ComparisonPredicate.class );
+		assertThat( translator.sql() )
+				.endsWith( " from work_item w join work_detail d on w.id=d.id,lookup_item l where (1=?) and (work_item.rid=w.rid)" );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void independentUpdateSourceNeedsNoRowMatchingPredicate(boolean replace) {
+		final var translator = updateWithLookup( replace, false );
+		assertThat( translator.additional ).isNull();
+		assertThat( translator.sql() ).endsWith( " from lookup_item l where 1=?" );
+	}
+
+	private static Provider<JdbcOperationQueryMutation> updateWithLookup(boolean replace, boolean joined) {
 		final var target = new NamedTableReference( "work_item", "w" );
 		final var targetGroup = mock( TableGroup.class );
 		final var entity = mock( EntityMappingType.class );
@@ -719,6 +755,14 @@ class SqlAstTranslatorHookTests {
 		when( targetGroup.isInitialized() ).thenReturn( true );
 		when( targetGroup.getPrimaryTableReference() ).thenReturn( target );
 		when( targetGroup.getModelPart() ).thenReturn( entity );
+		if ( joined ) {
+			final var join = new TableReferenceJoin(
+					true,
+					new NamedTableReference( "work_detail", "d" ),
+					new SqlFragmentPredicate( "w.id=d.id" )
+			);
+			when( targetGroup.getTableReferenceJoins() ).thenReturn( List.of( join ) );
+		}
 		when( entity.asEntityMappingType() ).thenReturn( entity );
 		when( entity.getRowIdMapping() ).thenReturn( rowId );
 		when( rowId.getSelectionExpression() ).thenReturn( "rid" );
@@ -739,11 +783,10 @@ class SqlAstTranslatorHookTests {
 		assertThat( translator.whereStatement ).isSameAs( statement );
 		assertThat( translator.whereQueryPart ).isNull();
 		assertThat( translator.explicit ).isSameAs( restriction );
-		assertThat( translator.additional ).isInstanceOf( ComparisonPredicate.class );
-		assertThat( translator.sql() ).contains( " from work_item w,lookup_item l" ).endsWith( " where (1=?) and (work_item.rid=w.rid)" );
 		assertThat( translator.getParameterBindersForTest() ).containsExactly( parameter );
 		assertThat( translator.hasRestrictions() ).isFalse();
 		assertThat( translator.getCurrentClause() ).isNull();
+		return translator;
 	}
 
 	private static QueryLiteral<Integer> literal(Integer value) {

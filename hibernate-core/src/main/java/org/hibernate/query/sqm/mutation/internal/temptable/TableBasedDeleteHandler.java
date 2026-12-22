@@ -10,6 +10,8 @@ import org.hibernate.internal.util.MutableObject;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
+import org.hibernate.persister.state.spi.MutationLog;
+import org.hibernate.persister.state.spi.StatementMutationSupport;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.spi.QueryParameterImplementor;
@@ -56,9 +58,11 @@ import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTem
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createSessionUidParameter;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performAfterTemporaryTableUseActions;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performBeforeTemporaryTableUseActions;
+import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.rowRestriction;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.saveIntoTemporaryTable;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithoutIdTableHelper.createIdMatchingSubQuerySpec;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithoutIdTableHelper.createMatchingSubQuerySpec;
+import static org.hibernate.query.sqm.mutation.internal.temptable.StateManagedTableMutationStrategy.matchingIdTable;
 
 /**
 * @author Steve Ebersole
@@ -76,6 +80,7 @@ public class TableBasedDeleteHandler
 	private final Map<QueryParameterImplementor<?>, Map<SqmParameter<?>, List<JdbcParametersList>>> jdbcParamsXref;
 	private final Map<SqmParameter<?>, MappingModelExpressible<?>> resolvedParameterMappingModelTypes;
 	private final @Nullable JdbcParameter sessionUidParameter;
+	private final @Nullable MutationLogPlan logPlan;
 
 	private final @Nullable CacheableSqmInterpretation<InsertSelectStatement, JdbcOperationQueryMutation> idTableInsert;
 	private final ArrayList<JdbcOperationQueryMutation> deletes;
@@ -149,8 +154,10 @@ public class TableBasedDeleteHandler
 		// Deleting from the intermediate table first also isn't possible,
 		// because that is the source for deletion in other tables, hence we need an id table
 		final boolean needsIdTable =
-				// For a single-table owner we get here only when cleanup would change the restriction.
+				// For a single-table owner we get here only when cleanup would change the restriction,
+				// or when its state management maintains its own state from the deleted identifiers.
 				!entityDescriptor.hasMultipleTables()
+						|| entityDescriptor.getMutationQuerySupport() != null
 						|| deletingTableGroup.hasRealJoins()
 						|| entityDescriptor != entityDescriptor.getRootEntityDescriptor()
 						|| !ColumnReferenceCheckingSqlAstWalker.canUseDirectRestriction(
@@ -177,6 +184,15 @@ public class TableBasedDeleteHandler
 				context.getSession()
 		);
 
+		logPlan = entityDescriptor.getMutationQuerySupport() instanceof MutationLog log
+				? MutationLogPlan.forIdTable(
+						log,
+						MutationLog.Change.DELETE,
+						idTable,
+						sessionUidParameter,
+						entityDescriptor
+				)
+				: null;
 		this.idTableInsert =
 				!needsIdTable
 						? null
@@ -325,7 +341,7 @@ public class TableBasedDeleteHandler
 			} );
 			restriction = new InSubQueryPredicate( key.buildKeyExpression(), matchingIds, false );
 		}
-		return createDelete( target, restriction, bindings, context );
+		return createDelete( target, rowRestriction( getEntityDescriptor(), target, restriction ), bindings, context );
 	}
 
 	private JdbcOperationQueryMutation createDelete(
@@ -405,6 +421,9 @@ public class TableBasedDeleteHandler
 		}
 		final var executionContext = omittingLockingAndPaging( context );
 		if ( idTableInsert != null ) {
+			if ( logPlan != null ) {
+				logPlan.beforeMutation( executionContext );
+			}
 			performBeforeTemporaryTableUseActions(
 					idTable,
 					temporaryTableStrategy,
@@ -420,6 +439,13 @@ public class TableBasedDeleteHandler
 				if ( rows == 0 ) {
 					return 0;
 				}
+				final var support = getEntityDescriptor().getMutationQuerySupport();
+				final boolean deleteRows = !( support instanceof StatementMutationSupport direct ) || direct.beforeDelete(
+						getEntityDescriptor(),
+						matchingIdTable( idTable, sessionUidAccess ),
+						rows,
+						executionContext.getSession()
+				);
 				final var jdbcMutationExecutor =
 						executionContext.getSession().getFactory()
 								.getJdbcServices().getJdbcMutationExecutor();
@@ -435,6 +461,9 @@ public class TableBasedDeleteHandler
 							executionContext
 					);
 				}
+				if ( !deleteRows ) {
+					return rows;
+				}
 				for ( var delete : deletes ) {
 					jdbcMutationExecutor.execute(
 							delete,
@@ -446,6 +475,9 @@ public class TableBasedDeleteHandler
 							(integer, preparedStatement) -> {},
 							executionContext
 					);
+				}
+				if ( logPlan != null ) {
+					logPlan.afterMutation( executionContext );
 				}
 				return rows;
 			}

@@ -118,6 +118,7 @@ import org.hibernate.query.sqm.function.SelfRenderingSqmFunction;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.query.sqm.internal.CollectionFetchPaginationHelper;
 import org.hibernate.query.sqm.internal.SqmCollectionFetchValidator;
+import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
 import org.hibernate.query.sqm.produce.function.internal.PatternRenderer;
 import org.hibernate.query.sqm.spi.BaseSemanticQueryWalker;
 import org.hibernate.query.sqm.spi.SqmCreationHelper;
@@ -1168,7 +1169,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			final var rootTableGroup = getFromClauseAccess().getTableGroup( sqmTarget.getNavigablePath() );
 
 			final var assignments = visitSetClause( sqmStatement.getSetClause() );
-			addVersionedAssignment( assignments::add, sqmStatement );
+			final boolean increment = entityDescriptor.isVersioned()
+					&& entityDescriptor.getMutationQuerySupport() != null
+					&& SqmMutationStrategyHelper.requiresVersionIncrement(
+							sqmStatement,
+							entityDescriptor,
+							SqmMutationStrategyHelper.assignedAttributes( sqmStatement, entityDescriptor )
+					);
+			addVersionedAssignment( assignments::add, sqmStatement, increment );
 
 			Predicate suppliedPredicate = null;
 			final var whereClause = sqmStatement.getWhereClause();
@@ -1196,7 +1204,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	public void addVersionedAssignment(Consumer<Assignment> assignmentConsumer, SqmUpdateStatement<?> sqmStatement) {
-		if ( sqmStatement.isVersioned() ) {
+		addVersionedAssignment( assignmentConsumer, sqmStatement, false );
+	}
+
+	public void addVersionedAssignment(
+			Consumer<Assignment> assignmentConsumer,
+			SqmUpdateStatement<?> sqmStatement,
+			boolean requireVersionIncrement) {
+		if ( sqmStatement.isVersioned() || requireVersionIncrement ) {
 			final var persister =
 					getMappingMetamodel()
 							.findEntityDescriptor( sqmStatement.getTarget().getEntityName() );

@@ -427,6 +427,11 @@ public final class BatchImpl implements Batch {
 			}
 		}
 
+		if ( !chunkSent ) {
+			for ( var unit : plan.units() ) {
+				unit.queryPlan().afterExecution( session );
+			}
+		}
 		final long firstRow = sentRows;
 		chunkSent = true;
 		sentRows += pendingRows;

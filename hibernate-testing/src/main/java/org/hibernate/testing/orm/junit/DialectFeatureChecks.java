@@ -60,6 +60,8 @@ import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.generated.spi.GeneratedValuesSupport;
 import org.hibernate.dialect.identifier.spi.IdentifierHelperBuildRequest;
 import org.hibernate.dialect.sql.ast.spi.CteSupport;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
+import org.hibernate.dialect.sql.ast.spi.MutationSyntaxCapability;
 import org.hibernate.dialect.sql.ast.spi.ValuesListSupport;
 import org.hibernate.dialect.DB2Dialect;
 import org.hibernate.dialect.Dialect;
@@ -1039,6 +1041,22 @@ abstract public class DialectFeatureChecks {
 	public static class SupportsExtractDayOfWeekYearMonth implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
 			return !( dialect instanceof InformixDialect );
+		}
+	}
+
+	public static class SupportsReturningIntoInsert implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return dialect.getCteSupport().supports( CteSupport.MutationFeature.RETURNING_INTO_INSERT );
+		}
+	}
+
+	public static class SupportsAtomicUpdateLogging implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return dialect.getCteSupport().supports( CteSupport.MutationFeature.RETURNING_INTO_INSERT )
+					|| dialect.getMutationSyntaxSupport()
+							.supports( MutationKind.UPDATE, MutationSyntaxCapability.CHANGE_TABLE_IN_INSERT );
 		}
 	}
 

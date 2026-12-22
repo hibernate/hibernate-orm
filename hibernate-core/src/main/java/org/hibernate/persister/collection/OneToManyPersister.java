@@ -157,6 +157,12 @@ public class OneToManyPersister extends AbstractCollectionPersister {
 		writeIndexCoordinator = buildWriteIndexCoordinator();
 	}
 
+	@Nonnull
+	@Override
+	public StateManagement getStateManagement() {
+		return stateManagement;
+	}
+
 	@Override
 	public void prepareMappingModel(@Nonnull MappingModelCreationProcess creationProcess, @Nonnull Collection bootCollectionDescriptor) {
 		super.prepareMappingModel( creationProcess, bootCollectionDescriptor );

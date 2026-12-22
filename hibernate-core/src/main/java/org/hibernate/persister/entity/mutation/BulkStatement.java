@@ -1,0 +1,296 @@
+package org.hibernate.persister.entity.mutation;
+
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.util.List;
+
+import jakarta.annotation.Nullable;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
+import org.hibernate.dialect.sql.ast.spi.MutationSyntaxCapability;
+import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.metamodel.mapping.JdbcMapping;
+import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.query.spi.QueryOptions;
+import org.hibernate.query.sqm.ComparisonOperator;
+import org.hibernate.query.sqm.function.FunctionRenderer;
+import org.hibernate.query.sqm.function.SelfRenderingFunctionSqlAstExpression;
+import org.hibernate.spi.NavigablePath;
+import org.hibernate.sql.ast.spi.query.MutationStatement;
+import org.hibernate.sql.ast.spi.query.expression.CastTarget;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
+import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
+import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
+import org.hibernate.sql.ast.spi.query.from.FromClause;
+import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
+import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
+import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.ExistsPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.Junction;
+import org.hibernate.sql.ast.spi.query.predicate.NegatedPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.Predicate;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+import org.hibernate.sql.ast.spi.query.select.SelectStatement;
+import org.hibernate.sql.exec.internal.BaseExecutionContext;
+import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
+import org.hibernate.sql.exec.internal.JdbcParameterBindingsImpl;
+import org.hibernate.sql.exec.internal.JdbcParameterImpl;
+import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
+import org.hibernate.sql.results.internal.SqlSelectionImpl;
+import org.hibernate.type.BasicType;
+
+/// Builds a statement of SQL AST which a state-management strategy executes on
+/// behalf of mutation queries, holding the values of its parameters, and
+/// executes it.
+///
+/// @author Gavin King
+/// @since 8.1
+final class BulkStatement {
+	private final SessionFactoryImplementor factory;
+	private final TableGroupProducer tableGroupProducer;
+	private final JdbcParameterBindingsImpl bindings = new JdbcParameterBindingsImpl( 8 );
+
+	/// @param tableGroupProducer the model part which nominally produces the
+	///                           table groups of the subqueries of the statement
+	BulkStatement(SessionFactoryImplementor factory, TableGroupProducer tableGroupProducer) {
+		this.factory = factory;
+		this.tableGroupProducer = tableGroupProducer;
+	}
+
+	static NamedTableReference table(String tableName, String alias) {
+		return new NamedTableReference( tableName, alias );
+	}
+
+	static ColumnReference column(NamedTableReference table, String columnName, JdbcMapping jdbcMapping) {
+		return new ColumnReference( table, columnName, false, null, jdbcMapping );
+	}
+
+	static ColumnReference column(NamedTableReference table, SelectableMapping mapping) {
+		return column( table, mapping.getSelectionExpression(), mapping.getJdbcMapping() );
+	}
+
+	static Predicate equal(Expression left, Expression right) {
+		return new ComparisonPredicate( left, ComparisonOperator.EQUAL, right );
+	}
+
+	static Predicate notEqual(Expression left, Expression right) {
+		return new ComparisonPredicate( left, ComparisonOperator.NOT_EQUAL, right );
+	}
+
+	static Predicate greaterThan(Expression left, Expression right) {
+		return new ComparisonPredicate( left, ComparisonOperator.GREATER_THAN, right );
+	}
+
+	static Predicate isNull(Expression expression) {
+		return new NullnessPredicate( expression );
+	}
+
+	static Predicate not(Predicate predicate) {
+		return new NegatedPredicate( predicate );
+	}
+
+	static Predicate and(Predicate... predicates) {
+		return new Junction( Junction.Nature.CONJUNCTION, List.of( predicates ), null );
+	}
+
+	static Predicate or(Predicate... predicates) {
+		return new Junction( Junction.Nature.DISJUNCTION, List.of( predicates ), null );
+	}
+
+	/// A parameter bound to the given value of the domain type of the given mapping.
+	JdbcParameter parameter(@Nullable Object value, JdbcMapping jdbcMapping) {
+		final var parameter = new JdbcParameterImpl( jdbcMapping );
+		bind( parameter, jdbcMapping.convertToRelationalValue( value ) );
+		return parameter;
+	}
+
+	/// Binds the given parameter to the given JDBC value, replacing its previous value.
+	void bind(JdbcParameter parameter, @Nullable Object jdbcValue) {
+		bindings.addBinding(
+				parameter,
+				new JdbcParameterBindingImpl( parameter.getExpressionType().getSingleJdbcMapping(), jdbcValue )
+		);
+	}
+
+	/// The given expression, converted to the type of the given column, as it is
+	/// when it is assigned to the column.
+	Expression cast(Expression expression, SelectableMapping mapping) {
+		final var size = mapping.toSize();
+		return new SelfRenderingFunctionSqlAstExpression<>(
+				"cast",
+				(FunctionRenderer) factory.getQueryEngine().getSqmFunctionRegistry().findFunctionDescriptor( "cast" ),
+				List.of(
+						expression,
+						new CastTarget(
+								mapping.getJdbcMapping(),
+								size.getLength(),
+								size.getArrayLength(),
+								size.getPrecision(),
+								size.getScale()
+						)
+				),
+				null,
+				mapping.getJdbcMapping()
+		);
+	}
+
+	/// Restricts the given expression to the given values.
+	Predicate in(Expression expression, List<?> values, JdbcMapping jdbcMapping) {
+		final var predicate = new InListPredicate( expression );
+		for ( Object value : values ) {
+			predicate.addExpression( parameter( value, jdbcMapping ) );
+		}
+		return predicate;
+	}
+
+	/// Let the translator emulate tuple membership on dialects which need it.
+	static Predicate keyIn(List<? extends Expression> key, QuerySpec subquery) {
+		final var expression = key.size() == 1 ? key.get( 0 ) : new SqlTuple( key, null );
+		return new InSubQueryPredicate( expression, subquery, false );
+	}
+
+	/// A query with no selection from the given table.
+	QuerySpec from(NamedTableReference table) {
+		return from( table, false );
+	}
+
+	private QuerySpec from(NamedTableReference table, boolean root) {
+		final var querySpec = new QuerySpec( root );
+		querySpec.getFromClause().addRoot( tableGroup( table ) );
+		return querySpec;
+	}
+
+	/// A table group which accepts the joins of optional tables.
+	StandardTableGroup tableGroup(NamedTableReference table) {
+		return new StandardTableGroup(
+				true,
+				new NavigablePath( table.getIdentificationVariable() ),
+				tableGroupProducer,
+				null,
+				table,
+				false,
+				null,
+				tableName -> false,
+				null,
+				factory
+		);
+	}
+
+	boolean supportsUpdateFrom() {
+		return factory.getJdbcServices().getDialect().getMutationSyntaxSupport()
+				.supports( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE );
+	}
+
+	FromClause updateFrom(NamedTableReference target, TableGroup source) {
+		final var from = new FromClause( 2 );
+		from.addRoot( tableGroup( target ) );
+		from.addRoot( source );
+		return from;
+	}
+
+	/// A correlated assignment for a dialect without support for UPDATE FROM.
+	SelectStatement selectValue(NamedTableReference source, ColumnReference value, Predicate match) {
+		final var select = from( source );
+		select.getSelectClause().addSqlSelection( new SqlSelectionImpl( value ) );
+		select.applyPredicate( match );
+		return new SelectStatement( select );
+	}
+
+	/// Joins the given table to the root table of the given query by an outer join.
+	static void leftJoin(QuerySpec querySpec, NamedTableReference table, Predicate predicate) {
+		( (StandardTableGroup) querySpec.getFromClause().getRoots().get( 0 ) )
+				.addTableReferenceJoin( new TableReferenceJoin( false, table, predicate ) );
+	}
+
+	/// Restricts rows to those for which the given subquery has a row.
+	Predicate exists(QuerySpec subquery, Predicate restriction) {
+		subquery.applyPredicate( restriction );
+		subquery.getSelectClause().addSqlSelection( new SqlSelectionImpl( one() ) );
+		return new ExistsPredicate( subquery, false, booleanType() );
+	}
+
+	private QueryLiteral<Integer> one() {
+		return new QueryLiteral<>( 1, factory.getTypeConfiguration().getBasicTypeForJavaType( Integer.class ) );
+	}
+
+	private BasicType<Boolean> booleanType() {
+		return factory.getTypeConfiguration().getBasicTypeForJavaType( Boolean.class );
+	}
+
+	/// Translates the given statement for the dialect.
+	JdbcOperationQueryMutation translate(MutationStatement statement) {
+		return factory.getJdbcServices().getJdbcEnvironment().getSqlAstTranslatorFactory()
+				.buildTranslator( new SqlAstTranslationRequest.QueryMutation( factory, statement ) )
+				.translate( bindings, QueryOptions.NONE );
+	}
+
+	/// Executes the given statement.
+	///
+	/// @return the number of rows it affected
+	int executeUpdate(MutationStatement statement, SharedSessionContractImplementor session) {
+		return factory.getJdbcServices().getJdbcMutationExecutor().execute(
+				translate( statement ),
+				bindings,
+				sql -> session.getJdbcCoordinator().getStatementPreparer().prepareStatement( sql ),
+				(count, preparedStatement) -> {},
+				new BaseExecutionContext( session )
+		);
+	}
+
+	/// Binds the parameters of the given translated statement to their current values.
+	void bindParameters(
+			JdbcOperationQueryMutation operation,
+			PreparedStatement statement,
+			SharedSessionContractImplementor session) throws SQLException {
+		final var executionContext = new BaseExecutionContext( session );
+		final var binders = operation.getParameterBinders();
+		for ( int i = 0; i < binders.size(); i++ ) {
+			binders.get( i ).bindParameterValue( statement, i + 1, bindings, executionContext );
+		}
+	}
+
+	/// Whether a row of the given table satisfies the given restriction.
+	boolean exists(NamedTableReference table, Predicate restriction, SharedSessionContractImplementor session) {
+		final var querySpec = from( table, true );
+		querySpec.applyPredicate( restriction );
+		querySpec.getSelectClause().addSqlSelection( new SqlSelectionImpl( one() ) );
+		final var select =
+				factory.getJdbcServices().getJdbcEnvironment().getSqlAstTranslatorFactory()
+						.buildTranslator( new SqlAstTranslationRequest.Select( factory, new SelectStatement( querySpec ) ) )
+						.translate( bindings, QueryOptions.NONE );
+		final String sql = select.getSqlString();
+		final var jdbcCoordinator = session.getJdbcCoordinator();
+		final var statement = jdbcCoordinator.getStatementPreparer().prepareStatement( sql );
+		try {
+			final var executionContext = new BaseExecutionContext( session );
+			final var binders = select.getParameterBinders();
+			for ( int i = 0; i < binders.size(); i++ ) {
+				binders.get( i ).bindParameterValue( statement, i + 1, bindings, executionContext );
+			}
+			final var resultSet = jdbcCoordinator.getResultSetReturn().extract( statement, sql );
+			try {
+				return resultSet.next();
+			}
+			finally {
+				jdbcCoordinator.getLogicalConnection().getResourceRegistry().release( resultSet, statement );
+			}
+		}
+		catch (SQLException e) {
+			throw session.getJdbcServices().getSqlExceptionHelper()
+					.convert( e, "Could not read the state of entities modified by a mutation query", sql );
+		}
+		finally {
+			jdbcCoordinator.getLogicalConnection().getResourceRegistry().release( statement );
+			jdbcCoordinator.afterStatementExecution();
+		}
+	}
+}

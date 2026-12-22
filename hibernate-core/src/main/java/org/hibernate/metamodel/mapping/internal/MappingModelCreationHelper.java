@@ -66,6 +66,7 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectableMappings;
 import org.hibernate.metamodel.mapping.SelectablePath;
 import org.hibernate.metamodel.mapping.VirtualModelPart;
+import org.hibernate.metamodel.mapping.transform.internal.SqlColumnTransformer;
 import org.hibernate.metamodel.model.domain.NavigableRole;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.collection.CollectionPersister;
@@ -239,6 +240,12 @@ public class MappingModelCreationHelper {
 			partitioned = value.isPartitionKey();
 		}
 
+		var transformer = value.getSelectables().get( 0 ).getValueTransformer( factory );
+		if ( transformer != null && declaringType instanceof EmbeddableMappingType embeddable
+				&& embeddable.getEmbeddedValueMapping() instanceof EntityIdentifierMapping ) {
+			// A composite identifier has the same stored-key semantics as a basic identifier.
+			transformer = SqlColumnTransformer.forIdentifier( transformer );
+		}
 		return new BasicAttributeMapping(
 				attrName,
 				navigableRole,
@@ -251,7 +258,7 @@ public class MappingModelCreationHelper {
 				attrColumnName,
 				selectablePath,
 				isAttrFormula,
-				value.getSelectables().get( 0 ).getValueTransformer( factory ),
+				transformer,
 				length,
 				arrayLength,
 				precision,

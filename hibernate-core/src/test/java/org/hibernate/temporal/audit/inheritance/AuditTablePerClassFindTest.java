@@ -74,6 +74,19 @@ class AuditTablePerClassFindTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void bulkUpdateSubclass(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.createMutationQuery(
+				"update FindUnionSub set detail = 'revised' where id = 1"
+		).executeUpdate() );
+		try (var log = AuditLogFactory.create( scope.getSessionFactory() )) {
+			final var history = log.getHistory( Sub.class, 1L );
+			assertThat( history ).hasSize( 3 );
+			assertThat( history.get( 2 ).entity().detail ).isEqualTo( "revised" );
+		}
+	}
+
+	@Test
 	void findSubclassAtChangeset(SessionFactoryScope scope) {
 		try (var auditLog = AuditLogFactory.create( scope.getSessionFactory() )) {
 			final var original = auditLog.find( Sub.class, 1L, 1 );

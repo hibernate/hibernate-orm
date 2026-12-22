@@ -99,7 +99,7 @@ public final class AuditCollectionHelper {
 	 * An indexed element collection identifies a slot by owner and index/key,
 	 * independently of the value stored in that slot.
 	 */
-	static boolean isIndexedElementCollection(PluralAttributeMapping attributeMapping) {
+	public static boolean isIndexedElementCollection(PluralAttributeMapping attributeMapping) {
 		final var indexDescriptor = attributeMapping.getIndexDescriptor();
 		if ( indexDescriptor == null
 				|| attributeMapping.getIndexMetadata().getIndexPropertyName() != null

@@ -14,9 +14,11 @@ import org.hibernate.dialect.temptable.internal.TemporaryTableHelper.TemporaryTa
 import org.hibernate.dialect.temptable.spi.TemporaryTableStrategy;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.jdbc.AbstractReturningWork;
+import org.hibernate.internal.util.MutableObject;
 import org.hibernate.jdbc.AbstractWork;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.ModelPart;
+import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.internal.CacheableSqmInterpretation;
 import org.hibernate.query.sqm.mutation.internal.MultiTableSqmMutationConverter;
@@ -26,12 +28,15 @@ import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.SimpleSelect;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.exec.spi.ExecutionContext;
@@ -47,12 +52,45 @@ import java.util.UUID;
 import java.util.function.Function;
 
 import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.createMatchingIdSelection;
+import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.combinePredicates;
 
 /**
  * @author Steve Ebersole
  */
 public final class ExecuteWithTemporaryTableHelper {
 	private ExecuteWithTemporaryTableHelper() {
+	}
+
+	/// Combines the given restriction of a statement which updates or deletes rows
+	/// of a table of the given entity with the null restrictions which the
+	/// state-management strategy of the entity contributes for the table.
+	public static @Nullable Predicate rowRestriction(
+			@Nonnull EntityPersister entityDescriptor,
+			@Nonnull NamedTableReference table,
+			@Nullable Predicate restriction) {
+		final var predicate = new MutableObject<>( restriction );
+		entityDescriptor.getRowLocator().forEachNullRestriction( table.getTableExpression(),
+				column -> predicate.set( combinePredicates( predicate.get(),
+						new NullnessPredicate( new ColumnReference( table, column ) ) ) ) );
+		return predicate.get();
+	}
+
+	/// Combines the given restriction of a statement which selects the rows of the
+	/// given entity to be updated or deleted with the null restrictions which the
+	/// state-management strategy of the entity contributes for the tables of the
+	/// given table group.
+	public static @Nullable Predicate rowRestriction(
+			@Nonnull EntityPersister entityDescriptor,
+			@Nonnull TableGroup tableGroup,
+			@Nullable Predicate restriction) {
+		var predicate = restriction;
+		if ( tableGroup.getPrimaryTableReference() instanceof NamedTableReference table ) {
+			predicate = rowRestriction( entityDescriptor, table, predicate );
+		}
+		for ( var join : tableGroup.getTableReferenceJoins() ) {
+			predicate = rowRestriction( entityDescriptor, join.getJoinedTableReference(), predicate );
+		}
+		return predicate;
 	}
 
 	public static @Nullable JdbcParameter createSessionUidParameter(
@@ -78,6 +116,15 @@ public final class ExecuteWithTemporaryTableHelper {
 			JdbcParameter sessionUidParameter,
 			JdbcParameterBindings jdbcParameterBindings,
 			ExecutionContext executionContext) {
+		final var insert = createIdTableInsert( sqmConverter, suppliedPredicate, idTable, sessionUidParameter );
+		return createTemporaryTableInsert( insert, jdbcParameterBindings, executionContext );
+	}
+
+	static InsertSelectStatement createIdTableInsert(
+			MultiTableSqmMutationConverter sqmConverter,
+			Predicate suppliedPredicate,
+			TemporaryTable idTable,
+			JdbcParameter sessionUidParameter) {
 		final var mutatingTableGroup = sqmConverter.getMutatingTableGroup();
 		final var mutatingEntityDescriptor = (EntityMappingType) mutatingTableGroup.getModelPart();
 
@@ -88,8 +135,7 @@ public final class ExecuteWithTemporaryTableHelper {
 		final var idTableInsert = new InsertSelectStatement( idTableReference,
 				mutatingEntityDescriptor.getEntityPersister() );
 
-		for ( int i = 0; i < idTable.getColumns().size(); i++ ) {
-			final var temporaryTableColumn = idTable.getColumns().get( i );
+		for ( var temporaryTableColumn : idTable.getPrimaryKeyColumns() ) {
 			idTableInsert.addTargetColumnReferences(
 					new ColumnReference(
 							idTableReference,
@@ -116,7 +162,25 @@ public final class ExecuteWithTemporaryTableHelper {
 			);
 		}
 
-		return createTemporaryTableInsert( idTableInsert, jdbcParameterBindings, executionContext );
+		return idTableInsert;
+	}
+
+	public static void addInsertSelection(InsertSelectStatement insert, ColumnReference target, Expression value) {
+		insert.addTargetColumnReference( target );
+		insert.getSourceSelectStatement().getFirstQuerySpec().getSelectClause()
+				.addSqlSelection( new SqlSelectionImpl( value ) );
+	}
+
+	/// The staging insert already applied the write transformation. Copy the
+	/// stored value directly and return the physical target for in-place updates.
+	public static ColumnReference copyStagedColumn(
+			InsertSelectStatement insert,
+			ColumnReference target,
+			ColumnReference staged
+	) {
+		final var physical = target.withoutValueTransformer();
+		addInsertSelection( insert, physical, staged.withoutValueTransformer() );
+		return physical;
 	}
 
 	public static CacheableSqmInterpretation<InsertSelectStatement, JdbcOperationQueryMutation> createTemporaryTableInsert(
@@ -258,7 +322,7 @@ public final class ExecuteWithTemporaryTableHelper {
 		}
 	}
 
-	private static void applyIdTableRestrictions(
+	static void applyIdTableRestrictions(
 			QuerySpec querySpec,
 			TableReference idTableReference,
 			TemporaryTable idTable,

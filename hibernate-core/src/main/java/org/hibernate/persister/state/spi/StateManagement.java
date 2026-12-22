@@ -31,6 +31,8 @@ import org.hibernate.persister.state.internal.TemporalStateManagement;
 ///   contributors.
 /// - [#getLegacyIntegration()] exposes legacy action-queue coordinator
 ///   factories.
+/// - [#getMutationQueryIntegration()] maintains the state of entities and
+///   collections modified by mutation queries.
 ///
 /// This separation keeps graph decomposition from depending on legacy
 /// coordinator concepts, and keeps the explicit legacy coordinator surface
@@ -109,6 +111,18 @@ public interface StateManagement {
 	@Nonnull
 	default StateManagementGraphIntegration getGraphIntegration() {
 		return StateManagementGraphIntegration.STANDARD;
+	}
+
+	/// Provides the mutation query integration for this state-management
+	/// strategy.
+	///
+	/// The default integration keeps no state for the entities and collections
+	/// which a mutation query modifies.
+	///
+	/// @since 8.1
+	@Nonnull
+	default StateManagementMutationQueryIntegration getMutationQueryIntegration() {
+		return StateManagementMutationQueryIntegration.STANDARD;
 	}
 
 	/// Provides the legacy action-queue integration for this state-management

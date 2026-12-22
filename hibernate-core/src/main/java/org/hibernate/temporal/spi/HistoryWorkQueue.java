@@ -68,6 +68,7 @@ public class HistoryWorkQueue {
 	/// The hierarchies in the single table strategy of whose entities mutation
 	/// queries created revisions
 	private final Set<String> revisionsCreatedByQuery = new HashSet<>();
+	private int revisionQueryCount;
 
 	/// Remember that a mutation query created revisions of entities of the
 	/// hierarchy with the given root entity, which keeps its revisions in the
@@ -75,13 +76,15 @@ public class HistoryWorkQueue {
 	@Internal
 	public void revisionsCreatedByQuery(String rootEntityName) {
 		revisionsCreatedByQuery.add( rootEntityName );
+		revisionQueryCount++;
 	}
 
-	/// Whether a mutation query created revisions of entities of the hierarchy
-	/// with the given root entity during the transaction.
+	/// The number of mutation queries which created revisions in this transaction,
+	/// or zero if none affected the given hierarchy. A new query invalidates
+	/// negative results of revision checks, even across sessions sharing the transaction.
 	@Internal
-	public boolean wereRevisionsCreatedByQuery(String rootEntityName) {
-		return revisionsCreatedByQuery.contains( rootEntityName );
+	public int revisionQueryCount(String rootEntityName) {
+		return revisionsCreatedByQuery.contains( rootEntityName ) ? revisionQueryCount : 0;
 	}
 
 	/// The entities of the given hierarchy which mutation queries modified.
@@ -265,6 +268,7 @@ public class HistoryWorkQueue {
 		collectionChanges.clear();
 		bulkChanges.clear();
 		revisionsCreatedByQuery.clear();
+		revisionQueryCount = 0;
 	}
 
 	/// The rows of one collection which were written during the changeset.

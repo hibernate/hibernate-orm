@@ -100,6 +100,31 @@ class TemporalBulkMutationTest extends AbstractTemporalBulkMutationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void checkCompositeIdentifiersTogether(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.persist( new Account( 1, 2, 4 ) );
+			session.persist( new Account( 2, 1, 5 ) );
+		} );
+		final var observer = scope.getCollectingStatementObserver();
+		scope.inTransaction( session -> {
+			session.createMutationQuery( "update TemporalAccount set amount = 8 where id.branchNo = 2" ).executeUpdate();
+			session.find( Account.class, new AccountId( 1, 2 ) ).amount = 6;
+			session.find( Account.class, new AccountId( 2, 1 ) ).amount = 7;
+			observer.clear();
+			session.flush();
+			observer.assertQueries().filteredOn( sql -> sql.startsWith( "select " ) ).hasSize( 1 );
+		} );
+		scope.inSession( session -> assertEquals(
+				List.of( 14, 16, 15, 17 ),
+				session.createNativeQuery(
+						"select stored_amount from TemporalAccount order by branchNo, effective",
+						Integer.class
+				).list()
+		) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
 	void bulkUpdateWithSubqueryReadingNewRevision(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.persist( new Dog( 2, "z" ) );

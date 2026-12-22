@@ -1,7 +1,9 @@
 package org.hibernate.engine.spi;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 
 import org.hibernate.AssertionFailure;
@@ -57,6 +59,13 @@ public class BatchFetchQueue {
 	private @Nullable Map <String,LinkedHashSet<EntityKey>> batchLoadableEntityKeys;
 
 	/**
+	 * Batches of open revisions to check when flushing after a temporal bulk
+	 * mutation. An empty list means we already checked the key this flush.
+	 */
+	private @Nullable Map<EntityKey, List<EntityKey>> temporalRevisionBatches;
+	private int revisionQueryCount;
+
+	/**
 	 * Used to hold information about the collections that are currently eligible for batch-fetching. Ultimately
 	 * used by {@link #getCollectionBatch} to build collection load batches.
 	 */
@@ -78,8 +87,51 @@ public class BatchFetchQueue {
 	 */
 	public void clear() {
 		batchLoadableEntityKeys = null;
+		temporalRevisionBatches = null;
 		batchLoadableCollections = null;
 		subselectsByEntityKey = null;
+	}
+
+	/**
+	 * Group the managed keys of a temporal entity on demand. Only fetch a
+	 * batch if one of its revisions needs to be checked during the flush.
+	 * A miss is only valid until the next bulk mutation, so keep it here
+	 * until the end of the flush, not in the transaction's revision cache.
+	 */
+	public List<EntityKey> getTemporalRevisionBatch(EntityKey key, int batchSize, int queryCount) {
+		if ( !context.isFlushing() ) {
+			return List.of( key );
+		}
+		if ( temporalRevisionBatches == null || revisionQueryCount != queryCount ) {
+			if ( context.getNumberOfManagedEntities() < 2 ) {
+				return List.of( key );
+			}
+			temporalRevisionBatches = mapOfSize( Math.min( context.getNumberOfManagedEntities(), batchSize ) );
+			revisionQueryCount = queryCount;
+		}
+		if ( !temporalRevisionBatches.containsKey( key ) ) {
+			final var persister = key.getPersister();
+			List<EntityKey> batch = new ArrayList<>();
+			for ( var managed : context.reentrantSafeManagedEntities() ) {
+				final var entry = managed.$$_hibernate_getEntityEntry();
+				if ( entry.getPersister() == persister
+						&& ( entry.getStatus() == Status.MANAGED || entry.getStatus() == Status.DELETED )
+						&& !temporalRevisionBatches.containsKey( entry.getEntityKey() )
+						&& !context.wasTemporalRevisionUpdated( entry.getEntityKey() )
+						&& !context.wasInsertedDuringTransaction( persister, entry.getId() ) ) {
+					if ( batch.size() == batchSize ) {
+						batch = new ArrayList<>();
+					}
+					batch.add( entry.getEntityKey() );
+					temporalRevisionBatches.put( entry.getEntityKey(), batch );
+				}
+			}
+		}
+		final var batch = temporalRevisionBatches.getOrDefault( key, List.of( key ) );
+		for ( var member : batch ) {
+			temporalRevisionBatches.put( member, List.of() );
+		}
+		return batch;
 	}
 
 

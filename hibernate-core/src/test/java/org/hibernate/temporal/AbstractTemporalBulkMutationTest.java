@@ -88,8 +88,10 @@ abstract class AbstractTemporalBulkMutationTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
 	void transformedIdentifier(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			session.createMutationQuery( "insert into TemporalBook (id,name) values (1,'first')" ).executeUpdate();
+			session.createMutationQuery( "insert into TemporalBook (id,name) values (1,'first'), (3,'third')" )
+					.executeUpdate();
 			session.find( Book.class, 1 ).name = "edited";
+			session.find( Book.class, 3 ).name = "revised";
 			final var book = new Book();
 			book.id = 2;
 			book.name = "second";
@@ -98,11 +100,11 @@ abstract class AbstractTemporalBulkMutationTest {
 		final var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( Book.class );
 		final var table = persister.getTemporalMapping().getTableName();
 		scope.inSession( session -> {
-			assertEquals( List.of( 11, 12 ), session.createNativeQuery(
+			assertEquals( List.of( 11, 12, 13 ), session.createNativeQuery(
 					"select code from " + table + " order by code",
 					Integer.class
 			).list() );
-			assertEquals( List.of( "edited", "second" ), session.createNativeQuery(
+			assertEquals( List.of( "edited", "second", "revised" ), session.createNativeQuery(
 					"select name from " + table + " order by code",
 					String.class
 			).list() );
@@ -344,6 +346,51 @@ abstract class AbstractTemporalBulkMutationTest {
 		} );
 		assertEquals( "z", currentName( scope, 1 ) );
 		assertEquals( "a", nameBefore( scope, 1 ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void bulkUpdateThenManagedUpdatesAndDeletes(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.persist( new Thing( 3, "c", "n" ) );
+			session.persist( new Thing( 4, "d", "n" ) );
+		} );
+		final var observer = scope.getCollectingStatementObserver();
+		scope.inTransaction( session -> {
+			session.createMutationQuery( "update Thing set name = 'bulk' where id in (1, 3)" ).executeUpdate();
+			final var things = session.createQuery( "from Thing order by id", Thing.class ).list();
+			things.get( 0 ).name = "first";
+			things.get( 1 ).name = "second";
+			session.remove( things.get( 2 ) );
+			session.remove( things.get( 3 ) );
+
+			// Check open revisions together, including rows the bulk update did not touch.
+			observer.clear();
+			session.flush();
+			observer.assertQueries().filteredOn( sql -> sql.startsWith( "select " ) ).hasSizeLessThanOrEqualTo( 1 );
+		} );
+		assertEquals( List.of( "first", "second" ), openRevisionNames( scope ) );
+		assertEquals( "a", nameBefore( scope, 1 ) );
+		assertEquals( "b", nameBefore( scope, 2 ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void bulkUpdateAfterCheckingAnotherRevision(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.createMutationQuery( "update Thing set name = 'x' where id = 1" ).executeUpdate();
+			final var first = session.find( Thing.class, 1 );
+			final var second = session.find( Thing.class, 2 );
+			first.name = "first";
+			session.flush();
+
+			// The second entity had no revision in the current changeset at the first flush.
+			session.createMutationQuery( "update Thing set name = 'y' where id = 2" ).executeUpdate();
+			second.name = "second";
+		} );
+		assertEquals( List.of( "first", "second" ), openRevisionNames( scope ) );
+		assertEquals( "a", nameBefore( scope, 1 ) );
+		assertEquals( "b", nameBefore( scope, 2 ) );
 	}
 
 	@Test

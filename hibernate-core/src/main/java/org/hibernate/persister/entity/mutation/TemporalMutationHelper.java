@@ -28,15 +28,8 @@ public class TemporalMutationHelper {
 		if ( persistenceContext.wasTemporalRevisionUpdated( key ) ) {
 			return true;
 		}
-		if ( persister.getMutationQuerySupport() instanceof EntityBulkTemporalSupport support
-				&& support.isRevisionCreatedByQuery( persister, id, session ) ) {
-			// A later bulk update can turn a miss into a hit, so only remember hits.
-			if ( session.getTransactionCoordinator().isTransactionActive() ) {
-				persistenceContext.registerUpdatedTemporalRevision( key );
-			}
-			return true;
-		}
-		return false;
+		return persister.getMutationQuerySupport() instanceof EntityBulkTemporalSupport support
+				&& support.isRevisionCreatedByQuery( key, session );
 	}
 
 	/// A revision created and removed in one changeset has no period of validity.

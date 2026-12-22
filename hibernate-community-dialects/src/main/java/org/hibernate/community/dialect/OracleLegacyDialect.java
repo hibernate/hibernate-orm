@@ -1682,7 +1682,7 @@ public class OracleLegacyDialect extends Dialect implements CurrentTemporalSuppo
 
 	@Override
 	public ValuesListSupport getValuesListSupport() {
-		return ValuesListSupport.NONE;
+		return ValuesListSupport.SINGLE_ROW_INSERT;
 	}
 
 	@Override

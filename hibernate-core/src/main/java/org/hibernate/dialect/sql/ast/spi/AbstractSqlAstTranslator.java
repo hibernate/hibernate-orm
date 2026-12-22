@@ -2539,9 +2539,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void visitValuesList(List<Values> valuesList) {
-		// Even dialects without multi-row VALUES support accept a single row.
-		// Rewriting it as INSERT ... SELECT can prevent the driver from returning generated keys.
-		if ( valuesList.size() == 1 || dialect.getValuesListSupport().supports( ValuesListSupport.Context.INSERT ) ) {
+		if ( dialect.getValuesListSupport().supportsInsert( valuesList.size() ) ) {
 			// The elements of the values clause of an insert statement are direct column values
 			renderValuesListStandard( valuesList, true );
 		}

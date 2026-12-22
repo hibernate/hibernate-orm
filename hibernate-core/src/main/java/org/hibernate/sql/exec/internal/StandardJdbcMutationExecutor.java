@@ -4,24 +4,29 @@ import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 import jakarta.annotation.Nullable;
 import jakarta.persistence.Timeout;
+import org.hibernate.HibernateException;
 import org.hibernate.Timeouts;
 import org.hibernate.engine.jdbc.batch.internal.BasicBatchKey;
 import org.hibernate.engine.jdbc.batch.spi.SingleStatementBatch;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.jdbc.Expectation;
+import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcMutationExecutor;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryInsert;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 
+import static java.sql.Statement.RETURN_GENERATED_KEYS;
 import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
 
 /**
@@ -40,6 +45,80 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 			Function<String, PreparedStatement> statementCreator,
 			BiConsumer<Integer, PreparedStatement> expectationCheck,
 			ExecutionContext executionContext) {
+		final int countParameter = jdbcMutation instanceof JdbcOperationQueryInsert insert
+				&& insert.returnsRowCountViaParameter() ? jdbcMutation.getParameterBinders().size() + 1 : 0;
+		return execute(
+				jdbcMutation,
+				jdbcParameterBindings,
+				countParameter == 0 ? statementCreator
+						: executionContext.getSession().getJdbcCoordinator().getStatementPreparer()::prepareCallableStatement,
+				executionContext,
+				statement -> {
+					final int rows;
+					if ( countParameter != 0 ) {
+						final var call = (CallableStatement) statement;
+						call.registerOutParameter( countParameter, Types.INTEGER );
+						call.execute();
+						rows = call.getInt( countParameter );
+					}
+					else {
+						rows = statement.executeUpdate();
+					}
+					expectationCheck.accept( rows, statement );
+					return rows;
+				}
+		);
+	}
+
+	@Override
+	public List<Object> executeReturning(
+			JdbcOperationQueryMutation mutation,
+			JdbcParameterBindings bindings,
+			JdbcMapping mapping,
+			boolean generatedKeys,
+			ExecutionContext context
+	) {
+		final var session = context.getSession();
+		final var preparer = session.getJdbcCoordinator().getStatementPreparer();
+		final List<Object> results = new ArrayList<>();
+		final int count = execute(
+				mutation,
+				bindings,
+				generatedKeys ? sql -> preparer.prepareStatement( sql, RETURN_GENERATED_KEYS ) : preparer::prepareStatement,
+				context,
+				statement -> {
+					final int inserted = generatedKeys ? statement.executeUpdate() : 0;
+					if ( generatedKeys && inserted == 0 ) {
+						// Some drivers return a closed generated-keys cursor in this case.
+						return 0;
+					}
+					final var extractor = mapping.getJdbcValueExtractor();
+					try ( var rows = generatedKeys ? statement.getGeneratedKeys() : statement.executeQuery() ) {
+						while ( rows.next() ) {
+							results.add( mapping.convertToDomainValue( extractor.extract( rows, 1, session ) ) );
+						}
+					}
+					return generatedKeys ? inserted : results.size();
+				}
+		);
+		if ( count != results.size() ) {
+			throw new HibernateException( "Expected " + count + " generated keys, but received " + results.size() );
+		}
+		return results;
+	}
+
+	@FunctionalInterface
+	private interface StatementExecution {
+		int execute(PreparedStatement statement) throws SQLException;
+	}
+
+	private int execute(
+			JdbcOperationQueryMutation jdbcMutation,
+			JdbcParameterBindings jdbcParameterBindings,
+			Function<String, PreparedStatement> statementCreator,
+			ExecutionContext executionContext,
+			StatementExecution execution
+	) {
 		final var session = executionContext.getSession();
 		session.autoFlushIfRequired( jdbcMutation.getAffectedTableNames() );
 
@@ -49,11 +128,7 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 		final var jdbcServices = session.getJdbcServices();
 		final String finalSql = applyOptions( jdbcMutation, executionContext, jdbcServices );
 		try {
-			final int countParameter = jdbcMutation instanceof JdbcOperationQueryInsert insert
-					&& insert.returnsRowCountViaParameter() ? jdbcMutation.getParameterBinders().size() + 1 : 0;
-			final var preparedStatement = countParameter == 0
-					? statementCreator.apply( finalSql )
-					: session.getJdbcCoordinator().getStatementPreparer().prepareCallableStatement( finalSql );
+			final var preparedStatement = statementCreator.apply( finalSql );
 			try {
 				applyTimeout( preparedStatement, executionContext );
 				bindParameters( preparedStatement, jdbcMutation, jdbcParameterBindings, executionContext );
@@ -62,18 +137,7 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 				final var eventMonitor = session.getEventMonitor();
 				final var executionEvent = eventMonitor.beginJdbcPreparedStatementExecutionEvent();
 				try {
-					final int rows;
-					if ( countParameter != 0 ) {
-						final var call = (CallableStatement) preparedStatement;
-						call.registerOutParameter( countParameter, Types.INTEGER );
-						call.execute();
-						rows = call.getInt( countParameter );
-					}
-					else {
-						rows = preparedStatement.executeUpdate();
-					}
-					expectationCheck.accept( rows, preparedStatement );
-					return rows;
+					return execution.execute( preparedStatement );
 				}
 				finally {
 					eventMonitor.completeJdbcPreparedStatementExecutionEvent( executionEvent, finalSql );

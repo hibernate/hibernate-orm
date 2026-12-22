@@ -26,6 +26,12 @@ public interface IdentityColumnSupport {
 	/// Whether identity-column key generation is supported.
 	boolean supportsIdentityColumns();
 
+	/// Whether JDBC RETURN_GENERATED_KEYS returns the actual identity of
+	/// every inserted row for both INSERT VALUES and INSERT SELECT.
+	default boolean supportsBulkInsertGeneratedKeys() {
+		return false;
+	}
+
 	/// Whether identity-selection SQL may be combined with or appended to the
 	/// insert SQL.
 	boolean supportsInsertSelectIdentity();

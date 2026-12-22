@@ -46,6 +46,7 @@ import org.hibernate.query.spi.QueryParameterImplementor;
 import org.hibernate.query.spi.SelectionQueryImplementor;
 import org.hibernate.query.sqm.internal.AggregatedNonSelectQueryPlanImpl;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
+import org.hibernate.query.sqm.internal.GeneratedIdentifierInsertQueryPlan;
 import org.hibernate.query.sqm.internal.MultiTableDeleteQueryPlan;
 import org.hibernate.query.sqm.internal.MultiTableInsertQueryPlan;
 import org.hibernate.query.sqm.internal.MultiTableUpdateQueryPlan;
@@ -402,15 +403,25 @@ public class MutationQueryImpl<T>
 					getQueryString()
 			);
 		}
-		final boolean logIds = support instanceof MutationLog;
 		final boolean multiTable = useMultiTableInsert( persister, sqmInsert );
-		if ( logIds && !multiTable ) {
+		if ( support instanceof MutationLog log && !multiTable ) {
 			final var direct = ReturningMutationQueryPlan.tryBuild( persister, sqmInsert, domainParameterXref );
 			if ( direct != null ) {
 				return direct;
 			}
+			if ( persister.getGenerator().generatedOnExecution() && !hasIdentifierAssigned( sqmInsert, persister ) ) {
+				final var generated = GeneratedIdentifierInsertQueryPlan.tryBuild(
+						persister,
+						sqmInsert,
+						domainParameterXref,
+						log
+				);
+				if ( generated != null ) {
+					return generated;
+				}
+			}
 		}
-		if ( logIds || multiTable ) {
+		if ( support instanceof MutationLog || multiTable ) {
 			return new MultiTableInsertQueryPlan(
 					sqmInsert,
 					domainParameterXref,

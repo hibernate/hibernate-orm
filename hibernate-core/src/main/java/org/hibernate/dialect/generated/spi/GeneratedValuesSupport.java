@@ -30,6 +30,9 @@ public final class GeneratedValuesSupport {
 	public enum Capability {
 		/// Native SQL can return arbitrary generated values from an insert.
 		INSERT_RETURNING,
+		/// An INSERT VALUES or INSERT SELECT may return a JDBC result set
+		/// with one row per inserted row. No ordering is implied.
+		BULK_INSERT_RETURNING,
 		/// Native SQL can return arbitrary generated values from an update.
 		UPDATE_RETURNING,
 		/// Native insert returning can include the database row identifier.
@@ -128,6 +131,10 @@ public final class GeneratedValuesSupport {
 	private static void validate(
 			Set<Capability> capabilities,
 			boolean unquoteGeneratedKeyColumnNames) {
+		if ( capabilities.contains( Capability.BULK_INSERT_RETURNING )
+				&& !capabilities.contains( Capability.INSERT_RETURNING ) ) {
+			throw new IllegalArgumentException( "BULK_INSERT_RETURNING requires INSERT_RETURNING" );
+		}
 		if ( capabilities.contains( Capability.INSERT_RETURNING_ROW_ID )
 				&& !capabilities.contains( Capability.INSERT_RETURNING ) ) {
 			throw new IllegalArgumentException( "INSERT_RETURNING_ROW_ID requires INSERT_RETURNING" );

@@ -6,6 +6,7 @@ import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -14,6 +15,7 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.hibernate.testing.orm.junit.VersionMatchMode;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.Entity;
@@ -23,6 +25,7 @@ import jakarta.persistence.Id;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 
 import static org.hibernate.testing.orm.junit.DialectContext.awaitTimestampTick;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -43,6 +46,33 @@ class TemporalEntityHistoryIdentityIdTest {
 		@GeneratedValue(strategy = GenerationType.IDENTITY)
 		Long id;
 		String text;
+	}
+
+	@AfterEach
+	void cleanup(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void bulkInsertWithIdentity(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.setJdbcBatchSize( 0 );
+			assertEquals( 2, session.createMutationQuery(
+					"insert into IdentityTemporalEntity (text) values ('first'), ('second')"
+			).executeUpdate() );
+			assertEquals( 2, session.createMutationQuery(
+					"insert into IdentityTemporalEntity (text) select text from IdentityTemporalEntity"
+			).executeUpdate() );
+		} );
+		scope.inSession( session -> {
+			final var rows = session.createNativeQuery(
+					"select h.text from IdentityTemporalEntity_history h join IdentityTemporalEntity t on h.id=t.id"
+							+ " where h.text=t.text order by h.text",
+					String.class
+			).list();
+			assertEquals( List.of( "first", "first", "second", "second" ), rows );
+		} );
 	}
 
 	@Test

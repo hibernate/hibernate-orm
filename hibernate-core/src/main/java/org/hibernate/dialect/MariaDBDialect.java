@@ -402,6 +402,7 @@ public class MariaDBDialect extends MySQLDialect {
 		return GeneratedValuesSupport.builder( super.getGeneratedValuesSupport() )
 				.enable(
 						GeneratedValuesSupport.Capability.INSERT_RETURNING,
+						GeneratedValuesSupport.Capability.BULK_INSERT_RETURNING,
 						GeneratedValuesSupport.Capability.INSERT_RETURNING_ROW_ID
 				)
 				.build();

@@ -20,12 +20,14 @@ import org.hibernate.dialect.identity.spi.IdentityColumnSupportBase;
 import org.hibernate.dialect.identity.spi.IdentityValueRetrieval;
 import org.hibernate.engine.jdbc.dialect.spi.DialectResolutionInfo;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.hibernate.dialect.generated.spi.GeneratedValuesSupport.Capability.ARBITRARY_GENERATED_KEYS;
+import static org.hibernate.dialect.generated.spi.GeneratedValuesSupport.Capability.BULK_INSERT_RETURNING;
 import static org.hibernate.dialect.generated.spi.GeneratedValuesSupport.Capability.INSERT_RETURNING;
 import static org.hibernate.dialect.generated.spi.GeneratedValuesSupport.Capability.INSERT_RETURNING_ROW_ID;
 import static org.hibernate.dialect.generated.spi.GeneratedValuesSupport.Capability.UPDATE_RETURNING;
@@ -74,12 +76,14 @@ public class IdentityAndGeneratedValuesSupportTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
 	void identityInsertKeywordPresenceAndHsqlVersionValuesAreExact() {
 		final var h2 = new H2Dialect().getIdentityColumnSupport();
 		assertThat( h2.hasIdentityInsertKeyword() ).isTrue();
 		assertThat( h2.getIdentityInsertString() ).isEqualTo( "default" );
 
 		final var hsql = new HSQLDialect().getIdentityColumnSupport();
+		assertThat( hsql.supportsBulkInsertGeneratedKeys() ).isTrue();
 		assertThat( hsql.hasIdentityInsertKeyword() ).isTrue();
 		assertThat( hsql.getIdentityInsertString() ).isEqualTo( "default" );
 	}
@@ -119,12 +123,16 @@ public class IdentityAndGeneratedValuesSupportTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
 	void generatedValuesProfileRejectsNullAndInconsistentInput() {
 		assertThatIllegalArgumentException().isThrownBy( () -> GeneratedValuesSupport.builder( null ) );
 		assertThatIllegalArgumentException().isThrownBy( () -> GeneratedValuesSupport.builder().enable( (GeneratedValuesSupport.Capability[]) null ) );
 		assertThatIllegalArgumentException().isThrownBy( () -> GeneratedValuesSupport.builder().enable( (GeneratedValuesSupport.Capability) null ) );
 		assertThatIllegalArgumentException().isThrownBy( () -> GeneratedValuesSupport.builder().disable( (GeneratedValuesSupport.Capability[]) null ) );
 		assertThatIllegalArgumentException().isThrownBy( () -> GeneratedValuesSupport.STANDARD.supports( null ) );
+		assertThatIllegalArgumentException().isThrownBy(
+				() -> GeneratedValuesSupport.builder().enable( BULK_INSERT_RETURNING ).build()
+		);
 		assertThatIllegalArgumentException().isThrownBy(
 				() -> GeneratedValuesSupport.builder().enable( INSERT_RETURNING_ROW_ID ).build()
 		);
@@ -134,6 +142,7 @@ public class IdentityAndGeneratedValuesSupportTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
 	void maintainedDialectProfilesPreserveEveryEffectiveCombination() {
 		assertProfile( new Dialect( DatabaseVersion.make( 1 ) ) {
 		}.getGeneratedValuesSupport() );
@@ -160,6 +169,7 @@ public class IdentityAndGeneratedValuesSupportTests {
 		assertProfile(
 				new MariaDBDialect().getGeneratedValuesSupport(),
 				INSERT_RETURNING,
+				BULK_INSERT_RETURNING,
 				INSERT_RETURNING_ROW_ID
 		);
 		assertProfile( new OracleDialect().getGeneratedValuesSupport(), ARBITRARY_GENERATED_KEYS );

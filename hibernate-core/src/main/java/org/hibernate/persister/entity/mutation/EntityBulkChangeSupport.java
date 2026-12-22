@@ -6,6 +6,8 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -38,6 +40,11 @@ import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.insert.Values;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
+import org.hibernate.sql.exec.internal.JdbcParameterBindingsImpl;
+import org.hibernate.sql.exec.internal.JdbcParameterImpl;
+import org.hibernate.sql.exec.spi.ExecutionContext;
+import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.SessionJdbcParameter;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
@@ -48,7 +55,6 @@ import static org.hibernate.persister.entity.mutation.BulkStatement.equal;
 import static org.hibernate.persister.entity.mutation.BulkStatement.keyIn;
 import static org.hibernate.persister.entity.mutation.BulkStatement.notEqual;
 import static org.hibernate.persister.entity.mutation.BulkStatement.table;
-import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.addInsertSelection;
 
 /// Logs the entities of a hierarchy which mutation queries, and then the
 /// session, modified during a transaction, so that the rows a state-management
@@ -108,6 +114,9 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 	private final @Nullable GlobalTemporaryTableStrategy globalLog;
 	private final @Nullable PersistentTableStrategy persistentLog;
 	private final List<TemporaryTableColumn> keyColumns;
+	private volatile @Nullable GeneratedKeyInsert generatedKeyInsert;
+
+	private record GeneratedKeyInsert(JdbcParameter id, JdbcOperationQueryMutation operation) {}
 
 	protected EntityBulkChangeSupport(
 			@Nonnull EntityPersister rootPersister,
@@ -214,16 +223,26 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 		if ( keys.getSelectClause().getSqlSelections().size() != keyColumns.size() ) {
 			throw new IllegalArgumentException( "Wrong number of identifier columns" );
 		}
+		final var insert = logInsert(
+				change,
+				value -> keys.getSelectClause().addSqlSelection( new SqlSelectionImpl( value ) )
+		);
+		insert.setSourceSelectStatement( keys );
+		return insert;
+	}
+
+	private InsertSelectStatement logInsert(Change change, Consumer<Expression> addValue) {
 		final var target = logTable( InsertSelectStatement.DEFAULT_ALIAS );
 		final var insert = new InsertSelectStatement( target, List.of() );
 		for ( var key : keyColumns ) {
 			insert.addTargetColumnReference( column( target, key.getColumnName(), key.getJdbcMapping() ) );
 		}
-		insert.setSourceSelectStatement( keys );
-		addInsertSelection( insert, logColumn( target, changeColumn ), changeLiteral( change ) );
+		insert.addTargetColumnReference( logColumn( target, changeColumn ) );
+		addValue.accept( changeLiteral( change ) );
 		final var transaction = log.getTransactionUidColumn();
 		if ( transaction != null ) {
-			addInsertSelection( insert, logColumn( target, transaction ), new SessionJdbcParameter( transaction ) {
+			insert.addTargetColumnReference( logColumn( target, transaction ) );
+			addValue.accept( new SessionJdbcParameter( transaction ) {
 				@Override
 				protected Object getSessionValue(SharedSessionContractImplementor session) {
 					return changes( session ).transactionUid();
@@ -236,8 +255,45 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 				return castNonNull( changes( session ).statementUid );
 			}
 		};
-		addInsertSelection( insert, uidColumn( target ), uid );
+		insert.addTargetColumnReference( uidColumn( target ) );
+		addValue.accept( uid );
 		return insert;
+	}
+
+	@Override
+	public void appendGeneratedIdentifiers(
+			int count,
+			@Nonnull Supplier<?> nextIdentifier,
+			@Nonnull ExecutionContext context
+	) {
+		final var mapping = keyColumns.get( 0 ).getJdbcMapping();
+		final var insert = generatedKeyInsert( mapping );
+		factory.getJdbcServices().getJdbcMutationExecutor().executeBatch(
+				insert.operation(),
+				log.getTableExpression(),
+				count,
+				() -> {
+					final var bindings = new JdbcParameterBindingsImpl( 1 );
+					final var value = mapping.convertToRelationalValue( nextIdentifier.get() );
+					bindings.addBinding( insert.id(), new JdbcParameterBindingImpl( mapping, value ) );
+					return bindings;
+				},
+				context
+		);
+	}
+
+	private GeneratedKeyInsert generatedKeyInsert(JdbcMapping mapping) {
+		var plan = generatedKeyInsert;
+		if ( plan == null ) {
+			final var id = new JdbcParameterImpl( mapping );
+			final List<Expression> values = new ArrayList<>();
+			values.add( id );
+			final var insert = logInsert( Change.CREATE, values::add );
+			insert.setValuesList( List.of( new Values( values ) ) );
+			plan = new GeneratedKeyInsert( id, newStatement().translate( insert ) );
+			generatedKeyInsert = plan;
+		}
+		return plan;
 	}
 
 	@Override

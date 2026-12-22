@@ -61,9 +61,9 @@ import static org.hibernate.boot.model.internal.BinderHelper.findPropertyByName;
 import static org.hibernate.cfg.ValidationSettings.CHECK_NULLABILITY;
 import static org.hibernate.cfg.ValidationSettings.JAKARTA_VALIDATION_FACTORY;
 import static org.hibernate.cfg.ValidationSettings.JPA_VALIDATION_FACTORY;
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.boot.beanvalidation.BeanValidationLogging.BEAN_VALIDATION_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * Sets up Bean Validation {@linkplain BeanValidationEventListener event listener} and DDL-based constraints.

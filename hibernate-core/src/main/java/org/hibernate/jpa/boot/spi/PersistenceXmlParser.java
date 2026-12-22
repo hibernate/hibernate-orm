@@ -37,11 +37,11 @@ import static org.hibernate.cfg.PersistenceSettings.JAKARTA_PERSISTENCE_PROVIDER
 import static org.hibernate.cfg.PersistenceSettings.JAKARTA_TRANSACTION_TYPE;
 import static org.hibernate.cfg.PersistenceSettings.JPA_PERSISTENCE_PROVIDER;
 import static org.hibernate.cfg.PersistenceSettings.JPA_TRANSACTION_TYPE;
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.jpa.internal.util.ConfigurationHelper.overrideProperties;
 import static org.hibernate.jpa.internal.PersistenceUnitLogging.PERSISTENCE_UNIT_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * Used by Hibernate to parse {@code persistence.xml} files in SE environments.

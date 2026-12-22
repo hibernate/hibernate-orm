@@ -1,12 +1,9 @@
 package org.hibernate.spatial.testing;
 
-import java.lang.invoke.MethodHandles;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.util.Locale;
 
-import org.hibernate.spatial.HSMessageLogger;
 
 import org.jboss.logging.Logger;
 
@@ -37,12 +34,7 @@ public abstract class AbstractExpectationsFactory {
 	public final static int STRING = 4;
 	public final static int BOOLEAN = 5;
 	public final static int OBJECT = -1;
-	private static final HSMessageLogger LOG = Logger.getMessageLogger(
-			MethodHandles.lookup(),
-			HSMessageLogger.class,
-			AbstractExpectationsFactory.class.getName(),
-			Locale.ROOT
-	);
+	private static final Logger LOG = Logger.getLogger( AbstractExpectationsFactory.class.getName() );
 	private final static int TEST_SRID = 4326;
 	private static final int MAX_BYTE_LEN = 1024;
 

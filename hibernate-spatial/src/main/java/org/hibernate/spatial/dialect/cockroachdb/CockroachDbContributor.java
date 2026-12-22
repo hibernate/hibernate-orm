@@ -6,13 +6,14 @@ import org.hibernate.dialect.type.spi.PostgreSQLJdbcTypes;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.spatial.FunctionKey;
-import org.hibernate.spatial.HSMessageLogger;
 import org.hibernate.spatial.contributor.ContributorImplementor;
 import org.hibernate.spatial.dialect.postgis.PGCastingGeographyJdbcType;
 import org.hibernate.spatial.dialect.postgis.PGCastingGeometryJdbcType;
 import org.hibernate.spatial.dialect.postgis.PGGeographyJdbcType;
 import org.hibernate.spatial.dialect.postgis.PGGeometryJdbcType;
 import org.hibernate.spatial.dialect.postgis.PostgisSqmFunctionDescriptors;
+
+import static org.hibernate.spatial.SpatialLogging.SPATIAL_LOGGER;
 
 public class CockroachDbContributor implements ContributorImplementor {
 
@@ -24,7 +25,7 @@ public class CockroachDbContributor implements ContributorImplementor {
 
 	@Override
 	public void contributeJdbcTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
-		HSMessageLogger.SPATIAL_MSG_LOGGER.typeContributions( this.getClass().getCanonicalName() );
+		SPATIAL_LOGGER.contributingSpatialTypes( this.getClass().getCanonicalName() );
 		if ( PostgreSQLJdbcTypes.isDriverUsable( serviceRegistry ) ) {
 			typeContributions.contributeJdbcType( PGGeometryJdbcType.INSTANCE_WKB_2 );
 			typeContributions.contributeJdbcType( PGGeographyJdbcType.INSTANCE_WKB_2 );
@@ -37,7 +38,7 @@ public class CockroachDbContributor implements ContributorImplementor {
 
 	@Override
 	public void contributeFunctions(FunctionContributions functionContributions) {
-		HSMessageLogger.SPATIAL_MSG_LOGGER.functionContributions( this.getClass().getCanonicalName() );
+		SPATIAL_LOGGER.contributingSpatialFunctions( this.getClass().getCanonicalName() );
 		final PostgisSqmFunctionDescriptors postgisFunctions = new PostgisSqmFunctionDescriptors( functionContributions );
 		final SqmFunctionRegistry functionRegistry = functionContributions.getFunctionRegistry();
 

@@ -14,13 +14,13 @@ import org.hibernate.graph.spi.GraphParserEntityClassResolver;
 import org.hibernate.graph.spi.GraphParserEntityNameResolver;
 import org.hibernate.graph.internal.parse.GraphParsing;
 import org.hibernate.graph.spi.RootGraphImplementor;
-import org.hibernate.internal.log.DeprecationLogger;
 import org.hibernate.metamodel.model.domain.EntityDomainType;
 import org.hibernate.service.ServiceRegistry;
 
 import static org.hibernate.graph.internal.parse.GraphParsing.parseLegacyGraphText;
 import static org.hibernate.graph.internal.parse.GraphParsing.parseText;
 import static org.hibernate.internal.util.StringHelper.nullIfEmpty;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -107,7 +107,7 @@ class NamedGraphCreatorParsed implements NamedGraphCreator {
 						"Expecting graph text to not include an entity name : " + annotation.graph() );
 			}
 
-			DeprecationLogger.DEPRECATION_LOGGER.deprecatedNamedEntityGraphTextThatContainTypeIndicator();
+			DEPRECATION_LOGGER.deprecatedNamedEntityGraphTypePrefix();
 
 			entityDomainType = (EntityDomainType<T>) resolve( typeIndicator.TYPE_NAME().toString(), entityDomainNameResolver );
 		}

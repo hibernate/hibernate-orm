@@ -215,7 +215,6 @@ import jakarta.persistence.metamodel.Bindable;
 import static jakarta.persistence.metamodel.Type.PersistenceType.BASIC;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.collections.CollectionHelper.determineProperSizing;
 import static org.hibernate.query.internal.QueryHelper.highestPrecedenceType;
 import static org.hibernate.query.sqm.internal.SqmUtil.failIfSafeModeEnabled;
@@ -226,6 +225,7 @@ import static org.hibernate.query.sqm.tree.spi.select.SqmDynamicInstantiation.ma
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.noParamCopyContext;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.simpleContext;
 import static org.hibernate.type.descriptor.converter.internal.ConverterHelper.createConvertedParameterType;
+import static org.hibernate.query.internal.QueryLogging.QUERY_LOGGER;
 
 /**
  * Acts as a JPA {@link jakarta.persistence.criteria.CriteriaBuilder} by
@@ -3758,14 +3758,14 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 	 */
 	@Serial
 	private Object readResolve() throws InvalidObjectException {
-		CORE_LOGGER.trace( "Resolving serialized SqmCriteriaNodeBuilder" );
+		QUERY_LOGGER.trace( "Resolving serialized SqmCriteriaNodeBuilder" );
 		return locateSessionFactoryOnDeserialization( uuid, name ).getCriteriaBuilder();
 	}
 
 	private static SessionFactory locateSessionFactoryOnDeserialization(String uuid, String name) throws InvalidObjectException{
 		final SessionFactory uuidResult = SessionFactoryRegistry.INSTANCE.getSessionFactory( uuid );
 		if ( uuidResult != null ) {
-			CORE_LOGGER.tracef( "Resolved SessionFactory by UUID [%s]", uuid );
+			QUERY_LOGGER.tracef( "Resolved SessionFactory by UUID [%s]", uuid );
 			return uuidResult;
 		}
 
@@ -3774,7 +3774,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 		if ( name != null ) {
 			final SessionFactory namedResult = SessionFactoryRegistry.INSTANCE.getNamedSessionFactory( name );
 			if ( namedResult != null ) {
-				CORE_LOGGER.tracef( "Resolved SessionFactory by name [%s]", name );
+				QUERY_LOGGER.tracef( "Resolved SessionFactory by name [%s]", name );
 				return namedResult;
 			}
 		}

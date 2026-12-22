@@ -19,8 +19,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Objects;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.engine.jdbc.internal.JdbcStatementLogging.JDBC_STATEMENT_LOGGER;
+import static org.hibernate.sql.results.internal.ResultsLogger.RESULTS_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -151,7 +151,7 @@ public class DeferredResultSetAccess extends AbstractResultSetAccess {
 
 		final var session = executionContext.getSession();
 		try {
-			CORE_LOGGER.tracef( "Executing query to retrieve ResultSet: %s", finalSql );
+			RESULTS_LOGGER.tracef( "Executing query to retrieve ResultSet: %s", finalSql );
 			// prepare the query
 			preparedStatement = statementCreator.createStatement( executionContext, finalSql );
 

@@ -51,7 +51,7 @@ import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
 
 import static java.util.stream.Collectors.joining;
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaLogging.SCHEMA_LOGGER;
 
 /// Re-encrypt physical columns directly, including copies in audit and history
 /// tables. Recompute blind indexes without firing entity events or creating revisions.

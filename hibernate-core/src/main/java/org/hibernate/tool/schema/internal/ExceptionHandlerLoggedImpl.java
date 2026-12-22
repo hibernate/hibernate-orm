@@ -3,7 +3,8 @@ package org.hibernate.tool.schema.internal;
 import org.hibernate.tool.schema.spi.CommandAcceptanceException;
 import org.hibernate.tool.schema.spi.ExceptionHandler;
 
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaLogging.SCHEMA_LOGGER;
+
 
 /**
  * @author Steve Ebersole
@@ -16,6 +17,6 @@ public class ExceptionHandlerLoggedImpl implements ExceptionHandler {
 
 	@Override
 	public void handleException(CommandAcceptanceException exception) {
-		SCHEMA_LOGGER.generationTargetEncounteredException( exception.getMessage(), exception );
+		SCHEMA_LOGGER.unableToAcceptSchemaCommand( exception.getMessage(), exception );
 	}
 }

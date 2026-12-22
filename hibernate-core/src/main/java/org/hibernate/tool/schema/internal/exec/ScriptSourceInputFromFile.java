@@ -9,7 +9,8 @@ import java.net.URL;
 
 import org.hibernate.tool.schema.spi.SchemaManagementException;
 
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaScriptLogging.SCHEMA_SCRIPT_LOGGER;
+
 
 /**
  * ScriptSourceInput implementation for File references.
@@ -43,7 +44,7 @@ public class ScriptSourceInputFromFile extends AbstractScriptSourceInput {
 
 	private static Reader toReader(File file, String charsetName) {
 		if ( ! file.exists() ) {
-			SCHEMA_LOGGER.schemaGenerationScriptFileNotFound( file );
+			SCHEMA_SCRIPT_LOGGER.scriptSourceFileNotFound( file );
 			return new Reader() {
 				@Override
 				public int read(char[] cbuf, int off, int len) {
@@ -87,7 +88,7 @@ public class ScriptSourceInputFromFile extends AbstractScriptSourceInput {
 			reader.close();
 		}
 		catch (IOException e) {
-			SCHEMA_LOGGER.unableToCloseSchemaScriptReader( e );
+			SCHEMA_SCRIPT_LOGGER.unableToCloseScriptReader( e );
 		}
 	}
 

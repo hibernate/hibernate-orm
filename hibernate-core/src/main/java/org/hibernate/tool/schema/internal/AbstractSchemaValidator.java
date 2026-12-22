@@ -33,7 +33,7 @@ import static org.hibernate.cfg.SchemaToolingSettings.INDEX_VALIDATION;
 import static org.hibernate.cfg.SchemaToolingSettings.UNIQUE_KEY_VALIDATION;
 import static org.hibernate.tool.schema.internal.ColumnDefinitions.hasMatchingType;
 import static org.hibernate.tool.schema.internal.Helper.buildDatabaseInformation;
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.tool.schema.extract.internal.SchemaMetadataLogging.SCHEMA_METADATA_LOGGER;
 
 /**
  * Base implementation of {@link SchemaValidator}.
@@ -74,7 +74,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 					databaseInformation.cleanup();
 				}
 				catch (Exception e) {
-					SCHEMA_LOGGER.problemReleasingDatabaseInformation( e );
+					SCHEMA_METADATA_LOGGER.unableToReleaseDatabaseInformation( e );
 				}
 			}
 		}

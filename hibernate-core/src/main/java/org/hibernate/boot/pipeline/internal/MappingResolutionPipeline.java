@@ -544,7 +544,7 @@ public class MappingResolutionPipeline {
 		if ( namingStrategy instanceof org.hibernate.boot.model.naming.ImplicitNamingStrategyLegacyHbmImpl
 				|| namingStrategy instanceof org.hibernate.boot.model.naming.ImplicitNamingStrategyLegacyJpaImpl
 				|| namingStrategy instanceof org.hibernate.boot.model.naming.ImplicitNamingStrategyComponentPathImpl ) {
-			org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER
+			org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER
 					.deprecatedImplicitNamingStrategy( namingStrategy.getClass().getName() );
 		}
 

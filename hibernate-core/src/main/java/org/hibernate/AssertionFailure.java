@@ -1,6 +1,7 @@
 package org.hibernate;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.internal.log.AssertionLogging.ASSERTION_LOGGER;
+
 
 /**
  * Indicates failure of an assertion: a possible bug in Hibernate.
@@ -16,7 +17,7 @@ public class AssertionFailure extends RuntimeException {
 	 */
 	public AssertionFailure(String message) {
 		super( message );
-		CORE_LOGGER.failed( this );
+		ASSERTION_LOGGER.assertionFailed( this );
 	}
 
 	/**
@@ -27,6 +28,6 @@ public class AssertionFailure extends RuntimeException {
 	 */
 	public AssertionFailure(String message, Throwable cause) {
 		super( message, cause );
-		CORE_LOGGER.failed( cause );
+		ASSERTION_LOGGER.assertionFailed( cause );
 	}
 }

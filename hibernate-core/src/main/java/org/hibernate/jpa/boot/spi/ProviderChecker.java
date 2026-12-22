@@ -10,8 +10,8 @@ import org.hibernate.jpa.HibernatePersistenceProvider;
 
 import static org.hibernate.cfg.PersistenceSettings.JAKARTA_PERSISTENCE_PROVIDER;
 import static org.hibernate.cfg.PersistenceSettings.JPA_PERSISTENCE_PROVIDER;
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.jpa.internal.PersistenceUnitLogging.PERSISTENCE_UNIT_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * Helper for handling checks to see whether Hibernate is the requested

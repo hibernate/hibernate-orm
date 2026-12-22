@@ -16,7 +16,6 @@ import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.internal.build.AllowSysOut;
-import org.hibernate.internal.log.DeprecationLogger;
 import org.hibernate.internal.util.collections.ArrayHelper;
 import org.hibernate.tool.schema.Action;
 import org.hibernate.tool.schema.spi.DelayedDropRegistryNotAvailableImpl;
@@ -27,6 +26,8 @@ import org.apache.tools.ant.DirectoryScanner;
 import org.apache.tools.ant.Project;
 import org.apache.tools.ant.taskdefs.MatchingTask;
 import org.apache.tools.ant.types.FileSet;
+
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * An Ant task for {@code SchemaExport}.
@@ -148,7 +149,7 @@ public class SchemaExportTask extends MatchingTask {
 	 */
 	@Deprecated
 	public void setNamingStrategy(String namingStrategy) {
-		DeprecationLogger.DEPRECATION_LOGGER.logDeprecatedNamingStrategyAntArgument();
+		DEPRECATION_LOGGER.deprecatedNamingStrategyAntArgument();
 	}
 
 	@SuppressWarnings("unused")

@@ -54,7 +54,8 @@ import static org.hibernate.tool.schema.UniqueConstraintSchemaUpdateStrategy.SKI
 import static org.hibernate.tool.schema.internal.Helper.interpretFormattingEnabled;
 import static org.hibernate.tool.schema.internal.SchemaCreatorImpl.createUserDefinedTypes;
 import static org.hibernate.tool.schema.internal.SchemaDropperImpl.dropUserDefinedTypes;
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.tool.schema.extract.internal.SchemaMetadataLogging.SCHEMA_METADATA_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaLogging.SCHEMA_LOGGER;
 
 /**
  * Base implementation of {@link SchemaMigrator}.
@@ -110,7 +111,7 @@ public abstract class AbstractSchemaMigrator implements SchemaMigrator {
 								target.release();
 							}
 							catch (Exception e) {
-								SCHEMA_LOGGER.problemReleasingGenerationTarget( target, e );
+								SCHEMA_LOGGER.unableToReleaseGenerationTarget( target, e );
 							}
 						}
 					}
@@ -120,7 +121,7 @@ public abstract class AbstractSchemaMigrator implements SchemaMigrator {
 						databaseInformation.cleanup();
 					}
 					catch (Exception e) {
-						SCHEMA_LOGGER.problemReleasingDatabaseInformation( e );
+						SCHEMA_METADATA_LOGGER.unableToReleaseDatabaseInformation( e );
 					}
 				}
 			}

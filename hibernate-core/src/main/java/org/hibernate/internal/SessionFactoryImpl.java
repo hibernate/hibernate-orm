@@ -158,7 +158,6 @@ import static org.hibernate.cfg.AvailableSettings.CURRENT_SESSION_CONTEXT_CLASS;
 import static org.hibernate.internal.SessionFactorySettings.determineJndiName;
 import static org.hibernate.internal.SessionFactorySettings.getMaskedSettings;
 import static org.hibernate.internal.SessionFactorySettings.getSessionFactoryName;
-import static org.hibernate.internal.log.StatisticsLogger.STATISTICS_LOGGER;
 import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 import static org.hibernate.jpa.HibernateHints.HINT_TENANT_ID;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
@@ -166,6 +165,7 @@ import static org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode.DEL
 import static org.hibernate.internal.SessionFactoryJndiLogging.SESSION_FACTORY_JNDI_LOGGER;
 import static org.hibernate.internal.SessionFactorySerializationLogging.SESSION_FACTORY_SERIALIZATION_LOGGER;
 import static org.hibernate.internal.SessionFactoryLogging.SESSION_FACTORY_LOGGER;
+import static org.hibernate.stat.internal.StatisticsLogging.STATISTICS_LOGGER;
 
 /**
  * Concrete implementation of the {@link SessionFactory} API.

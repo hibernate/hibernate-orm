@@ -47,8 +47,8 @@ import org.hibernate.type.spi.TypeConfiguration;
 
 import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
 import static org.hibernate.internal.util.collections.ArrayHelper.indexOf;
-import static org.hibernate.internal.log.StatisticsLogger.STATISTICS_LOGGER;
 import static org.hibernate.cache.internal.QueryResultsCacheLogging.QUERY_RESULTS_CACHE_LOGGER;
+import static org.hibernate.stat.internal.QueryStatisticsLogging.QUERY_STATISTICS_LOGGER;
 
 /**
  * Standard JdbcSelectExecutor implementation used by Hibernate,
@@ -298,7 +298,7 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 		final long milliseconds =
 				TimeUnit.MILLISECONDS.convert( endTime - startTime, TimeUnit.NANOSECONDS );
 		final int rows = getResultSize( result );
-		STATISTICS_LOGGER.queryExecuted( query, milliseconds, (long) rows );
+		QUERY_STATISTICS_LOGGER.queryExecuted( query, milliseconds, (long) rows );
 		statistics.queryExecuted( query, rows, milliseconds );
 	}
 

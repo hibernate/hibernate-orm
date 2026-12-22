@@ -4,7 +4,6 @@ import static org.hibernate.cfg.BytecodeSettings.ENHANCER_ENABLE_DIRTY_TRACKING;
 import static org.hibernate.cfg.BytecodeSettings.ENHANCER_ENABLE_LAZY_INITIALIZATION;
 import static org.hibernate.cfg.BytecodeSettings.ENHANCER_ENABLE_ASSOCIATION_MANAGEMENT;
 import static org.hibernate.cfg.BytecodeSettings.BYTECODE_PROVIDER_INSTANCE;
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 
 import java.util.Locale;
 
@@ -49,6 +48,7 @@ import static org.hibernate.jpa.boot.spi.ProviderChecker.isProvider;
 import static org.hibernate.jpa.internal.ClassTransformerLogging.CLASS_TRANSFORMER_LOGGER;
 import static org.hibernate.jpa.internal.JpaBootLogging.JPA_BOOT_LOGGER;
 import static org.hibernate.jpa.internal.PersistenceUnitLogging.PERSISTENCE_UNIT_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * The best-ever implementation of a JPA {@link PersistenceProvider}.

@@ -3,12 +3,8 @@ package org.hibernate.spatial.integration;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.internal.util.config.ConfigurationHelper;
 import org.hibernate.service.Service;
-import org.hibernate.spatial.HSMessageLogger;
 
-import org.jboss.logging.Logger;
-
-import java.lang.invoke.MethodHandles;
-import java.util.Locale;
+import static org.hibernate.spatial.SpatialLogging.SPATIAL_LOGGER;
 
 /**
  * Central service for spatial integration
@@ -23,13 +19,6 @@ public class SpatialService implements Service {
 	 */
 	public static final String INTEGRATION_ENABLED = "hibernate.integration.spatial.enabled";
 
-	private static final HSMessageLogger log = Logger.getMessageLogger(
-			MethodHandles.lookup(),
-			HSMessageLogger.class,
-			SpatialService.class.getName(),
-			Locale.ROOT
-	);
-
 	private boolean integrationEnabled;
 
 	public SpatialService(StandardServiceRegistryBuilder serviceRegistryBuilder) {
@@ -38,7 +27,7 @@ public class SpatialService implements Service {
 				serviceRegistryBuilder.getSettings(),
 				true
 		);
-		log.spatialEnabled( integrationEnabled );
+		SPATIAL_LOGGER.spatialIntegrationEnabled( integrationEnabled );
 	}
 
 	public boolean isEnabled() {

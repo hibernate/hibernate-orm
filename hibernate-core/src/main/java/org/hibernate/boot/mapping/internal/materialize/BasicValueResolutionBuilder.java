@@ -96,7 +96,6 @@ import org.hibernate.resource.beans.internal.FallbackBeanInstanceProducer;
 import jakarta.persistence.AttributeConverter;
 
 import static java.lang.Boolean.parseBoolean;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.GenericsHelper.typeArguments;
 import static org.hibernate.internal.util.GenericAssignability.isAssignableFrom;
 import static org.hibernate.internal.util.ReflectHelper.reflectedPropertyType;
@@ -788,7 +787,7 @@ public final class BasicValueResolutionBuilder {
 				&& ( !basicJavaType.getJavaTypeClass().isEnum() || details.getEnumerationStyle() == null ) ) {
 			final var autoAppliedTypeDef = state.typeDefinitionRegistry().resolveAutoApplied( castType );
 			if ( autoAppliedTypeDef != null ) {
-				CORE_LOGGER.trace( "BasicValue resolution matched auto-applied type definition" );
+				TYPE_LOGGER.trace( "BasicValue resolution matched auto-applied type definition" );
 				return autoAppliedTypeDef.resolve( details.getTypeParameters(), services, state, indicators );
 			}
 		}

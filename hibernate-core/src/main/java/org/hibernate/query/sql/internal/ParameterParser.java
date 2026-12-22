@@ -12,8 +12,8 @@ import static java.lang.Character.isJavaIdentifierStart;
 import static java.lang.Character.isWhitespace;
 import static java.lang.Character.toLowerCase;
 import static java.lang.Integer.parseInt;
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.internal.util.StringHelper.firstIndexOfChar;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * Parses SQL strings, recognizing native query parameters or counting JDBC

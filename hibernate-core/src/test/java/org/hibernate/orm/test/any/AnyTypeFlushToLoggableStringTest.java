@@ -5,7 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import org.hibernate.internal.CoreMessageLogger;
+import org.hibernate.event.internal.FlushLogging;
 import org.jboss.logging.Logger;
 import org.hibernate.annotations.Any;
 import org.hibernate.annotations.AnyDiscriminatorValue;
@@ -35,7 +35,7 @@ class AnyTypeFlushToLoggableStringTest {
 	@Test
 	void testLogEntityWithAnyKeyJavaClassAsString(EntityManagerFactoryScope scope) {
 		try (
-				var l1 = withLevel( CoreMessageLogger.NAME, Logger.Level.DEBUG );
+				var l1 = withLevel( FlushLogging.NAME, Logger.Level.DEBUG );
 		) {
 			scope.inTransaction(
 					entityManager -> {

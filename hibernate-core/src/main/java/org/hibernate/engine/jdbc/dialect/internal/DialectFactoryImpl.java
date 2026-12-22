@@ -19,8 +19,8 @@ import org.hibernate.internal.util.StringHelper;
 import org.hibernate.service.spi.ServiceRegistryAwareService;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.dialect.DialectLogging.DIALECT_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * Standard implementation of the {@link DialectFactory} service.
@@ -146,7 +146,7 @@ public class DialectFactoryImpl implements DialectFactory, ServiceRegistryAwareS
 				throw new HibernateException( "Unable to construct requested dialect [" + dialectReference + "]" );
 			}
 			else if ( Dialect.class.getPackage() == dialect.getClass().getPackage() ) {
-				DEPRECATION_LOGGER.automaticDialect( dialect.getClass().getSimpleName() );
+				DEPRECATION_LOGGER.automaticDialectSelectionAvailable( dialect.getClass().getSimpleName() );
 			}
 			return dialect;
 		}

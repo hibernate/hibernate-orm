@@ -18,8 +18,8 @@ import org.hibernate.sql.results.spi.RowTransformer;
 
 import static org.hibernate.engine.internal.CacheHelper.canUseCollectionCache;
 import static org.hibernate.engine.internal.CacheHelper.usingCache;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
+import static org.hibernate.loader.internal.CollectionLoadLogging.COLLECTION_LOAD_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -68,8 +68,8 @@ public class ResultsHelper {
 			statistics.loadCollection( collectionDescriptor.getRole() );
 		}
 
-		if ( CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.trace( "Collection fully initialized: "
+		if ( COLLECTION_LOAD_LOGGER.isTraceEnabled() ) {
+			COLLECTION_LOAD_LOGGER.trace( "Collection fully initialized: "
 							+ collectionInfoString( collectionDescriptor, collection, key, session ) );
 		}
 
@@ -142,15 +142,14 @@ public class ResultsHelper {
 			CacheStoreMode cacheStoreMode) {
 		final var session = persistenceContext.getSession();
 
-		if ( CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.trace( "Caching collection: "
+		if ( COLLECTION_LOAD_LOGGER.isTraceEnabled() ) {
+			COLLECTION_LOAD_LOGGER.trace( "Caching collection: "
 							+ collectionInfoString( collectionDescriptor, collection, key, session ) );
 		}
 
 		if ( session.getLoadQueryInfluencers().hasEnabledFilters()
 				&& collectionDescriptor.isAffectedByEnabledFilters( session ) ) {
-			// some filters affecting the collection are enabled on the session, so do not do the put into the cache.
-			CORE_LOGGER.debug( "Refusing to add to cache due to enabled filters" );
+			// some filters affecting the collection are enabled on the session, so do not do the put into the COLLECTION_LOAD_LOGGER.debug( "Refusing to add to cache due to enabled filters" );
 			// todo : add the notion of enabled filters to the cache key to differentiate filtered collections from non-filtered;
 			//      DefaultInitializeCollectionEventHandler.initializeCollectionFromCache() (which makes sure to not read from
 			//      cache with enabled filters).
@@ -163,7 +162,7 @@ public class ResultsHelper {
 			final Object collectionOwner =
 					getCollectionOwner( persistenceContext, collectionDescriptor, collection, key, session );
 			if ( collectionOwner == null ) {
-				CORE_LOGGER.debug( "Unable to resolve owner of loading collection for second level caching. Refusing to add to cache.");
+				COLLECTION_LOAD_LOGGER.debug( "Unable to resolve owner of loading collection for second level caching. Refusing to add to cache.");
 				return;
 			}
 			version = persistenceContext.getEntry( collectionOwner ).getVersion();

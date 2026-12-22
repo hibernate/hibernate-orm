@@ -2,7 +2,8 @@ package org.hibernate.engine.internal;
 
 import org.hibernate.SessionEventListener;
 
-import static org.hibernate.engine.internal.SessionMetricsLogger.SESSION_METRICS_LOGGER;
+import static org.hibernate.engine.internal.SessionMetricsLogging.SESSION_METRICS_LOGGER;
+
 
 /**
  * Tracks and logs certain session-level metrics.

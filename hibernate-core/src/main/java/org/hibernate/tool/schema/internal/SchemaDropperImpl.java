@@ -60,7 +60,8 @@ import static org.hibernate.tool.schema.internal.Helper.applyScript;
 import static org.hibernate.tool.schema.internal.Helper.applySqlStrings;
 import static org.hibernate.tool.schema.internal.Helper.createSqlStringGenerationContext;
 import static org.hibernate.tool.schema.internal.Helper.interpretFormattingEnabled;
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaDropLogging.SCHEMA_DROP_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaLogging.SCHEMA_LOGGER;
 
 /**
  * Basic implementation of {@link SchemaDropper}.
@@ -154,7 +155,7 @@ public class SchemaDropperImpl implements SchemaDropper {
 					target.release();
 				}
 				catch (Exception e) {
-					SCHEMA_LOGGER.problemReleasingGenerationTarget( target, e );
+					SCHEMA_LOGGER.unableToReleaseGenerationTarget( target, e );
 				}
 			}
 		}
@@ -619,7 +620,7 @@ public class SchemaDropperImpl implements SchemaDropper {
 
 		@Override
 		public void perform(ServiceRegistry serviceRegistry) {
-			SCHEMA_LOGGER.startingDelayedSchemaDrop();
+			SCHEMA_DROP_LOGGER.startingDelayedSchemaDrop();
 
 			if ( target == null ) {
 				target = new GenerationTargetToDatabase(
@@ -638,8 +639,8 @@ public class SchemaDropperImpl implements SchemaDropper {
 					catch (CommandAcceptanceException e) {
 						// implicitly we do not "halt on error", but we do want to
 						// report the problem
-						SCHEMA_LOGGER.unsuccessfulSchemaManagementCommand( command );
-						SCHEMA_LOGGER.unsuccessfulDelayedDropCommand( e );
+						SCHEMA_DROP_LOGGER.delayedDropCommandFailed( command );
+						SCHEMA_DROP_LOGGER.delayedDropCommandFailureDetails( e );
 					}
 				}
 			}

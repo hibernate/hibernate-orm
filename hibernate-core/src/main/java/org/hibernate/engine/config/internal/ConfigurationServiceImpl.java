@@ -13,7 +13,7 @@ import org.hibernate.service.spi.ServiceRegistryImplementor;
 import jakarta.annotation.Nullable;
 
 import static java.util.Collections.unmodifiableMap;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.service.internal.ServiceLogging.SERVICE_LOGGER;
 
 /**
  * The standard {@link ConfigurationService} implementation.
@@ -91,7 +91,7 @@ public class ConfigurationServiceImpl implements ConfigurationService, ServiceRe
 		catch (Exception e) {
 			//TODO: should this really be a debug-level
 			//      log instead of a proper error?
-			CORE_LOGGER.debugf( "Unable to instantiate %s class %s",
+			SERVICE_LOGGER.debugf( "Unable to instantiate %s class %s",
 					expected.getName(), target.getName() );
 			return null;
 		}
@@ -109,7 +109,7 @@ public class ConfigurationServiceImpl implements ConfigurationService, ServiceRe
 			catch (ClassLoadingException e) {
 				//TODO: should this really be a debug-level
 				//      log instead of a proper error?
-				CORE_LOGGER.debugf( "Unable to locate %s implementation class %s",
+				SERVICE_LOGGER.debugf( "Unable to locate %s implementation class %s",
 						expected.getName(), candidate.toString() );
 				return null;
 			}

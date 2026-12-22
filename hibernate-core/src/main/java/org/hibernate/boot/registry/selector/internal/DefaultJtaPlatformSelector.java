@@ -15,7 +15,8 @@ import org.hibernate.engine.transaction.jta.platform.internal.WeblogicJtaPlatfor
 import org.hibernate.engine.transaction.jta.platform.internal.WildFlyStandAloneJtaPlatform;
 import org.hibernate.engine.transaction.jta.platform.spi.JtaPlatform;
 
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
+
 
 public class DefaultJtaPlatformSelector implements LazyServiceResolver<JtaPlatform> {
 

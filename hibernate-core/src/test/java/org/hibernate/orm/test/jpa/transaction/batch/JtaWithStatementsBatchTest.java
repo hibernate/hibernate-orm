@@ -103,7 +103,7 @@ public class JtaWithStatementsBatchTest extends AbstractJtaBatchTest {
 
 					assertFalse(
 							triggerable.wasTriggered(),
-							"HHH000352: Unable to release batch statement... has been thrown"
+							"ORM421004: Unable to release JDBC batch statement has been logged"
 					);
 				}
 		);

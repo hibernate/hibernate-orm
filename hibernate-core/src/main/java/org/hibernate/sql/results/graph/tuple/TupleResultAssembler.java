@@ -40,9 +40,9 @@ public class TupleResultAssembler<J> implements DomainResultAssembler<J> {
 			RowProcessingState rowProcessingState) {
 		final Object[] jdbcValues = extractRawValue( rowProcessingState );
 
-		if ( ResultsLogger.RESULTS_MESSAGE_LOGGER.isTraceEnabled() ) {
+		if ( ResultsLogger.RESULTS_LOGGER.isTraceEnabled() ) {
 			for ( int i = 0; i < valuesArrayPositions.length; i++ ) {
-				ResultsLogger.RESULTS_MESSAGE_LOGGER.tracef(
+				ResultsLogger.RESULTS_LOGGER.tracef(
 						"Extracted JDBC value [%d] - [%s]",
 						valuesArrayPositions[i],
 						jdbcValues[i]

@@ -1,6 +1,6 @@
 package org.hibernate.envers.boot.internal;
 
-import org.hibernate.internal.log.DeprecationLogger;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * Let's make sure we are only logging this once, rather than spamming.
@@ -12,7 +12,7 @@ public class DeprecationLoggingManager {
 
 	public static void logDeprecation() {
 		if ( !logged ) {
-			DeprecationLogger.DEPRECATION_LOGGER.envers();
+			DEPRECATION_LOGGER.deprecatedEnvers();
 			logged = true;
 		}
 	}

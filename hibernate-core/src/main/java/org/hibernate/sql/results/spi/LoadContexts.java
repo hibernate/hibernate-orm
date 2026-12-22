@@ -12,7 +12,8 @@ import org.hibernate.spi.StandardStack;
 import org.hibernate.sql.results.graph.collection.LoadingCollectionEntry;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingState;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.sql.results.internal.ResultsLogger.RESULTS_LOGGER;
+
 
 /**
  * Maintains a Stack of processing state related to performing load operations.
@@ -186,7 +187,7 @@ public class LoadContexts {
 	 */
 	public void cleanup() {
 		if ( ! jdbcValuesSourceProcessingStateStack.isEmpty() ) {
-			CORE_LOGGER.debug( "LoadContexts still contained JdbcValuesSourceProcessingState registrations on cleanup" );
+			RESULTS_LOGGER.debug( "LoadContexts still contained JdbcValuesSourceProcessingState registrations on cleanup" );
 		}
 		jdbcValuesSourceProcessingStateStack.clear();
 		clearDeferredState();

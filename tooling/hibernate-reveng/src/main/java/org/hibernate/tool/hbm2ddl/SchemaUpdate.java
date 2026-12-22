@@ -31,8 +31,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaUpdateLogging.SCHEMA_UPDATE_LOGGER;
 
 /**
  * A commandline tool to update a database schema. May also be called from inside an application.
@@ -57,12 +57,12 @@ public class SchemaUpdate {
 
 	public void execute(EnumSet<TargetType> targetTypes, Metadata metadata, ServiceRegistry serviceRegistry) {
 		if ( targetTypes.isEmpty() ) {
-			SCHEMA_LOGGER.skippingSchemaUpdateWithNoTargets();
+			SCHEMA_UPDATE_LOGGER.skippingSchemaUpdateWithNoTargets();
 			return;
 		}
 
 		exceptions.clear();
-		SCHEMA_LOGGER.runningHbm2ddlSchemaUpdate();
+		SCHEMA_UPDATE_LOGGER.runningSchemaUpdate();
 
 		Map<String,Object> config =
 				new HashMap<>( serviceRegistry.requireService( ConfigurationService.class ).getSettings() );
@@ -157,7 +157,7 @@ public class SchemaUpdate {
 			}
 		}
 		catch (Exception e) {
-			SCHEMA_LOGGER.unableToRunSchemaUpdate( e );
+			SCHEMA_UPDATE_LOGGER.unableToRunSchemaUpdate( e );
 		}
 	}
 
@@ -239,7 +239,7 @@ public class SchemaUpdate {
 						parsedArgs.outputFile = arg.substring( 9 );
 					}
 					else if ( arg.startsWith( "--naming=" ) ) {
-						DEPRECATION_LOGGER.logDeprecatedNamingStrategyArgument();
+						DEPRECATION_LOGGER.deprecatedNamingStrategyCommandLineArgument();
 					}
 					else if ( arg.startsWith( "--delimiter=" ) ) {
 						parsedArgs.delimiter = arg.substring( 12 );

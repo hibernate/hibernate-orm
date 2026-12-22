@@ -25,6 +25,7 @@ and supplies the two texts built from setting-name constants.
 `group5.py`:: The 5xxxxx configuration for `gen.py`.
 `group6.py`:: The 6xxxxx configuration for `gen.py`.
 `group7.py`:: The 7xxxxx configuration for `gen.py`.
+`group8.py`:: The 8xxxxx configuration for `gen.py`.
 `sources.json`:: The imports of each former interface, remembered by `gen.py` at its first lookup.
 Generation replaces or removes those files, so a later run resolves parameter types from this record.
 `prune.py`:: Removes moved message methods from a former interface which is only partly consumed.

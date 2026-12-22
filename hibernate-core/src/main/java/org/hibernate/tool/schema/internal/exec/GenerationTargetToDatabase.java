@@ -12,8 +12,8 @@ import org.hibernate.tool.schema.spi.CommandAcceptanceException;
 import org.hibernate.tool.schema.spi.GenerationTarget;
 import org.hibernate.tool.schema.spi.ScriptSourceInput;
 
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
 import static org.hibernate.engine.jdbc.internal.JdbcWarningLogging.JDBC_WARNING_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaScriptLogging.SCHEMA_SCRIPT_LOGGER;
 
 /**
  * A {@link GenerationTarget} which exports DDL directly to the database.
@@ -61,7 +61,7 @@ public class GenerationTargetToDatabase implements GenerationTarget {
 	@Override
 	public void beforeScript(ScriptSourceInput scriptSource) {
 		if ( scriptSource.exists() ) {
-			SCHEMA_LOGGER.executingScript( scriptSource.getScriptDescription() );
+			SCHEMA_SCRIPT_LOGGER.processingSchemaScript( scriptSource.getScriptDescription() );
 		}
 	}
 

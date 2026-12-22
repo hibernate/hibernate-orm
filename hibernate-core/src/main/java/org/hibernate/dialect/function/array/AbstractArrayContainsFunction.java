@@ -1,26 +1,22 @@
 package org.hibernate.dialect.function.array;
 
 import org.hibernate.SPI;
-import org.hibernate.internal.log.DeprecationLogger;
 import org.hibernate.query.sqm.function.AbstractSqmSelfRenderingFunctionDescriptor;
 import org.hibernate.query.sqm.produce.function.StandardArgumentsValidators;
 import org.hibernate.query.sqm.produce.function.StandardFunctionReturnTypeResolvers;
 import org.hibernate.type.spi.TypeConfiguration;
 
-import org.jboss.logging.Logger;
 
-import java.lang.invoke.MethodHandles;
-import java.util.Locale;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.USE;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /// Base descriptor for `array_contains`, providing its validation and type
 /// resolution while subclasses implement database-specific rendering.
 @SPI({ USE, IMPLEMENT })
 public abstract class AbstractArrayContainsFunction extends AbstractSqmSelfRenderingFunctionDescriptor {
 
-	private static final DeprecationLogger LOG = Logger.getMessageLogger( MethodHandles.lookup(), DeprecationLogger.class, AbstractArrayContainsFunction.class.getName(), Locale.ROOT );
 
 	protected final boolean nullable;
 
@@ -46,7 +42,7 @@ public abstract class AbstractArrayContainsFunction extends AbstractSqmSelfRende
 	/// @since 8.0
 	@SPI(USE)
 	protected final void warnAboutArrayContainsWithArrayArgument() {
-		LOG.deprecatedArrayContainsWithArray();
+		DEPRECATION_LOGGER.deprecatedArrayContainsWithArray();
 	}
 
 	@Override

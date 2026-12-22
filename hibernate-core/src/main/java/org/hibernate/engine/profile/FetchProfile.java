@@ -13,7 +13,6 @@ import jakarta.annotation.Nullable;
 
 import static org.hibernate.engine.FetchStyle.JOIN;
 import static org.hibernate.engine.FetchStyle.SUBSELECT;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.metamodel.internal.ModelFetchLogging.MODEL_FETCH_LOGGER;
 
 /**
@@ -67,7 +66,7 @@ public class FetchProfile {
 		final Type associationType =
 				association.getOwner().getPropertyType( association.getAssociationPath() );
 		if ( associationType instanceof CollectionType ) {
-			CORE_LOGGER.tracev( "Handling request to add collection fetch [{0}]", role );
+			MODEL_FETCH_LOGGER.tracev( "Handling request to add collection fetch [{0}]", role );
 
 			// couple of things for which to account in the case of collection
 			// join fetches

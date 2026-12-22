@@ -44,7 +44,7 @@ public final class NavigablePathMapToInitializer {
 	public void logInitializers() {
 		// Disabling for now because way too verbose and messy, and
 		// because it duplicates the 'Registering initializer' logs
-//		final ResultsLogger logger = ResultsLogger.RESULTS_MESSAGE_LOGGER;
+//		final ResultsLogger logger = ResultsLogger.RESULTS_LOGGER;
 //		if ( logger.isTraceEnabled() ) {
 //			if ( map == null ) {
 //				logger.trace( "Initializer list is empty" );

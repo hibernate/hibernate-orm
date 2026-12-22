@@ -4,9 +4,10 @@ import org.hibernate.boot.model.FunctionContributions;
 import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.service.ServiceRegistry;
-import org.hibernate.spatial.HSMessageLogger;
 import org.hibernate.spatial.KeyedSqmFunctionDescriptors;
 import org.hibernate.spatial.contributor.ContributorImplementor;
+
+import static org.hibernate.spatial.SpatialLogging.SPATIAL_LOGGER;
 
 public class H2GisDialectContributor implements ContributorImplementor {
 
@@ -17,13 +18,13 @@ public class H2GisDialectContributor implements ContributorImplementor {
 	}
 
 	public void contributeJdbcTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
-		HSMessageLogger.SPATIAL_MSG_LOGGER.typeContributions( this.getClass().getCanonicalName() );
+		SPATIAL_LOGGER.contributingSpatialTypes( this.getClass().getCanonicalName() );
 		typeContributions.contributeJdbcType( H2GISGeometryType.INSTANCE );
 	}
 
 	@Override
 	public void contributeFunctions(FunctionContributions functionContributions) {
-		HSMessageLogger.SPATIAL_MSG_LOGGER.functionContributions( this.getClass().getCanonicalName() );
+		SPATIAL_LOGGER.contributingSpatialFunctions( this.getClass().getCanonicalName() );
 		final KeyedSqmFunctionDescriptors functions = new H2SqmFunctionDescriptors( functionContributions );
 		final SqmFunctionRegistry functionRegistry = functionContributions.getFunctionRegistry();
 		functions.asMap().forEach( (key, desc) -> {

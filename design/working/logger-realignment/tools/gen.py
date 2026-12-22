@@ -262,7 +262,8 @@ def main():
 			lines[-1] += '\npublic interface %s {\n\tString NAME = SubSystemLogging.BASE + ".%s";\n%s}\n' % (info['type'], cat, plain)
 		else:
 			decl = 'public interface %s extends BasicLogger {\n' % info['type']
-			decl += '\tString NAME = SubSystemLogging.BASE + ".%s";\n\n' % cat
+			# a category outside the base keeps its literal name
+			decl += '\tString NAME = %s;\n\n' % info.get('name', 'SubSystemLogging.BASE + ".%s"' % cat)
 			decl += '\t%s %s = Logger.getMessageLogger(\n\t\t\tMethodHandles.lookup(),\n\t\t\t%s.class,\n\t\t\tNAME,\n\t\t\tLocale.ROOT\n\t);\n' % (
 				info['type'], info['const'], info['type'])
 			if body:

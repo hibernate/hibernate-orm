@@ -6,7 +6,7 @@ import java.util.Map;
 
 import org.hibernate.boot.pipeline.internal.BootstrapPipeline;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.internal.log.DeprecationLogger;
+import org.hibernate.internal.log.DeprecationLogging;
 import org.hibernate.jpa.boot.internal.PersistenceUnitInfoDescriptor;
 
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -34,8 +34,8 @@ public class SharedCacheModeDeprecatedWarningTest {
 
 	@BeforeEach
 	public void setUp() {
-		trigger = new TriggerOnPrefixLogListener( "HHH90000021" );
-		LogInspectionHelper.registerListener( trigger, DeprecationLogger.DEPRECATION_LOGGER );
+		trigger = new TriggerOnPrefixLogListener( "ORM850015" );
+		LogInspectionHelper.registerListener( trigger, DeprecationLogging.DEPRECATION_LOGGER );
 	}
 
 	@AfterEach
@@ -45,7 +45,7 @@ public class SharedCacheModeDeprecatedWarningTest {
 
 	@AfterAll
 	public static void reset() {
-		LogInspectionHelper.clearAllListeners( DeprecationLogger.DEPRECATION_LOGGER );
+		LogInspectionHelper.clearAllListeners( DeprecationLogging.DEPRECATION_LOGGER );
 	}
 
 	@Test

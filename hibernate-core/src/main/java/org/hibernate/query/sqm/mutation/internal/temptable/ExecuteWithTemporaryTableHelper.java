@@ -5,9 +5,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
-import org.hibernate.LockMode;
 import org.hibernate.dialect.temptable.internal.TemporaryTable;
-import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
 import org.hibernate.dialect.temptable.internal.TemporaryTableHelper;
 import org.hibernate.dialect.temptable.internal.TemporaryTableHelper.TemporaryTableCreationWork;
 import org.hibernate.dialect.temptable.internal.TemporaryTableHelper.TemporaryTableDropWork;
@@ -26,7 +24,6 @@ import org.hibernate.query.sqm.mutation.spi.AfterUseAction;
 import org.hibernate.query.sqm.mutation.spi.BeforeUseAction;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.SimpleSelect;
-import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
@@ -52,6 +49,7 @@ import java.util.UUID;
 import java.util.function.Function;
 
 import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.createMatchingIdSelection;
+import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.lockMatchingRows;
 import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.combinePredicates;
 
 /**
@@ -117,6 +115,20 @@ public final class ExecuteWithTemporaryTableHelper {
 			JdbcParameterBindings jdbcParameterBindings,
 			ExecutionContext executionContext) {
 		final var insert = createIdTableInsert( sqmConverter, suppliedPredicate, idTable, sessionUidParameter );
+		return createMatchingIdsIntoIdTableInsert( sqmConverter, insert, jdbcParameterBindings, executionContext );
+	}
+
+	static CacheableSqmInterpretation<InsertSelectStatement, JdbcOperationQueryMutation> createMatchingIdsIntoIdTableInsert(
+			MultiTableSqmMutationConverter sqmConverter,
+			InsertSelectStatement insert,
+			JdbcParameterBindings jdbcParameterBindings,
+			ExecutionContext executionContext
+	) {
+		insert.setSourceSelectStatement( lockMatchingRows(
+				insert.getSourceSelectStatement().getFirstQuerySpec(),
+				sqmConverter.getStatement(),
+				executionContext.getSession().getFactory()
+		) );
 		return createTemporaryTableInsert( insert, jdbcParameterBindings, executionContext );
 	}
 
@@ -189,26 +201,6 @@ public final class ExecuteWithTemporaryTableHelper {
 			ExecutionContext executionContext) {
 		final var factory = executionContext.getSession().getFactory();
 		final var jdbcEnvironment = factory.getJdbcServices().getJdbcEnvironment();
-		final var lockOptions = executionContext.getQueryOptions().getLockOptions();
-		final var lockMode = lockOptions.getLockMode();
-		// Acquire a WRITE lock for the rows that are about to be modified
-		lockOptions.setLockMode( LockMode.WRITE );
-		// Visit the table joins and reset the lock mode if we encounter OUTER joins that are not supported
-		final var sourceSelectStatement = temporaryTableInsert.getSourceSelectStatement();
-		final var outerJoinLocking = jdbcEnvironment.getDialect().getLockingSupport().getMetadata().getOuterJoinLockingType();
-		if ( sourceSelectStatement != null
-				&& (outerJoinLocking == OuterJoinLockingType.UNSUPPORTED
-						|| outerJoinLocking == OuterJoinLockingType.NON_NULL_TARGETS) ) {
-			sourceSelectStatement.visitQuerySpecs( querySpec -> {
-				querySpec.getFromClause().visitTableJoins( tableJoin -> {
-					if ( tableJoin.isInitialized()
-						&& tableJoin.getJoinType() != SqlAstJoinType.INNER ) {
-						lockOptions.setLockMode( lockMode );
-					}
-				} );
-			} );
-		}
-		lockOptions.setLockMode( lockMode );
 		return new CacheableSqmInterpretation<>(
 				temporaryTableInsert,
 				jdbcEnvironment.getSqlAstTranslatorFactory()

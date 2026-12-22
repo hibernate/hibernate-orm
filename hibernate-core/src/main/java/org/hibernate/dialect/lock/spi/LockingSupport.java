@@ -10,6 +10,7 @@ import org.hibernate.SPI;
 import org.hibernate.Timeouts;
 import org.hibernate.dialect.lock.PessimisticLockStyle;
 import org.hibernate.dialect.lock.internal.TableLockHintRendererSupport;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
 
 import java.util.List;
 
@@ -148,6 +149,57 @@ public interface LockingSupport {
 	/// @see LockingClauseRenderer
 	@SPI(SUPPLY)
 	LockingClauseRenderer getLockingClauseRenderer();
+
+	/// Lock the rows selected for a bulk update or delete, inside the
+	/// identifier CTE or the source of an insert into a staging table.
+	/// The selection must wait for concurrent writers and recheck the
+	/// predicate. There is no separate result set for follow-on locking.
+	/// Return [LockingClauseRenderer#NO_OP] if this is not supported.
+	@SPI(SUPPLY)
+	default LockingClauseRenderer getMutationLockingClauseRenderer(MutationKind kind) {
+		return LockingClauseRenderer.NO_OP;
+	}
+
+	/// A leading hint on the entire statement that selects matching rows,
+	/// including a staging INSERT. Include any trailing whitespace. A hint
+	/// may cause a transaction conflict at commit instead of blocking a writer.
+	@SPI(SUPPLY)
+	default String getMutationLockingHint(MutationKind kind) {
+		return "";
+	}
+
+	/// Where to acquire locks for a mutation that first selects matching rows.
+	enum MutationLocking {
+		NONE,
+		/// Lock the physical tables of the identifier query.
+		TABLE_HINT,
+		/// Request conflict detection on all ranges scanned by the statement.
+		STATEMENT_HINT,
+		/// Lock the query block selecting matching rows.
+		CLAUSE,
+		/// Apply isolation to the entire statement, including any CTEs.
+		STATEMENT,
+		/// Open a locking cursor and stage its results in the same call.
+		CURSOR;
+
+		/// Whether locking must be applied to the outermost statement.
+		public boolean isStatementLevel() {
+			return this == STATEMENT || this == STATEMENT_HINT;
+		}
+	}
+
+	@SPI(SUPPLY)
+	default MutationLocking getMutationLocking(MutationKind kind) {
+		if ( !getMutationLockingHint( kind ).isEmpty() ) {
+			return MutationLocking.STATEMENT_HINT;
+		}
+		if ( getTableLockHintRenderer() != TableLockHintRenderer.NONE ) {
+			return MutationLocking.TABLE_HINT;
+		}
+		return getMutationLockingClauseRenderer( kind ) == LockingClauseRenderer.NO_OP
+				? MutationLocking.NONE
+				: MutationLocking.CLAUSE;
+	}
 
 	/// The renderer for table-level locking hints. The default reports that this
 	/// profile does not use table hints.

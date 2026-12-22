@@ -13,6 +13,7 @@ import org.hibernate.dialect.lock.spi.LockingClauseRequest;
 import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
 import org.hibernate.dialect.lock.spi.PessimisticLockKind;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
 
 import static org.hibernate.Timeouts.NO_WAIT_MILLI;
 import static org.hibernate.Timeouts.SKIP_LOCKED_MILLI;
@@ -71,6 +72,11 @@ public class MariaDBLockingSupport implements LockingSupport, LockingSupport.Met
 		// InnoDB uses multiversion concurrency control: a plain read returns the last committed state of a row
 		// without waiting for the outcome of a concurrent uncommitted write
 		return false;
+	}
+
+	@Override
+	public LockingClauseRenderer getMutationLockingClauseRenderer(MutationKind kind) {
+		return this;
 	}
 
 	@Override

@@ -138,12 +138,13 @@ public abstract class AbstractCteMutationHandler extends AbstractMutationHandler
 		final Predicate restriction = sqmConverter.visitWhereClause( sqmStatement.getWhereClause() );
 		sqmConverter.pruneTableGroupJoins();
 
+		final var statement = new SelectStatement( new QuerySpec( true, 1 ), new ArrayList<>( 1 ) );
 		final CteStatement idSelectCte = new CteStatement(
 				cteTable,
 				MatchingIdSelectionHelper.generateMatchingIdSelectStatement(
 						entityDescriptor,
 						sqmStatement,
-						true,
+						statement.getQuerySpec(),
 						restriction,
 						sqmConverter,
 						context
@@ -152,7 +153,6 @@ public abstract class AbstractCteMutationHandler extends AbstractMutationHandler
 				CteMaterialization.MATERIALIZED
 		);
 
-		final var statement = new SelectStatement( new QuerySpec( true, 1 ), new ArrayList<>( 1 ) );
 		statement.addCteStatement( idSelectCte );
 		addDmlCtes( statement, idSelectCte, sqmConverter, parameterResolutions, factory );
 		result.applyTo( statement, cteTable, createCountStar( factory, sqmConverter ) );

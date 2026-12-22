@@ -36,7 +36,6 @@ import org.hibernate.sql.ast.spi.model.builder.TableMutationBuilder;
 import org.hibernate.type.BasicType;
 
 import static java.util.function.Function.identity;
-import static org.hibernate.internal.util.collections.ArrayHelper.indexOf;
 import static org.hibernate.internal.util.collections.ArrayHelper.join;
 import static org.hibernate.internal.util.collections.ArrayHelper.to2DStringArray;
 import static org.hibernate.internal.util.collections.ArrayHelper.toBooleanArray;
@@ -104,8 +103,7 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 	private final String discriminatorSQLValue;
 	private final boolean discriminatorInsertable;
 
-	private final String[] constraintOrderedTableNames;
-	private final String[][] constraintOrderedKeyColumnNames;
+	private final ConstraintOrderedTables constraintOrderedTables;
 
 	public SingleTableEntityPersister(
 			@Nonnull final PersistentClass persistentClass,
@@ -148,12 +146,9 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 		// JOINS
 
 		final var joinClosure = persistentClass.getJoinClosure();
-		boolean hasDuplicateTableName = false;
 		for ( int j = 1; j - 1 < joinClosure.size(); j++ ) {
 			final var join = joinClosure.get( j - 1 );
 			qualifiedTableNames[j] = determineTableName( join.getTable() );
-			hasDuplicateTableName = hasDuplicateTableName
-					|| indexOf( qualifiedTableNames, j, qualifiedTableNames[j] ) != -1;
 			isInverseTable[j] = join.isInverse();
 			isNullableTable[j] = join.isOptional();
 			cascadeDeleteEnabled[j] = join.getKey().isCascadeDeleteEnabled() && dialect.getForeignKeySupport().supportsOnDeleteAction( org.hibernate.annotations.OnDeleteAction.CASCADE );
@@ -166,13 +161,8 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 			}
 		}
 
-		hasDuplicateTables = hasDuplicateTableName;
-		constraintOrderedTableNames = new String[qualifiedTableNames.length];
-		constraintOrderedKeyColumnNames = new String[qualifiedTableNames.length][];
-		for ( int i = qualifiedTableNames.length - 1, position = 0; i >= 0; i--, position++ ) {
-			constraintOrderedTableNames[position] = qualifiedTableNames[i];
-			constraintOrderedKeyColumnNames[position] = keyColumnNames[i];
-		}
+		constraintOrderedTables = ConstraintOrderedTables.from( qualifiedTableNames, keyColumnNames );
+		hasDuplicateTables = constraintOrderedTables.names().length != joinSpan;
 
 		spaces = join( qualifiedTableNames, toStringArray( persistentClass.getSynchronizedTables() ) );
 
@@ -562,13 +552,13 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 	@Nonnull
 	@Override
 	public String[] getConstraintOrderedTableNameClosure() {
-		return constraintOrderedTableNames;
+		return constraintOrderedTables.names();
 	}
 
 	@Nonnull
 	@Override
 	public String[][] getConstraintOrderedTableKeyColumnClosure() {
-		return constraintOrderedKeyColumnNames;
+		return constraintOrderedTables.keyColumns();
 	}
 
 	@Nonnull

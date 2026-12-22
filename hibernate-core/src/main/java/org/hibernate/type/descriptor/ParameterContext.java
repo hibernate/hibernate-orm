@@ -22,6 +22,8 @@ public enum ParameterContext {
 	/// of an `update` statement, like in `insert into t (c) values (?)` or
 	/// `update t set c=?`.
 	DIRECT_COLUMN_VALUE,
+	/// The parameter occurs in the SQL query of a cursor declared in a procedural block.
+	CURSOR_QUERY,
 	/// The parameter is used in any other or an unknown context.
 	OTHER
 }

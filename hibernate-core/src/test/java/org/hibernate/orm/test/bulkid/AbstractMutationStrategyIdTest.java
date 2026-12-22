@@ -19,9 +19,13 @@ import jakarta.persistence.criteria.CriteriaUpdate;
 import jakarta.persistence.criteria.Root;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.dialect.H2Dialect;
+import org.hibernate.dialect.OracleDialect;
+import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -30,12 +34,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.Serializable;
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hibernate.orm.test.locking.ConcurrencyTestSupport.assertLockConflict;
+import static org.hibernate.orm.test.locking.ConcurrencyTestSupport.boundedLockWait;
+import static org.hibernate.orm.test.locking.ConcurrencyTestSupport.supportsNativeLockWait;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * @author Vlad Mihalcea
@@ -135,6 +148,124 @@ public abstract class AbstractMutationStrategyIdTest {
 
 			assertThat( updateCount ).isEqualTo( entityCount() );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21514")
+	@RequiresDialect(H2Dialect.class)
+	@RequiresDialect(OracleDialect.class)
+	void concurrentSecondaryTableInsert(SessionFactoryScope scope) {
+		final var factory = scope.getSessionFactory();
+		final var competed = new AtomicBoolean();
+		final UnaryOperator<String> inspector = sql -> {
+			final var statement = sql.toLowerCase( Locale.ROOT );
+			if ( ( statement.startsWith( "update clinicaddress " ) || statement.startsWith( "insert into clinicaddress" ) )
+					&& competed.compareAndSet( false, true ) ) {
+				factory.inTransaction( other -> assertThat( other.createNativeMutationQuery(
+						"insert into ClinicAddress (clinic_id,city) values (1,'London')"
+				).executeUpdate() ).isOne() );
+			}
+			return sql;
+		};
+		try ( var session = factory.withOptions().statementInspector( inspector ).openSession() ) {
+			// Both transactions saw an absent row. The primary key must arbitrate
+			// their inserts, even if the other transaction commits before our first write.
+			assertThatThrownBy( () -> session.inTransaction( tx -> session.createMutationQuery(
+					"update Clinic set name = 'Hospital', city = 'Paris' where id = 1 and city is null"
+			).executeUpdate() ) ).isInstanceOf( ConstraintViolationException.class );
+		}
+		assertThat( competed ).isTrue();
+		scope.inSession( session -> {
+			final var row = session.createSelectionQuery(
+					"select name, city from Clinic where id = 1",
+					Object[].class
+			).getSingleResult();
+			assertThat( row ).containsExactly( "Clinic", "London" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21514")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsMutationLocking.class)
+	void lockRowUsedOnlyByPredicate(SessionFactoryScope scope) {
+		// The UPDATE itself only locks Clinic. Only the identifier selection
+		// could have locked the row in ClinicAddress, and vice versa.
+		checkMutationLock(
+				scope,
+				"update Clinic set name = 'Hospital' where city = :value",
+				"Berlin",
+				"ClinicAddress",
+				"city",
+				"clinic_id = 2"
+		);
+		checkMutationLock(
+				scope,
+				"update Clinic set city = 'Paris' where name = :value",
+				"Hospital",
+				"Clinic",
+				"name",
+				"id = 2"
+		);
+	}
+
+	protected static void checkMutationLock(
+			SessionFactoryScope scope,
+			String hql,
+			Object value,
+			String table,
+			String column,
+			String restriction
+	) {
+		final var checked = new AtomicBoolean();
+		final UnaryOperator<String> inspector = sql -> {
+			// Probe after ID selection, before the first physical update or any DDL cleanup.
+			if ( sql.toLowerCase( Locale.ROOT ).startsWith( "update " ) && checked.compareAndSet( false, true ) ) {
+				assertLocked( scope, table, column, restriction );
+			}
+			return sql;
+		};
+		try (var session = scope.getSessionFactory().withOptions().statementInspector( inspector ).openSession()) {
+			session.inTransaction( tx -> {
+				assertThat( session.createMutationQuery( hql ).setParameter( "value", value ).executeUpdate() ).isOne();
+				if ( !checked.get() ) {
+					// A data-modifying CTE selects and updates in one statement.
+					assertLocked( scope, table, column, restriction );
+				}
+			} );
+		}
+	}
+
+	private static void assertLocked(
+			SessionFactoryScope scope,
+			String table,
+			String column,
+			String restriction
+	) {
+		final var factory = scope.getSessionFactory();
+		try ( var other = factory.openSession() ) {
+			final var transaction = other.beginTransaction();
+			try {
+				other.doWork( connection -> {
+					final boolean bounded = supportsNativeLockWait( factory );
+					final var sql = bounded
+							? "update " + table + " set " + column + " = " + column + " where " + restriction
+							: "select " + column + " from " + table + " where " + restriction + " for update nowait";
+					try ( var wait = bounded ? boundedLockWait( connection, factory ) : null;
+							var statement = connection.createStatement() ) {
+						statement.setQueryTimeout( 30 );
+						try {
+							assertLockConflict( assertThrows( SQLException.class, () -> statement.execute( sql ) ), factory );
+						}
+						finally {
+							connection.rollback();
+						}
+					}
+				} );
+			}
+			finally {
+				transaction.rollback();
+			}
+		}
 	}
 
 	@Test

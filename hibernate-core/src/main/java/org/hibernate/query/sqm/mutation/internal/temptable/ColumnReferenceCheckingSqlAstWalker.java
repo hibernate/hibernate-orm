@@ -7,11 +7,14 @@ import org.hibernate.sql.ast.spi.query.predicate.FilterPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.predicate.SqlFragmentPredicate;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
+import org.hibernate.sql.ast.spi.query.update.Assignment;
+
+import java.util.List;
 
 import jakarta.annotation.Nullable;
 
 /**
- * Checks if the same restriction may be applied to the root table throughout a bulk delete.
+ * Checks whether a bulk mutation can refer to just the root table.
  */
 class ColumnReferenceCheckingSqlAstWalker extends AbstractSqlAstWalker {
 
@@ -23,11 +26,21 @@ class ColumnReferenceCheckingSqlAstWalker extends AbstractSqlAstWalker {
 	}
 
 	static boolean canUseDirectRestriction(TableReference rootTable, @Nullable Predicate predicate) {
-		if ( predicate == null ) {
-			return true;
-		}
+		return canUseDirectRestriction( rootTable, predicate, List.of() );
+	}
+
+	static boolean canUseDirectRestriction(
+			TableReference rootTable,
+			@Nullable Predicate predicate,
+			List<Assignment> assignments
+	) {
 		final var walker = new ColumnReferenceCheckingSqlAstWalker( rootTable.getIdentificationVariable() );
-		predicate.accept( walker );
+		if ( predicate != null ) {
+			predicate.accept( walker );
+		}
+		for ( var assignment : assignments ) {
+			assignment.getAssignedValue().accept( walker );
+		}
 		return walker.safe;
 	}
 

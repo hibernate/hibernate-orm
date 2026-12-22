@@ -15,6 +15,7 @@ import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 import org.hibernate.sql.ast.spi.query.expression.SqlTypedExpression;
+import org.hibernate.type.descriptor.ParameterContext;
 
 import static org.hibernate.engine.internal.CacheHelper.addBasicValueToCacheKey;
 
@@ -46,9 +47,15 @@ import static org.hibernate.engine.internal.CacheHelper.addBasicValueToCacheKey;
 @Incubating(since = "8.0")
 public abstract class SessionJdbcParameter implements JdbcParameter, JdbcParameterBinder, SqlTypedExpression {
 	private final SqlTypedMapping sqlTypedMapping;
+	private final ParameterContext parameterContext;
 
 	protected SessionJdbcParameter(@Nonnull SqlTypedMapping sqlTypedMapping) {
+		this( sqlTypedMapping, ParameterContext.OTHER );
+	}
+
+	protected SessionJdbcParameter(@Nonnull SqlTypedMapping sqlTypedMapping, @Nonnull ParameterContext parameterContext) {
 		this.sqlTypedMapping = sqlTypedMapping;
+		this.parameterContext = parameterContext;
 	}
 
 	/// The value of this parameter in the given session, as an instance of
@@ -123,8 +130,17 @@ public abstract class SessionJdbcParameter implements JdbcParameter, JdbcParamet
 			throws SQLException {
 		final var jdbcMapping = getExpressionType();
 		final Object value = jdbcMapping.convertToRelationalValue( getSessionValue( session ) );
+		bindValue( statement, position, value, session );
+	}
+
+	protected final void bindValue(
+			PreparedStatement statement,
+			int position,
+			@Nullable Object value,
+			SharedSessionContractImplementor session
+	) throws SQLException {
 		//noinspection unchecked
-		jdbcMapping.getJdbcValueBinder().bind( statement, value, position, session );
+		getExpressionType().getJdbcValueBinder().bind( statement, value, position, session, parameterContext );
 	}
 
 	@Override

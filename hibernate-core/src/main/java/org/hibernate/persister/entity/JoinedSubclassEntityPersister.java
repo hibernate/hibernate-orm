@@ -131,8 +131,7 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 	@Nullable
 	private final int[] notNullColumnTableNumbers;
 
-	private final String[] constraintOrderedTableNames;
-	private final String[][] constraintOrderedKeyColumnNames;
+	private final ConstraintOrderedTables constraintOrderedTables;
 
 	@Nullable
 	private final DiscriminatorValue discriminatorValue;
@@ -322,13 +321,10 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 		isClassOrSuperclassTable = toBooleanArray( isConcretes );
 		isNullableSubclassTable = toBooleanArray( isNullables );
 
-		constraintOrderedTableNames = new String[naturalOrderSubclassTableNameClosure.length];
-		constraintOrderedKeyColumnNames = new String[naturalOrderSubclassTableNameClosure.length][];
-		int currentPosition = 0;
-		for ( int i = naturalOrderSubclassTableNameClosure.length - 1; i >= 0; i--, currentPosition++ ) {
-			constraintOrderedTableNames[currentPosition] = naturalOrderSubclassTableNameClosure[i];
-			constraintOrderedKeyColumnNames[currentPosition] = naturalOrderSubclassTableKeyColumnClosure[i];
-		}
+		constraintOrderedTables = ConstraintOrderedTables.from(
+				naturalOrderSubclassTableNameClosure,
+				naturalOrderSubclassTableKeyColumnClosure
+		);
 
 		// Suppose an entity Client extends Person, mapped to the tableNames CLIENT and PERSON respectively.
 		// For the Client entity:
@@ -965,13 +961,13 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 	@Nonnull
 	@Override
 	public String[] getConstraintOrderedTableNameClosure() {
-		return constraintOrderedTableNames;
+		return constraintOrderedTables.names();
 	}
 
 	@Nonnull
 	@Override
 	public String[][] getConstraintOrderedTableKeyColumnClosure() {
-		return constraintOrderedKeyColumnNames;
+		return constraintOrderedTables.keyColumns();
 	}
 
 	@Override

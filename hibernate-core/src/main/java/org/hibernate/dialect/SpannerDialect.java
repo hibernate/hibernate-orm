@@ -120,10 +120,7 @@ import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
 import org.hibernate.dialect.lock.spi.PessimisticLockKind;
 import org.hibernate.dialect.lock.PessimisticLockStyle;
-import org.hibernate.dialect.lock.internal.LockingSupportSimple;
-import org.hibernate.dialect.lock.spi.ConnectionLockTimeoutStrategy;
-import org.hibernate.dialect.lock.spi.LockTimeoutType;
-import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
+import org.hibernate.dialect.lock.internal.SpannerLockingSupport;
 import org.hibernate.dialect.lock.spi.LockingClauseStrategy;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
@@ -258,19 +255,6 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 
 	private static final String USE_INTEGER_FOR_PRIMARY_KEY = "hibernate.dialect.spanner.use_integer_for_primary_key";
 	private boolean useIntegerForPrimaryKey;
-
-	private static final LockingSupport SPANNER_LOCKING_SUPPORT = new LockingSupportSimple(
-			PessimisticLockStyle.CLAUSE,
-			RowLockStrategy.NONE,
-			LockTimeoutType.NONE,
-			OuterJoinLockingType.FULL,
-			ConnectionLockTimeoutStrategy.NONE
-	) {
-		@Override
-		public org.hibernate.dialect.lock.spi.TransactionConcurrencyResolver getTransactionConcurrencyResolver() {
-			return new org.hibernate.dialect.lock.internal.SpannerTransactionConcurrencyResolver( false, true );
-		}
-	};
 
 	public SpannerDialect() {
 		super( ZERO_VERSION );
@@ -1322,7 +1306,7 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 
 	@Override
 	public LockingSupport getLockingSupport() {
-		return SPANNER_LOCKING_SUPPORT;
+		return SpannerLockingSupport.GOOGLE_SQL;
 	}
 
 	@Override

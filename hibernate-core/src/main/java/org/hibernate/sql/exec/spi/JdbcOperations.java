@@ -230,6 +230,7 @@ public final class JdbcOperations {
 		private Set<String> affectedQuerySpaces = Set.of();
 		private Map<JdbcParameter, JdbcParameterBinding> appliedParameterBindings = Map.of();
 		private String uniqueConstraintNameThatMayFail;
+		private boolean rowCountParameter;
 
 		private QueryMutationBuilder(SqlAstTranslationRequest.QueryMutation request) {
 			this.request = Objects.requireNonNull( request, "request" );
@@ -269,6 +270,12 @@ public final class JdbcOperations {
 			return this;
 		}
 
+		/// The insert calls a routine with the affected row count as its last parameter.
+		public QueryMutationBuilder rowCountParameter(boolean rowCountParameter) {
+			this.rowCountParameter = rowCountParameter;
+			return this;
+		}
+
 		/// Build the immutable operation description consumed by Hibernate's JDBC
 		/// executor.
 		public JdbcOperationQueryMutation build() {
@@ -279,8 +286,12 @@ public final class JdbcOperations {
 						parameterBinders,
 						affectedQuerySpaces,
 						appliedParameterBindings,
-						uniqueConstraintNameThatMayFail
+						uniqueConstraintNameThatMayFail,
+						rowCountParameter
 				);
+			}
+			if ( rowCountParameter ) {
+				throw new IllegalStateException( "An output parameter may be specified only for an insert statement" );
 			}
 			if ( uniqueConstraintNameThatMayFail != null ) {
 				throw new IllegalStateException( "A unique constraint may be specified only for an insert statement" );

@@ -741,7 +741,9 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 
 	@Override
 	public LockingSupport getLockingSupport() {
-		return HANALockingSupport.HANA_LOCKING_SUPPORT;
+		return isDefaultTableTypeColumn()
+				? HANALockingSupport.HANA_LOCKING_SUPPORT
+				: HANALockingSupport.ROW_TABLE_LOCKING_SUPPORT;
 	}
 
 	@Override

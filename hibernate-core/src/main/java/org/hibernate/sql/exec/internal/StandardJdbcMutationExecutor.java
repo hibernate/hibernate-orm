@@ -1,7 +1,9 @@
 package org.hibernate.sql.exec.internal;
 
+import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -47,8 +49,11 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 		final var jdbcServices = session.getJdbcServices();
 		final String finalSql = applyOptions( jdbcMutation, executionContext, jdbcServices );
 		try {
-			// prepare the query
-			final var preparedStatement = statementCreator.apply( finalSql );
+			final int countParameter = jdbcMutation instanceof JdbcOperationQueryInsert insert
+					&& insert.returnsRowCountViaParameter() ? jdbcMutation.getParameterBinders().size() + 1 : 0;
+			final var preparedStatement = countParameter == 0
+					? statementCreator.apply( finalSql )
+					: session.getJdbcCoordinator().getStatementPreparer().prepareCallableStatement( finalSql );
 			try {
 				applyTimeout( preparedStatement, executionContext );
 				bindParameters( preparedStatement, jdbcMutation, jdbcParameterBindings, executionContext );
@@ -57,7 +62,16 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 				final var eventMonitor = session.getEventMonitor();
 				final var executionEvent = eventMonitor.beginJdbcPreparedStatementExecutionEvent();
 				try {
-					final int rows = preparedStatement.executeUpdate();
+					final int rows;
+					if ( countParameter != 0 ) {
+						final var call = (CallableStatement) preparedStatement;
+						call.registerOutParameter( countParameter, Types.INTEGER );
+						call.execute();
+						rows = call.getInt( countParameter );
+					}
+					else {
+						rows = preparedStatement.executeUpdate();
+					}
 					expectationCheck.accept( rows, preparedStatement );
 					return rows;
 				}

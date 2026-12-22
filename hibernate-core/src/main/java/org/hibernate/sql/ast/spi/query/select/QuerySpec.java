@@ -8,13 +8,18 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.ast.spi.query.SqlAstTreeHelper;
 import org.hibernate.sql.ast.spi.SqlAstNode;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.from.FromClause;
+import org.hibernate.sql.ast.spi.query.from.TableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.predicate.PredicateContainer;
 import org.hibernate.sql.results.graph.DomainResult;
@@ -35,6 +40,7 @@ public class QuerySpec extends QueryPart implements SqlAstNode, PredicateContain
 
 	private Set<NavigablePath> rootPathsForLocking;
 	private LockingResultCoverage lockingResultCoverage;
+	private @Nullable MutationLock mutationLock;
 
 	public QuerySpec(boolean isRoot) {
 		super( isRoot );
@@ -57,6 +63,35 @@ public class QuerySpec extends QueryPart implements SqlAstNode, PredicateContain
 		this.havingClauseRestrictions = original.havingClauseRestrictions;
 		this.rootPathsForLocking = original.rootPathsForLocking;
 		this.lockingResultCoverage = original.lockingResultCoverage;
+		this.mutationLock = original.mutationLock;
+	}
+
+	/// The entity rows to lock while selecting identifiers for a bulk mutation.
+	/// This applies to this query block even when nested inside DML or a CTE.
+	public record MutationLock(TableGroup target, MutationKind kind, List<ColumnReference> columns) {
+		public boolean includes(TableReference table) {
+			if ( table == target.getPrimaryTableReference() ) {
+				return true;
+			}
+			for ( var join : target.getTableReferenceJoins() ) {
+				if ( table == join.getJoinedTableReference() ) {
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
+	public @Nullable MutationLock getMutationLock() {
+		return mutationLock;
+	}
+
+	public void applyMutationLock(TableGroup target, MutationKind kind) {
+		applyMutationLock( target, kind, List.of() );
+	}
+
+	public void applyMutationLock(TableGroup target, MutationKind kind, List<ColumnReference> columns) {
+		mutationLock = new MutationLock( target, kind, List.copyOf( columns ) );
 	}
 
 	public QuerySpec asSubQuery() {

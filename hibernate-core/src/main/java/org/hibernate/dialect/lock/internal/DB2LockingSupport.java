@@ -10,6 +10,7 @@ import org.hibernate.dialect.lock.spi.LockingClauseRequest;
 import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
 import org.hibernate.dialect.lock.spi.PessimisticLockKind;
 import org.hibernate.dialect.lock.spi.RowLockStrategy;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
 
 import static org.hibernate.Timeouts.SKIP_LOCKED_MILLI;
 
@@ -125,6 +126,17 @@ public class DB2LockingSupport extends LockingSupportParameterized implements Lo
 	@Override
 	public String renderCurrentReadClause(TransactionConcurrency concurrency) {
 		return currentReadClause != null ? currentReadClause : super.renderCurrentReadClause( concurrency );
+	}
+
+	@Override
+	public MutationLocking getMutationLocking(MutationKind kind) {
+		return MutationLocking.STATEMENT;
+	}
+
+	@Override
+	public LockingClauseRenderer getMutationLockingClauseRenderer(MutationKind kind) {
+		// An INSERT source permits the isolation clause but not USE AND KEEP UPDATE LOCKS.
+		return request -> " with rs";
 	}
 
 	@Override

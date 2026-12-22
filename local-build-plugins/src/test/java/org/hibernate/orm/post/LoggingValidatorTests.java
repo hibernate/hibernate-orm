@@ -10,8 +10,10 @@ import org.hibernate.orm.post.LoggingModel.Declaration;
 import org.hibernate.orm.post.LoggingModel.Message;
 import org.hibernate.orm.post.LoggingModel.Range;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
+import static org.hibernate.internal.log.SubSystemLogging.PROJECT_CODE;
 import static org.hibernate.orm.post.LoggingModel.INHERIT;
 import static org.hibernate.orm.post.LoggingModel.NONE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -93,7 +95,7 @@ public class LoggingValidatorTests {
 	@Test
 	public void loggerWithoutCategoryOrRangeIsRejected() {
 		final Declaration declaration = new Declaration(
-				"core", "Bare", null, null, "ORM", null, List.of(), List.of()
+				"core", "Bare", null, null, PROJECT_CODE, null, List.of(), List.of()
 		);
 		assertCauses( validator.validateModule( model( declaration ) ), Cause.MISSING_CATEGORY, Cause.MISSING_DIRECT_RANGE );
 	}
@@ -295,7 +297,7 @@ public class LoggingValidatorTests {
 				"CommunityDialectLogging",
 				BASE + "dialect",
 				"Dialects",
-				"ORM",
+				PROJECT_CODE,
 				null,
 				List.of( range( 410001, 410199 ) ),
 				List.of( message( "second", 410001 ) )
@@ -329,7 +331,7 @@ public class LoggingValidatorTests {
 				"CommunityDialectLogging",
 				BASE + "dialect",
 				"Dialects",
-				"ORM",
+				PROJECT_CODE,
 				null,
 				List.of( range( 410101, 410199 ) ),
 				List.of( message( "second", 410101 ) )
@@ -346,7 +348,7 @@ public class LoggingValidatorTests {
 				"CommunityDialectLogging",
 				BASE + "dialect",
 				"Dialects",
-				"ORM",
+				PROJECT_CODE,
 				null,
 				List.of( range( 410101, 410199 ) ),
 				List.of()
@@ -362,7 +364,7 @@ public class LoggingValidatorTests {
 				"CommunityDialectLogging",
 				BASE + "dialect",
 				"Dialects",
-				"ORM",
+				PROJECT_CODE,
 				null,
 				List.of( range( 420101, 420199 ) ),
 				List.of()
@@ -371,13 +373,33 @@ public class LoggingValidatorTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21498")
+	public void duplicatePlainCategoryIsRejectedWithinModule() {
+		final var first = holder( "core", "First", "plain", null );
+		final var second = holder( "core", "Second", "plain", null );
+		final var duplicate = model( first, second );
+		assertCauses( validator.validateModule( duplicate ), Cause.DUPLICATE_CATEGORY );
+		assertCauses( validator.validateAggregate( duplicate ), Cause.DUPLICATE_CATEGORY );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21498")
 	public void projectCodeMismatchIsRejected() {
 		final Declaration first = logger( "core", "First", "cache.access", range( 731000, 731999 ), range( 731001, 731099 ) );
 		final Declaration second = logger( "core", "Second", "cache.eviction", range( 732000, 732999 ), range( 732001, 732099 ) );
 		final Declaration stale = new Declaration(
-				"c3p0", "Stale", BASE + "cache.region", "Regions", "HHH", range( 734000, 734999 ), List.of( range( 734001, 734099 ) ), List.of()
+				"c3p0",
+				"Stale",
+				BASE + "region",
+				"Regions",
+				"XYZ",
+				range( 734000, 734999 ),
+				List.of( range( 734001, 734099 ) ),
+				List.of()
 		);
-		final List<LoggingDiagnostic> diagnostics = validator.validateModule( model( first, second, stale ) );
+		assertCauses( validator.validateModule( model( stale ) ), Cause.PROJECT_CODE_MISMATCH );
+		assertCauses( validator.validateAggregate( model( stale ) ), Cause.PROJECT_CODE_MISMATCH );
+		final var diagnostics = validator.validateModule( model( first, second, stale ) );
 		assertCauses( diagnostics, Cause.PROJECT_CODE_MISMATCH );
 		assertEquals( "Stale (c3p0)", diagnostics.get( 0 ).getOwner() );
 	}
@@ -421,7 +443,7 @@ public class LoggingValidatorTests {
 				"MetricsLogging",
 				"org.hibernate.session.metrics",
 				"Metrics",
-				"ORM",
+				PROJECT_CODE,
 				range( 735000, 735999 ),
 				List.of( range( 735001, 735099 ) ),
 				List.of()
@@ -486,7 +508,7 @@ public class LoggingValidatorTests {
 				typeName,
 				BASE + category,
 				category,
-				"ORM",
+				PROJECT_CODE,
 				block,
 				List.of( directRange ),
 				Arrays.asList( messages )

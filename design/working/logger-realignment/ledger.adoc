@@ -10,7 +10,15 @@ Branch:: `logger-realignment`
 Status:: Specification approved. See link:specification.adoc[approved specification], draft 3.
 Direction acceptance:: Steve agreed to the final three decisions including all twelve scenarios and requested the working specification.
 Candidate selection:: Steve selected project code `ORM` with the common layout (formerly PR 1). `HHH` with the same digits is a fallback. The selective (PR 3) and restricted (PR 4) layouts are dropped.
-Specification approval:: Steve approved draft 3 on 2026-12-18. Implementation and the described verification are authorized. Implementation has not started.
+Specification approval:: Steve approved draft 3 on 2026-12-18. Implementation and the described verification are authorized.
+
+== PR 14514 review fixes (2026-12-22)
+
+Reviewed head:: `09be6f46ddc` on `logger-realignment`. Steve requested fixes and regression tests for all five findings. The approved contract is unchanged.
+Runtime:: Check the logical connection logger at statement completion. Check TRACE before formatting generated values, proxy identifiers and collection batch details. Read `CollectionTableBinding.oneToManyAssociationTable()` to distinguish join-table association kinds.
+Build:: Check category uniqueness within each artifact, including plain holders. Compare each logger against the shared `SubSystemLogging.PROJECT_CODE`. The plugin compiles the annotation source directly to avoid a build dependency on core.
+Verification:: JDK 25, default H2. All 23 focused tests passed across `BootMappingTraceTests`, the logging package, `SqlExceptionHelperLoggingTest` and `JtaSkipLoggingTests`. `formatChecks` passed. All 55 plugin logging tests, 25 module logging checks, aggregate validation and logging report generation passed. In a scratch plugin build with the shared constant set to `HHH`, all 42 validator and model-reader tests passed.
+Remaining:: The review fixes await Steve's acceptance. The existing PR's database-specific and wider suite verification notes still apply.
 
 [[working-progress]]
 == Working specification review

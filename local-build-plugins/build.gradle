@@ -47,10 +47,17 @@ dependencies {
 	testRuntimeOnly libs.test.junitJupiterLauncher
 }
 
+// Share the annotation constant without a dependency on the build we configure.
 tasks.compileJava {
+	source file("../hibernate-core/src/main/java/org/hibernate/internal/log/SubSystemLogging.java")
 	options.encoding = 'UTF-8'
 	sourceCompatibility = 11
 	targetCompatibility = 11
+}
+
+tasks.compileTestJava {
+	source file("../hibernate-testing/src/main/java/org/hibernate/testing/orm/junit/Jira.java")
+	source file("../hibernate-testing/src/main/java/org/hibernate/testing/orm/junit/JiraGroup.java")
 }
 
 gradlePlugin {

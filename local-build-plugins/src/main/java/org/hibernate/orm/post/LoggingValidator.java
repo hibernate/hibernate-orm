@@ -12,6 +12,7 @@ import org.hibernate.orm.post.LoggingModel.Declaration;
 import org.hibernate.orm.post.LoggingModel.Message;
 import org.hibernate.orm.post.LoggingModel.Range;
 
+import static org.hibernate.internal.log.SubSystemLogging.PROJECT_CODE;
 import static org.hibernate.orm.post.LoggingModel.INHERIT;
 import static org.hibernate.orm.post.LoggingModel.NONE;
 
@@ -39,7 +40,6 @@ public final class LoggingValidator {
 	public List<LoggingDiagnostic> validateModule(LoggingModel model) {
 		final List<LoggingDiagnostic> diagnostics = new ArrayList<>();
 		validateDeclarations( model, diagnostics );
-		validateProjectCode( model, diagnostics );
 		validateUniqueIds( model, diagnostics );
 		diagnostics.sort( LoggingDiagnostic.ORDERING );
 		return diagnostics;
@@ -49,7 +49,6 @@ public final class LoggingValidator {
 	public List<LoggingDiagnostic> validateAggregate(LoggingModel model) {
 		final List<LoggingDiagnostic> diagnostics = new ArrayList<>();
 		validateDeclarations( model, diagnostics );
-		validateProjectCode( model, diagnostics );
 		validateUniqueIds( model, diagnostics );
 		final Map<String, Declaration> blockOwners = resolveBlockOwners( model, diagnostics );
 		validateBlocks( blockOwners, diagnostics );
@@ -60,7 +59,8 @@ public final class LoggingValidator {
 	}
 
 	private static void validateDeclarations(LoggingModel model, List<LoggingDiagnostic> diagnostics) {
-		for ( Declaration declaration : model.getDeclarations() ) {
+		final Map<String, Map<String, Declaration>> categoriesByModule = new TreeMap<>();
+		for ( var declaration : model.getDeclarations() ) {
 			final String owner = declaration.describe();
 			final boolean reserves = declaration.getBlock() != null || !declaration.getDirectRanges().isEmpty();
 			if ( declaration.getCategory() == null && ( reserves || declaration.isMessageLogger() ) ) {
@@ -71,6 +71,15 @@ public final class LoggingValidator {
 				) );
 			}
 			if ( declaration.getCategory() != null ) {
+				final var categories = categoriesByModule.computeIfAbsent( declaration.getArtifact(), key -> new TreeMap<>() );
+				final var existing = categories.putIfAbsent( declaration.getCategory(), declaration );
+				if ( existing != null ) {
+					diagnostics.add( new LoggingDiagnostic(
+							Cause.DUPLICATE_CATEGORY,
+							declaration.getCategory(),
+							"Declared by both " + existing.describe() + " and " + owner
+					) );
+				}
 				if ( declaration.getCategory().isBlank()
 						|| declaration.getDescription() == null
 						|| declaration.getDescription().isBlank() ) {
@@ -99,6 +108,14 @@ public final class LoggingValidator {
 				}
 			}
 			if ( declaration.isMessageLogger() ) {
+				if ( !PROJECT_CODE.equals( declaration.getProjectCode() ) ) {
+					diagnostics.add( new LoggingDiagnostic(
+							Cause.PROJECT_CODE_MISMATCH,
+							owner,
+							"Uses project code '" + declaration.getProjectCode()
+									+ "' but SubSystemLogging.PROJECT_CODE is '" + PROJECT_CODE + "'"
+					) );
+				}
 				if ( declaration.getDirectRanges().isEmpty() ) {
 					diagnostics.add( new LoggingDiagnostic(
 							Cause.MISSING_DIRECT_RANGE,
@@ -285,34 +302,6 @@ public final class LoggingValidator {
 			}
 		}
 		return false;
-	}
-
-	private static void validateProjectCode(LoggingModel model, List<LoggingDiagnostic> diagnostics) {
-		final Map<String, Integer> counts = new TreeMap<>();
-		for ( Declaration declaration : model.getDeclarations() ) {
-			if ( declaration.isMessageLogger() ) {
-				counts.merge( declaration.getProjectCode(), 1, Integer::sum );
-			}
-		}
-		if ( counts.size() < 2 ) {
-			return;
-		}
-		String prevailing = null;
-		for ( Map.Entry<String, Integer> entry : counts.entrySet() ) {
-			if ( prevailing == null || entry.getValue() > counts.get( prevailing ) ) {
-				prevailing = entry.getKey();
-			}
-		}
-		for ( Declaration declaration : model.getDeclarations() ) {
-			if ( declaration.isMessageLogger() && !declaration.getProjectCode().equals( prevailing ) ) {
-				diagnostics.add( new LoggingDiagnostic(
-						Cause.PROJECT_CODE_MISMATCH,
-						declaration.describe(),
-						"Uses project code '" + declaration.getProjectCode() + "' but other message loggers use '"
-								+ prevailing + "'"
-				) );
-			}
-		}
 	}
 
 	private static void validateUniqueIds(LoggingModel model, List<LoggingDiagnostic> diagnostics) {

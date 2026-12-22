@@ -124,7 +124,7 @@ public class GeneratedValuesHelper {
 		final var generatedValues = new GeneratedValuesImpl( generatedProperties );
 		final var results = readGeneratedValues( resultSet, statement, persister, mappingProducer, session, emptyResultHandler );
 
-		if ( MUTATION_LOGGER.isDebugEnabled() ) {
+		if ( MUTATION_LOGGER.isTraceEnabled() ) {
 			MUTATION_LOGGER.generatedValuesExtracted(
 					infoString( persister ),
 					ArrayHelper.toString( results )

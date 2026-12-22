@@ -22,6 +22,10 @@ import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
@@ -34,7 +38,7 @@ import static org.hibernate.boot.mapping.internal.BootMappingGeneratorLogging.BO
 /// Verifies the mapping traces reported while the boot model is bound.
 ///
 /// @author Steve Ebersole
-@DomainModel(annotatedClasses = BootMappingTraceTests.Widget.class)
+@DomainModel(annotatedClasses = { BootMappingTraceTests.Widget.class, BootMappingTraceTests.Part.class })
 public class BootMappingTraceTests {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21498")
@@ -54,6 +58,21 @@ public class BootMappingTraceTests {
 				.startsWith( "Bound collection [" + Widget.class.getName() + ".tags]" )
 				.contains( "kind: element collection", "ownership: owner", "storage: collection table" ) );
 		assertThat( messages ).noneSatisfy( message -> assertThat( message ).contains( "upper(the_name)" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21498")
+	void associationKindIsIndependentOfStorage(DomainModelScope scope) {
+		final var messages = collect( scope );
+		final var prefix = "Bound collection [" + Widget.class.getName() + ".";
+		assertThat( messages ).anyMatch( message -> message.startsWith(
+				prefix + "parts] (kind: one-to-many, ownership: owner, storage: join table,"
+		) );
+		assertThat( messages ).contains(
+				prefix + "extras] (kind: one-to-many, ownership: owner, storage: join table, table: widget_extras)",
+				prefix + "shared] (kind: many-to-many, ownership: owner, storage: join table, table: shared_parts)",
+				prefix + "owned] (kind: one-to-many, ownership: owner, storage: foreign key, table: parts)"
+		);
 	}
 
 	private static List<String> collect(DomainModelScope scope) {
@@ -93,6 +112,24 @@ public class BootMappingTraceTests {
 		private Size size;
 		@ElementCollection
 		private List<String> tags;
+		@OneToMany
+		private List<Part> parts;
+		@OneToMany
+		@JoinTable(name = "widget_extras")
+		private List<Part> extras;
+		@ManyToMany
+		@JoinTable(name = "shared_parts")
+		private List<Part> shared;
+		@OneToMany
+		@JoinColumn(name = "widget_id")
+		private List<Part> owned;
+	}
+
+	@Entity(name = "Part")
+	@Table(name = "parts")
+	public static class Part {
+		@Id
+		private Integer id;
 	}
 
 	@Embeddable

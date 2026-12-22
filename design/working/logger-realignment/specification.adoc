@@ -9,7 +9,7 @@ Status:: Approved specification (draft 3)
 Base:: `wip/9.0` at `07ff8e23a589a13f8ef84b30de17aafe47982746`
 Direction acceptance:: Steve accepted the final design decisions, including the twelve scenarios, and requested this specification.
 Candidate selection:: Steve selected the `ORM` project code with the common numeric layout (formerly PR 1) and dropped the selective (PR 3) and restricted (PR 4) layouts. `HHH` with the same digits (formerly PR 2) remains a fallback. See <<prefix-fallback>>.
-Specification approval:: Steve approved draft 3 on 2026-12-18. This authorizes implementation and the verification scope described here. Implementation has not started.
+Specification approval:: Steve approved draft 3 on 2026-12-18. This authorizes implementation and the verification scope described here.
 Open points:: None. All points raised in review are decided. See <<open-points>>.
 Design:: link:proposal.adoc[Proposal and detailed decisions]
 Progress:: link:ledger.adoc#working-progress[Working ledger and source evidence]

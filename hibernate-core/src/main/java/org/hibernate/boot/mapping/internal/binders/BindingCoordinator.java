@@ -386,7 +386,7 @@ public class BindingCoordinator {
 			final RootClass binding = (RootClass) typeBinder.getTypeBinding();
 			BOOT_MAPPING_BINDING_LOGGER.tracef( "Bound entity hierarchy - %s", binding.getEntityName() );
 		} );
-		BoundMappingTracer.trace( bindingState.getMetadataBuildingContext().getMetadataCollector() );
+		BoundMappingTracer.trace( bindingState );
 	}
 
 	private void runComponentCustomMappingPhase() {

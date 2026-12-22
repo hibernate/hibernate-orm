@@ -84,8 +84,8 @@ public class CollectionBatchLoaderInPredicate
 
 	@Override
 	void initializeKeys(@Nonnull Object key, @Nonnull Object[] keysToInitialize, @Nonnull SharedSessionContractImplementor session) {
-		final boolean loggerDebugEnabled = MULTI_KEY_LOAD_LOGGER.isDebugEnabled();
-		if ( loggerDebugEnabled ) {
+		final boolean loggerTraceEnabled = MULTI_KEY_LOAD_LOGGER.isTraceEnabled();
+		if ( loggerTraceEnabled ) {
 			MULTI_KEY_LOAD_LOGGER.collectionKeysToInitialize(
 					collectionInfoString( getLoadable(), key ),
 					keysToInitialize
@@ -120,7 +120,7 @@ public class CollectionBatchLoaderInPredicate
 				(key1, relativePosition, absolutePosition) -> {
 				},
 				(startIndex) -> {
-					if ( loggerDebugEnabled ) {
+					if ( loggerTraceEnabled ) {
 						MULTI_KEY_LOAD_LOGGER.processingCollectionBatchFetchChunk(
 								collectionInfoString( getLoadable(), key ),
 								startIndex,
@@ -129,7 +129,7 @@ public class CollectionBatchLoaderInPredicate
 					}
 				},
 				(startIndex, nonNullElementCount) -> {
-					if ( loggerDebugEnabled ) {
+					if ( loggerTraceEnabled ) {
 						MULTI_KEY_LOAD_LOGGER.finishingCollectionBatchFetchChunk(
 								collectionInfoString( getLoadable(), key ),
 								startIndex,

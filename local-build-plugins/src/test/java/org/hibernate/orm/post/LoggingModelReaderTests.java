@@ -12,8 +12,10 @@ import org.hibernate.orm.post.LoggingModel.Message;
 import org.hibernate.orm.post.logging.LoggingFixtures;
 
 import org.jboss.jandex.Index;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
+import static org.hibernate.internal.log.SubSystemLogging.PROJECT_CODE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -24,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// @author Steve Ebersole
 public class LoggingModelReaderTests {
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21498")
 	public void readsCompiledDeclarations() throws IOException {
 		final Map<String, Declaration> declarations = read().getDeclarations().stream()
 				.collect( Collectors.toMap( Declaration::getCategory, Function.identity() ) );
@@ -36,7 +39,7 @@ public class LoggingModelReaderTests {
 		assertEquals( "fixtures", group.getArtifact() );
 
 		final Declaration typed = declarations.get( "org.hibernate.orm.fixture.typed" );
-		assertEquals( "ORM", typed.getProjectCode() );
+		assertEquals( PROJECT_CODE, typed.getProjectCode() );
 		assertEquals( "731000-731999", typed.getBlock().toString() );
 		assertEquals( "[731001-731099]", typed.getDirectRanges().toString() );
 		assertEquals( "A typed category", typed.getDescription() );

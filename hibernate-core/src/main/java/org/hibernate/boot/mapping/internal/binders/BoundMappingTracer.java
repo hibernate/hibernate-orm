@@ -1,6 +1,8 @@
 package org.hibernate.boot.mapping.internal.binders;
 
-import org.hibernate.boot.spi.InFlightMetadataCollector;
+import java.util.HashSet;
+
+import org.hibernate.boot.mapping.internal.context.BindingState;
 import org.hibernate.mapping.Any;
 import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Column;
@@ -25,10 +27,11 @@ import static org.hibernate.boot.mapping.internal.BootMappingBindingLogging.BOOT
 final class BoundMappingTracer {
 	private static final String NO_TABLE = "<none>";
 
-	static void trace(InFlightMetadataCollector metadataCollector) {
+	static void trace(BindingState bindingState) {
 		if ( !BOOT_MAPPING_BINDING_LOGGER.isTraceEnabled() ) {
 			return;
 		}
+		final var metadataCollector = bindingState.getMetadataBuildingContext().getMetadataCollector();
 		for ( var entityBinding : metadataCollector.getEntityBindings() ) {
 			final String entityName = entityBinding.getEntityName();
 			if ( entityBinding instanceof RootClass rootClass && rootClass.getIdentifierProperty() != null ) {
@@ -39,8 +42,15 @@ final class BoundMappingTracer {
 				traceValue( entityName + "." + property.getName(), property.getValue() );
 			}
 		}
+		// Join-table one-to-many and many-to-many mappings both use a ManyToOne element.
+		final var oneToManyRoles = new HashSet<String>();
+		bindingState.forEachCollectionTableBinding( binding -> {
+			if ( binding.oneToManyAssociationTable() ) {
+				oneToManyRoles.add( binding.collection().getRole() );
+			}
+		} );
 		for ( var collectionBinding : metadataCollector.getCollectionBindings() ) {
-			traceCollection( collectionBinding );
+			traceCollection( collectionBinding, oneToManyRoles.contains( collectionBinding.getRole() ) );
 		}
 	}
 
@@ -63,7 +73,7 @@ final class BoundMappingTracer {
 		}
 	}
 
-	private static void traceCollection(Collection collection) {
+	private static void traceCollection(Collection collection, boolean oneToManyAssociationTable) {
 		final String kind;
 		final String storage;
 		if ( collection.isOneToMany() ) {
@@ -71,7 +81,7 @@ final class BoundMappingTracer {
 			storage = "foreign key";
 		}
 		else if ( collection.getElement() instanceof ManyToOne ) {
-			kind = "many-to-many";
+			kind = oneToManyAssociationTable ? "one-to-many" : "many-to-many";
 			storage = "join table";
 		}
 		else if ( collection.getElement() instanceof Any ) {

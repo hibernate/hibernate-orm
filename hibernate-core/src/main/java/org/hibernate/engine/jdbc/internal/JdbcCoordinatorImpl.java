@@ -353,7 +353,7 @@ public class JdbcCoordinatorImpl implements JdbcCoordinator {
 	@Override
 	public void afterStatementExecution() {
 		final var connectionReleaseMode = getLogicalConnection().resolvedConnectionReleaseMode();
-		if ( TRACE_ENABLED ) {
+		if ( LOGICAL_CONNECTION_LOGGER.isTraceEnabled() ) {
 			LOGICAL_CONNECTION_LOGGER.statementExecutionCompleted( connectionReleaseMode, hashCode() );
 		}
 		if ( connectionReleaseMode == AFTER_STATEMENT ) {

@@ -1045,7 +1045,7 @@ public class SessionImpl
 	 */
 	@Override
 	public Object immediateLoad(@Nonnull String entityName, @Nonnull Object id) {
-		if ( PROXY_LOGGER.isDebugEnabled() ) {
+		if ( PROXY_LOGGER.isTraceEnabled() ) {
 			final var persister = requireEntityPersister( entityName );
 			PROXY_LOGGER.initializingProxy( infoString( persister, id, getFactory() ) );
 		}

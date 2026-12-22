@@ -39,7 +39,9 @@ public final class LoggingDiagnostic {
 		INVALID_OVERLOAD_FAMILY,
 		/// The same id declared more than once.
 		DUPLICATE_ID,
-		/// Message loggers which do not share one project code.
+		/// A category declared twice in one module.
+		DUPLICATE_CATEGORY,
+		/// A message logger using a different project code from SubSystemLogging.
 		PROJECT_CODE_MISMATCH,
 		/// A category whose block is declared more than once.
 		DUPLICATE_BLOCK,

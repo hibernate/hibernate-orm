@@ -140,6 +140,7 @@ import org.hibernate.type.JavaObjectType;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.descriptor.jdbc.ClobJdbcType;
 import org.hibernate.type.descriptor.jdbc.ObjectNullAsBinaryTypeJdbcType;
+import org.hibernate.type.descriptor.jdbc.TimestampUtcAsJdbcTimestampJdbcType;
 import org.hibernate.type.descriptor.jdbc.spi.JdbcTypeRegistry;
 import org.hibernate.type.descriptor.sql.DdlType;
 import org.hibernate.type.descriptor.sql.spi.DdlTypeRegistry;
@@ -960,6 +961,12 @@ public class InformixDialect extends Dialect implements CurrentTemporalSupport, 
 	@Override
 	@SPI({ USE, IMPLEMENT })
 	public String castPattern(CastType from, CastType to) {
+		if ( from == CastType.TIMESTAMP && to == CastType.TIMESTAMP ) {
+			// Informix compares a parameter at its original precision even when
+			// cast directly to FRACTION(3). Give it the full DATETIME precision
+			// first so the outer cast truncates it to the target column's precision.
+			return "cast(cast(?1 as datetime year to fraction(5)) as ?2)";
+		}
 		if ( from == CastType.BOOLEAN ) {
 			switch ( to ) {
 				case STRING:
@@ -1203,12 +1210,21 @@ public class InformixDialect extends Dialect implements CurrentTemporalSupport, 
 		return false;
 	}
 
+	// UTC timestamps also use DATETIME and need the same precision cast.
+	private static final TimestampUtcAsJdbcTimestampJdbcType UTC_TIMESTAMP = new TimestampUtcAsJdbcTimestampJdbcType() {
+		@Override
+		public CastType getCastType() {
+			return CastType.TIMESTAMP;
+		}
+	};
+
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public void contributeTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
 		super.contributeTypes( typeContributions, serviceRegistry );
 		final JdbcTypeRegistry jdbcTypeRegistry = typeContributions.getTypeConfiguration().getJdbcTypeRegistry();
 		jdbcTypeRegistry.addDescriptor( Types.NCLOB, ClobJdbcType.DEFAULT );
+		typeContributions.contributeJdbcType( UTC_TIMESTAMP );
 		typeContributions.contributeJdbcType( VarcharUUIDJdbcType.INSTANCE );
 		typeContributions.contributeJdbcType( ObjectNullAsBinaryTypeJdbcType.INSTANCE );
 

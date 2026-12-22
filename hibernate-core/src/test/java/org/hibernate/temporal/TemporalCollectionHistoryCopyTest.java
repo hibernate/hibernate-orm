@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -26,6 +27,7 @@ import org.hibernate.annotations.Temporal;
 import org.hibernate.engine.spi.SessionImplementor;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -55,7 +57,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 		TemporalCollectionHistoryCopyTest.Doc.class,
 		TemporalCollectionHistoryCopyTest.Label.class
 })
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 class TemporalCollectionHistoryCopyTest {
 	static final String SUPPLIER = "org.hibernate.temporal.TemporalInsertUpdateOrderingTest$Changesets";
 
@@ -127,6 +129,33 @@ class TemporalCollectionHistoryCopyTest {
 	@AfterEach
 	void cleanUp(SessionFactoryScope scope) {
 		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21510")
+	void copySeveralOwnersAndTheirTags(SessionFactoryScope scope) {
+		final var observer = scope.getCollectingStatementObserver();
+		scope.inTransaction( session -> {
+			session.setJdbcBatchSize( 2 );
+			for ( int i = 1; i <= 5; i++ ) {
+				final var doc = new Doc();
+				doc.id = i;
+				doc.tags.add( "x" + i );
+				doc.tags.add( "y" + i );
+				session.persist( doc );
+			}
+			session.flush();
+			observer.clear();
+		} );
+		for ( var table : List.of( "tch_doc_history", "tch_tags_history" ) ) {
+			observer.assertStatements().filteredOn( entry -> entry.batchPosition() <= 1
+					&& entry.sql().toLowerCase( Locale.ROOT ).startsWith( "insert into " + table ) )
+					.hasSize( 3 );
+		}
+		assertEquals(
+				List.of( "x1", "x2", "x3", "x4", "x5", "y1", "y2", "y3", "y4", "y5" ),
+				history( scope, "tch_tags", "tag" )
+		);
 	}
 
 	@Test

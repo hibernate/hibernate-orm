@@ -3,6 +3,9 @@ package org.hibernate.engine.jdbc.mutation.group;
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.util.List;
+import java.util.function.IntFunction;
+
+import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
@@ -29,6 +32,17 @@ public interface PreparedStatementDetails {
 	 * The SQL used to mutate the table
 	 */
 	String getSqlString();
+
+	/**
+	 * If present, renders a single statement for a batch of the given size.
+	 * The parameters of each row occur in the same order as in the original
+	 * statement. Binding null keys for unused rows must affect no records.
+	 * Only used for operations which need no per-row counts.
+	 */
+	@SPI(USE)
+	default @Nullable IntFunction<String> getBatchSqlRenderer() {
+		return null;
+	}
 
 	/** Parameters in SQL order, including execution-time session parameters. */
 	@SPI(USE)

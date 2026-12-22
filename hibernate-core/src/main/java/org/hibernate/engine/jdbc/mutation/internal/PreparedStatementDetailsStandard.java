@@ -3,7 +3,10 @@ package org.hibernate.engine.jdbc.mutation.internal;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
+
+import jakarta.annotation.Nullable;
 
 import org.hibernate.engine.jdbc.mutation.group.PreparedStatementDetails;
 import org.hibernate.engine.jdbc.mutation.group.PreparedStatementGroup;
@@ -23,6 +26,7 @@ public class PreparedStatementDetailsStandard implements PreparedStatementDetail
 	private final List<? extends JdbcParameterBinder> parameterBinders;
 	private final TableMapping mutatingTableDetails;
 	private final String sql;
+	private final @Nullable IntFunction<String> batchSqlRenderer;
 	private final Supplier<PreparedStatement> jdbcStatementCreator;
 	private final Expectation expectation;
 	private final JdbcServices jdbcServices;
@@ -53,6 +57,7 @@ public class PreparedStatementDetailsStandard implements PreparedStatementDetail
 		this.parameterBinders = tableMutation.getParameterBinders();
 		this.mutatingTableDetails = tableMutation.getTableDetails();
 		this.sql = sql;
+		this.batchSqlRenderer = tableMutation.getBatchSqlRenderer();
 		this.jdbcStatementCreator = jdbcStatementCreator;
 		this.expectation = expectation;
 		this.jdbcServices = jdbcServices;
@@ -77,6 +82,11 @@ public class PreparedStatementDetailsStandard implements PreparedStatementDetail
 			toRelease = false;
 			jdbcCoordinator.afterStatementExecution();
 		}
+	}
+
+	@Override
+	public @Nullable IntFunction<String> getBatchSqlRenderer() {
+		return batchSqlRenderer;
 	}
 
 	@Override

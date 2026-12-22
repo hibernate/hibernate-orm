@@ -1,6 +1,9 @@
 package org.hibernate.sql.spi.mutation.jdbc;
 
 import java.util.List;
+import java.util.function.IntFunction;
+
+import jakarta.annotation.Nullable;
 
 import org.hibernate.engine.jdbc.batch.spi.BatchKey;
 import org.hibernate.jdbc.Expectation;
@@ -24,6 +27,17 @@ public interface PreparableMutationOperation extends MutationOperation {
 	 * The SQL to be used when creating the PreparedStatement
 	 */
 	String getSqlString();
+
+	/**
+	 * Optional renderer for executing multiple rows as one SQL statement
+	 * when the driver cannot batch the single-row statement. Each row must
+	 * use the same sequence of parameters, in row order. Binding null to
+	 * the key restrictions of an unused row must affect no records. Only
+	 * suitable for non-callable mutations without individual outcome checks.
+	 */
+	default @Nullable IntFunction<String> getBatchSqlRenderer() {
+		return null;
+	}
 
 	/**
 	 * Get the list of parameter binders for the generated PreparedStatement

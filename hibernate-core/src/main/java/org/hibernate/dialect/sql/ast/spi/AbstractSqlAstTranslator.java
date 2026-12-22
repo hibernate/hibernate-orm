@@ -20,9 +20,11 @@ import org.hibernate.sql.ast.internal.TransformedColumnsQuery;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
 import org.hibernate.sql.ast.spi.query.SqlAstTreeHelper;
 import org.hibernate.sql.spi.StringBuilderDialectSqlAppender;
+import org.hibernate.sql.spi.mutation.jdbc.JdbcInsertMutation;
 import org.hibernate.temporal.TemporalTableStrategy;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.array.spi.ArraySupport;
+import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
 import org.hibernate.dialect.lock.spi.LockingClauseRequest;
 import org.hibernate.dialect.lock.spi.LockingClauseStrategy;
 import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
@@ -385,6 +387,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	// In-flight state
 	private final StringBuilder sqlBuffer = new StringBuilder();
+	// Offset of the repeatable source of an INSERT SELECT which JDBC cannot batch.
+	private int insertSelectSourceStart;
 
 	private final List<JdbcParameterBinder> parameterBinders = new ArrayList<>();
 	private final List<JdbcParameterBinder> parameterBindersView = Collections.unmodifiableList( parameterBinders );
@@ -11810,8 +11814,18 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	private T translateTableMutation(TableMutation<?> mutation) {
 		mutation.accept( this );
+		final var sql = getSql();
+		final var operation = mutation.createMutationOperation( sql, parameterBinders );
+		if ( insertSelectSourceStart != 0 && operation instanceof JdbcInsertMutation insert ) {
+			// TableInsertSelect copies may affect zero or many rows per key. They
+			// need no individual row counts. Each arm restricts a source key by
+			// equality, so binding a null key for an unused arm selects no rows.
+			final var additionalSource = " union all " + sql.substring( insertSelectSourceStart );
+			//noinspection unchecked
+			return (T) new JdbcInsertMutation( insert, size -> sql + additionalSource.repeat( size - 1 ) );
+		}
 		//noinspection unchecked
-		return (T) mutation.createMutationOperation( getSql(), parameterBinders );
+		return (T) operation;
 	}
 
 	@Override
@@ -11998,7 +12012,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			separator = ',';
 		}
 
-		appendSql( ") select " );
+		appendSql( ") " );
+		if ( !dialect.supports( InsertSelectExecution.BATCH ) ) {
+			insertSelectSourceStart = sqlBuffer.length();
+		}
+		appendSql( "select " );
 		clauseStack.push( Clause.SELECT );
 		try {
 			String selectSeparator = "";

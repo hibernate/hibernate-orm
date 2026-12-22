@@ -1,12 +1,14 @@
 package org.hibernate.sql.exec.spi;
 
 import java.sql.PreparedStatement;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.hibernate.Incubating;
 import org.hibernate.jdbc.Expectation;
+import org.hibernate.metamodel.mapping.JdbcMapping;
 
 /**
  * Executor for model-mutation operations
@@ -24,6 +26,19 @@ public interface JdbcMutationExecutor {
 			Function<String, PreparedStatement> statementCreator,
 			BiConsumer<Integer, PreparedStatement> expectationCheck,
 			ExecutionContext executionContext);
+
+	/**
+	 * Execute a mutation returning a single column for every affected row.
+	 * Finish reading and release the result set before returning the domain
+	 * values to the caller.
+	 */
+	List<Object> executeReturning(
+			JdbcOperationQueryMutation mutation,
+			JdbcParameterBindings bindings,
+			JdbcMapping mapping,
+			boolean generatedKeys,
+			ExecutionContext context
+	);
 
 	/**
 	 * Execute repeated mutations of one row of the same table. Obtain the

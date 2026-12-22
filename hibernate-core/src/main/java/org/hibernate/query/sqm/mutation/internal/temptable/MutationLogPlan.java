@@ -24,9 +24,9 @@ import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.applyIdTableRestrictions;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.saveIntoTemporaryTable;
 
-/// How a table-based mutation contributes keys to the transaction log. When
-/// the log doubles as the id table the matching ids are already in place.
-/// Otherwise copy the keys before the statement releases its staging table.
+/// A table-based mutation may write keys directly to the log, either by
+/// using it as the id table or by logging generated identifiers as they
+/// become available. Otherwise copy the keys before releasing the staging table.
 record MutationLogPlan(
 		MutationLog log,
 		MutationLog.Change change,

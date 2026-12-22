@@ -26,6 +26,12 @@ public class AppendingIdentitySelectDelegate extends GetGeneratedKeysDelegate {
 	}
 
 	@Override
+	public boolean supportsInsertSelectForQuery() {
+		// Only query inserts use the appended identity select. Flush still uses JDBC generated keys.
+		return true;
+	}
+
+	@Override
 	public String prepareIdentifierGeneratingInsert(String insertSQL) {
 		final var identifierMapping =
 				(BasicEntityIdentifierMapping)

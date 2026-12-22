@@ -12,8 +12,6 @@ import org.hibernate.generator.BeforeExecutionGenerator;
 import org.hibernate.generator.Generator;
 import org.hibernate.id.BulkInsertionCapableIdentifierGenerator;
 import org.hibernate.id.OptimizableGenerator;
-import org.hibernate.id.insert.Binder;
-import org.hibernate.id.insert.InsertGeneratedIdentifierDelegate;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.metamodel.mapping.BasicEntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
@@ -34,6 +32,7 @@ import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter;
 import org.hibernate.query.sqm.internal.SqmUtil;
 import org.hibernate.query.sqm.mutation.internal.AbstractMutationHandler;
+import org.hibernate.query.sqm.mutation.internal.GeneratedIdentifierInsert;
 import org.hibernate.query.sqm.mutation.internal.InsertHandler;
 import org.hibernate.query.sqm.mutation.internal.MultiTableSqmMutationConverter;
 import org.hibernate.query.sqm.mutation.spi.AfterUseAction;
@@ -74,8 +73,6 @@ import org.hibernate.sql.results.spi.ListResultsConsumer;
 import org.hibernate.type.BasicType;
 import org.jboss.logging.Logger;
 
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -371,6 +368,23 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 						executionContext
 				);
 
+		if ( entityDescriptor.getMutationQuerySupport() instanceof MutationLog log ) {
+			logPlan = !assignsId && entityDescriptor.getGenerator().generatedOnExecution()
+					&& !entityDescriptor.hasMultipleTables()
+					? new MutationLogPlan( log, MutationLog.Change.CREATE, null )
+					: MutationLogPlan.copying(
+							log,
+							MutationLog.Change.CREATE,
+							entityTable,
+							getPrimaryKeyTableColumns( entityDescriptor, entityTable ),
+							sessionUidParameter,
+							entityDescriptor
+					);
+		}
+		else {
+			logPlan = null;
+		}
+
 		final int tableSpan = entityDescriptor.getTableSpan();
 		this.rootTableInserter = createRootTableInserter(
 				insertStatement,
@@ -428,16 +442,6 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 			}
 		}
 		this.nonRootTableInserts = nonRootTableInserts;
-		logPlan = entityDescriptor.getMutationQuerySupport() instanceof MutationLog log
-				? MutationLogPlan.copying(
-						log,
-						MutationLog.Change.CREATE,
-						entityTable,
-						getPrimaryKeyTableColumns( entityDescriptor, entityTable ),
-						sessionUidParameter,
-						entityDescriptor
-				)
-				: null;
 		firstJdbcParameterBindingsConsumer.set( jdbcParameterBindings );
 	}
 
@@ -459,15 +463,19 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 			@Nullable StagedIdentifierUpdate identifiers,
 			@Nullable String temporaryTableRowNumberSelectSql,
 			JdbcOperationQueryMutation rootTableInsert,
-			@Nullable String rootTableInsertWithReturningSql
+			@Nullable GeneratedIdentifierInsert generatedInsert
 	) {
 		// Single-row operations used by Hibernate Reactive.
+		public @Nullable String rootTableInsertWithReturningSql() {
+			return generatedInsert == null ? null : generatedInsert.getSql();
+		}
+
 		public @Nullable JdbcOperationQueryMutation temporaryTableIdUpdate() {
 			return identifiers != null && temporaryTableIdentity == null ? identifiers.singleRowUpdate() : null;
 		}
 
 		public @Nullable JdbcOperationQueryMutation temporaryTableIdentityUpdate() {
-			return temporaryTableIdentity != null ? identifiers.singleRowUpdate() : null;
+			return identifiers != null && temporaryTableIdentity != null ? identifiers.singleRowUpdate() : null;
 		}
 	}
 
@@ -532,7 +540,6 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 		final StagedIdentifierUpdate identifiers;
 		final String temporaryTableRowNumberSelectSql;
 		final JdbcOperationQueryMutation rootTableInsert;
-		final String rootTableInsertWithReturningSql;
 		final var sqlAstTranslatorFactory =
 				getSessionFactory().getJdbcServices()
 						.getJdbcEnvironment().getSqlAstTranslatorFactory();
@@ -586,13 +593,15 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 			temporaryTableIdentitySelect =
 					sqlAstTranslatorFactory.buildTranslator( new SqlAstTranslationRequest.Select( getSessionFactory(), selectStatement ) )
 							.translate( null, executionContext.getQueryOptions() );
-			identifiers = new StagedIdentifierUpdate(
-					temporaryTableReference,
-					identifierMapping,
-					entityTable.getColumns().get( 0 ),
-					sessionUidParameter,
-					executionContext
-			);
+			identifiers = logPlan != null && logPlan.copy() == null
+					? null
+					: new StagedIdentifierUpdate(
+							temporaryTableReference,
+							identifierMapping,
+							entityTable.getColumns().get( 0 ),
+							sessionUidParameter,
+							executionContext
+					);
 			temporaryTableRowNumberSelectSql = null;
 
 			temporaryTableIdentity = new SqlTypedMappingJdbcParameter( identifierMapping );
@@ -674,7 +683,7 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 			) );
 		}
 
-		if ( temporaryTableIdentity != null && !getEntityDescriptor().getInsertDelegate().supportsInsertSelect() ) {
+		if ( temporaryTableIdentity != null && !getEntityDescriptor().getInsertDelegate().supportsInsertSelectForQuery() ) {
 			// Some drivers append RETURNING to get the generated key, but only
 			// support it for INSERT ... VALUES. The predicate selects a single row.
 			final List<Expression> values = new ArrayList<>();
@@ -696,23 +705,14 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 				sqlAstTranslatorFactory.buildTranslator( new SqlAstTranslationRequest.QueryMutation( getSessionFactory(), insertStatement ) )
 						.translate( null, executionContext.getQueryOptions() );
 
-		if ( !assignsId && generator.generatedOnExecution() ) {
-			final var insertDelegate = getEntityDescriptor().getInsertDelegate();
-			// todo 7.0 : InsertGeneratedIdentifierDelegate will be removed once we're going to handle
-			//            generated values within the jdbc insert operaetion itself
-			final var identifierDelegate = (InsertGeneratedIdentifierDelegate) insertDelegate;
-			rootTableInsertWithReturningSql = identifierDelegate.prepareIdentifierGeneratingInsert( rootTableInsert.getSqlString() );
-		}
-		else {
-			rootTableInsertWithReturningSql = null;
-		}
 		return new RootTableInserter(
 				temporaryTableIdentitySelect,
 				temporaryTableIdentity,
 				identifiers,
 				temporaryTableRowNumberSelectSql,
 				rootTableInsert,
-				rootTableInsertWithReturningSql
+				temporaryTableIdentity == null ? null
+						: new GeneratedIdentifierInsert( getEntityDescriptor().getEntityPersister(), rootTableInsert )
 		);
 	}
 
@@ -1034,40 +1034,29 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 					ListResultsConsumer.UniqueSemantic.NONE,
 					rows
 			);
-			final var insertDelegate = entityPersister.getEntityPersister().getInsertDelegate();
 			final var basicIdentifierMapping = (BasicEntityIdentifierMapping) identifierMapping;
-			// todo 7.0 : InsertGeneratedIdentifierDelegate will be removed once we're going to handle
-			//            generated values within the jdbc insert operaetion itself
-			final var identifierDelegate = (InsertGeneratedIdentifierDelegate) insertDelegate;
-			// Implicit values such as the current changeset may precede the
-			// predicate on the identity column in the generated SQL.
 			final var insertBindings = new JdbcParameterBindingsImpl( 1 );
-			final var insertBinders = rootTableInserter.rootTableInsert.getParameterBinders();
-			rootTableInserter.identifiers.execute( list.size(), list.iterator(), number -> {
+			final Function<Object, Object> generate = number -> {
 				insertBindings.addBinding(
 						rootTableInserter.temporaryTableIdentity,
 						new JdbcParameterBindingImpl( basicIdentifierMapping.getJdbcMapping(), number )
 				);
-				final var generatedValues = identifierDelegate.performInsertReturning(
-						rootTableInserter.rootTableInsertWithReturningSql,
-						session,
-						new Binder() {
-							@Override
-							public void bindValues(PreparedStatement ps) throws SQLException {
-								int position = 1;
-								for ( var binder : insertBinders ) {
-									binder.bindParameterValue( ps, position++, insertBindings, executionContext );
-								}
-							}
-
-							@Override
-							public Object getEntity() {
-								return null;
-							}
-						}
+				return rootTableInserter.generatedInsert.execute( insertBindings, executionContext );
+			};
+			final var numbers = list.iterator();
+			if ( rootTableInserter.identifiers == null ) {
+				// Only the log needs the keys. No subsequent insert reads them from the staging table.
+				assert logPlan != null;
+				logPlan.beforeMutation( executionContext );
+				logPlan.log().appendGeneratedIdentifiers(
+						list.size(),
+						() -> generate.apply( numbers.next() ),
+						executionContext
 				);
-				return generatedValues.getGeneratedValue( identifierMapping );
-			}, executionContext );
+			}
+			else {
+				rootTableInserter.identifiers.execute( list.size(), numbers, generate, executionContext );
+			}
 			return list.size();
 		}
 		else {

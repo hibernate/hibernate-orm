@@ -114,6 +114,12 @@ public class GetGeneratedKeysDelegate extends AbstractReturningDelegate {
 	}
 
 	@Override
+	public boolean supportsBulkInsertGeneratedKeys() {
+		return columnNames == null && supportsInsertSelect()
+				&& dialect().getIdentityColumnSupport().supportsBulkInsertGeneratedKeys();
+	}
+
+	@Override
 	public boolean supportsInsertSelect() {
 		return dialect().supports( InsertSelectExecution.GENERATED_KEYS );
 	}

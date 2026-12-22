@@ -23,7 +23,10 @@ import static org.hibernate.SPI.Role.USE;
 @SPI({ USE, SUPPLY })
 public final class ValuesListSupport {
 	/// No native `values` syntax.
-	public static final ValuesListSupport NONE = new ValuesListSupport( Set.of() );
+	public static final ValuesListSupport NONE = new ValuesListSupport( Set.of(), false );
+
+	/// Native `values` syntax for an insert of exactly one row.
+	public static final ValuesListSupport SINGLE_ROW_INSERT = new ValuesListSupport( Set.of(), true );
 
 	/// Native `values` syntax for inserts only.
 	public static final ValuesListSupport INSERT_ONLY = of( Context.INSERT );
@@ -32,9 +35,11 @@ public final class ValuesListSupport {
 	public static final ValuesListSupport STANDARD = of( Context.QUERY, Context.INSERT );
 
 	private final Set<Context> contexts;
+	private final boolean singleRowInsert;
 
-	private ValuesListSupport(Set<Context> contexts) {
+	private ValuesListSupport(Set<Context> contexts, boolean singleRowInsert) {
 		this.contexts = contexts;
+		this.singleRowInsert = singleRowInsert;
 	}
 
 	/// Create a profile supporting the given contexts.
@@ -47,10 +52,10 @@ public final class ValuesListSupport {
 		for ( Context context : contexts ) {
 			supported.add( Objects.requireNonNull( context, "context" ) );
 		}
-		return new ValuesListSupport( Set.copyOf( supported ) );
+		return new ValuesListSupport( Set.copyOf( supported ), supported.contains( Context.INSERT ) );
 	}
 
-	/// The immutable set of contexts supporting native `values`.
+	/// The immutable set of contexts supporting native `values` for any number of rows.
 	public Set<Context> getContexts() {
 		return contexts;
 	}
@@ -59,6 +64,11 @@ public final class ValuesListSupport {
 	/// of list cardinality.
 	public boolean supports(Context context) {
 		return contexts.contains( Objects.requireNonNull( context, "context" ) );
+	}
+
+	/// Whether the source of this insert may be rendered as a native `values` list.
+	public boolean supportsInsert(int rowCount) {
+		return rowCount == 1 ? singleRowInsert : supports( Context.INSERT );
 	}
 
 	/// A SQL context in which a values list may occur.

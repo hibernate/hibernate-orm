@@ -4,8 +4,10 @@ import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.HANADialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.dialect.sql.ast.spi.ValuesListSupport;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,6 +28,17 @@ public class ValuesListSupportTests {
 		assertThat( ValuesListSupport.STANDARD.getContexts() ).containsExactlyInAnyOrder( QUERY, INSERT );
 		assertThatExceptionOfType( UnsupportedOperationException.class )
 				.isThrownBy( () -> ValuesListSupport.STANDARD.getContexts().remove( QUERY ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void singleRowInsertWithSubquery() {
+		final var oracle = new OracleDialect( DatabaseVersion.make( 19 ) ).getValuesListSupport();
+		assertThat( oracle.supportsInsert( 1 ) ).isTrue();
+		assertThat( oracle.supportsInsert( 2 ) ).isFalse();
+		assertThat( new SybaseASEDialect().getValuesListSupport().supportsInsert( 1 ) ).isFalse();
+		assertThat( ValuesListSupport.STANDARD.supportsInsert( 1 ) ).isTrue();
+		assertThat( ValuesListSupport.STANDARD.supportsInsert( 2 ) ).isTrue();
 	}
 
 	@Test

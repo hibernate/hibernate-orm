@@ -87,6 +87,25 @@ public interface GeneratedValuesMutationDelegate {
 	}
 
 	/**
+	 * Whether a single-row insert query may select its values from a staging
+	 * table. A delegate may retrieve its identifier differently for a query
+	 * than for an entity insert at flush time.
+	 *
+	 * @since 8.0
+	 */
+	default boolean supportsInsertSelectForQuery() {
+		return supportsInsertSelect();
+	}
+
+	/**
+	 * Whether JDBC RETURN_GENERATED_KEYS may be used to obtain one
+	 * identifier per row of a bulk insert with this generator.
+	 */
+	default boolean supportsBulkInsertGeneratedKeys() {
+		return false;
+	}
+
+	/**
 	 * Returns {@code true} when this delegate supports retrieving arbitrary generated values,
 	 * or {@code false} when it only supports identifiers.
 	 */

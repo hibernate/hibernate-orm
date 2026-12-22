@@ -1369,7 +1369,8 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 
 	@Override
 	public ValuesListSupport getValuesListSupport() {
-		return getVersion().isSameOrAfter( 23 ) ? ValuesListSupport.STANDARD : ValuesListSupport.NONE;
+		// Rewriting a single row as INSERT ... SELECT prevents the driver from returning generated keys.
+		return getVersion().isSameOrAfter( 23 ) ? ValuesListSupport.STANDARD : ValuesListSupport.SINGLE_ROW_INSERT;
 	}
 
 	@Override

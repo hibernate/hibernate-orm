@@ -694,6 +694,7 @@ public class MySQLLegacyDialect extends Dialect implements CurrentTemporalSuppor
 		functionFactory.octetLength();
 		functionFactory.ascii();
 		functionFactory.instr();
+		functionFactory.findInSet();
 		functionFactory.substr();
 		//also natively supports ANSI-style substring()
 		functionFactory.position();

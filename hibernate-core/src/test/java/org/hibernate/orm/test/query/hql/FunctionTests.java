@@ -1599,6 +1599,33 @@ public class FunctionTests {
 	}
 
 	@Test
+	@RequiresDialect(MySQLDialect.class)
+	public void testFindInSetFunction(SessionFactoryScope scope) {
+		scope.inTransaction(
+				session -> {
+					assertThat(
+							session.createQuery("select find_in_set('b', 'a,b,c')", Integer.class).getSingleResult(),
+							is( 2 )
+					);
+					assertThat(
+							session.createQuery("select find_in_set('d', 'a,b,c')", Integer.class).getSingleResult(),
+							is( 0 )
+					);
+					assertThat(
+							session.createQuery("select e.id from EntityOfBasics e where find_in_set(e.theString, 'foo,stringy') > 0", Integer.class)
+									.getResultList(),
+							hasItem( 123 )
+					);
+					assertThat(
+							session.createQuery("select e.id from EntityOfBasics e where find_in_set(e.theString, 'foo,bar') > 0", Integer.class)
+									.getResultList(),
+							not( hasItem( 123 ) )
+					);
+				}
+		);
+	}
+
+	@Test
 	@SkipForDialect(dialectClass = SpannerDialect.class,
 			reason = "spanner timestamp_add/timestamp_diff doesn't support year/month")
 	public void testIntervalAddExpressions(SessionFactoryScope scope) {

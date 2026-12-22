@@ -75,7 +75,7 @@ record MutationLogPlan(
 		}
 		applyIdTableRestrictions( keys, source, table, sessionUid );
 		final var copy = factory.getJdbcServices().getJdbcEnvironment().getSqlAstTranslatorFactory()
-				.buildTranslator( new SqlAstTranslationRequest.QueryMutation( factory, log.append( keys ) ) )
+				.buildTranslator( new SqlAstTranslationRequest.QueryMutation( factory, log.append( keys, change ) ) )
 				.translate( JdbcParameterBindings.NO_BINDINGS, QueryOptions.NONE );
 		return new MutationLogPlan( log, change, copy );
 	}

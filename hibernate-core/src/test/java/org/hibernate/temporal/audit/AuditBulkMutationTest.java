@@ -21,6 +21,7 @@ import org.hibernate.audit.AuditEntry;
 import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.audit.AuditStrategy;
 import org.hibernate.audit.ModificationType;
+import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -248,7 +249,7 @@ class AuditBulkMutationTest {
 			assertEquals( 2, insert.executeUpdate() );
 			observer.clear();
 		} );
-		observer.assertQueries().filteredOn( sql -> sql.startsWith( "insert " ) )
+		observer.assertQueries().filteredOn( sql -> sql.contains( "insert into " ) )
 				.singleElement().asString().doesNotContainIgnoringCase( "exists" );
 		assertEquals( List.of( ADD ), types( history( scope, Thing.class, 3 ) ) );
 		assertEquals( List.of( ADD ), types( history( scope, Thing.class, 4 ) ) );
@@ -279,6 +280,45 @@ class AuditBulkMutationTest {
 		} );
 		assertEquals( List.of( ADD, MOD ), types( history( scope, Thing.class, 1 ) ) );
 		assertEquals( List.of( ADD ), types( history( scope, Thing.class, 2 ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	void addModifyAndRemove(SessionFactoryScope scope) {
+		createThings( scope, 1, 2, 3 );
+		scope.inTransaction( session ->
+				session.createMutationQuery( "delete from Thing where id = 3" ).executeUpdate() );
+		final var observer = scope.getCollectingStatementObserver();
+		scope.inTransaction( session -> {
+			session.createMutationQuery( "insert into Thing (id, name) values (3L, 'new')" ).executeUpdate();
+			session.createMutationQuery( "update Thing set name = 'updated'" ).executeUpdate();
+			session.createMutationQuery( "delete from Thing where id = 2" ).executeUpdate();
+			observer.clear();
+		} );
+		final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
+		final boolean validity = scope.getSessionFactory().getSessionFactoryOptions().getAuditStrategy()
+				== AuditStrategy.VALIDITY;
+		final var statements = observer.assertQueries()
+				.filteredOn( sql -> sql.toLowerCase( Locale.ROOT ).contains( "thing_aud" ) );
+		if ( new DialectFeatureChecks.SupportsCombinedMutations().apply( dialect ) ) {
+			final var combined = statements.singleElement().asString().startsWith( "with " )
+					.containsIgnoringCase( "case" ).containsIgnoringCase( "insert into Thing_AUD" );
+			if ( validity ) {
+				combined.containsIgnoringCase( "returning" );
+			}
+		}
+		else {
+			final var local = dialect.getLocalTemporaryTableStrategy();
+			final boolean singleInsert = dialect.getSubquerySupport().supports( SubquerySupport.Feature.EXISTS_IN_SELECT )
+					&& ( dialect.getGlobalTemporaryTableStrategy() != null
+							|| local == null || local.supportsMultipleReferences() );
+			// A DEL plus either a single conditional insert or separate ADD and MOD inserts.
+			statements.hasSize( ( validity ? 1 : 0 ) + ( singleInsert ? 2 : 3 ) );
+		}
+		assertEquals( List.of( ADD, MOD ), types( history( scope, Thing.class, 1 ) ) );
+		assertEquals( List.of( ADD, DEL ), types( history( scope, Thing.class, 2 ) ) );
+		assertEquals( List.of( ADD, DEL, ADD ), types( history( scope, Thing.class, 3 ) ) );
+		assertOneOpenAuditRow( scope, 3 );
 	}
 
 	@Test
@@ -452,12 +492,19 @@ class AuditBulkMutationTest {
 			assertEquals( 1, session.createMutationQuery( "delete from Thing where id = 1" ).executeUpdate() );
 			observer.clear();
 		} );
-		final var deletion = observer.assertQueries().filteredOn( sql -> sql.startsWith( "insert " ) )
+		final var deletion = observer.assertQueries().filteredOn( sql -> sql.contains( "insert into " ) )
 				.singleElement().asString();
 		if ( scope.getSessionFactory().getSessionFactoryOptions().getAuditStrategy() == AuditStrategy.VALIDITY ) {
 			deletion.containsIgnoringCase( "revend" ).doesNotContainIgnoringCase( "exists" );
-			observer.assertQueries().filteredOn( sql -> sql.startsWith( "update " ) )
-					.singleElement().asString().doesNotContainIgnoringCase( "exists" );
+			final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
+			if ( new DialectFeatureChecks.SupportsCombinedMutations().apply( dialect ) ) {
+				deletion.startsWith( "with " ).containsIgnoringCase( "returning" );
+				observer.assertQueries().noneMatch( sql -> sql.startsWith( "update " ) );
+			}
+			else {
+				observer.assertQueries().filteredOn( sql -> sql.startsWith( "update " ) )
+						.singleElement().asString().doesNotContainIgnoringCase( "exists" );
+			}
 		}
 		else {
 			// Only the check for a later revision needs a subquery against the audit table.
@@ -622,7 +669,13 @@ class AuditBulkMutationTest {
 					.hasSize( 3 ).allSatisfy( sql -> assertThat( sql )
 							.containsIgnoringCase( "HTC_" )
 							.containsIgnoringCase( "hib_logged" ) );
+			observer.clear();
 		} );
+		final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
+		if ( new DialectFeatureChecks.SupportsCombinedMutations().apply( dialect ) ) {
+			observer.assertQueries().filteredOn( sql -> sql.contains( "insert into " ) )
+					.singleElement().asString().containsIgnoringCase( "Base_AUD" ).containsIgnoringCase( "Sub_AUD" );
+		}
 		scope.inTransaction( session -> {
 			observer.clear();
 			final var excluded = session.createMutationQuery( "update Sub set note = 'ignored'" );

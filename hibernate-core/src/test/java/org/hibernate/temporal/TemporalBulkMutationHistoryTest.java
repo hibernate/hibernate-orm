@@ -3,6 +3,7 @@ package org.hibernate.temporal;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.dialect.sql.ast.spi.MutationKind;
 import org.hibernate.dialect.sql.ast.spi.MutationSyntaxCapability;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -38,19 +39,30 @@ class TemporalBulkMutationHistoryTest extends AbstractTemporalBulkMutationTest {
 
 		// Refresh only the revisions still open after closing the old ones,
 		// before copying the new revisions from the current table.
-		final var syntax = scope.getSessionFactory().getJdbcServices().getDialect().getMutationSyntaxSupport();
-		observer.assertQueries()
-				.filteredOn( sql -> sql.startsWith( "update " ) || sql.startsWith( "insert " ) )
-				.satisfiesExactly(
-						sql -> assertThat( sql ).startsWith( "update " ).containsIgnoringCase( "superseded" ),
-						sql -> {
-							assertThat( sql ).startsWith( "update " ).containsIgnoringCase( "note" );
-							if ( syntax.supports( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE ) ) {
-								assertThat( sql ).doesNotContainIgnoringCase( "=(select " );
-							}
-						},
-						sql -> assertThat( sql ).startsWith( "insert " )
-				);
+		final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
+		if ( new DialectFeatureChecks.SupportsCombinedMutations().apply( dialect ) ) {
+			observer.assertQueries()
+					.filteredOn( sql -> sql.contains( "update " ) || sql.contains( "insert " ) )
+					.singleElement().asString().startsWith( "with " )
+					.containsIgnoringCase( "superseded" )
+					.containsIgnoringCase( "note" )
+					.containsIgnoringCase( "insert into Thing_history" );
+		}
+		else {
+			final var syntax = dialect.getMutationSyntaxSupport();
+			observer.assertQueries()
+					.filteredOn( sql -> sql.startsWith( "update " ) || sql.startsWith( "insert " ) )
+					.satisfiesExactly(
+							sql -> assertThat( sql ).startsWith( "update " ).containsIgnoringCase( "superseded" ),
+							sql -> {
+								assertThat( sql ).startsWith( "update " ).containsIgnoringCase( "note" );
+								if ( syntax.supports( MutationKind.UPDATE, MutationSyntaxCapability.FROM_CLAUSE ) ) {
+									assertThat( sql ).doesNotContainIgnoringCase( "=(select " );
+								}
+							},
+							sql -> assertThat( sql ).startsWith( "insert " )
+					);
+		}
 
 		scope.inSession( session -> {
 			final var rows = session.createNativeQuery(

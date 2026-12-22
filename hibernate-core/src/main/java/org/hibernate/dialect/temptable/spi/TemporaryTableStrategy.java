@@ -70,6 +70,13 @@ public interface TemporaryTableStrategy {
 		return false;
 	}
 
+	/// Whether a statement may refer to the same temporary table more than once.
+	///
+	/// @since 8.1
+	default boolean supportsMultipleReferences() {
+		return true;
+	}
+
 	/// Whether this strategy supports a primary key on its temporary table.
 	default boolean supportsTemporaryTablePrimaryKey() {
 		return true;

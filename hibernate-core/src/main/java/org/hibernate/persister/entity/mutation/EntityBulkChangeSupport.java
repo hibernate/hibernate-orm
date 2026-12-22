@@ -2,7 +2,9 @@ package org.hibernate.persister.entity.mutation;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.annotation.Nonnull;
@@ -28,6 +30,7 @@ import org.hibernate.query.sqm.mutation.internal.temptable.TableMutationLog;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.JdbcLiteral;
 import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpression;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
@@ -43,8 +46,9 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.persister.entity.mutation.BulkStatement.column;
 import static org.hibernate.persister.entity.mutation.BulkStatement.equal;
 import static org.hibernate.persister.entity.mutation.BulkStatement.keyIn;
-import static org.hibernate.persister.entity.mutation.BulkStatement.not;
+import static org.hibernate.persister.entity.mutation.BulkStatement.notEqual;
 import static org.hibernate.persister.entity.mutation.BulkStatement.table;
+import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.addInsertSelection;
 
 /// Logs the entities of a hierarchy which mutation queries, and then the
 /// session, modified during a transaction, so that the rows a state-management
@@ -54,10 +58,11 @@ import static org.hibernate.persister.entity.mutation.BulkStatement.table;
 /// of its own. It may insert the keys returned by the mutation, copy them from
 /// a staging table, or use the log itself as the table of matching identifiers.
 /// When the transaction completes, the changes the session made to the
-/// entities of the hierarchy are added to the log in one batch, each kind of change
-/// with a uid of its own. The net change to an entity is then determined by whether
-/// it is logged, whether its row still exists, and whether the strategy kept a row
-/// for it before the transaction, so the order of the changes is never needed.
+/// entities of the hierarchy are added to the log in one batch. Each row records
+/// the kind of change, so reconciliation never needs a list of statement uids.
+/// The net change to an entity is determined by whether it is logged, whether
+/// its row still exists, and whether the strategy kept a row for it before the
+/// transaction. The order of the changes is never needed.
 ///
 /// The log is a global temporary table if the dialect supports them, a local
 /// temporary table, created by the first mutation query of a transaction, if it
@@ -67,30 +72,19 @@ import static org.hibernate.persister.entity.mutation.BulkStatement.table;
 /// @since 8.1
 @Internal
 public abstract class EntityBulkChangeSupport implements TableMutationLog {
-	/// An entity created by the session.
-	public static final int CREATED = 0;
-	/// An entity updated by the session.
-	public static final int UPDATED = 1;
-	/// An entity deleted by the session.
-	public static final int DELETED = 2;
-	/// An entity updated by the session only in attributes whose changes the
-	/// strategy does not record as changes.
-	public static final int REFRESHED = 3;
-
 	/// The entities of the hierarchy which a session logged during a transaction.
 	public static final class Changes {
+		private final EnumSet<Change> kinds = EnumSet.noneOf( Change.class );
 		private @Nullable UUID statementUid;
-		private final List<UUID> uids = new ArrayList<>();
-		private final List<UUID> refreshingUids = new ArrayList<>();
-		private final @Nullable UUID[] entityChangeUids = new UUID[4];
+		private @Nullable UUID transactionUid;
 		private boolean logCreated;
-		private final List<UUID> creationUids = new ArrayList<>();
-		private final List<UUID> removalUids = new ArrayList<>();
+		private boolean hasIgnoredRows;
 
-		private UUID newUid() {
-			final var uid = UUID.randomUUID();
-			uids.add( uid );
-			return uid;
+		private UUID transactionUid() {
+			if ( transactionUid == null ) {
+				transactionUid = UUID.randomUUID();
+			}
+			return transactionUid;
 		}
 	}
 
@@ -109,6 +103,7 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 	private final EntityPersister rootPersister;
 	private final SessionFactoryImplementor factory;
 	private final TemporaryTable log;
+	private final TemporaryTableColumn changeColumn;
 	private final TemporaryTableStrategy logStrategy;
 	private final @Nullable GlobalTemporaryTableStrategy globalLog;
 	private final @Nullable PersistentTableStrategy persistentLog;
@@ -132,6 +127,7 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 				dialect,
 				creationContext
 		);
+		changeColumn = castNonNull( log.getChangeColumn() );
 		globalLog = logKind() == TemporaryTableKind.GLOBAL ? new GlobalTemporaryTableStrategy( log, factory ) : null;
 		persistentLog = logKind() == TemporaryTableKind.PERSISTENT ? new PersistentTableStrategy( log, factory ) {} : null;
 		final List<TemporaryTableColumn> keyColumns = new ArrayList<>();
@@ -214,7 +210,7 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 	}
 
 	@Override
-	public InsertSelectStatement append(QuerySpec keys) {
+	public InsertSelectStatement append(@Nonnull QuerySpec keys, @Nonnull Change change) {
 		if ( keys.getSelectClause().getSqlSelections().size() != keyColumns.size() ) {
 			throw new IllegalArgumentException( "Wrong number of identifier columns" );
 		}
@@ -223,87 +219,75 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 		for ( var key : keyColumns ) {
 			insert.addTargetColumnReference( column( target, key.getColumnName(), key.getJdbcMapping() ) );
 		}
-		insert.addTargetColumnReference( uidColumn( target ) );
+		insert.setSourceSelectStatement( keys );
+		addInsertSelection( insert, logColumn( target, changeColumn ), changeLiteral( change ) );
+		final var transaction = log.getTransactionUidColumn();
+		if ( transaction != null ) {
+			addInsertSelection( insert, logColumn( target, transaction ), new SessionJdbcParameter( transaction ) {
+				@Override
+				protected Object getSessionValue(SharedSessionContractImplementor session) {
+					return changes( session ).transactionUid();
+				}
+			} );
+		}
 		final var uid = new SessionJdbcParameter( castNonNull( log.getSessionUidColumn() ) ) {
 			@Override
 			protected Object getSessionValue(SharedSessionContractImplementor session) {
 				return castNonNull( changes( session ).statementUid );
 			}
 		};
-		keys.getSelectClause().addSqlSelection( new SqlSelectionImpl( uid ) );
-		insert.setSourceSelectStatement( keys );
+		addInsertSelection( insert, uidColumn( target ), uid );
 		return insert;
 	}
 
 	@Override
 	public void recordChange(Change change, SharedSessionContractImplementor session) {
 		final var changes = changes( session );
-		switch ( change ) {
-			case CREATE -> changes.creationUids.add( recordStatement( changes ) );
-			case UPDATE -> recordStatement( changes );
-			case DELETE -> changes.removalUids.add( recordStatement( changes ) );
-			case REFRESH -> changes.refreshingUids.add( recordStatement( changes ) );
-			case NONE -> forgetStatement( session );
+		if ( change == Change.NONE ) {
+			// An excluded update used the log only to stage its keys. Leave
+			// them for normal cleanup instead of deleting them per statement.
+			changes.hasIgnoredRows = true;
+		}
+		else {
+			changes.kinds.add( change );
 		}
 	}
 
 	/// Whether a mutation query or the session deleted entities of the hierarchy.
 	static boolean hasRemovals(Changes changes) {
-		return !changes.removalUids.isEmpty();
+		return changes.kinds.contains( Change.DELETE );
 	}
 
 	static boolean hasOnlyRemovals(Changes changes) {
-		return hasRemovals( changes ) && changes.removalUids.size() == changes.uids.size();
+		return changes.kinds.size() == 1 && hasRemovals( changes );
 	}
 
 	/// Whether a mutation query or the session created entities of the hierarchy.
 	static boolean hasCreations(Changes changes) {
-		return !changes.creationUids.isEmpty();
+		return changes.kinds.contains( Change.CREATE );
 	}
 
-	/// Each logged statement and each kind of change made by the session
-	/// contributes one uid. The creation uids are a subset of these.
 	static boolean hasOnlyCreations(Changes changes) {
-		return hasCreations( changes ) && changes.creationUids.size() == changes.uids.size();
-	}
-
-	/// Keep a statement only when it actually matched rows which the strategy records.
-	protected static UUID recordStatement(Changes changes) {
-		final var uid = castNonNull( changes.statementUid );
-		changes.uids.add( uid );
-		return uid;
+		return changes.kinds.size() == 1 && hasCreations( changes );
 	}
 
 	/// Release an unused log without allocating a changeset or diverting session work to it.
 	public boolean discardIfEmpty(@Nonnull Changes changes, @Nonnull SharedSessionContractImplementor session) {
-		if ( changes.uids.isEmpty() ) {
+		if ( changes.kinds.isEmpty() ) {
 			clear( changes, session );
 			return true;
 		}
 		return false;
 	}
 
-	/// Removes the identifiers which the current mutation query logged, which belong to
-	/// entities whose changes the strategy does not record at all.
-	protected void forgetStatement(@Nonnull SharedSessionContractImplementor session) {
-		final var changes = changes( session );
-		final var uid = castNonNull( changes.statementUid );
-		final var statement = newStatement();
-		final var table = logTable( "l" );
-		statement.executeUpdate(
-				new DeleteStatement( table, equal( uidColumn( table ), statement.parameter( uid, uidMapping() ) ) ),
-				session
-		);
-	}
-
 	/// Logs the changes which the session made to entities of the hierarchy, in one batch.
 	///
 	/// @param ids the identifiers of the entities
-	/// @param kinds the [kind][#UPDATED] of the change made to each entity
+	/// @param kinds the [kind][Change] of the change made to each entity
 	public void logEntityChanges(
 			@Nonnull Changes changes,
 			@Nonnull List<Object> ids,
-			@Nonnull List<Integer> kinds,
+			@Nonnull List<Change> kinds,
 			@Nonnull SharedSessionContractImplementor session) {
 		if ( ids.isEmpty() ) {
 			return;
@@ -329,9 +313,17 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 			keyParameters.add( parameter );
 			values.add( parameter );
 		}
+		insert.addTargetColumnReference( logColumn( table, changeColumn ) );
+		final var kindParameter = statement.parameter( null, changeColumn.getJdbcMapping() );
+		values.add( kindParameter );
+		final var transaction = log.getTransactionUidColumn();
+		if ( transaction != null ) {
+			insert.addTargetColumnReference( logColumn( table, transaction ) );
+			values.add( statement.parameter( changes.transactionUid(), transaction.getJdbcMapping() ) );
+		}
+		// The work queue has already merged changes to each entity into a single row.
 		insert.addTargetColumnReference( uidColumn( table ) );
-		final var uidParameter = statement.parameter( null, uidMapping() );
-		values.add( uidParameter );
+		values.add( statement.parameter( UUID.randomUUID(), uidMapping() ) );
 		insert.setValuesList( List.of( new Values( values ) ) );
 		final var operation = statement.translate( insert );
 		final String sql = operation.getSqlString();
@@ -339,27 +331,14 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 		final var preparedStatement = jdbcCoordinator.getStatementPreparer().prepareStatement( sql );
 		try {
 			for ( int i = 0; i < ids.size(); i++ ) {
-				final int kind = kinds.get( i );
-				var uid = changes.entityChangeUids[kind];
-				if ( uid == null ) {
-					uid = changes.newUid();
-					changes.entityChangeUids[kind] = uid;
-					if ( kind == REFRESHED ) {
-						changes.refreshingUids.add( uid );
-					}
-					else if ( kind == DELETED ) {
-						changes.removalUids.add( uid );
-					}
-					else if ( kind == CREATED ) {
-						changes.creationUids.add( uid );
-					}
-				}
+				final var kind = kinds.get( i );
+				changes.kinds.add( kind );
+				statement.bind( kindParameter, kind.ordinal() );
 				identifier.breakDownJdbcValues(
 						ids.get( i ),
 						(valueIndex, value, jdbcValueMapping) -> statement.bind( keyParameters.get( valueIndex ), value ),
 						session
 				);
-				statement.bind( uidParameter, uid );
 				statement.bindParameters( operation, preparedStatement, session );
 				preparedStatement.addBatch();
 			}
@@ -375,23 +354,54 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 		}
 	}
 
+	/// Rollback discards the log rows. A DELETE in an aborted transaction
+	/// could hide the original error. Only tables created on the connection
+	/// may still need to be dropped before the connection is reused.
+	public static void dropLocalLogsAfterFailure(
+			Map<? extends EntityBulkChangeSupport, Changes> logs,
+			SharedSessionContractImplementor session,
+			Throwable failure
+	) {
+		for ( var entry : logs.entrySet() ) {
+			final var changes = entry.getValue();
+			if ( changes.logCreated ) {
+				try {
+					entry.getKey().clear( changes, session );
+				}
+				catch (RuntimeException | Error cleanupFailure) {
+					failure.addSuppressed( cleanupFailure );
+				}
+			}
+		}
+	}
+
 	/// Removes the rows of the transaction from the change log, unless the database
 	/// deletes them when the transaction commits.
 	public void clear(@Nonnull Changes changes, @Nonnull SharedSessionContractImplementor session) {
 		if ( changes.logCreated ) {
-			session.doWork( new TemporaryTableDropWork( log, factory ) );
 			changes.logCreated = false;
+			session.doWork( new TemporaryTableDropWork( log, factory ) );
 		}
-		else if ( !changes.uids.isEmpty() && !logStrategy.isTemporaryTableClearedOnCommit() ) {
+		else if ( ( changes.hasIgnoredRows || !changes.kinds.isEmpty() )
+				&& !logStrategy.isTemporaryTableClearedOnCommit() ) {
 			final var statement = newStatement();
 			final var table = logTable( "l" );
-			// a persistent log is shared by the sessions
-			final Predicate restriction =
-					logKind() == TemporaryTableKind.PERSISTENT
-							? statement.in( uidColumn( table ), changes.uids, uidMapping() )
-							: null;
+			final var restriction = transactionRestriction( statement, table, changes );
 			statement.executeUpdate( new DeleteStatement( table, restriction ), session );
 		}
+	}
+
+	/// Only persistent logs are shared between transactions.
+	private @Nullable Predicate transactionRestriction(
+			BulkStatement statement,
+			NamedTableReference table,
+			Changes changes
+	) {
+		final var transaction = log.getTransactionUidColumn();
+		return transaction == null ? null : equal(
+				logColumn( table, transaction ),
+				statement.parameter( changes.transactionUid(), transaction.getJdbcMapping() )
+		);
 	}
 
 	/// Restricts rows to those whose key the change log holds, logged by changes of
@@ -410,29 +420,31 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 			final var key = column( table, column.getColumnName(), column.getJdbcMapping() );
 			select.getSelectClause().addSqlSelection( new SqlSelectionImpl( key ) );
 		}
+		select.applyPredicate( transactionRestriction( statement, table, changes ) );
+		final var kind = logColumn( table, changeColumn );
+		if ( changes.hasIgnoredRows && ( logged == Logged.ANY || logged == Logged.RECORDED ) ) {
+			select.applyPredicate( notEqual( kind, changeLiteral( Change.NONE ) ) );
+		}
 		switch ( logged ) {
-			case CREATED -> select.applyPredicate( statement.in( uidColumn( table ), changes.creationUids, uidMapping() ) );
-			case DELETED -> select.applyPredicate( statement.in( uidColumn( table ), changes.removalUids, uidMapping() ) );
-			case RECORDED, ANY -> {
-				if ( logged == Logged.RECORDED && hasRefreshes( changes ) ) {
-					select.applyPredicate( not( statement.in( uidColumn( table ), changes.refreshingUids, uidMapping() ) ) );
-				}
-				// A persistent log is shared by all sessions.
-				if ( logKind() == TemporaryTableKind.PERSISTENT ) {
-					select.applyPredicate( statement.in( uidColumn( table ), changes.uids, uidMapping() ) );
+			case CREATED -> select.applyPredicate( equal( kind, changeLiteral( Change.CREATE ) ) );
+			case DELETED -> select.applyPredicate( equal( kind, changeLiteral( Change.DELETE ) ) );
+			case RECORDED -> {
+				if ( hasRefreshes( changes ) ) {
+					select.applyPredicate( notEqual( kind, changeLiteral( Change.REFRESH ) ) );
 				}
 			}
+			case ANY -> {}
 		}
 		return keyIn( rowKey, select );
 	}
 
 	/// Whether the session logged changes which the strategy does not record as changes.
 	boolean hasRefreshes(Changes changes) {
-		return !changes.refreshingUids.isEmpty();
+		return changes.kinds.contains( Change.REFRESH );
 	}
 
 	boolean hasOnlyRefreshes(Changes changes) {
-		return hasRefreshes( changes ) && changes.refreshingUids.size() == changes.uids.size();
+		return changes.kinds.size() == 1 && hasRefreshes( changes );
 	}
 
 	/// The changeset identifier, as a call to a timestamp function, or as a
@@ -453,8 +465,15 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 	}
 
 	private ColumnReference uidColumn(NamedTableReference table) {
-		final var column = castNonNull( log.getSessionUidColumn() );
+		return logColumn( table, castNonNull( log.getSessionUidColumn() ) );
+	}
+
+	private static ColumnReference logColumn(NamedTableReference table, TemporaryTableColumn column) {
 		return column( table, column.getColumnName(), column.getJdbcMapping() );
+	}
+
+	private JdbcLiteral<Integer> changeLiteral(Change change) {
+		return new JdbcLiteral<>( change.ordinal(), changeColumn.getJdbcMapping() );
 	}
 
 	private JdbcMapping uidMapping() {

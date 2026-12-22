@@ -25,6 +25,7 @@ import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.mutation.EntityAuditSupport;
 import org.hibernate.persister.entity.mutation.EntityBulkAuditSupport;
 import org.hibernate.persister.entity.mutation.EntityBulkChangeSupport;
+import org.hibernate.persister.state.spi.MutationLog;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 
@@ -86,14 +87,14 @@ public class AuditWorkQueue {
 			SharedSessionContractImplementor session) {
 		final String rootEntityName = support.getRootPersister().getEntityName();
 		final List<Object> ids = new ArrayList<>();
-		final List<Integer> kinds = new ArrayList<>();
+		final List<MutationLog.Change> kinds = new ArrayList<>();
 		for ( var change : changeSet.removeEntityChanges(
 				key -> key.getPersister().getRootEntityName().equals( rootEntityName ) ) ) {
 			ids.add( change.entityKey().getIdentifier() );
 			kinds.add( switch ( change.modificationType() ) {
-				case ADD -> EntityBulkChangeSupport.CREATED;
-				case MOD -> EntityBulkChangeSupport.UPDATED;
-				case DEL -> EntityBulkChangeSupport.DELETED;
+				case ADD -> MutationLog.Change.CREATE;
+				case MOD -> MutationLog.Change.UPDATE;
+				case DEL -> MutationLog.Change.DELETE;
 			} );
 		}
 		support.logEntityChanges( bulkChanges, ids, kinds, session );
@@ -209,11 +210,15 @@ public class AuditWorkQueue {
 			}
 			// Populate @ModifiedEntities on the changelog entity
 			populateModifiedEntityNames( bulkEntityChanges.entityNames(), session );
-		}
-		finally {
 			for ( var entry : bulkChanges.entrySet() ) {
 				entry.getKey().clear( entry.getValue(), session );
 			}
+		}
+		catch (RuntimeException | Error failure) {
+			EntityBulkChangeSupport.dropLocalLogsAfterFailure( bulkChanges, session, failure );
+			throw failure;
+		}
+		finally {
 			clear();
 		}
 	}

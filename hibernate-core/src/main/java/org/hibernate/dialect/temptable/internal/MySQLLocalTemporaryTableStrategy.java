@@ -23,6 +23,11 @@ public class MySQLLocalTemporaryTableStrategy extends StandardLocalTemporaryTabl
 	}
 
 	@Override
+	public boolean supportsMultipleReferences() {
+		return false;
+	}
+
+	@Override
 	public AfterUseAction getTemporaryTableAfterUseAction() {
 		return AfterUseAction.DROP;
 	}

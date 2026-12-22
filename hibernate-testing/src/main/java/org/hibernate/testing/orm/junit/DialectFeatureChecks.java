@@ -1069,6 +1069,16 @@ abstract public class DialectFeatureChecks {
 		}
 	}
 
+	public static class SupportsCombinedMutations implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			final var support = dialect.getCteSupport();
+			return support.supports( CteSupport.MutationFeature.RETURNING_INTO_INSERT )
+					&& support.supports( CteSupport.MutationFeature.RETURNING_INTO_CTE )
+					&& !support.supports( CteSupport.MutationFeature.SINGLE_MUTATION_PER_TABLE );
+		}
+	}
+
 	public static class SupportsAtomicInsertLogging implements DialectFeatureCheck {
 		@Override
 		public boolean apply(Dialect dialect) {

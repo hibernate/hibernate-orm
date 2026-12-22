@@ -70,6 +70,8 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 	private final TemporaryTableKind temporaryTableKind;
 
 	private final TemporaryTableSessionUidColumn sessionUidColumn;
+	private @Nullable TemporaryTableColumn changeColumn;
+	private @Nullable TemporaryTableColumn transactionUidColumn;
 	private final List<TemporaryTableColumn> columns;
 	private final List<TemporaryTableColumn> columnsForExport;
 	private final List<TemporaryTableColumn> primaryKeyColumns;
@@ -241,8 +243,9 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 	/**
 	 * Creates the log of the identifiers of the entities of a hierarchy which
 	 * mutation queries, and then the session, modified during the current
-	 * transaction. Each row holds an identifier with the uid of the statement,
-	 * or of the batch of changes made by the session, which logged it.
+	 * transaction. Each row holds an identifier, the kind of change, and
+	 * the uid of the statement or session batch which logged it. A shared
+	 * persistent log also identifies the transaction owning the row.
 	 */
 	public static TemporaryTable createChangeLog(
 			PersistentClass persistentClass,
@@ -272,9 +275,62 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 						) );
 					}
 					temporaryTable.addOptionalTableKeys( persistentClass, runtimeModelCreationContext, columns );
+					temporaryTable.addChangeLogColumns( columns, runtimeModelCreationContext );
 					return columns;
 				}
 		);
+	}
+
+	private void addChangeLogColumns(
+			List<TemporaryTableColumn> columns,
+			RuntimeModelCreationContext context
+	) {
+		final var types = context.getTypeConfiguration();
+		final var integer = types.getBasicTypeForJavaType( Integer.class );
+		final var size = dialect.getSizeStrategy().resolveSize(
+				integer.getJdbcType(),
+				integer.getJavaTypeDescriptor(),
+				null,
+				null,
+				null
+		);
+		changeColumn = new TemporaryTableColumn(
+				this,
+				availableName( columns, "hib_change" ),
+				integer,
+				types.getDdlTypeRegistry().getTypeName( integer.getJdbcType().getDdlTypeCode(), size, integer ),
+				size,
+				false
+		);
+		columns.add( changeColumn );
+		if ( temporaryTableKind == TemporaryTableKind.PERSISTENT ) {
+			transactionUidColumn = new TemporaryTableColumn(
+					this,
+					availableName( columns, "hib_tx" ),
+					sessionUidColumn.getJdbcMapping(),
+					sessionUidColumn.getSqlTypeDefinition(),
+					sessionUidColumn.getSize(),
+					false
+			);
+			columns.add( transactionUidColumn );
+		}
+	}
+
+	private static String availableName(List<TemporaryTableColumn> columns, String base) {
+		var name = base;
+		int index = 0;
+		while ( containsColumn( columns, name ) ) {
+			name = base + "_" + index++;
+		}
+		return name;
+	}
+
+	public @Nullable TemporaryTableColumn getChangeColumn() {
+		return changeColumn;
+	}
+
+	public @Nullable TemporaryTableColumn getTransactionUidColumn() {
+		return transactionUidColumn;
 	}
 
 	public static TemporaryTable createEntityTable(

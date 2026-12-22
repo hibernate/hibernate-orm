@@ -2,6 +2,7 @@ package org.hibernate.orm.test.annotations.secondarytable;
 
 import java.util.ArrayList;
 
+import org.hibernate.annotations.SecondaryRow;
 import org.hibernate.cfg.AvailableSettings;
 
 import org.hibernate.testing.orm.junit.Jira;
@@ -33,6 +34,8 @@ import static org.hamcrest.MatcherAssert.assertThat;
 				ParentChildWithSameSecondaryTableTest.EntityA.class,
 				ParentChildWithSameSecondaryTableTest.EntityB.class,
 				ParentChildWithSameSecondaryTableTest.EntityC.class,
+				ParentChildWithSameSecondaryTableTest.JoinedParent.class,
+				ParentChildWithSameSecondaryTableTest.JoinedChild.class,
 		}
 )
 @SessionFactory
@@ -211,6 +214,31 @@ public class ParentChildWithSameSecondaryTableTest {
 		);
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21523")
+	public void testInsertJoined(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.createMutationQuery(
+				"insert into JoinedChild(id, name, parentDetail, childDetail) values (1L, 'N', 'P', 'C')"
+		).executeUpdate() );
+		scope.inTransaction( session -> {
+			final var child = session.find( JoinedChild.class, 1L );
+			assertThat( child.name, is( "N" ) );
+			assertThat( child.parentDetail, is( "P" ) );
+			assertThat( child.childDetail, is( "C" ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21523")
+	public void testInsertJoinedWithoutDetails(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.createMutationQuery( "insert into JoinedChild(id, name) values (1L, 'N')" ).executeUpdate();
+			final var count = session.createNativeQuery( "select count(*) from JOINED_DETAIL", Long.class )
+					.getSingleResult();
+			assertThat( count, is( 1L ) );
+		} );
+	}
+
 	@Entity(name = "EntityA")
 	@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 	@DiscriminatorColumn(discriminatorType = DiscriminatorType.STRING, name = "type")
@@ -271,5 +299,26 @@ public class ParentChildWithSameSecondaryTableTest {
 		public void setAttrC(String attrC) {
 			this.attrC = attrC;
 		}
+	}
+
+	@Entity(name = "JoinedParent")
+	@Inheritance(strategy = InheritanceType.JOINED)
+	@SecondaryTable(name = "JOINED_DETAIL")
+	public static class JoinedParent {
+		@Id
+		Long id;
+
+		String name;
+
+		@Column(table = "JOINED_DETAIL")
+		String parentDetail;
+	}
+
+	@Entity(name = "JoinedChild")
+	@SecondaryTable(name = "JOINED_DETAIL")
+	@SecondaryRow(table = "JOINED_DETAIL", optional = false)
+	public static class JoinedChild extends JoinedParent {
+		@Column(table = "JOINED_DETAIL")
+		String childDetail;
 	}
 }

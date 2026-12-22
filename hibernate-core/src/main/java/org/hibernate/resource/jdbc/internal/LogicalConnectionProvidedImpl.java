@@ -5,7 +5,6 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.sql.Connection;
 
-import static org.hibernate.resource.jdbc.internal.LogicalConnectionLogging.CONNECTION_LOGGER;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -13,6 +12,7 @@ import org.hibernate.resource.jdbc.ResourceRegistry;
 import org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode;
 
 import static org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode.IMMEDIATE_ACQUISITION_AND_HOLD;
+import static org.hibernate.resource.jdbc.internal.LogicalConnectionLogging.LOGICAL_CONNECTION_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -55,7 +55,7 @@ public class LogicalConnectionProvidedImpl extends AbstractLogicalConnectionImpl
 	@Override
 	@Nullable
 	public Connection close() {
-		CONNECTION_LOGGER.closingLogicalConnection();
+		LOGICAL_CONNECTION_LOGGER.closingLogicalConnection();
 		getResourceRegistry().releaseResources();
 		try {
 			return providedConnection;
@@ -63,7 +63,7 @@ public class LogicalConnectionProvidedImpl extends AbstractLogicalConnectionImpl
 		finally {
 			providedConnection = null;
 			closed = true;
-			CONNECTION_LOGGER.logicalConnectionClosed();
+			LOGICAL_CONNECTION_LOGGER.logicalConnectionClosed();
 		}
 	}
 
@@ -115,7 +115,7 @@ public class LogicalConnectionProvidedImpl extends AbstractLogicalConnectionImpl
 		}
 		else if ( connection == providedConnection ) {
 			// likely an unmatched reconnect call (no matching disconnect call)
-			CONNECTION_LOGGER.reconnectingSameConnectionAlreadyConnected();
+			LOGICAL_CONNECTION_LOGGER.reconnectingWithSameConnection();
 		}
 		else if ( providedConnection != null ) {
 			throw new IllegalArgumentException(
@@ -123,7 +123,7 @@ public class LogicalConnectionProvidedImpl extends AbstractLogicalConnectionImpl
 			);
 		}
 		providedConnection = connection;
-		CONNECTION_LOGGER.manuallyReconnectedLogicalConnection();
+		LOGICAL_CONNECTION_LOGGER.logicalConnectionManuallyReconnected();
 	}
 
 	@Override

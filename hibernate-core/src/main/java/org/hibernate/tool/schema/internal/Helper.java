@@ -41,7 +41,8 @@ import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_CREATE_SCH
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.internal.util.StringHelper.splitAtCommas;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaLogging.SCHEMA_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaScriptLogging.SCHEMA_SCRIPT_LOGGER;
 
 /**
  * Helper methods.
@@ -59,7 +60,7 @@ public class Helper {
 		}
 		else {
 			final String scriptSourceSettingString = scriptSourceSetting.toString();
-			SCHEMA_LOGGER.attemptingToResolveScriptSourceSetting( scriptSourceSettingString );
+			SCHEMA_SCRIPT_LOGGER.resolvingScriptSetting( "source", scriptSourceSettingString );
 			final var paths = splitAtCommas( scriptSourceSettingString );
 			if ( paths.length == 1 ) {
 				return interpretScriptSourceSetting( scriptSourceSettingString, classLoaderService, charsetName );
@@ -83,7 +84,7 @@ public class Helper {
 		//		2) relative file path (resource lookup)
 		//		3) absolute file path
 
-		SCHEMA_LOGGER.tryingScriptSourceAsUrl();
+		SCHEMA_SCRIPT_LOGGER.locatingScriptSource();
 		// ClassLoaderService.locateResource() first tries the given resource name as url form...
 		final URL url = classLoaderService.locateResource( scriptSourceSettingString );
 		return url != null
@@ -105,7 +106,7 @@ public class Helper {
 		}
 		else {
 			final String scriptTargetSettingString = scriptTargetSetting.toString();
-			SCHEMA_LOGGER.attemptingToResolveScriptSourceSetting( scriptTargetSettingString );
+			SCHEMA_SCRIPT_LOGGER.resolvingScriptSetting( "target", scriptTargetSettingString );
 
 			// setting could be either:
 			//		1) string URL representation (i.e., "file://...")

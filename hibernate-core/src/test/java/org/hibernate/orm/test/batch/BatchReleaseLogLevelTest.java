@@ -39,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 		}
 )
 @MessageKeyInspection(
-		messageKey = "HHH100503",
+		messageKey = "ORM421003",
 		logger = @Logger(loggerName = "org.hibernate.orm.jdbc.batch")
 )
 @JiraKey(value = "HHH-20861")
@@ -71,7 +71,7 @@ public class BatchReleaseLogLevelTest {
 
 		assertFalse(
 				watcher.wasTriggered(),
-				"HHH100503 should have been logged during session close after constraint violation: " + watcher.getTriggeredMessages()
+				"ORM421003 should have been logged during session close after constraint violation: " + watcher.getTriggeredMessages()
 		);
 	}
 
@@ -104,7 +104,7 @@ public class BatchReleaseLogLevelTest {
 
 		assertFalse(
 				watcher.wasTriggered(),
-				"HHH100503 should have been logged when session was closed: " + watcher.getTriggeredMessages()
+				"ORM421003 should have been logged when session was closed: " + watcher.getTriggeredMessages()
 		);
 	}
 

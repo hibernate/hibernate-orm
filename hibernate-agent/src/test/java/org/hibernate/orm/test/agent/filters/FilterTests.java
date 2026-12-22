@@ -1,7 +1,7 @@
 package org.hibernate.orm.test.agent.filters;
 
 import org.hibernate.cfg.Configuration;
-import org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging;
+import org.hibernate.bytecode.enhance.internal.agent.EnhancementAgentLogging;
 import org.hibernate.engine.spi.Managed;
 import org.hibernate.engine.spi.SelfDirtinessTracker;
 import org.hibernate.orm.test.agent.filters.acme.AcmeModel;
@@ -25,8 +25,8 @@ import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_AUTO;
 ///
 /// @author Steve Ebersole
 @MessageKeyInspection(
-		messageKey = "HHH90009043",
-		logger = @Logger(loggerName = BytecodeEnhancementLogging.LOGGER_NAME)
+		messageKey = "ORM341103",
+		logger = @Logger(loggerName = EnhancementAgentLogging.NAME)
 )
 public class FilterTests {
 

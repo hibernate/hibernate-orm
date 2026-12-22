@@ -41,7 +41,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hibernate.engine.jdbc.spi.SQLExceptionLogging.ERROR_LOG;
+import static org.hibernate.engine.jdbc.internal.JdbcErrorLogging.JDBC_ERROR_LOGGER;
 
 /**
  * Tests {@link GeneratedValuesMutationDelegate efficient generated values retrieval}
@@ -244,7 +244,7 @@ public class MutationDelegateIdentityTest {
 	private Triggerable triggerable;
 
 	@RegisterExtension
-	public LoggerInspectionExtension logger = LoggerInspectionExtension.builder().setLogger( ERROR_LOG ).build();
+	public LoggerInspectionExtension logger = LoggerInspectionExtension.builder().setLogger( JDBC_ERROR_LOGGER ).build();
 
 	@BeforeAll
 	public void setUp(SessionFactoryScope scope) {

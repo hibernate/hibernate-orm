@@ -11,9 +11,9 @@ import org.hibernate.cache.spi.TimestampsRegion;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.stat.spi.StatisticsImplementor;
 
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
 import static org.hibernate.event.monitor.spi.EventMonitor.CacheActionDescription.TIMESTAMP_INVALIDATE;
 import static org.hibernate.event.monitor.spi.EventMonitor.CacheActionDescription.TIMESTAMP_PRE_INVALIDATE;
+import static org.hibernate.cache.internal.TimestampsCacheLogging.TIMESTAMPS_CACHE_LOGGER;
 
 /**
  * Standard implementation of TimestampsCache
@@ -47,10 +47,10 @@ public class TimestampsCacheEnabledImpl implements TimestampsCache {
 
 		final var eventListenerManager = session.getEventListenerManager();
 		final var eventMonitor = session.getEventMonitor();
-		final boolean traceEnabled = L2CACHE_LOGGER.isTraceEnabled();
+		final boolean traceEnabled = TIMESTAMPS_CACHE_LOGGER.isTraceEnabled();
 		for ( String space : spaces ) {
 			if ( traceEnabled ) {
-				L2CACHE_LOGGER.preInvalidatingSpace( space, timestamp );
+				TIMESTAMPS_CACHE_LOGGER.preInvalidatingQuerySpace( space, timestamp );
 			}
 			final var cachePutEvent = eventMonitor.beginCachePutEvent();
 			try {
@@ -89,10 +89,10 @@ public class TimestampsCacheEnabledImpl implements TimestampsCache {
 
 		final var eventListenerManager = session.getEventListenerManager();
 		final var eventMonitor = session.getEventMonitor();
-		final boolean traceEnabled = L2CACHE_LOGGER.isTraceEnabled();
+		final boolean traceEnabled = TIMESTAMPS_CACHE_LOGGER.isTraceEnabled();
 		for ( String space : spaces ) {
 			if ( traceEnabled ) {
-				L2CACHE_LOGGER.invalidatingSpace( space, timestamp );
+				TIMESTAMPS_CACHE_LOGGER.invalidatingQuerySpace( space, timestamp );
 			}
 
 			final var cachePutEvent = eventMonitor.beginCachePutEvent();
@@ -146,7 +146,7 @@ public class TimestampsCacheEnabledImpl implements TimestampsCache {
 			return false;
 		}
 		else {
-			L2CACHE_LOGGER.lastUpdateTimestampForSpace( space, lastUpdate, timestamp );
+			TIMESTAMPS_CACHE_LOGGER.querySpaceTimestamps( space, lastUpdate, timestamp );
 			if ( statistics.isStatisticsEnabled() ) {
 				statistics.updateTimestampsCacheHit();
 			}

@@ -1,0 +1,862 @@
+[
+ {
+  "iface": "EventListenerLogging",
+  "method": "executingFlush",
+  "params": "",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "executingFlush",
+  "newParams": "",
+  "note": "`event` HHH90060017"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "flushingSession",
+  "params": "",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "preparingSessionFlush",
+  "newParams": "",
+  "note": "`event` HHH90060011"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "processingFlushTimeCascades",
+  "params": "",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "processingFlushTimeCascades",
+  "newParams": "",
+  "note": "`event` HHH90060012"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "flushingEntitiesAndProcessingReferencedCollections",
+  "params": "",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "flushingEntitiesAndProcessingReferencedCollections",
+  "newParams": "",
+  "note": "`event` HHH90060014"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "flushedEntitiesSummary",
+  "params": "int insertions, int updates, int deletions, int objects",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "queuedEntityActionsSummary",
+  "newParams": "int insertions, int updates, int deletions, int objects",
+  "note": "`event` HHH90060071"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "flushedCollectionsSummary",
+  "params": "int recreations, int updates, int removals, int collections",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "queuedCollectionActionsSummary",
+  "newParams": "int recreations, int updates, int removals, int collections",
+  "note": "`event` HHH90060072"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "needToExecuteFlush",
+  "params": "",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "autoFlushRequired",
+  "newParams": "",
+  "note": "`event` HHH90060038"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "noNeedToExecuteFlush",
+  "params": "",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "autoFlushNotRequired",
+  "newParams": "",
+  "note": "`event` HHH90060039"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "postFlush",
+  "params": "",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "startingPostFlushProcessing",
+  "newParams": "",
+  "note": "`event` HHH90060018"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "automaticallyFlushingChildSession",
+  "params": "",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "automaticallyFlushingChildSession",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "automaticallyFlushingSession",
+  "params": "",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "automaticallyFlushingSession",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "flushingToForceDeletion",
+  "params": "String entityInfo",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "flushingToForceEntityDeletion",
+  "newParams": "String entityInfo",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "skippingAutoFlushSessionClosed",
+  "params": "",
+  "const": "FLUSH_LOGGER",
+  "type": "org.hibernate.event.internal.FlushLogging",
+  "newMethod": "skippingAutoFlushForClosedSession",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "skippingUninitializedBytecodeLazyCollection",
+  "params": "String info",
+  "const": "FLUSH_COLLECTION_LOGGER",
+  "type": "org.hibernate.event.internal.FlushCollectionLogging",
+  "newMethod": "skippingUninitializedBytecodeLazyCollection",
+  "newParams": "String info",
+  "note": "`core` HHH006046"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "collectionFoundInitialized",
+  "params": "String is, String was",
+  "const": "FLUSH_COLLECTION_LOGGER",
+  "type": "org.hibernate.event.internal.FlushCollectionLogging",
+  "newMethod": "initializedCollectionReached",
+  "newParams": "String is, String was",
+  "note": "`core` HHH006047"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "collectionFoundUninitialized",
+  "params": "String is, String was",
+  "const": "FLUSH_COLLECTION_LOGGER",
+  "type": "org.hibernate.event.internal.FlushCollectionLogging",
+  "newMethod": "uninitializedCollectionReached",
+  "newParams": "String is, String was",
+  "note": "`core` HHH006048"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "processingUnreferencedCollections",
+  "params": "",
+  "const": "FLUSH_COLLECTION_LOGGER",
+  "type": "org.hibernate.event.internal.FlushCollectionLogging",
+  "newMethod": "processingUnreferencedCollections",
+  "newParams": "",
+  "note": "`event` HHH90060015"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "collectionDereferenced",
+  "params": "String info",
+  "const": "FLUSH_COLLECTION_LOGGER",
+  "type": "org.hibernate.event.internal.FlushCollectionLogging",
+  "newMethod": "collectionDereferenced",
+  "newParams": "String info",
+  "note": "`core` HHH006045"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "collectionWithUnloadedOwner",
+  "params": "String info",
+  "const": "FLUSH_COLLECTION_LOGGER",
+  "type": "org.hibernate.event.internal.FlushCollectionLogging",
+  "newMethod": "collectionWithUnloadedOwnerFound",
+  "newParams": "String info",
+  "note": "`core` HHH006043"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "forcingCollectionInitialization",
+  "params": "",
+  "const": "FLUSH_COLLECTION_LOGGER",
+  "type": "org.hibernate.event.internal.FlushCollectionLogging",
+  "newMethod": "forcingCollectionInitialization",
+  "newParams": "String role",
+  "note": "`core` HHH006044; argument: current role"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "schedulingCollectionOperations",
+  "params": "",
+  "const": "FLUSH_COLLECTION_LOGGER",
+  "type": "org.hibernate.event.internal.FlushCollectionLogging",
+  "newMethod": "schedulingCollectionOperations",
+  "newParams": "",
+  "note": "`event` HHH90060016"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "updatingEntity",
+  "params": "String infoString",
+  "const": "FLUSH_ENTITY_LOGGER",
+  "type": "org.hibernate.event.internal.FlushEntityLogging",
+  "newMethod": "schedulingEntityUpdate",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060062"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "updatingImmutableDeletedEntity",
+  "params": "String infoString",
+  "const": "FLUSH_ENTITY_LOGGER",
+  "type": "org.hibernate.event.internal.FlushEntityLogging",
+  "newMethod": "schedulingImmutableDeletedEntityUpdate",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060059"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "updatingNonModifiableDeletedEntity",
+  "params": "String infoString",
+  "const": "FLUSH_ENTITY_LOGGER",
+  "type": "org.hibernate.event.internal.FlushEntityLogging",
+  "newMethod": "schedulingNonModifiableDeletedEntityUpdate",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060060"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "updatingDeletedEntity",
+  "params": "String infoString",
+  "const": "FLUSH_ENTITY_LOGGER",
+  "type": "org.hibernate.event.internal.FlushEntityLogging",
+  "newMethod": "schedulingDeletedEntityUpdate",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060061"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "usingActionQueue",
+  "params": "String name",
+  "const": "ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.ActionQueueLogging",
+  "newMethod": "usingActionQueue",
+  "newParams": "String name",
+  "note": "`action` HHH90032023"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "addingEntityInsertAction",
+  "params": "String entityName",
+  "const": "ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.ActionQueueLogging",
+  "newMethod": "addingEntityInsertAction",
+  "newParams": "String entityName",
+  "note": "`action` HHH90032011"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "addingEntityIdentityInsertAction",
+  "params": "String entityName",
+  "const": "ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.ActionQueueLogging",
+  "newMethod": "addingEntityIdentityInsertAction",
+  "newParams": "String entityName",
+  "note": "`action` HHH90032017"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "executingInsertsBeforeFindingNonNullableTransientEntitiesForEarlyInsert",
+  "params": "Object insertAction",
+  "const": "ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.ActionQueueLogging",
+  "newMethod": "executingInsertsBeforeEarlyInsertDependencyCheck",
+  "newParams": "Object insertAction",
+  "note": "`action` HHH90032012"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "executingIdentityInsertImmediately",
+  "params": "",
+  "const": "ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.ActionQueueLogging",
+  "newMethod": "executingIdentityInsertImmediately",
+  "newParams": "",
+  "note": "`action` HHH90032015"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "addingResolvedNonEarlyInsertAction",
+  "params": "",
+  "const": "ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.ActionQueueLogging",
+  "newMethod": "addingResolvedNonEarlyInsertAction",
+  "newParams": "",
+  "note": "`action` HHH90032016"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "changesMustBeFlushedToSpace",
+  "params": "Object space",
+  "const": "ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.ActionQueueLogging",
+  "newMethod": "querySpaceRequiresFlush",
+  "newParams": "Object space",
+  "note": "`action` HHH90032018"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "serializingActionQueue",
+  "params": "",
+  "const": "ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.ActionQueueLogging",
+  "newMethod": "serializingActionQueue",
+  "newParams": "",
+  "note": "`action` HHH90032019"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "serializingUnresolvedInsertEntries",
+  "params": "int queueSize",
+  "const": "ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.ActionQueueLogging",
+  "newMethod": "serializingUnresolvedInsertEntries",
+  "newParams": "int queueSize",
+  "note": "`action` HHH90032009"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "deserializingActionQueue",
+  "params": "",
+  "const": "ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.ActionQueueLogging",
+  "newMethod": "deserializingActionQueue",
+  "newParams": "",
+  "note": "`action` HHH90032020"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "deserializingUnresolvedInsertEntries",
+  "params": "int queueSize",
+  "const": "ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.ActionQueueLogging",
+  "newMethod": "deserializingUnresolvedInsertEntries",
+  "newParams": "int queueSize",
+  "note": "`action` HHH90032010"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "addingInsertWithNoNonNullableTransientEntities",
+  "params": "Object insertAction",
+  "const": "LEGACY_ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.LegacyActionQueueLogging",
+  "newMethod": "addingInsertWithoutRequiredTransientDependencies",
+  "newParams": "Object insertAction",
+  "note": "`action` HHH90032013"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "executingInsertionsBeforeResolvedEarlyInsert",
+  "params": "",
+  "const": "LEGACY_ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.LegacyActionQueueLogging",
+  "newMethod": "executingInsertsBeforeResolvedEarlyInsert",
+  "newParams": "",
+  "note": "`action` HHH90032014"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "batchCouldNotBeSorted",
+  "params": "int count",
+  "const": "LEGACY_ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.LegacyActionQueueLogging",
+  "newMethod": "unableToSortInsertActions",
+  "newParams": "int count",
+  "note": "`action` HHH90032022"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "deserializedEntries",
+  "params": "int count",
+  "const": "LEGACY_ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.internal.LegacyActionQueueLogging",
+  "newMethod": "actionQueueEntriesDeserialized",
+  "newParams": "int count",
+  "note": "`action` HHH90032021"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "addingInsertWithNonNullableTransientEntities",
+  "params": "Object insert, String dependenciesLoggableString",
+  "const": "LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER",
+  "type": "org.hibernate.action.internal.LegacyActionQueueDependenciesLogging",
+  "newMethod": "registeringUnresolvedInsert",
+  "newParams": "Object insert, String dependenciesLoggableString",
+  "note": "`action` HHH90032001"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "noUnresolvedEntityInsertsThatDependedOn",
+  "params": "String entityInfoString",
+  "const": "LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER",
+  "type": "org.hibernate.action.internal.LegacyActionQueueDependenciesLogging",
+  "newMethod": "noDependentUnresolvedInserts",
+  "newParams": "String entityInfoString",
+  "note": "`action` HHH90032004"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "unresolvedInsertsBeforeResolving",
+  "params": "String entityInfoString, String unresolvedState",
+  "const": "LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER",
+  "type": "org.hibernate.action.internal.LegacyActionQueueDependenciesLogging",
+  "newMethod": "unresolvedInsertsBeforeDependencyResolution",
+  "newParams": "String entityInfoString, String unresolvedState",
+  "note": "`action` HHH90032005"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "resolvingInsertDependencyOn",
+  "params": "String dependentInfo, String entityInfo",
+  "const": "LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER",
+  "type": "org.hibernate.action.internal.LegacyActionQueueDependenciesLogging",
+  "newMethod": "resolvingInsertDependency",
+  "newParams": "String dependentInfo, String entityInfo",
+  "note": "`action` HHH90032006"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "resolvingInsertOnlyDependedOn",
+  "params": "Object dependentAction, String entityInfo",
+  "const": "LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER",
+  "type": "org.hibernate.action.internal.LegacyActionQueueDependenciesLogging",
+  "newMethod": "finalInsertDependencyResolved",
+  "newParams": "Object dependentAction, String entityInfo",
+  "note": "`action` HHH90032007"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "unresolvedInsertsAfterResolving",
+  "params": "String entityInfo, String unresolvedState",
+  "const": "LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER",
+  "type": "org.hibernate.action.internal.LegacyActionQueueDependenciesLogging",
+  "newMethod": "unresolvedInsertsAfterDependencyResolution",
+  "newParams": "String entityInfo, String unresolvedState",
+  "note": "`action` HHH90032008"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "noEntityInsertActionsHaveNonNullableTransientDependencies",
+  "params": "",
+  "const": "LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER",
+  "type": "org.hibernate.action.internal.LegacyActionQueueDependenciesLogging",
+  "newMethod": "noUnresolvedInserts",
+  "newParams": "",
+  "note": "`action` HHH90032002"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "cannotResolveNonNullableTransientDependencies",
+  "params": " String transientEntityString, Set<String> dependentEntityStrings, Set<String> nonNullableAssociationPaths",
+  "const": "LEGACY_ACTION_QUEUE_DEPENDENCIES_LOGGER",
+  "type": "org.hibernate.action.internal.LegacyActionQueueDependenciesLogging",
+  "newMethod": "unableToResolveNonNullableTransientDependencies",
+  "newParams": " String transientEntityString, Set<String> dependentEntityStrings, Set<String> nonNullableAssociationPaths",
+  "note": "`action` HHH90032003"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "customMutationExecutorServiceUnused",
+  "params": "String serviceClassName",
+  "const": "GRAPH_ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.queue.internal.GraphActionQueueLogging",
+  "newMethod": "customMutationExecutorServiceUnused",
+  "newParams": "String serviceClassName",
+  "note": "`action` HHH90032024"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "unschedulingDeletion",
+  "params": "Object entity",
+  "const": "GRAPH_ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.queue.internal.GraphActionQueueLogging",
+  "newMethod": "entityDeletionUnscheduled",
+  "newParams": "Object entity",
+  "note": "`action` HHH90032029"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "noPendingActions",
+  "params": "",
+  "const": "GRAPH_ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.queue.internal.GraphActionQueueLogging",
+  "newMethod": "noPendingActionsToExecute",
+  "newParams": "",
+  "note": "`action` HHH90032027"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "executingActions",
+  "params": "int totalActions",
+  "const": "GRAPH_ACTION_QUEUE_LOGGER",
+  "type": "org.hibernate.action.queue.internal.GraphActionQueueLogging",
+  "newMethod": "executingQueuedActions",
+  "newParams": "int totalActions",
+  "note": "`action` HHH90032028"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "beginningFlush",
+  "params": "int insertCount, int deleteCount",
+  "const": "DECOMPOSITION_LOGGER",
+  "type": "org.hibernate.action.queue.internal.decompose.DecompositionLogging",
+  "newMethod": "startingFlushDecomposition",
+  "newParams": "int insertCount, int deleteCount",
+  "note": "`action` HHH90032030"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "decomposingInsert",
+  "params": "String entityName",
+  "const": "DECOMPOSITION_LOGGER",
+  "type": "org.hibernate.action.queue.internal.decompose.DecompositionLogging",
+  "newMethod": "preparingInsertDecomposition",
+  "newParams": "String entityName",
+  "note": "`action` HHH90032032"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "decomposingInsertWithoutUnresolvedDependencies",
+  "params": "",
+  "const": "DECOMPOSITION_LOGGER",
+  "type": "org.hibernate.action.queue.internal.decompose.DecompositionLogging",
+  "newMethod": "decomposingResolvedInsert",
+  "newParams": "String entityName",
+  "note": "`action` HHH90032034; argument added: entity name"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "filteringDependencyBeingInserted",
+  "params": "String entityClassName",
+  "const": "GRAPH_DEPENDENCIES_LOGGER",
+  "type": "org.hibernate.action.queue.internal.decompose.GraphDependenciesLogging",
+  "newMethod": "excludingDependencyScheduledForInsert",
+  "newParams": "String entityClassName",
+  "note": "`action` HHH90032031"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "deferringInsertWithUnresolvedDependencies",
+  "params": "",
+  "const": "GRAPH_DEPENDENCIES_LOGGER",
+  "type": "org.hibernate.action.queue.internal.decompose.GraphDependenciesLogging",
+  "newMethod": "deferringInsertWithUnresolvedDependencies",
+  "newParams": "String entityName",
+  "note": "`action` HHH90032033; argument added: entity name"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "trackingUnresolvedInsert",
+  "params": "String entityName",
+  "const": "GRAPH_DEPENDENCIES_LOGGER",
+  "type": "org.hibernate.action.queue.internal.decompose.GraphDependenciesLogging",
+  "newMethod": "trackingUnresolvedInsert",
+  "newParams": "String entityName",
+  "note": "`action` HHH90032035"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "unresolvedInsertDependency",
+  "params": "String entityClassName, int identityHashCode",
+  "const": "GRAPH_DEPENDENCIES_LOGGER",
+  "type": "org.hibernate.action.queue.internal.decompose.GraphDependenciesLogging",
+  "newMethod": "unresolvedInsertDependency",
+  "newParams": "String entityClassName, int identityHashCode",
+  "note": "`action` HHH90032036"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "skippingGraphBuilding",
+  "params": "",
+  "const": "GRAPH_ORDERING_LOGGER",
+  "type": "org.hibernate.action.queue.internal.GraphOrderingLogging",
+  "newMethod": "skippingDependencyGraphConstruction",
+  "newParams": "",
+  "note": "`action` HHH90032025"
+ },
+ {
+  "iface": "ActionLogging",
+  "method": "buildingDependencyGraph",
+  "params": "",
+  "const": "GRAPH_ORDERING_LOGGER",
+  "type": "org.hibernate.action.queue.internal.GraphOrderingLogging",
+  "newMethod": "buildingDependencyGraph",
+  "newParams": "",
+  "note": "`action` HHH90032026"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "dirtyCheckingCollections",
+  "params": "",
+  "const": "DIRTY_CHECKING_LOGGER",
+  "type": "org.hibernate.event.internal.DirtyCheckingLogging",
+  "newMethod": "dirtyCheckingCollections",
+  "newParams": "",
+  "note": "`event` HHH90060013"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "collectionDirty",
+  "params": "String info",
+  "const": "DIRTY_CHECKING_LOGGER",
+  "type": "org.hibernate.event.internal.DirtyCheckingLogging",
+  "newMethod": "dirtyCollectionDetected",
+  "newParams": "String info",
+  "note": "`core` HHH006021"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "propertyIsDirty",
+  "params": "String qualifiedProperty",
+  "const": "DIRTY_CHECKING_LOGGER",
+  "type": "org.hibernate.event.internal.DirtyCheckingLogging",
+  "newMethod": "dirtyPropertyDetected",
+  "newParams": "String qualifiedProperty",
+  "note": "`core` HHH006571"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "foundDirtyProperties",
+  "params": "String entityInfo, String dirtyPropertyNames",
+  "const": "DIRTY_CHECKING_LOGGER",
+  "type": "org.hibernate.event.internal.DirtyCheckingLogging",
+  "newMethod": "dirtyPropertiesDetected",
+  "newParams": "String entityInfo, String dirtyPropertyNames",
+  "note": "`event` HHH90060063"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "ignoreImmutablePropertyModification",
+  "params": "String propertyName, String entityName",
+  "const": "MUTATION_LOGGER",
+  "type": "org.hibernate.sql.model.internal.MutationLogging",
+  "newMethod": "ignoringImmutablePropertyModification",
+  "newParams": "String propertyName, String entityName",
+  "note": "`core` HHH000502"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "skippingSecondaryInsert",
+  "params": "String tableName",
+  "const": "MUTATION_LOGGER",
+  "type": "org.hibernate.sql.model.internal.MutationLogging",
+  "newMethod": "skippingNonBatchedTableMutation",
+  "newParams": "String tableName",
+  "note": "`jdbc.mutation` HHH90005131"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "skippingUpdate",
+  "params": "String tableName",
+  "const": "MUTATION_LOGGER",
+  "type": "org.hibernate.sql.model.internal.MutationLogging",
+  "newMethod": "skippingTableMutationCreation",
+  "newParams": "String tableName",
+  "note": "`jdbc.mutation` HHH90005132"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "performingUpdate",
+  "params": "String tableName",
+  "const": "MUTATION_LOGGER",
+  "type": "org.hibernate.sql.model.internal.MutationLogging",
+  "newMethod": "updatingOptionalTable",
+  "newParams": "String tableName",
+  "note": "`jdbc.mutation` HHH90005118"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "upsertUpdateNoRowsPerformingInsert",
+  "params": "String tableName",
+  "const": "MUTATION_LOGGER",
+  "type": "org.hibernate.sql.model.internal.MutationLogging",
+  "newMethod": "insertingIntoOptionalTable",
+  "newParams": "String tableName",
+  "note": "`jdbc.mutation` HHH90005130"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "performingUpsert",
+  "params": "String tableName",
+  "const": "MUTATION_LOGGER",
+  "type": "org.hibernate.sql.model.internal.MutationLogging",
+  "newMethod": "upsertingOptionalTableRow",
+  "newParams": "String tableName",
+  "note": "`jdbc.mutation` HHH90005114"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "upsertedRowCount",
+  "params": "int rowCount, String tableName",
+  "const": "MUTATION_LOGGER",
+  "type": "org.hibernate.sql.model.internal.MutationLogging",
+  "newMethod": "optionalTableUpsertRowCount",
+  "newParams": "int rowCount, String tableName",
+  "note": "`jdbc.mutation` HHH90005115"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "performingDelete",
+  "params": "String tableName",
+  "const": "MUTATION_LOGGER",
+  "type": "org.hibernate.sql.model.internal.MutationLogging",
+  "newMethod": "deletingOptionalTableRow",
+  "newParams": "String tableName",
+  "note": "`jdbc.mutation` HHH90005112"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "upsertDeletedRowCount",
+  "params": "int rowCount, String tableName",
+  "const": "MUTATION_LOGGER",
+  "type": "org.hibernate.sql.model.internal.MutationLogging",
+  "newMethod": "optionalTableDeleteRowCount",
+  "newParams": "int rowCount, String tableName",
+  "note": "`jdbc.mutation` HHH90005113; \"upsert-deleted\" replaced by \"deleted\""
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "skippingAddBatchForTable",
+  "params": "String tableName, int batchPosition",
+  "const": "MUTATION_LOGGER",
+  "type": "org.hibernate.sql.model.internal.MutationLogging",
+  "newMethod": "skippingTableMutationForBatch",
+  "newParams": "String tableName, int batchPosition",
+  "note": "`jdbc.mutation` HHH90005128"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "addBatchForTable",
+  "params": "String tableName, int batchPosition",
+  "const": "MUTATION_LOGGER",
+  "type": "org.hibernate.sql.model.internal.MutationLogging",
+  "newMethod": "addingTableMutationToBatch",
+  "newParams": "String tableName, int batchPosition",
+  "note": "`jdbc.mutation` HHH90005127"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "extractedGeneratedValues",
+  "params": "String info, String results",
+  "const": "MUTATION_LOGGER",
+  "type": "org.hibernate.sql.model.internal.MutationLogging",
+  "newMethod": "generatedValuesExtracted",
+  "newParams": "String info, String results",
+  "note": "`core` HHH006061"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "deletingRemovedCollectionRows",
+  "params": "String rolePath, Object key",
+  "const": "COLLECTION_MUTATION_LOGGER",
+  "type": "org.hibernate.persister.collection.mutation.CollectionMutationLogging",
+  "newMethod": "deletingRemovedCollectionRows",
+  "newParams": "String rolePath, Object key",
+  "note": "`jdbc.mutation` HHH90005119"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "noRowsToDelete",
+  "params": "",
+  "const": "COLLECTION_MUTATION_LOGGER",
+  "type": "org.hibernate.persister.collection.mutation.CollectionMutationLogging",
+  "newMethod": "noCollectionRowsToDelete",
+  "newParams": "",
+  "note": "`jdbc.mutation` HHH90005120"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "doneDeletingCollectionRows",
+  "params": "int rowCount, String rolePath",
+  "const": "COLLECTION_MUTATION_LOGGER",
+  "type": "org.hibernate.persister.collection.mutation.CollectionMutationLogging",
+  "newMethod": "collectionRowDeletionSummary",
+  "newParams": "int rowCount, String rolePath",
+  "note": "`jdbc.mutation` HHH90005121"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "updatingCollectionRows",
+  "params": "String rolePath, Object key",
+  "const": "COLLECTION_MUTATION_LOGGER",
+  "type": "org.hibernate.persister.collection.mutation.CollectionMutationLogging",
+  "newMethod": "updatingCollectionRows",
+  "newParams": "String rolePath, Object key",
+  "note": "`jdbc.mutation` HHH90005116"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "updatedCollectionRows",
+  "params": "int count, String rolePath, Object key",
+  "const": "COLLECTION_MUTATION_LOGGER",
+  "type": "org.hibernate.persister.collection.mutation.CollectionMutationLogging",
+  "newMethod": "collectionRowUpdateCompleted",
+  "newParams": "String rolePath, Object key",
+  "note": "`jdbc.mutation` HHH90005117; count argument dropped"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "insertingNewCollectionRows",
+  "params": "String rolePath, Object key",
+  "const": "COLLECTION_MUTATION_LOGGER",
+  "type": "org.hibernate.persister.collection.mutation.CollectionMutationLogging",
+  "newMethod": "insertingCollectionRows",
+  "newParams": "String rolePath, Object key",
+  "note": "`jdbc.mutation` HHH90005122"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "noCollectionRowsToInsert",
+  "params": "String rolePath, Object id",
+  "const": "COLLECTION_MUTATION_LOGGER",
+  "type": "org.hibernate.persister.collection.mutation.CollectionMutationLogging",
+  "newMethod": "noCollectionRowsToInsert",
+  "newParams": "String rolePath, Object id",
+  "note": "`jdbc.mutation` HHH90005133"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "doneInsertingCollectionRows",
+  "params": "int rowCount, String rolePath",
+  "const": "COLLECTION_MUTATION_LOGGER",
+  "type": "org.hibernate.persister.collection.mutation.CollectionMutationLogging",
+  "newMethod": "collectionInsertEntriesExamined",
+  "newParams": "int rowCount, String rolePath",
+  "note": "`jdbc.mutation` HHH90005124"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "removingCollection",
+  "params": "String rolePath, Object key",
+  "const": "COLLECTION_MUTATION_LOGGER",
+  "type": "org.hibernate.persister.collection.mutation.CollectionMutationLogging",
+  "newMethod": "removingEntireCollection",
+  "newParams": "String rolePath, Object key",
+  "note": "`jdbc.mutation` HHH90005125"
+ }
+]

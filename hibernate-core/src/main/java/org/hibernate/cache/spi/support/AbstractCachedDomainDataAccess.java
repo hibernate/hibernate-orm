@@ -10,7 +10,7 @@ import org.hibernate.cache.spi.access.SoftLock;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 
 
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
+import static org.hibernate.cache.internal.CacheAccessLogging.CACHE_ACCESS_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -40,7 +40,7 @@ public abstract class AbstractCachedDomainDataAccess implements CachedDomainData
 	}
 
 	protected void clearCache() {
-		L2CACHE_LOGGER.clearingCacheDataMap( region.getName() );
+		CACHE_ACCESS_LOGGER.clearingCacheDataMap( region.getName() );
 		getStorageAccess().evictData();
 	}
 
@@ -52,17 +52,17 @@ public abstract class AbstractCachedDomainDataAccess implements CachedDomainData
 	@Override
 	@Nullable
 	public Object get(@Nonnull SharedSessionContractImplementor session, @Nonnull Object key) {
-		final boolean traceEnabled = L2CACHE_LOGGER.isTraceEnabled();
+		final boolean traceEnabled = CACHE_ACCESS_LOGGER.isTraceEnabled();
 		if ( traceEnabled ) {
-			L2CACHE_LOGGER.gettingCachedData( region.getName(), getAccessType(), key );
+			CACHE_ACCESS_LOGGER.gettingCachedData( region.getName(), getAccessType(), key );
 		}
 		final Object item = getStorageAccess().getFromCache( key, session );
 		if ( traceEnabled ) {
 			if ( item == null ) {
-				L2CACHE_LOGGER.cacheMiss( region.getName(), key );
+				CACHE_ACCESS_LOGGER.cacheMiss( region.getName(), key );
 			}
 			else {
-				L2CACHE_LOGGER.cacheHit( region.getName(), key );
+				CACHE_ACCESS_LOGGER.cacheHit( region.getName(), key );
 			}
 		}
 		return item;
@@ -74,8 +74,8 @@ public abstract class AbstractCachedDomainDataAccess implements CachedDomainData
 			@Nonnull Object key,
 			@Nonnull Object value,
 			@Nullable Object version) {
-		if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-			L2CACHE_LOGGER.cachingDataFromLoad( region.getName(), getAccessType(), key, value );
+		if ( CACHE_ACCESS_LOGGER.isTraceEnabled() ) {
+			CACHE_ACCESS_LOGGER.cachingDataFromLoad( region.getName(), getAccessType(), key, value );
 		}
 		getStorageAccess().putFromLoad( key, value, session );
 		return true;
@@ -89,8 +89,8 @@ public abstract class AbstractCachedDomainDataAccess implements CachedDomainData
 			@Nullable Object version,
 			boolean minimalPutOverride) {
 		if ( minimalPutOverride && getStorageAccess().contains( key ) ) {
-			if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-				L2CACHE_LOGGER.cachePutFromLoadSkippedDueToMinimalPut( region.getName(), getAccessType(), key );
+			if ( CACHE_ACCESS_LOGGER.isTraceEnabled() ) {
+				CACHE_ACCESS_LOGGER.cachePutFromLoadSkippedDueToMinimalPut( region.getName(), getAccessType(), key );
 			}
 			return false;
 		}

@@ -47,8 +47,8 @@ import org.hibernate.type.spi.TypeConfiguration;
 
 import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
 import static org.hibernate.internal.util.collections.ArrayHelper.indexOf;
-import static org.hibernate.sql.exec.SqlExecLogger.SQL_EXEC_LOGGER;
-import static org.hibernate.internal.log.StatisticsLogger.STATISTICS_LOGGER;
+import static org.hibernate.cache.internal.QueryResultsCacheLogging.QUERY_RESULTS_CACHE_LOGGER;
+import static org.hibernate.stat.internal.QueryStatisticsLogging.QUERY_STATISTICS_LOGGER;
 
 /**
  * Standard JdbcSelectExecutor implementation used by Hibernate,
@@ -298,7 +298,7 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 		final long milliseconds =
 				TimeUnit.MILLISECONDS.convert( endTime - startTime, TimeUnit.NANOSECONDS );
 		final int rows = getResultSize( result );
-		STATISTICS_LOGGER.queryExecuted( query, milliseconds, (long) rows );
+		QUERY_STATISTICS_LOGGER.queryExecuted( query, milliseconds, (long) rows );
 		statistics.queryExecuted( query, rows, milliseconds );
 	}
 
@@ -344,13 +344,13 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 		final List<?> cachedResults;
 		final String queryCacheRegionName;
 		if ( cacheable && cacheMode.isGetEnabled() ) {
-			SQL_EXEC_LOGGER.readingQueryResultCacheData( cacheMode.name() );
+			QUERY_RESULTS_CACHE_LOGGER.readingQueryResultsCache( cacheMode.name() );
 			final Set<String> querySpaces = jdbcSelect.getAffectedTableNames();
 			if ( querySpaces == null || querySpaces.isEmpty() ) {
-				SQL_EXEC_LOGGER.affectedQuerySpacesUnexpectedlyEmpty();
+				QUERY_RESULTS_CACHE_LOGGER.affectedQuerySpacesUnexpectedlyEmpty();
 			}
 			else {
-				SQL_EXEC_LOGGER.affectedQuerySpaces( querySpaces );
+				QUERY_RESULTS_CACHE_LOGGER.affectedQuerySpaces( querySpaces );
 			}
 
 			final var queryCache = factory.getCache()
@@ -381,10 +381,22 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 			//		invalidation strategies - QueryCacheInvalidationStrategy
 		}
 		else {
-			SQL_EXEC_LOGGER.skippingReadingQueryResultCacheData(
-					queryCacheEnabled ? "enabled" : "disabled",
-					cacheMode.name()
-			);
+			if ( QUERY_RESULTS_CACHE_LOGGER.isTraceEnabled() ) {
+				final String reason;
+				if ( !queryCacheEnabled ) {
+					reason = "query cache disabled";
+				}
+				else if ( !canBeCached ) {
+					reason = "result consumer does not support caching";
+				}
+				else if ( !cacheable ) {
+					reason = "result caching not enabled for this query";
+				}
+				else {
+					reason = "cache mode disallows reads";
+				}
+				QUERY_RESULTS_CACHE_LOGGER.skippingQueryResultsCacheRead( reason, cacheMode.name() );
+			}
 			cachedResults = null;
 			queryCacheRegionName = null;
 			if ( cacheable && cacheMode.isPutEnabled() ) {

@@ -27,7 +27,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 import static org.hibernate.dialect.type.internal.OracleOsonJdbcType.OSON_JSON_FACTORY;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.type.internal.TypeLogging.TYPE_LOGGER;
 
 /**
  *
@@ -191,7 +191,7 @@ public class OracleOsonArrayJdbcType extends OracleJsonArrayJdbcType {
 						// that uses BLOB for JSON column In that case we assume bytes are
 						// UTF-8 bytes (that is, not OSON) and we fall back to the previous
 						// String-based implementation
-						CORE_LOGGER.invalidJSONColumnType( OracleType.CLOB.getName(), OracleType.JSON.getName() );
+						TYPE_LOGGER.invalidJsonColumnType( OracleType.CLOB.getName(), OracleType.JSON.getName() );
 						return fromString( rs.getBytes( paramIndex ), options );
 					}
 					else {
@@ -216,7 +216,7 @@ public class OracleOsonArrayJdbcType extends OracleJsonArrayJdbcType {
 						// This may happen if we are fetching data from an existing schema
 						// that uses BLOB for JSON column In that case we assume bytes are
 						// UTF-8 bytes (i.e not OSON) and we fall back to previous String-based implementation
-						CORE_LOGGER.invalidJSONColumnType( OracleType.CLOB.getName(), OracleType.JSON.getName() );
+						TYPE_LOGGER.invalidJsonColumnType( OracleType.CLOB.getName(), OracleType.JSON.getName() );
 						return fromString( statement.getBytes( index ), options );
 					}
 					else {
@@ -242,7 +242,7 @@ public class OracleOsonArrayJdbcType extends OracleJsonArrayJdbcType {
 						// This may happen if we are fetching data from an existing schema
 						// that uses BLOB for JSON column In that case we assume bytes are
 						// UTF-8 bytes (i.e not OSON) and we fall back to previous String-based implementation
-						CORE_LOGGER.invalidJSONColumnType( OracleType.CLOB.getName(), OracleType.JSON.getName() );
+						TYPE_LOGGER.invalidJsonColumnType( OracleType.CLOB.getName(), OracleType.JSON.getName() );
 						return fromString( statement.getBytes( name ), options );
 					}
 					else {

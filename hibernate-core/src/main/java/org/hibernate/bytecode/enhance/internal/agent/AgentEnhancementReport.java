@@ -8,8 +8,8 @@ import java.util.TreeMap;
 import org.hibernate.bytecode.enhance.internal.agent.AgentEnhancementDelegate.Kind;
 import org.hibernate.bytecode.enhance.spi.EnhancementException;
 
-import static org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging.ENHANCEMENT_LOGGER;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isManagedType;
+import static org.hibernate.bytecode.enhance.internal.agent.EnhancementAgentLogging.ENHANCEMENT_AGENT_LOGGER;
 
 /// Reports, when a `SessionFactory` is built, what the Java agent did to the
 /// classes of its model.
@@ -51,12 +51,12 @@ public final class AgentEnhancementReport {
 			if ( outcome == null ) {
 				// enhanced anyway means enhanced at build time
 				if ( !isManagedType( managedClass ) ) {
-					ENHANCEMENT_LOGGER.agentDidNotEnhance( name );
+					ENHANCEMENT_AGENT_LOGGER.noAgentEnhancementOutcome( name );
 				}
 			}
 			else if ( outcome.kind() == Kind.DECLINED ) {
 				if ( !isManagedType( managedClass ) ) {
-					ENHANCEMENT_LOGGER.agentEnhancementDeclined( name );
+					ENHANCEMENT_AGENT_LOGGER.agentEnhancementDeclined( name );
 				}
 			}
 			else if ( outcome.kind() == Kind.FAILED ) {
@@ -86,7 +86,7 @@ public final class AgentEnhancementReport {
 			failures.put( name, failure );
 		}
 		else {
-			ENHANCEMENT_LOGGER.agentEnhancementFailureIgnored( name, failure );
+			ENHANCEMENT_AGENT_LOGGER.agentEnhancementFailureIgnored( name, failure );
 		}
 	}
 

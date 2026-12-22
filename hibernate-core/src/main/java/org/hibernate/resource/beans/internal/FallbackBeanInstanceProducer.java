@@ -4,7 +4,8 @@ package org.hibernate.resource.beans.internal;
 import org.hibernate.InstantiationException;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 
-import static org.hibernate.resource.beans.internal.BeansMessageLogger.BEANS_MSG_LOGGER;
+import static org.hibernate.resource.beans.internal.BeansLogging.BEANS_LOGGER;
+
 
 /**
  * {@link BeanInstanceProducer} implementation based on direct instantiation.
@@ -27,7 +28,7 @@ public class FallbackBeanInstanceProducer implements BeanInstanceProducer {
 
 	@Override
 	public <B> B produceBeanInstance(Class<B> beanType) {
-		BEANS_MSG_LOGGER.creatingManagedBeanUsingDirectInstantiation( beanType.getName() );
+		BEANS_LOGGER.instantiatingManagedBeanDirectly( beanType.getName() );
 		try {
 			final var constructor = beanType.getDeclaredConstructor();
 			constructor.setAccessible( true );

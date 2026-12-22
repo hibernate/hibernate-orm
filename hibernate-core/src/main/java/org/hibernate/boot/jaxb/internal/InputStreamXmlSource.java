@@ -9,7 +9,8 @@ import org.hibernate.boot.jaxb.spi.Binding;
 import java.io.IOException;
 import java.io.InputStream;
 
-import static org.hibernate.boot.jaxb.JaxbLogger.JAXB_LOGGER;
+import static org.hibernate.boot.jaxb.internal.JaxbLogging.JAXB_LOGGER;
+
 
 /**
  * Support for processing mapping XML from a {@linkplain InputStream} reference.

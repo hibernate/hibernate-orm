@@ -18,7 +18,7 @@ import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.type.CollectionType;
 import org.hibernate.type.EntityType;
 
-import static org.hibernate.metamodel.mapping.internal.MappingModelCreationLogging.MAPPING_MODEL_CREATION_MESSAGE_LOGGER;
+import static org.hibernate.metamodel.mapping.internal.RuntimeModelCreationLogging.RUNTIME_MODEL_CREATION_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -116,7 +116,7 @@ public class MappingModelCreationProcess implements AuxiliaryMappingCreationCont
 	}
 
 	private void executePostInitCallbacks() {
-//		MAPPING_MODEL_CREATION_MESSAGE_LOGGER.tracef( "Starting post-init callbacks" );
+//		RUNTIME_MODEL_CREATION_LOGGER.tracef( "Starting post-init callbacks" );
 
 		final Map<PostInitCallbackEntry, Exception> exceptions = new HashMap<>();
 		while ( postInitCallbacks != null && !postInitCallbacks.isEmpty() ) {
@@ -133,7 +133,7 @@ public class MappingModelCreationProcess implements AuxiliaryMappingCreationCont
 				}
 				catch (Exception e) {
 					if ( e instanceof NonTransientException ) {
-						MAPPING_MODEL_CREATION_MESSAGE_LOGGER.debugf(
+						RUNTIME_MODEL_CREATION_LOGGER.debugf(
 								"Mapping-model creation encountered non-transient error: %s",
 								e
 						);
@@ -142,11 +142,11 @@ public class MappingModelCreationProcess implements AuxiliaryMappingCreationCont
 					exceptions.put( callbackEntry, e );
 
 					final String format = "Mapping-model creation encountered (possibly) transient error: %s";
-					if ( MAPPING_MODEL_CREATION_MESSAGE_LOGGER.isTraceEnabled() ) {
-						MAPPING_MODEL_CREATION_MESSAGE_LOGGER.tracef( e, format, e );
+					if ( RUNTIME_MODEL_CREATION_LOGGER.isTraceEnabled() ) {
+						RUNTIME_MODEL_CREATION_LOGGER.tracef( e, format, e );
 					}
 					else {
-						MAPPING_MODEL_CREATION_MESSAGE_LOGGER.debugf( format, e );
+						RUNTIME_MODEL_CREATION_LOGGER.debugf( format, e );
 					}
 				}
 				postInitCallbacks.set( remaining++, callbackEntry );
@@ -257,7 +257,7 @@ public class MappingModelCreationProcess implements AuxiliaryMappingCreationCont
 
 	private record PostInitCallbackEntry(String description, InitializationCallback callback) {
 		private boolean process() {
-	//		MAPPING_MODEL_CREATION_MESSAGE_LOGGER.tracef(
+	//		RUNTIME_MODEL_CREATION_LOGGER.tracef(
 	//				"Starting PostInitCallbackEntry : %s",
 	//				description
 	//		);

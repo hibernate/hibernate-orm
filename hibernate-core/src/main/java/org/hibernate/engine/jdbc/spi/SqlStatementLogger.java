@@ -4,6 +4,8 @@ import java.util.concurrent.TimeUnit;
 
 import org.hibernate.engine.jdbc.internal.FormatStyle;
 import org.hibernate.engine.jdbc.internal.Formatter;
+import org.hibernate.engine.jdbc.internal.SlowSqlStatementLogging;
+import org.hibernate.engine.jdbc.internal.SqlStatementLogging;
 import org.hibernate.internal.build.AllowSysOut;
 import org.hibernate.resource.jdbc.spi.JdbcSessionContext;
 import org.hibernate.service.Service;
@@ -24,8 +26,8 @@ import org.jboss.logging.Logger;
 ///
 /// @author Steve Ebersole
 public class SqlStatementLogger implements Service {
-	private static final Logger SQL_LOGGER = Logger.getLogger( "org.hibernate.SQL" );
-	private static final Logger SLOW_SQL_LOGGER = Logger.getLogger( "org.hibernate.SQL_SLOW" );
+	private static final Logger SQL_LOGGER = Logger.getLogger( SqlStatementLogging.NAME );
+	private static final Logger SLOW_SQL_LOGGER = Logger.getLogger( SlowSqlStatementLogging.NAME );
 
 	private volatile boolean logToStdout;
 	private volatile long slowQueryThreshold;

@@ -4,7 +4,7 @@ import java.util.SortedMap;
 import java.util.SortedSet;
 
 import org.hibernate.Incubating;
-import org.hibernate.boot.BootLogging;
+import static org.hibernate.boot.mapping.internal.BootMappingLogging.BOOT_MAPPING_LOGGER;
 
 import jakarta.persistence.metamodel.PluralAttribute;
 
@@ -178,7 +178,7 @@ public enum CollectionClassification {
 			return BAG;
 		}
 
-		BootLogging.BOOT_LOGGER.debugf(
+		BOOT_MAPPING_LOGGER.debugf(
 				"Unexpected Class specified for CollectionClassification resolution (`%s`) - " +
 						"should be one of `%s`, `%s`, `%s`, `%s`, `%s` or `%s`  (or subclass of)",
 				configuredClass.getName(),

@@ -290,7 +290,6 @@ import static org.hibernate.dialect.generated.spi.GeneratedValuesSupport.Capabil
 import static org.hibernate.generator.EventType.INSERT;
 import static org.hibernate.generator.EventType.UPDATE;
 import static org.hibernate.generator.values.internal.GeneratedValuesHelper.getGeneratedValuesDelegate;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.isAbstractClass;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.internal.util.StringHelper.qualify;
@@ -324,7 +323,12 @@ import static org.hibernate.metamodel.mapping.internal.MappingModelHelper.isComp
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.spi.NavigablePath.IDENTIFIER_MAPPER_PROPERTY;
 import static org.hibernate.sql.ast.spi.creation.SqlExpressionResolver.createColumnReferenceKey;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
+import static org.hibernate.engine.internal.NaturalIdLogging.NATURAL_ID_LOGGER;
+import static org.hibernate.engine.internal.VersionLogging.VERSION_LOGGER;
+import static org.hibernate.event.internal.DirtyCheckingLogging.DIRTY_CHECKING_LOGGER;
+import static org.hibernate.loader.internal.EntityLoadLogging.ENTITY_LOAD_LOGGER;
+import static org.hibernate.loader.internal.LazyLoadLogging.LAZY_LOAD_LOGGER;
+import static org.hibernate.persister.internal.StaticSqlLogging.STATIC_SQL_LOGGER;
 
 /**
  * Basic functionality for persisting an entity via JDBC, using either generated or custom SQL.
@@ -1803,8 +1807,8 @@ public abstract class AbstractEntityPersister
 			throw new HibernateException( "entity is not associated with the session: " + id );
 		}
 
-		if ( CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.initializingLazyPropertiesOf(
+		if ( LAZY_LOAD_LOGGER.isTraceEnabled() ) {
+			LAZY_LOAD_LOGGER.initializingLazyProperties(
 					infoString( this, id, getFactory() ),
 					fieldName
 			);
@@ -1947,7 +1951,7 @@ public abstract class AbstractEntityPersister
 			@Nonnull SharedSessionContractImplementor session) {
 
 		assert hasLazyProperties();
-		CORE_LOGGER.initializingLazyPropertiesFromDatastore( fieldName );
+		LAZY_LOAD_LOGGER.initializingLazyPropertiesFromDatastore( fieldName );
 
 		final var interceptor = asPersistentAttributeInterceptable( entity ).$$_hibernate_getInterceptor();
 		assert interceptor != null : "Expecting bytecode interceptor to be non-null";
@@ -1981,7 +1985,7 @@ public abstract class AbstractEntityPersister
 					}
 				}
 				if ( fetchGroupAttributeDescriptors.isEmpty() ) {
-					CORE_LOGGER.doneInitializingLazyProperties();
+					LAZY_LOAD_LOGGER.lazyPropertiesInitialized();
 					return finalResult;
 				}
 			}
@@ -2017,7 +2021,7 @@ public abstract class AbstractEntityPersister
 				//   considered dirty, and if really not dirty we would do the un-marking
 				// - of course that would mean a new method on SelfDirtinessTracker to allow un-marking
 			}
-			CORE_LOGGER.doneInitializingLazyProperties();
+			LAZY_LOAD_LOGGER.lazyPropertiesInitialized();
 			return finalResult;
 		}
 		catch (JDBCException ex) {
@@ -2115,7 +2119,7 @@ public abstract class AbstractEntityPersister
 	private @Nullable Object applyCachedLazyProperties(
 			Object entity, SharedSessionContractImplementor session, EntityEntry entry,
 			CacheEntry cacheEntry, @Nullable String requestedField) {
-		CORE_LOGGER.initializingLazyPropertiesFromSecondLevelCache();
+		LAZY_LOAD_LOGGER.initializingLazyPropertiesFromSecondLevelCache();
 		Object result = UNFETCHED_PROPERTY;
 		final var disassembledValues = cacheEntry.getDisassembledState();
 		for ( int j = 0; j < lazyPropertyNames.length; j++ ) {
@@ -2133,7 +2137,7 @@ public abstract class AbstractEntityPersister
 				}
 			}
 		}
-		CORE_LOGGER.doneInitializingLazyProperties();
+		LAZY_LOAD_LOGGER.lazyPropertiesInitialized();
 		return result;
 	}
 
@@ -2495,8 +2499,8 @@ public abstract class AbstractEntityPersister
 	@Nullable
 	@Override
 	public Object getIdByUniqueKey(@Nonnull Object key, @Nonnull String uniquePropertyName, @Nonnull SharedSessionContractImplementor session) {
-		if ( CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.resolvingUniqueKeyToIdentifier( key, getEntityName() );
+		if ( ENTITY_LOAD_LOGGER.isTraceEnabled() ) {
+			ENTITY_LOAD_LOGGER.resolvingUniqueKeyToIdentifier( key, getEntityName() );
 		}
 		return getUniqueKeyLoader( uniquePropertyName, session ).resolveId( key, session );
 	}
@@ -2573,9 +2577,9 @@ public abstract class AbstractEntityPersister
 				generatorForForceIncrement()
 						// TODO: pass in owner entity
 						.generate( session, null, currentVersion, FORCE_INCREMENT );
-		if ( CORE_LOGGER.isTraceEnabled() ) {
+		if ( VERSION_LOGGER.isTraceEnabled() ) {
 			final var versionType = castNonNull( getVersionType() );
-			CORE_LOGGER.forcingVersionIncrement(
+			VERSION_LOGGER.forcingVersionIncrement(
 					"[" + infoString( this, id, factory ) + "; "
 					+ versionType.toLoggableString( currentVersion, factory ) + " -> "
 					+ versionType.toLoggableString( nextVersion, factory ) + "]"
@@ -2619,8 +2623,8 @@ public abstract class AbstractEntityPersister
 	@Override
 	public Object getCurrentVersion(@Nonnull Object id, @Nonnull SharedSessionContractImplementor session) throws HibernateException {
 
-		if ( CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.readingEntityVersion( infoString( this, id, getFactory() ) );
+		if ( VERSION_LOGGER.isTraceEnabled() ) {
+			VERSION_LOGGER.readingEntityVersion( infoString( this, id, getFactory() ) );
 		}
 		final String versionSelectString = getVersionSelectString();
 		try {
@@ -3402,14 +3406,14 @@ public abstract class AbstractEntityPersister
 	}
 
 	protected void logStaticSQL() {
-		if ( MODEL_MUTATION_LOGGER.isTraceEnabled() ) {
-			MODEL_MUTATION_LOGGER.staticSqlForEntity( getEntityName() );
+		if ( STATIC_SQL_LOGGER.isTraceEnabled() ) {
+			STATIC_SQL_LOGGER.entityStaticSql( getEntityName() );
 			for ( var entry : lazyLoadPlanByFetchGroup.entrySet() ) {
-				MODEL_MUTATION_LOGGER.lazySelect( String.valueOf( entry.getKey() ),
+				STATIC_SQL_LOGGER.entityLazySelectSql( String.valueOf( entry.getKey() ),
 						entry.getValue().getJdbcSelect().getSqlString() );
 			}
 			if ( sqlVersionSelectString != null ) {
-				MODEL_MUTATION_LOGGER.versionSelect( sqlVersionSelectString );
+				STATIC_SQL_LOGGER.entityVersionSelectSql( sqlVersionSelectString );
 			}
 
 			{
@@ -3417,7 +3421,7 @@ public abstract class AbstractEntityPersister
 				int i = 0;
 				for ( var insertEntry : staticInsertOperations.entrySet() ) {
 					if ( insertEntry.getValue() instanceof JdbcMutationOperation jdbcOperation ) {
-						MODEL_MUTATION_LOGGER.insertOperationSql( i++, jdbcOperation.getSqlString() );
+						STATIC_SQL_LOGGER.entityInsertSql( i++, jdbcOperation.getSqlString() );
 					}
 				}
 			}
@@ -3427,7 +3431,7 @@ public abstract class AbstractEntityPersister
 				int i = 0;
 				for ( var updateEntry : staticUpdateOperations.entrySet() ) {
 					if ( updateEntry.getValue() instanceof JdbcMutationOperation jdbcOperation ) {
-						MODEL_MUTATION_LOGGER.updateOperationSql( i++, jdbcOperation.getSqlString() );
+						STATIC_SQL_LOGGER.entityUpdateSql( i++, jdbcOperation.getSqlString() );
 					}
 				}
 			}
@@ -3437,7 +3441,7 @@ public abstract class AbstractEntityPersister
 				int i = 0;
 				for ( var updateEntry : staticDeleteOperations.entrySet() ) {
 					if ( updateEntry.getValue() instanceof JdbcMutationOperation jdbcOperation ) {
-						MODEL_MUTATION_LOGGER.updateOperationSql( i++, jdbcOperation.getSqlString() );
+						STATIC_SQL_LOGGER.entityDeleteSql( i++, jdbcOperation.getSqlString() );
 					}
 				}
 			}
@@ -4695,8 +4699,8 @@ public abstract class AbstractEntityPersister
 	@Nullable
 	private Object doLoad(@Nonnull Object id, @Nullable Object optionalObject, @Nonnull LockOptions lockOptions, @Nullable Boolean readOnly, @Nonnull SharedSessionContractImplementor session)
 			throws HibernateException {
-		if ( CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.fetchingEntity( infoString( this, id, getFactory() ) );
+		if ( ENTITY_LOAD_LOGGER.isTraceEnabled() ) {
+			ENTITY_LOAD_LOGGER.fetchingEntity( infoString( this, id, getFactory() ) );
 		}
 
 		return loadByKey( this, session, () -> loadWithLoader( id, optionalObject, lockOptions, readOnly, session ) );
@@ -4986,9 +4990,9 @@ public abstract class AbstractEntityPersister
 	}
 
 	private void logDirtyProperties(@Nonnull int[] properties) {
-		if ( CORE_LOGGER.isTraceEnabled() ) {
+		if ( DIRTY_CHECKING_LOGGER.isTraceEnabled() ) {
 			for ( int property : properties ) {
-				CORE_LOGGER.propertyIsDirty( qualify( getEntityName(),
+				DIRTY_CHECKING_LOGGER.dirtyPropertyDetected( qualify( getEntityName(),
 						getAttributeMapping( property ).getAttributeName() ) );
 			}
 		}
@@ -5773,8 +5777,8 @@ public abstract class AbstractEntityPersister
 	@Override
 	public Object getNaturalIdentifierSnapshot(@Nonnull Object id, @Nonnull SharedSessionContractImplementor session) {
 		verifyHasNaturalId();
-		if ( CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.gettingCurrentNaturalIdSnapshot( getEntityName(), id );
+		if ( NATURAL_ID_LOGGER.isTraceEnabled() ) {
+			NATURAL_ID_LOGGER.retrievingCurrentNaturalIdSnapshot( getEntityName(), id );
 		}
 		return getNaturalIdLoader().resolveIdToNaturalId( id, session );
 	}

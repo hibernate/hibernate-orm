@@ -61,11 +61,11 @@ import static org.hibernate.action.queue.internal.decompose.entity.Decomposition
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.hasValueGenerationOnExecution;
 import static org.hibernate.engine.internal.TenantIdHelper.MissingRowPolicy.THROW;
 import static org.hibernate.generator.EventType.UPDATE;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_INT_ARRAY;
 import static org.hibernate.internal.util.collections.ArrayHelper.join;
 import static org.hibernate.internal.util.collections.ArrayHelper.trim;
+import static org.hibernate.sql.model.internal.MutationLogging.MUTATION_LOGGER;
 
 /// Decomposer for entity update operations.
 ///
@@ -525,7 +525,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 			for ( int dirtyAttributeIndex : dirtyAttributeIndexes ) {
 				if ( !updateability[dirtyAttributeIndex] ) {
 					final var attributeMapping = entityPersister.getAttributeMapping( dirtyAttributeIndex );
-					CORE_LOGGER.ignoreImmutablePropertyModification(
+					MUTATION_LOGGER.ignoringImmutablePropertyModification(
 							attributeMapping.getAttributeName(),
 							entityPersister.getEntityName()
 					);

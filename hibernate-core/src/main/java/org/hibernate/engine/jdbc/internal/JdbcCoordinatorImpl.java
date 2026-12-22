@@ -38,8 +38,9 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 import static org.hibernate.ConnectionReleaseMode.AFTER_STATEMENT;
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
-import static org.hibernate.engine.jdbc.batch.JdbcBatchLogging.BATCH_MESSAGE_LOGGER;
+import static org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging.JDBC_BATCH_LOGGER;
+import static org.hibernate.engine.jdbc.internal.JdbcLogging.JDBC_LOGGER;
+import static org.hibernate.resource.jdbc.internal.LogicalConnectionLogging.LOGICAL_CONNECTION_LOGGER;
 
 /**
  * Standard implementation of {@link JdbcCoordinator}.
@@ -84,7 +85,7 @@ public class JdbcCoordinatorImpl implements JdbcCoordinator {
 		this.isUserSuppliedConnection = userSuppliedConnection != null;
 		this.logicalConnection = createLogicalConnection( userSuppliedConnection, owner );
 		if ( TRACE_ENABLED ) {
-			JDBC_LOGGER.createdJdbcCoordinator( hashCode() );
+			JDBC_LOGGER.jdbcCoordinatorCreated( hashCode() );
 		}
 	}
 
@@ -108,7 +109,7 @@ public class JdbcCoordinatorImpl implements JdbcCoordinator {
 		this.owner = owner;
 		this.jdbcServices = owner.getJdbcSessionContext().getJdbcServices();
 		if ( TRACE_ENABLED ) {
-			JDBC_LOGGER.createdJdbcCoordinator( hashCode() );
+			JDBC_LOGGER.jdbcCoordinatorCreated( hashCode() );
 		}
 	}
 
@@ -160,7 +161,7 @@ public class JdbcCoordinatorImpl implements JdbcCoordinator {
 		final Connection connection;
 		try {
 			if ( currentBatch != null ) {
-				JDBC_LOGGER.closingUnreleasedBatch( hashCode() );
+				JDBC_BATCH_LOGGER.closingUnreleasedBatch( hashCode() );
 				currentBatch.release();
 				currentBatch = null;
 				currentBatchSize = null;
@@ -264,8 +265,8 @@ public class JdbcCoordinatorImpl implements JdbcCoordinator {
 	@Override
 	public void conditionallyExecuteBatch(@Nullable BatchKey key) {
 		if ( currentBatch != null && !currentBatch.getKey().equals( key ) ) {
-			if ( BATCH_MESSAGE_LOGGER.isTraceEnabled() ) {
-				BATCH_MESSAGE_LOGGER.conditionallyExecuteBatch(
+			if ( JDBC_BATCH_LOGGER.isTraceEnabled() ) {
+				JDBC_BATCH_LOGGER.conditionallyExecutingBatch(
 						currentBatch.getKey().toLoggableString() );
 			}
 			try {
@@ -284,8 +285,8 @@ public class JdbcCoordinatorImpl implements JdbcCoordinator {
 	@Override
 	public void abortBatch() {
 		if ( currentBatch != null ) {
-			if ( BATCH_MESSAGE_LOGGER.isTraceEnabled() ) {
-				BATCH_MESSAGE_LOGGER.abortBatch(
+			if ( JDBC_BATCH_LOGGER.isTraceEnabled() ) {
+				JDBC_BATCH_LOGGER.abortingBatch(
 						currentBatch.getKey().toLoggableString() );
 			}
 			currentBatch.release();
@@ -352,15 +353,15 @@ public class JdbcCoordinatorImpl implements JdbcCoordinator {
 	@Override
 	public void afterStatementExecution() {
 		final var connectionReleaseMode = getLogicalConnection().resolvedConnectionReleaseMode();
-		if ( TRACE_ENABLED ) {
-			JDBC_LOGGER.statementExecutionComplete( connectionReleaseMode, hashCode() );
+		if ( LOGICAL_CONNECTION_LOGGER.isTraceEnabled() ) {
+			LOGICAL_CONNECTION_LOGGER.statementExecutionCompleted( connectionReleaseMode, hashCode() );
 		}
 		if ( connectionReleaseMode == AFTER_STATEMENT ) {
 			if ( !releasesEnabled ) {
-				JDBC_LOGGER.skippingAggressiveRelease( "manually disabled" );
+				LOGICAL_CONNECTION_LOGGER.skippingAggressiveConnectionRelease( "manually disabled" );
 			}
 			else if ( hasRegisteredResources() ) {
-				JDBC_LOGGER.skippingAggressiveRelease( "registered resources" );
+				LOGICAL_CONNECTION_LOGGER.skippingAggressiveConnectionRelease( "registered resources" );
 			}
 			else {
 				getLogicalConnection().afterStatement();
@@ -475,7 +476,7 @@ public class JdbcCoordinatorImpl implements JdbcCoordinator {
 	@Override
 	public void afterTransactionBegin() {
 		if ( TRACE_ENABLED ) {
-			JDBC_LOGGER.transactionAfterBegin( hashCode() );
+			JDBC_LOGGER.jdbcCoordinatorAfterTransactionBegin( hashCode() );
 		}
 		owner.afterTransactionBegin();
 	}
@@ -488,7 +489,7 @@ public class JdbcCoordinatorImpl implements JdbcCoordinator {
 	@Override
 	public void beforeTransactionCompletion() {
 		if ( TRACE_ENABLED ) {
-			JDBC_LOGGER.transactionBeforeCompletion( hashCode() );
+			JDBC_LOGGER.jdbcCoordinatorBeforeTransactionCompletion( hashCode() );
 		}
 		owner.beforeTransactionCompletion();
 	}
@@ -502,7 +503,7 @@ public class JdbcCoordinatorImpl implements JdbcCoordinator {
 	@Override
 	public void afterTransactionCompletion(boolean successful, boolean delayed) {
 		if ( TRACE_ENABLED ) {
-			JDBC_LOGGER.transactionAfterCompletion(
+			JDBC_LOGGER.jdbcCoordinatorAfterTransactionCompletion(
 					successful ? "successful" : "unsuccessful",
 					hashCode() );
 		}

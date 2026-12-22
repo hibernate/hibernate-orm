@@ -41,7 +41,7 @@ import java.util.Map;
 import static java.util.Collections.emptyMap;
 import static org.hibernate.loader.ast.internal.LoaderHelper.upgradeLock;
 import static org.hibernate.spi.NavigablePath.IDENTIFIER_MAPPER_PROPERTY;
-import static org.hibernate.sql.exec.SqlExecLogger.SQL_EXEC_LOGGER;
+import static org.hibernate.sql.exec.internal.lock.LockingLogging.LOCKING_LOGGER;
 
 /**
  * PostAction for a {@linkplain org.hibernate.sql.exec.internal.JdbcSelectWithActions} which
@@ -188,8 +188,8 @@ public class FollowOnLockingAction implements PostAction {
 			SharedSessionContractImplementor session,
 			ExecutionContext executionContext,
 			LoadedValuesCollector loadedValuesCollector) {
-		if ( SQL_EXEC_LOGGER.isDebugEnabled() ) {
-			SQL_EXEC_LOGGER.startingFollowOnLockingProcess( entityMappingType.getEntityName() );
+		if ( LOCKING_LOGGER.isDebugEnabled() ) {
+			LOCKING_LOGGER.startingFollowOnLocking( entityMappingType.getEntityName() );
 		}
 
 		// apply an empty "fetch graph" to make sure any embedded associations reachable from

@@ -30,6 +30,15 @@ public @interface SubSystemLogging {
 	String BASE = "org.hibernate.orm";
 
 	/**
+	 * The JBoss Logging project code shared by every Hibernate ORM message logger.
+	 * Reference this constant from {@code @MessageLogger(projectCode = ...)} rather
+	 * than repeating the literal.
+	 *
+	 * @since 9.0
+	 */
+	String PROJECT_CODE = "ORM";
+
+	/**
 	 * The sub-system name, which is used as the "logger name"
 	 */
 	String name();
@@ -38,4 +47,22 @@ public @interface SubSystemLogging {
 	 * Description of the information logged
 	 */
 	String description();
+
+	/**
+	 * Optional guidance for using the category - the level to enable, how to
+	 * interpret the output, its cost and whether it can expose sensitive data.
+	 * Plain text.
+	 *
+	 * @since 9.0
+	 */
+	String usage() default "";
+
+	/**
+	 * Fully qualified names of other categories commonly enabled together with
+	 * this one.  Parent and child categories are derived from the name and need
+	 * not be listed.
+	 *
+	 * @since 9.0
+	 */
+	String[] related() default {};
 }

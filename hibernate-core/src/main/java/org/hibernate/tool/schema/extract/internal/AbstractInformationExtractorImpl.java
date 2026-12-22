@@ -45,12 +45,12 @@ import static java.util.Collections.addAll;
 import static org.hibernate.boot.model.naming.DatabaseIdentifier.toIdentifier;
 import static org.hibernate.cfg.SchemaToolingSettings.ENABLE_SYNONYMS;
 import static org.hibernate.cfg.SchemaToolingSettings.EXTRA_PHYSICAL_TABLE_TYPES;
-import static org.hibernate.engine.jdbc.spi.SQLExceptionLogging.ERROR_LOG;
+import static org.hibernate.engine.jdbc.internal.JdbcErrorLogging.JDBC_ERROR_LOGGER;
 import static org.hibernate.internal.util.StringHelper.EMPTY_STRINGS;
 import static org.hibernate.internal.util.StringHelper.isBlank;
 import static org.hibernate.internal.util.StringHelper.splitTrimmingTokens;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.tool.schema.extract.internal.SchemaMetadataLogging.SCHEMA_METADATA_LOGGER;
 
 public abstract class AbstractInformationExtractorImpl implements InformationExtractor {
 
@@ -320,7 +320,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 						else if ( resultSet.next() ) {
 							final String catalogName = catalog == null ? "" : catalog.getCanonicalName();
 							final String schemaName = schema == null ? "" : schema.getCanonicalName();
-							SCHEMA_LOGGER.multipleSchemasFound( catalogName, schemaName );
+							SCHEMA_METADATA_LOGGER.multipleSchemasFound( catalogName, schemaName );
 						}
 						return true;
 					}
@@ -416,7 +416,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 									.toIdentifier( getConnection().getSchema() );
 				}
 				catch (SQLException sqle) {
-					ERROR_LOG.logErrorCodes( sqle.getErrorCode(), sqle.getSQLState() );
+					JDBC_ERROR_LOGGER.sqlErrorCodeAndState( sqle.getErrorCode(), sqle.getSQLState() );
 				}
 				catch (AbstractMethodError ignore) {
 					// jConnect and jTDS report that they "support" schemas, but they don't really
@@ -445,7 +445,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 									.toIdentifier( getConnection().getCatalog() );
 				}
 				catch (SQLException sqle) {
-					ERROR_LOG.logErrorCodes( sqle.getErrorCode(), sqle.getSQLState() );
+					JDBC_ERROR_LOGGER.sqlErrorCodeAndState( sqle.getErrorCode(), sqle.getSQLState() );
 				}
 			}
 			return currentCatalog;
@@ -465,7 +465,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				currentCatalogFilter = getConnection().getCatalog();
 			}
 			catch (SQLException sqle) {
-				ERROR_LOG.logErrorCodes( sqle.getErrorCode(), sqle.getSQLState() );
+				JDBC_ERROR_LOGGER.sqlErrorCodeAndState( sqle.getErrorCode(), sqle.getSQLState() );
 			}
 		}
 		return currentCatalogFilter;
@@ -484,7 +484,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				currentSchemaFilter = getConnection().getSchema();
 			}
 			catch (SQLException sqle) {
-				ERROR_LOG.logErrorCodes( sqle.getErrorCode(), sqle.getSQLState() );
+				JDBC_ERROR_LOGGER.sqlErrorCodeAndState( sqle.getErrorCode(), sqle.getSQLState() );
 			}
 			catch (AbstractMethodError ignore) {
 				// jConnect and jTDS report that they "support" schemas, but they don't really
@@ -810,7 +810,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 							tableName.isQuoted() );
 			if ( metaDataTableName.equals( identifier ) ) {
 				if ( found ) {
-					SCHEMA_LOGGER.multipleTablesFound( tableName.render() );
+					SCHEMA_METADATA_LOGGER.multipleTablesFound( tableName.render() );
 					throw new SchemaExtractionException(
 							String.format(
 									Locale.ENGLISH,
@@ -829,7 +829,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 			}
 		}
 		if ( !found ) {
-			SCHEMA_LOGGER.tableNotFound( tableName.render() );
+			SCHEMA_METADATA_LOGGER.tableNotFound( tableName.render() );
 		}
 		return tableInformation;
 	}
@@ -1180,7 +1180,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 										columnIdentifier == null ? null : tableInformation.getColumn( columnIdentifier );
 								if ( columnInformation == null && columnIdentifier != null ) {
 									// See HHH-10191: this may happen when dealing with Oracle/PostgreSQL function indexes
-									SCHEMA_LOGGER.logCannotLocateIndexColumnInformation(
+									SCHEMA_METADATA_LOGGER.unableToResolveIndexColumn(
 											columnIdentifier.getText(),
 											indexIdentifier.getText()
 									);
@@ -1269,7 +1269,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 						columnIdentifier == null ? null : tableInformation.getColumn( columnIdentifier );
 				if ( columnInformation == null && columnIdentifier != null ) {
 					// See HHH-10191: this may happen when dealing with Oracle/PostgreSQL function indexes
-					SCHEMA_LOGGER.logCannotLocateIndexColumnInformation(
+					SCHEMA_METADATA_LOGGER.unableToResolveIndexColumn(
 							columnIdentifier.getText(),
 							indexIdentifier.getText()
 					);

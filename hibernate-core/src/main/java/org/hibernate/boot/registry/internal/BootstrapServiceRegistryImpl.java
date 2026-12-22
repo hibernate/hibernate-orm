@@ -24,7 +24,8 @@ import org.hibernate.service.spi.Stoppable;
 
 import jakarta.annotation.Nullable;
 
-import static org.hibernate.service.internal.ServiceLogger.SERVICE_LOGGER;
+import static org.hibernate.service.internal.ServiceLogging.SERVICE_LOGGER;
+
 
 /**
  * {@link ServiceRegistry} implementation containing specialized "bootstrap" services, specifically:<ul>
@@ -267,7 +268,7 @@ public class BootstrapServiceRegistryImpl
 			childRegistries = new HashSet<>();
 		}
 		if ( !childRegistries.add( child ) ) {
-			SERVICE_LOGGER.childAlreadyRegistered( child );
+			SERVICE_LOGGER.childRegistryAlreadyRegistered( child );
 		}
 	}
 

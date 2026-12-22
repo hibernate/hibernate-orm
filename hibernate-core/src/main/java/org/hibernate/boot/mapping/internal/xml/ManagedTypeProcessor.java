@@ -50,7 +50,7 @@ import jakarta.persistence.AccessType;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Id;
 
-import static org.hibernate.boot.mapping.internal.xml.XmlProcessLogging.XML_PROCESS_LOGGER;
+import static org.hibernate.boot.mapping.internal.BootMappingXmlLogging.BOOT_MAPPING_XML_LOGGER;
 import static org.hibernate.boot.mapping.internal.xml.DynamicModelHelper.prepareDynamicClass;
 import static org.hibernate.internal.util.NullnessHelper.coalesce;
 import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
@@ -384,8 +384,8 @@ public class ManagedTypeProcessor {
 	}
 
 	private static void renderClass(MutableClassDetails classDetails, XmlDocumentContext xmlDocumentContext) {
-		if ( XML_PROCESS_LOGGER.isTraceEnabled() ) {
-			XML_PROCESS_LOGGER.tracef( "Class annotations from XML for %s:\n%s",
+		if ( BOOT_MAPPING_XML_LOGGER.isTraceEnabled() ) {
+			BOOT_MAPPING_XML_LOGGER.tracef( "Class annotations from XML for %s:\n%s",
 					classDetails.getName(),
 					classDetails.render( xmlDocumentContext.getModelsContext() ) );
 		}
@@ -654,7 +654,7 @@ public class ManagedTypeProcessor {
 			memberAdjuster.adjust( memberDetails, jaxbEmbeddedId, xmlDocumentContext );
 		}
 		else {
-			XML_PROCESS_LOGGER.debugf(
+			BOOT_MAPPING_XML_LOGGER.debugf(
 					"Identifiable type [%s] contained no <id/> nor <embedded-id/>",
 					classDetails.getName()
 			);

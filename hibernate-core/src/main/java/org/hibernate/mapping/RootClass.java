@@ -12,10 +12,10 @@ import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.persister.state.spi.StateManagement;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.overridesEquals;
 import static org.hibernate.internal.util.ReflectHelper.overridesHashCode;
 import static org.hibernate.internal.util.StringHelper.nullIfEmpty;
+import static org.hibernate.metamodel.internal.RuntimeModelLogging.RUNTIME_MODEL_LOGGER;
 
 /**
  * A mapping model object that represents the root class in an entity class
@@ -356,10 +356,10 @@ public final class RootClass extends PersistentClass implements TableOwner, Soft
 			final var idClass = id.getComponentClass();
 			if ( idClass != null ) {
 				if ( !overridesEquals( idClass ) ) {
-					CORE_LOGGER.compositeIdClassDoesNotOverrideEquals( idClass.getName() );
+					RUNTIME_MODEL_LOGGER.compositeIdClassDoesNotOverrideEquals( idClass.getName() );
 				}
 				else if ( !overridesHashCode( idClass ) ) {
-					CORE_LOGGER.compositeIdClassDoesNotOverrideHashCode( idClass.getName() );
+					RUNTIME_MODEL_LOGGER.compositeIdClassDoesNotOverrideHashCode( idClass.getName() );
 				}
 			}
 		}

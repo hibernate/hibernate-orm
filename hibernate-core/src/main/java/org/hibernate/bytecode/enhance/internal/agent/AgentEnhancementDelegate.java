@@ -15,7 +15,8 @@ import org.hibernate.bytecode.enhance.spi.EnhancementOptions;
 import org.hibernate.bytecode.enhance.spi.Enhancer;
 import org.hibernate.bytecode.internal.BytecodeProviderInitiator;
 
-import static org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging.ENHANCEMENT_LOGGER;
+import static org.hibernate.bytecode.enhance.internal.agent.EnhancementAgentLogging.ENHANCEMENT_AGENT_LOGGER;
+
 
 /// Enhances the classes defined by one class loader on behalf of the Java agent,
 /// and remembers what happened to each, for [AgentEnhancementReport].
@@ -65,7 +66,7 @@ final class AgentEnhancementDelegate implements BiFunction<String, byte[], byte[
 	AgentEnhancementDelegate(ClassLoader loader, Map<String, String> arguments) {
 		for ( var key : arguments.keySet() ) {
 			if ( !KEYS.contains( key ) ) {
-				ENHANCEMENT_LOGGER.agentArgumentUnknown( key );
+				ENHANCEMENT_AGENT_LOGGER.ignoringUnknownAgentArgument( key );
 			}
 		}
 		include = prefixes( arguments.get( INCLUDE ) );
@@ -179,7 +180,7 @@ final class AgentEnhancementDelegate implements BiFunction<String, byte[], byte[
 		catch (RuntimeException | LinkageError failure) {
 			// The JVM discards whatever a transformer throws and defines the class as it was.
 			outcomes.put( name, new Outcome( Kind.FAILED, inClientEnhancement, failure ) );
-			ENHANCEMENT_LOGGER.agentEnhancementFailed( name, failure );
+			ENHANCEMENT_AGENT_LOGGER.agentEnhancementFailed( name, failure );
 		}
 		return result;
 	}

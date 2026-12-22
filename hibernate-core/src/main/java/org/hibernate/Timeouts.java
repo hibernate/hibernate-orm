@@ -1,7 +1,6 @@
 package org.hibernate;
 
 import jakarta.persistence.Timeout;
-import org.hibernate.internal.log.DeprecationLogger;
 
 import java.util.Map;
 
@@ -11,6 +10,7 @@ import static org.hibernate.jpa.LegacySpecHints.HINT_JAVAEE_QUERY_TIMEOUT;
 import static org.hibernate.jpa.SpecHints.HINT_SPEC_LOCK_TIMEOUT;
 import static org.hibernate.jpa.SpecHints.HINT_SPEC_QUERY_TIMEOUT;
 import static org.hibernate.jpa.internal.util.ConfigurationHelper.getInteger;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * Helpers for dealing with {@linkplain jakarta.persistence.Timeout timeout}
@@ -159,7 +159,7 @@ public interface Timeouts {
 		if ( lockTimeoutRef == null ) {
 			lockTimeoutRef = properties.get( HINT_JAVAEE_LOCK_TIMEOUT );
 			if ( lockTimeoutRef != null ) {
-				DeprecationLogger.DEPRECATION_LOGGER.deprecatedHint( HINT_JAVAEE_LOCK_TIMEOUT, HINT_SPEC_LOCK_TIMEOUT );
+				DEPRECATION_LOGGER.deprecatedHint( HINT_JAVAEE_LOCK_TIMEOUT, HINT_SPEC_LOCK_TIMEOUT );
 			}
 		}
 		return Timeouts.fromHintTimeout( lockTimeoutRef );
@@ -173,7 +173,7 @@ public interface Timeouts {
 		if ( timeoutRef == null ) {
 			timeoutRef = properties.get( HINT_JAVAEE_QUERY_TIMEOUT );
 			if ( timeoutRef != null ) {
-				DeprecationLogger.DEPRECATION_LOGGER.deprecatedHint( HINT_SPEC_QUERY_TIMEOUT, HINT_JAVAEE_QUERY_TIMEOUT );
+				DEPRECATION_LOGGER.deprecatedHint( HINT_SPEC_QUERY_TIMEOUT, HINT_JAVAEE_QUERY_TIMEOUT );
 			}
 		}
 		return Timeouts.fromHintTimeout( timeoutRef );

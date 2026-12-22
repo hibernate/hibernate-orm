@@ -9,8 +9,8 @@ import org.hibernate.boot.model.TypeDefinitionRegistry;
 import org.hibernate.type.descriptor.java.BasicJavaType;
 
 
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
+import static org.hibernate.boot.mapping.internal.BootMappingLogging.BOOT_MAPPING_LOGGER;
 
 /**
  * Basic implementation of {@link TypeDefinitionRegistry}.
@@ -93,7 +93,7 @@ public class TypeDefinitionRegistryStandardImpl implements TypeDefinitionRegistr
 			final var existing = typeDefinitionMap.put( name, typeDefinition );
 			if ( existing != null && existing != typeDefinition ) {
 				if ( duplicationStrategy == DuplicationStrategy.OVERWRITE ) {
-					BOOT_LOGGER.overwroteExistingRegistrationForTypeDefinition( name );
+					BOOT_MAPPING_LOGGER.typeDefinitionRegistrationReplaced( name );
 				}
 				else {
 					throw new IllegalArgumentException(

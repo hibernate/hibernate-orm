@@ -21,9 +21,9 @@ import org.hibernate.sql.exec.spi.JdbcSelect;
 
 import java.util.Locale;
 
-import static org.hibernate.loader.ast.internal.MultiKeyLoadLogging.MULTI_KEY_LOAD_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.sql.exec.spi.JdbcParameterBindings.NO_BINDINGS;
+import static org.hibernate.loader.ast.internal.MultiKeyLoadLogging.MULTI_KEY_LOAD_LOGGER;
 
 /**
  * An {@link EntityBatchLoader} using one or more SQL queries, which each initialize up
@@ -62,7 +62,7 @@ public class EntityBatchLoaderInPredicate<T>
 						.determineOptimalBatchLoadSize( idColumnCount, domainBatchSize, false );
 
 		if ( MULTI_KEY_LOAD_LOGGER.isTraceEnabled() ) {
-			MULTI_KEY_LOAD_LOGGER.enabledEntityInPredicate(
+			MULTI_KEY_LOAD_LOGGER.entityInPredicateBatchFetchingEnabled(
 					entityDescriptor.getEntityName(),
 					sqlBatchSize,
 					domainBatchSize

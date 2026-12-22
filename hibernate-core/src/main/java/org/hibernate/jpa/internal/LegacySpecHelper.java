@@ -2,8 +2,9 @@ package org.hibernate.jpa.internal;
 
 import java.util.function.Function;
 
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
+
 
 /**
  * @author Steve Ebersole

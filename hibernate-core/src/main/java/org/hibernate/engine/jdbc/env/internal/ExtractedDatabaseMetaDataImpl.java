@@ -26,9 +26,10 @@ import static java.util.stream.StreamSupport.stream;
 import static org.hibernate.engine.jdbc.env.spi.IdentifierCaseStrategy.LOWER;
 import static org.hibernate.engine.jdbc.env.spi.IdentifierCaseStrategy.MIXED;
 import static org.hibernate.engine.jdbc.env.spi.IdentifierCaseStrategy.UPPER;
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
 import static org.hibernate.internal.util.StringHelper.splitAtCommas;
 import static org.hibernate.engine.jdbc.env.spi.SQLStateType.interpretReportedSQLStateType;
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging.CONNECTION_ACCESS_LOGGER;
+import static org.hibernate.engine.jdbc.env.internal.JdbcMetadataLogging.JDBC_METADATA_LOGGER;
 
 /**
  * Standard implementation of {@link ExtractedDatabaseMetaData}
@@ -307,11 +308,11 @@ public class ExtractedDatabaseMetaDataImpl implements ExtractedDatabaseMetaData 
 		final boolean mixed = metadata.storesMixedCaseIdentifiers();
 		final int affirmativeCount = ( lower ? 1 : 0 ) + ( upper ? 1 : 0 ) + ( mixed ? 1 : 0 );
 		if ( affirmativeCount == 0 ) {
-			JDBC_LOGGER.trace( "JDBC driver metadata reported database stores unquoted identifiers in neither upper, lower nor mixed case" );
+			JDBC_METADATA_LOGGER.trace( "JDBC driver metadata reported database stores unquoted identifiers in neither upper, lower nor mixed case" );
 			return UPPER;
 		}
 		if ( affirmativeCount > 1 ) {
-			JDBC_LOGGER.trace( "JDBC driver metadata reported database stores unquoted identifiers in more than one case" );
+			JDBC_METADATA_LOGGER.trace( "JDBC driver metadata reported database stores unquoted identifiers in more than one case" );
 		}
 		return upper ? UPPER : lower ? LOWER : MIXED;
 	}
@@ -324,11 +325,11 @@ public class ExtractedDatabaseMetaDataImpl implements ExtractedDatabaseMetaData 
 		final boolean mixed = metadata.storesMixedCaseQuotedIdentifiers();
 		final int affirmativeCount = ( lower ? 1 : 0 ) + ( upper ? 1 : 0 ) + ( mixed ? 1 : 0 );
 		if ( affirmativeCount == 0 ) {
-			JDBC_LOGGER.trace( "JDBC driver metadata reported database stores quoted identifiers in neither upper, lower nor mixed case" );
+			JDBC_METADATA_LOGGER.trace( "JDBC driver metadata reported database stores quoted identifiers in neither upper, lower nor mixed case" );
 			return MIXED;
 		}
 		if ( affirmativeCount > 1 ) {
-			JDBC_LOGGER.trace( "JDBC driver metadata reported database stores quoted identifiers in more than one case" );
+			JDBC_METADATA_LOGGER.trace( "JDBC driver metadata reported database stores quoted identifiers in more than one case" );
 		}
 		return mixed ? MIXED : lower ? LOWER : UPPER;
 	}
@@ -416,7 +417,7 @@ public class ExtractedDatabaseMetaDataImpl implements ExtractedDatabaseMetaData 
 					connectionAccess.releaseConnection( connection );
 				}
 				catch (SQLException exception) {
-					JDBC_LOGGER.unableToReleaseConnection( exception );
+					CONNECTION_ACCESS_LOGGER.unableToReleaseConnection( exception );
 				}
 			}
 		}

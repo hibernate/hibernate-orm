@@ -27,7 +27,7 @@ import org.hibernate.sql.ast.spi.model.OptionalTableUpdate;
 import org.hibernate.sql.ast.spi.model.TableDeleteStandard;
 
 import static java.util.Collections.emptyList;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
+import static org.hibernate.sql.model.internal.MutationLogging.MUTATION_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -100,7 +100,7 @@ public final class DeleteOrUpsertOperation implements SelfExecutingUpdateOperati
 
 	private void performDelete(JdbcValueBindings jdbcValueBindings, SharedSessionContractImplementor session) {
 		final var tableMapping = getTableDetails();
-		MODEL_MUTATION_LOGGER.performingDelete( tableMapping.getTableName() );
+		MUTATION_LOGGER.deletingOptionalTableRow( tableMapping.getTableName() );
 
 		final var upsertDeleteAst = new TableDeleteStandard(
 				optionalTableUpdate.getMutatingTable(),
@@ -128,7 +128,7 @@ public final class DeleteOrUpsertOperation implements SelfExecutingUpdateOperati
 			final int rowCount =
 					session.getJdbcCoordinator().getResultSetReturn()
 							.executeUpdate( upsertDeleteStatement, sql );
-			MODEL_MUTATION_LOGGER.upsertDeletedRowCount( rowCount, tableMapping.getTableName() );
+			MUTATION_LOGGER.optionalTableDeleteRowCount( rowCount, tableMapping.getTableName() );
 			try {
 				if ( rowCount != 0 || !tableMapping.isOptional() ) {
 					getExpectation().verifyOutcome( rowCount, upsertDeleteStatement, -1, sql );
@@ -199,7 +199,7 @@ public final class DeleteOrUpsertOperation implements SelfExecutingUpdateOperati
 
 	private void performUpsert(JdbcValueBindings jdbcValueBindings, SharedSessionContractImplementor session) {
 		final var tableMapping = getTableDetails();
-		MODEL_MUTATION_LOGGER.performingUpsert( tableMapping.getTableName() );
+		MUTATION_LOGGER.upsertingOptionalTableRow( tableMapping.getTableName() );
 
 		final var statementDetails =
 				new PreparedStatementGroupSingleTable( upsertOperation, session )
@@ -213,7 +213,7 @@ public final class DeleteOrUpsertOperation implements SelfExecutingUpdateOperati
 			final int rowCount =
 					session.getJdbcCoordinator().getResultSetReturn()
 							.executeUpdate( updateStatement, statementDetails.getSqlString() );
-			MODEL_MUTATION_LOGGER.upsertedRowCount( rowCount, tableMapping.getTableName() );
+			MUTATION_LOGGER.optionalTableUpsertRowCount( rowCount, tableMapping.getTableName() );
 			try {
 				getExpectation().verifyOutcome( rowCount, updateStatement, -1, statementDetails.getSqlString() );
 			}

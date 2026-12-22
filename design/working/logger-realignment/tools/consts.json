@@ -1,0 +1,168 @@
+{
+ "HSMessageLogger": [
+  "LOGGER",
+  "SPATIAL_MSG_LOGGER"
+ ],
+ "CollectionLogger": [
+  "COLLECTION_LOGGER"
+ ],
+ "CurrentSessionLogging": [
+  "CURRENT_SESSION_LOGGER"
+ ],
+ "SecondLevelCacheLogger": [
+  "L2CACHE_LOGGER"
+ ],
+ "BootLogging": [
+  "BOOT_LOGGER"
+ ],
+ "BeanValidationLogger": [
+  "BEAN_VALIDATION_LOGGER"
+ ],
+ "CoreMessageLogger": [
+  "CORE_LOGGER"
+ ],
+ "ConnectionInfoLogger": [
+  "CONNECTION_INFO_LOGGER"
+ ],
+ "ScannerLogger": [
+  "SCANNER_LOGGER"
+ ],
+ "JaxbLogger": [
+  "JAXB_LOGGER"
+ ],
+ "BootQueryLogging": [
+  "BOOT_QUERY_LOGGER"
+ ],
+ "SessionFactoryLogging": [
+  "SESSION_FACTORY_LOGGER"
+ ],
+ "SessionLogging": [
+  "LEGACY_SESSION_LOGGER"
+ ],
+ "SessionFactoryRegistryMessageLogger": [
+  "REGISTRY_LOGGER"
+ ],
+ "ConnectionAccessLogger": [
+  "INSTANCE"
+ ],
+ "IncubationLogger": [
+  "INCUBATION_LOGGER"
+ ],
+ "DeprecationLogger": [
+  "DEPRECATION_LOGGER",
+  "LOG"
+ ],
+ "UrlMessageBundle": [
+  "URL_MESSAGE_LOGGER"
+ ],
+ "StatisticsLogger": [
+  "STATISTICS_LOGGER"
+ ],
+ "JpaLogger": [
+  "JPA_LOGGER"
+ ],
+ "ActionLogging": [
+  "ACTION_LOGGER"
+ ],
+ "MultiKeyLoadLogging": [
+  "MULTI_KEY_LOAD_LOGGER"
+ ],
+ "MappingModelCreationLogging": [
+  "MAPPING_MODEL_CREATION_MESSAGE_LOGGER"
+ ],
+ "BytecodeEnhancementLogging": [
+  "ENHANCEMENT_LOGGER"
+ ],
+ "BytecodeInterceptorLogging": [
+  "BYTECODE_INTERCEPTOR_LOGGER"
+ ],
+ "UUIDLogger": [
+  "UUID_MESSAGE_LOGGER"
+ ],
+ "SequenceGeneratorLogger": [
+  "SEQUENCE_GENERATOR_LOGGER"
+ ],
+ "TableGeneratorLogger": [
+  "TABLE_GENERATOR_LOGGER"
+ ],
+ "OptimizerLogger": [
+  "OPTIMIZER_MESSAGE_LOGGER"
+ ],
+ "DialectLogging": [
+  "DIALECT_MESSAGE_LOGGER"
+ ],
+ "ServiceLogger": [
+  "SERVICE_LOGGER"
+ ],
+ "SynchronizationLogging": [
+  "SYNCHRONIZATION_LOGGER"
+ ],
+ "JtaLogging": [
+  "JTA_LOGGER"
+ ],
+ "ResourceRegistryLogger": [
+  "RESOURCE_REGISTRY_LOGGER"
+ ],
+ "LogicalConnectionLogging": [
+  "CONNECTION_LOGGER"
+ ],
+ "BeansMessageLogger": [
+  "BEANS_MSG_LOGGER"
+ ],
+ "QueryLogging": [
+  "QUERY_MESSAGE_LOGGER",
+  "QUERY_PLAN_CACHE_MESSAGE_LOGGER"
+ ],
+ "HqlLogging": [
+  "QUERY_LOGGER"
+ ],
+ "SessionMetricsLogger": [
+  "SESSION_METRICS_LOGGER"
+ ],
+ "VersionLogger": [
+  "INSTANCE"
+ ],
+ "PersistenceContextLogging": [
+  "PERSISTENCE_CONTEXT_LOGGER"
+ ],
+ "NaturalIdLogging": [
+  "NATURAL_ID_LOGGER"
+ ],
+ "JdbcLogging": [
+  "JDBC_LOGGER"
+ ],
+ "LobCreationLogging": [
+  "LOB_MESSAGE_LOGGER"
+ ],
+ "ConnectionProviderLogging": [
+  "CONNECTION_PROVIDER_LOGGER"
+ ],
+ "SQLExceptionLogging": [
+  "ERROR_LOG",
+  "WARNING_LOG"
+ ],
+ "JdbcBatchLogging": [
+  "BATCH_MESSAGE_LOGGER"
+ ],
+ "EntityCopyLogging": [
+  "EVENT_COPY_LOGGER"
+ ],
+ "EventListenerLogging": [
+  "EVENT_LISTENER_LOGGER"
+ ],
+ "SchemaManagementLogging": [
+  "SCHEMA_LOGGER"
+ ],
+ "LoadingLogger": [
+  "LOADING_LOGGER"
+ ],
+ "ModelMutationLogging": [
+  "MODEL_MUTATION_LOGGER"
+ ],
+ "SqlExecLogger": [
+  "SQL_EXEC_LOGGER"
+ ],
+ "C3P0MessageLogger": [
+  "C3P0_MSG_LOGGER"
+ ]
+}

@@ -13,9 +13,6 @@ final class StaticClassLists {
 
 	public static Class<?>[] typesNeedingAllConstructorsAccessible() {
 		return new Class[] {
-				//The CoreMessageLogger is sometimes looked up without it necessarily being a field, so we're
-				//not processing it the same way as other Logger lookups.
-				org.hibernate.internal.CoreMessageLogger_$logger.class,
 				org.hibernate.persister.collection.OneToManyPersister.class,
 				org.hibernate.persister.collection.BasicCollectionPersister.class,
 				org.hibernate.persister.entity.JoinedSubclassEntityPersister.class,

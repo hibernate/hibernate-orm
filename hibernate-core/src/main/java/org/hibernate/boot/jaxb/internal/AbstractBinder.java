@@ -26,7 +26,8 @@ import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.Unmarshaller;
 
-import static org.hibernate.boot.jaxb.JaxbLogger.JAXB_LOGGER;
+import static org.hibernate.boot.jaxb.internal.JaxbLogging.JAXB_LOGGER;
+
 
 /**
  * @author Steve Ebersole

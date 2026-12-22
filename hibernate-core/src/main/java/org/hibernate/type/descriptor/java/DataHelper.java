@@ -14,7 +14,8 @@ import org.hibernate.Internal;
 import org.hibernate.engine.jdbc.BinaryStream;
 import org.hibernate.engine.jdbc.internal.ArrayBackedBinaryStream;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.engine.jdbc.internal.JdbcLobLogging.JDBC_LOB_LOGGER;
+
 
 
 /**
@@ -73,7 +74,7 @@ public final class DataHelper {
 				reader.close();
 			}
 			catch (IOException e) {
-				CORE_LOGGER.unableToCloseStream( e );
+				JDBC_LOB_LOGGER.unableToCloseStream( e );
 			}
 		}
 		return stringBuilder.toString();
@@ -168,13 +169,13 @@ public final class DataHelper {
 				inputStream.close();
 			}
 			catch ( IOException e ) {
-				CORE_LOGGER.unableToCloseInputStream( e );
+				JDBC_LOB_LOGGER.unableToCloseInputStream( e );
 			}
 			try {
 				outputStream.close();
 			}
 			catch ( IOException e ) {
-				CORE_LOGGER.unableToCloseOutputStream( e );
+				JDBC_LOB_LOGGER.unableToCloseOutputStream( e );
 			}
 		}
 		return outputStream.toByteArray();

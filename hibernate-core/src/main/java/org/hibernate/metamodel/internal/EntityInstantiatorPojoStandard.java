@@ -13,8 +13,8 @@ import org.hibernate.mapping.PersistentClass;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.descriptor.java.JavaType;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.getDefaultConstructor;
+import static org.hibernate.property.access.internal.PropertyAccessLogging.PROPERTY_ACCESS_LOGGER;
 
 /**
  * Support for instantiating entity values as POJO representation
@@ -39,7 +39,7 @@ public class EntityInstantiatorPojoStandard extends AbstractEntityInstantiatorPo
 			return getDefaultConstructor( mappedPojoClass );
 		}
 		catch ( PropertyNotFoundException e ) {
-			CORE_LOGGER.noDefaultConstructor( mappedPojoClass.getName() );
+			PROPERTY_ACCESS_LOGGER.noDefaultConstructor( mappedPojoClass.getName() );
 			return null;
 		}
 	}

@@ -12,7 +12,7 @@ import org.hibernate.event.spi.EntityCopyObserverFactory;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 
 import static org.hibernate.cfg.AvailableSettings.MERGE_ENTITY_COPY_OBSERVER;
-import static org.hibernate.event.internal.EntityCopyLogging.EVENT_COPY_LOGGER;
+import static org.hibernate.event.internal.EntityCopyLogging.ENTITY_COPY_LOGGER;
 
 /**
  * Looks for the configuration property {@value AvailableSettings#MERGE_ENTITY_COPY_OBSERVER} and registers
@@ -34,17 +34,17 @@ public class EntityCopyObserverFactoryInitiator implements StandardServiceInitia
 		}
 		else if ( value.equals( EntityCopyNotAllowedObserver.SHORT_NAME )
 				|| value.equals( EntityCopyNotAllowedObserver.class.getName() ) ) {
-			EVENT_COPY_LOGGER.configuredEntityCopyObserverStrategy( EntityCopyNotAllowedObserver.SHORT_NAME );
+			ENTITY_COPY_LOGGER.entityCopyObserverStrategyConfigured( EntityCopyNotAllowedObserver.SHORT_NAME );
 			return EntityCopyNotAllowedObserver.FACTORY_OF_SELF;
 		}
 		else if ( value.equals( EntityCopyAllowedObserver.SHORT_NAME )
 				|| value.equals( EntityCopyAllowedObserver.class.getName() ) ) {
-			EVENT_COPY_LOGGER.configuredEntityCopyObserverStrategy( EntityCopyAllowedObserver.SHORT_NAME );
+			ENTITY_COPY_LOGGER.entityCopyObserverStrategyConfigured( EntityCopyAllowedObserver.SHORT_NAME );
 			return EntityCopyAllowedObserver.FACTORY_OF_SELF;
 		}
 		else if ( value.equals( EntityCopyAllowedLoggedObserver.SHORT_NAME )
 				|| value.equals( EntityCopyAllowedLoggedObserver.class.getName() ) ) {
-			EVENT_COPY_LOGGER.configuredEntityCopyObserverStrategy( EntityCopyAllowedLoggedObserver.SHORT_NAME );
+			ENTITY_COPY_LOGGER.entityCopyObserverStrategyConfigured( EntityCopyAllowedLoggedObserver.SHORT_NAME );
 			return EntityCopyAllowedLoggedObserver.FACTORY_OF_SELF;
 		}
 		else {
@@ -56,7 +56,7 @@ public class EntityCopyObserverFactoryInitiator implements StandardServiceInitia
 					registry.requireService( StrategySelector.class )
 							.resolveStrategy( EntityCopyObserver.class, value );
 			final var observerType = exampleInstance.getClass();
-			EVENT_COPY_LOGGER.configuredEntityCopyObserverCustomImplementation( observerType.getName() );
+			ENTITY_COPY_LOGGER.customEntityCopyObserverConfigured( observerType.getName() );
 			return new EntityCopyObserverFactoryFromClass( observerType );
 		}
 	}

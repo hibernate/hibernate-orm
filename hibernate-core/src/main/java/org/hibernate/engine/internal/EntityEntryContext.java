@@ -20,7 +20,8 @@ import java.util.function.Consumer;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asManagedEntity;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asPersistentAttributeInterceptableOrNull;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isManagedEntity;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.engine.internal.PersistenceContextLogging.PERSISTENCE_CONTEXT_LOGGER;
+import static org.hibernate.internal.SessionSerializationLogging.SESSION_SERIALIZATION_LOGGER;
 
 /**
  * Defines a context for maintaining the relation between an entity associated with the
@@ -213,7 +214,7 @@ class EntityEntryContext {
 				}
 				else {
 					// otherPersistenceContext is associated with a closed PersistenceContext
-					CORE_LOGGER.stalePersistenceContextInEntityEntry( entityEntry.toString() );
+					PERSISTENCE_CONTEXT_LOGGER.stalePersistenceContextInEntityEntry( entityEntry.toString() );
 				}
 			}
 		}
@@ -427,7 +428,7 @@ class EntityEntryContext {
 	 * @throws IOException Indicates an IO exception accessing the given stream
 	 */
 	public void serialize(ObjectOutputStream oos) throws IOException {
-		CORE_LOGGER.startingEntityEntrySerialization( count );
+		SESSION_SERIALIZATION_LOGGER.serializingEntityEntries( count );
 		oos.writeInt( count );
 		if ( count == 0 ) {
 			return;
@@ -462,7 +463,7 @@ class EntityEntryContext {
 	public static EntityEntryContext deserialize(ObjectInputStream ois, StatefulPersistenceContext rtn)
 			throws IOException, ClassNotFoundException {
 		final int count = ois.readInt();
-		CORE_LOGGER.startingEntityEntryDeserialization( count );
+		SESSION_SERIALIZATION_LOGGER.deserializingEntityEntries( count );
 
 		final var context = new EntityEntryContext( rtn );
 		context.count = count;
@@ -540,7 +541,7 @@ class EntityEntryContext {
 			return (EntityEntry) deserializeMethod.invoke( null, ois, persistenceContext );
 		}
 		catch (NoSuchMethodException | InvocationTargetException | IllegalAccessException e) {
-			CORE_LOGGER.unableToDeserialize( entityEntryClassName );
+			SESSION_SERIALIZATION_LOGGER.unableToDeserializeEntityEntry( entityEntryClassName );
 			return null;
 		}
 	}

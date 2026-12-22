@@ -24,10 +24,10 @@ import org.hibernate.resource.transaction.backend.jta.internal.JtaIsolationDeleg
 import org.hibernate.resource.transaction.spi.TransactionCoordinatorBuilder;
 
 import static jakarta.transaction.Status.STATUS_NO_TRANSACTION;
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
 import static org.hibernate.engine.transaction.internal.jta.JtaStatusHelper.getStatus;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
-import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
+import static org.jboss.logging.Logger.Level.WARN;
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging.CONNECTION_ACCESS_LOGGER;
+import static org.hibernate.query.sqm.mutation.internal.MutationTableLogging.MUTATION_TABLE_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -96,7 +96,7 @@ public class TemporaryTableHelper {
 			return false;
 		}
 		catch (SQLException e) {
-			QUERY_MESSAGE_LOGGER.unableToObtainIdTableConnection( e );
+			MUTATION_TABLE_LOGGER.unableToObtainIdTableConnection( e );
 			return false;
 		}
 
@@ -109,7 +109,7 @@ public class TemporaryTableHelper {
 				connectionAccess.releaseConnection( connection );
 			}
 			catch (SQLException e) {
-				JDBC_LOGGER.unableToReleaseConnection( e );
+				CONNECTION_ACCESS_LOGGER.unableToReleaseConnection( e );
 			}
 		}
 	}
@@ -161,11 +161,11 @@ public class TemporaryTableHelper {
 				logStatement( creationCommand, jdbcServices );
 				try ( var statement = connection.createStatement() ) {
 					statement.executeUpdate( creationCommand );
-					jdbcServices.getSqlExceptionHelper().handleAndClearWarnings( statement, WARNING_HANDLER );
+					jdbcServices.getSqlExceptionHelper().handleAndClearWarnings( statement, CREATION_WARNING_HANDLER );
 					return Boolean.TRUE;
 				}
 				catch (SQLException e) {
-					CORE_LOGGER.unableToCreateTempTable(
+					MUTATION_TABLE_LOGGER.sqlExceptionDuringTemporaryTableCreation(
 							temporaryTable.getQualifiedTableName(),
 							creationCommand,
 							e
@@ -173,7 +173,7 @@ public class TemporaryTableHelper {
 				}
 			}
 			catch( Exception e ) {
-				CORE_LOGGER.errorCreatingTempTable( e );
+				MUTATION_TABLE_LOGGER.unableToCreateTemporaryTable( e );
 			}
 			return Boolean.FALSE;
 		}
@@ -228,10 +228,10 @@ public class TemporaryTableHelper {
 				try ( var statement = connection.createStatement() ) {
 					statement.executeUpdate( dropCommand );
 					jdbcServices.getSqlExceptionHelper()
-							.handleAndClearWarnings( statement, WARNING_HANDLER );
+							.handleAndClearWarnings( statement, DROP_WARNING_HANDLER );
 				}
 				catch (SQLException e) {
-					CORE_LOGGER.unableToDropTempTable(
+					MUTATION_TABLE_LOGGER.sqlExceptionDuringTemporaryTableDrop(
 							temporaryTable.getQualifiedTableName(),
 							dropCommand,
 							e
@@ -239,7 +239,7 @@ public class TemporaryTableHelper {
 				}
 			}
 			catch( Exception e ) {
-				CORE_LOGGER.errorDroppingTempTable( e );
+				MUTATION_TABLE_LOGGER.unableToDropTemporaryTable( e );
 			}
 		}
 	}
@@ -265,7 +265,7 @@ public class TemporaryTableHelper {
 			jdbcCoordinator.getResultSetReturn().executeUpdate( preparedStatement, sql );
 		}
 		catch( Throwable t ) {
-			CORE_LOGGER.unableToCleanupTemporaryIdTable(t);
+			MUTATION_TABLE_LOGGER.unableToCleanUpTemporaryIdTable(t);
 		}
 		finally {
 			if ( preparedStatement != null ) {
@@ -283,24 +283,31 @@ public class TemporaryTableHelper {
 	/**
 	 * Differs from
 	 * {@link org.hibernate.engine.jdbc.spi.SqlExceptionHelper.StandardWarningHandler}
-	 * because it logs only at DEBUG level.
+	 * because it logs one WARN header for a chain of warnings and the
+	 * individual warnings only at DEBUG level.
 	 */
-	private static final SqlExceptionHelper.WarningHandler WARNING_HANDLER =
-			new SqlExceptionHelper.WarningHandlerLoggingSupport() {
-				public boolean doProcess() {
-					return CORE_LOGGER.isDebugEnabled();
-				}
+	private static final SqlExceptionHelper.WarningHandler CREATION_WARNING_HANDLER = warningHandler( "creation" );
+	private static final SqlExceptionHelper.WarningHandler DROP_WARNING_HANDLER = warningHandler( "drop" );
 
-				public void prepare(@Nonnull SQLWarning warning) {
-					CORE_LOGGER.warningsCreatingTempTable( warning );
-				}
+	private static SqlExceptionHelper.WarningHandler warningHandler(String operation) {
+		return new SqlExceptionHelper.WarningHandlerLoggingSupport() {
+			public boolean doProcess() {
+				return MUTATION_TABLE_LOGGER.isEnabled( WARN );
+			}
 
-				@Override
-				protected void logWarning(@Nonnull String description, @Nullable String message) {
-					CORE_LOGGER.debug( description );
-					CORE_LOGGER.debug( message );
+			public void prepare(@Nonnull SQLWarning warning) {
+				MUTATION_TABLE_LOGGER.temporaryTableWarnings( operation, warning );
+			}
+
+			@Override
+			protected void logWarning(@Nonnull String description, @Nullable String message) {
+				if ( MUTATION_TABLE_LOGGER.isDebugEnabled() ) {
+					MUTATION_TABLE_LOGGER.debug( description );
+					MUTATION_TABLE_LOGGER.debug( message );
 				}
-			};
+			}
+		};
+	}
 
 
 	private static void logStatement(String sql, JdbcServices jdbcServices) {

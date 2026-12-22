@@ -29,7 +29,6 @@ import java.util.function.Function;
 import static com.mchange.v2.c3p0.DataSources.pooledDataSource;
 import static com.mchange.v2.c3p0.DataSources.unpooledDataSource;
 import static java.util.Objects.requireNonNullElse;
-import static org.hibernate.c3p0.internal.C3P0MessageLogger.C3P0_MSG_LOGGER;
 import static org.hibernate.cfg.C3p0Settings.C3P0_ACQUIRE_INCREMENT;
 import static org.hibernate.cfg.C3p0Settings.C3P0_CONFIG_PREFIX;
 import static org.hibernate.cfg.C3p0Settings.C3P0_IDLE_TEST_PERIOD;
@@ -48,9 +47,11 @@ import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionI
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.getSchema;
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.hasCatalog;
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.hasSchema;
-import static org.hibernate.internal.log.ConnectionInfoLogger.CONNECTION_INFO_LOGGER;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getInteger;
+import static org.hibernate.c3p0.internal.C3P0Logging.C3P0_LOGGER;
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionPoolLogging.CONNECTION_POOL_LOGGER;
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionProviderLogging.CONNECTION_PROVIDER_LOGGER;
 
 /**
  * {@link ConnectionProvider} based on c3p0 connection pool.
@@ -146,7 +147,7 @@ public class C3P0ConnectionProvider
 
 	@Override
 	public void configure(@Nonnull Map<String, Object> properties) {
-		CONNECTION_INFO_LOGGER.configureConnectionPool( "c3p0" );
+		CONNECTION_POOL_LOGGER.configuringConnectionPool( "c3p0" );
 
 		final String jdbcDriverClass = extractSetting(
 				properties,
@@ -180,7 +181,7 @@ public class C3P0ConnectionProvider
 				dataSource.setLoginTimeout( loginTimeout );
 			}
 			catch (SQLException e) {
-				CONNECTION_INFO_LOGGER.couldNotSetLoginTimeout( e );
+				CONNECTION_PROVIDER_LOGGER.unableToSetLoginTimeout( e );
 			}
 		}
 
@@ -226,7 +227,7 @@ public class C3P0ConnectionProvider
 			return pooledDataSource( unpooledDataSource( jdbcUrl, connectionProps ), poolProperties );
 		}
 		catch (Exception e) {
-			CONNECTION_INFO_LOGGER.unableToInstantiateConnectionPool( e );
+			CONNECTION_POOL_LOGGER.unableToInstantiateConnectionPool( e );
 			throw new ConnectionProviderConfigurationException(
 					"Could not configure c3p0: " + e.getMessage(),  e );
 		}
@@ -234,7 +235,7 @@ public class C3P0ConnectionProvider
 
 	private void loadDriverClass(String jdbcDriverClass) {
 		if ( jdbcDriverClass == null ) {
-			CONNECTION_INFO_LOGGER.jdbcDriverNotSpecified();
+			CONNECTION_POOL_LOGGER.jdbcDriverClassNotSpecified();
 		}
 		else {
 			try {
@@ -345,17 +346,17 @@ public class C3P0ConnectionProvider
 	}
 
 	private void warnPropertyConflict(String hibernateStyle, String c3p0Style) {
-		C3P0_MSG_LOGGER.bothHibernateAndC3p0StylesSet( hibernateStyle, c3p0Style );
+		C3P0_LOGGER.duplicateHibernateAndC3p0Settings( hibernateStyle, c3p0Style );
 	}
 
 	@Override
 	public void stop() {
-		CONNECTION_INFO_LOGGER.cleaningUpConnectionPool( C3P0_CONFIG_PREFIX );
+		CONNECTION_POOL_LOGGER.cleaningUpConnectionPool( C3P0_CONFIG_PREFIX );
 		try {
 			DataSources.destroy( dataSource );
 		}
 		catch (SQLException sqle) {
-			CONNECTION_INFO_LOGGER.unableToDestroyConnectionPool( sqle );
+			CONNECTION_POOL_LOGGER.unableToDestroyConnectionPool( sqle );
 		}
 	}
 

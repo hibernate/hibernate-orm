@@ -30,9 +30,9 @@ import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
 import jakarta.annotation.Nullable;
 
-import static org.hibernate.boot.jaxb.JaxbLogger.JAXB_LOGGER;
 import static org.hibernate.cfg.AvailableSettings.VALIDATE_XML;
 import static org.hibernate.engine.config.spi.StandardConverters.BOOLEAN;
+import static org.hibernate.boot.jaxb.internal.JaxbLogging.JAXB_LOGGER;
 
 /**
  * Responsible for coordinating binding of mapping XML documents into
@@ -153,7 +153,7 @@ public class MappingBinder extends AbstractBinder<JaxbEntityMappingsImpl> {
 		else {
 			assert "entity-mappings".equals( rootElementLocalName );
 			try {
-				JAXB_LOGGER.performingJaxbBindingOfOrmXmlDocument( origin.toString() );
+				JAXB_LOGGER.bindingOrmXmlDocument( origin.toString() );
 				final var bindingRoot = jaxb(
 						new MappingEventReader( staxEventReader, xmlEventFactory ),
 						MappingXsdSupport.latestDescriptor().getSchema(),

@@ -242,7 +242,7 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 			return collectInheritPersistentFields( managedCtSuperclass, enhancementContext );
 		}
 
-		ENHANCEMENT_LOGGER.foundMappedSuperclass( String.valueOf( managedCtSuperclass ) );
+		ENHANCEMENT_LOGGER.mappedSuperclassFound( String.valueOf( managedCtSuperclass ) );
 
 		final List<AnnotatedFieldDescription> persistentFieldList = new ArrayList<>();
 

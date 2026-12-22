@@ -7,7 +7,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.SourceType;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.engine.jdbc.JdbcLogging;
+import org.hibernate.engine.jdbc.internal.JdbcLogging;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.generator.EventType;
 import org.hibernate.resource.jdbc.ResourceRegistry;
@@ -34,7 +34,7 @@ import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hibernate.resource.jdbc.internal.ResourceRegistryLogger.RESOURCE_REGISTRY_LOGGER;
+import static org.hibernate.resource.jdbc.internal.ResourceRegistryLogging.RESOURCE_REGISTRY_LOGGER;
 
 /**
  * @author Marco Belladelli

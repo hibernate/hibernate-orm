@@ -18,7 +18,6 @@ import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.engine.config.spi.ConfigurationService;
-import org.hibernate.internal.log.DeprecationLogger;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.tool.schema.internal.ExceptionHandlerHaltImpl;
 import org.hibernate.tool.schema.spi.ContributableMatcher;
@@ -26,7 +25,8 @@ import org.hibernate.tool.schema.spi.ExecutionOptions;
 import org.hibernate.tool.schema.spi.SchemaManagementTool;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaValidateLogging.SCHEMA_VALIDATE_LOGGER;
 
 /**
  * A commandline tool to update a database schema. May also be called from
@@ -41,7 +41,7 @@ public class SchemaValidator {
 	}
 
 	public void validate(Metadata metadata, ServiceRegistry serviceRegistry) {
-		SCHEMA_LOGGER.runningSchemaValidator();
+		SCHEMA_VALIDATE_LOGGER.runningSchemaValidation();
 
 		Map<String, Object> config =
 				new HashMap<>( serviceRegistry.requireService( ConfigurationService.class ).getSettings() );
@@ -70,7 +70,7 @@ public class SchemaValidator {
 			}
 		}
 		catch (Exception e) {
-			SCHEMA_LOGGER.unableToRunSchemaUpdate( e );
+			SCHEMA_VALIDATE_LOGGER.unableToRunSchemaValidation( e );
 		}
 	}
 
@@ -94,7 +94,7 @@ public class SchemaValidator {
 						parsedArgs.cfgXmlFile = arg.substring( 9 );
 					}
 					else if ( arg.startsWith( "--naming=" ) ) {
-						DeprecationLogger.DEPRECATION_LOGGER.logDeprecatedNamingStrategyArgument();
+						DEPRECATION_LOGGER.deprecatedNamingStrategyCommandLineArgument();
 					}
 					else if ( arg.startsWith( "--implicit-naming=" ) ) {
 						parsedArgs.implicitNamingStrategy = arg.substring( 18 );

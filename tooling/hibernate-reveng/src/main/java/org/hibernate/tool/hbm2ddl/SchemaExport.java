@@ -44,8 +44,8 @@ import org.hibernate.tool.schema.spi.ScriptTargetOutput;
 import org.hibernate.tool.schema.spi.SourceDescriptor;
 import org.hibernate.tool.schema.spi.TargetDescriptor;
 
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaExportLogging.SCHEMA_EXPORT_LOGGER;
 
 /**
  * Command-line tool for exporting a database schema and rotating encryption keys.
@@ -293,18 +293,18 @@ public class SchemaExport {
 			checkDatabaseTarget( targetTypes );
 		}
 		if ( action == Action.NONE ) {
-			SCHEMA_LOGGER.skippingSchemaExportWithNoAction();
+			SCHEMA_EXPORT_LOGGER.skippingSchemaExportWithNoAction();
 			return;
 		}
 
 		if ( targetTypes.isEmpty() ) {
-			SCHEMA_LOGGER.skippingSchemaExportWithNoTargets();
+			SCHEMA_EXPORT_LOGGER.skippingSchemaExportWithNoTargets();
 			return;
 		}
 
 		exceptions.clear();
 
-		SCHEMA_LOGGER.runningHbm2ddlSchemaExport();
+		SCHEMA_EXPORT_LOGGER.runningSchemaExport();
 
 		final TargetDescriptor targetDescriptor = buildTargetDescriptor(
 				targetTypes,
@@ -460,7 +460,7 @@ public class SchemaExport {
 				throw new SchemaManagementException( "Could not export schema for persistence unit '"
 						+ commandLineArgs.persistenceUnit + "'", e );
 			}
-			SCHEMA_LOGGER.unableToCreateSchema( e );
+			SCHEMA_EXPORT_LOGGER.unableToRunSchemaExport( e );
 		}
 	}
 
@@ -687,7 +687,7 @@ public class SchemaExport {
 						parsedArgs.cfgXmlFile = arg.substring( 9 );
 					}
 					else if ( arg.startsWith( "--naming=" ) ) {
-						DEPRECATION_LOGGER.logDeprecatedNamingStrategyArgument();
+						DEPRECATION_LOGGER.deprecatedNamingStrategyCommandLineArgument();
 					}
 					else if ( arg.startsWith( "--implicit-naming=" ) ) {
 						parsedArgs.implicitNamingStrategyImplName = arg.substring( 18 );

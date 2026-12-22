@@ -12,7 +12,8 @@ import org.hibernate.resource.jdbc.spi.StatementInspector;
 
 import java.util.Objects;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
+
 
 /**
  * Builder for shared {@linkplain StatelessSessionImplementor stateless} sessions.
@@ -48,7 +49,7 @@ public abstract class SharedStatelessSessionBuilderImpl
 	@Override
 	@Nonnull
 	public StatelessSessionImplementor open() {
-		CORE_LOGGER.openingStatelessSession( options.getTenantIdentifierValue() );
+		SESSION_LOGGER.openingStatelessSession( options.getTenantIdentifierValue() );
 		if ( original.getSessionFactory().getSessionFactoryOptions().isMultiTenancyEnabled() ) {
 			if ( options.isTransactionCoordinatorShared() ) {
 				final var tenantId = original.getTenantIdentifierValue();

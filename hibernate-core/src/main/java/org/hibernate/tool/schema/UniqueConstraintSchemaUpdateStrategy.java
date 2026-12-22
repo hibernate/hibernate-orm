@@ -2,7 +2,8 @@ package org.hibernate.tool.schema;
 
 import java.util.Locale;
 
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaUpdateLogging.SCHEMA_UPDATE_LOGGER;
+
 
 /**
  * Unique columns and unique keys both use unique constraints in most dialects.
@@ -40,7 +41,7 @@ public enum UniqueConstraintSchemaUpdateStrategy {
 	}
 
 	public static UniqueConstraintSchemaUpdateStrategy interpret(Object setting) {
-		SCHEMA_LOGGER.interpretingUniqueConstraintSchemaUpdateStrategy( setting );
+		SCHEMA_UPDATE_LOGGER.interpretingUniqueConstraintUpdateStrategy( setting );
 
 		if ( setting == null ) {
 			// default
@@ -60,7 +61,7 @@ public enum UniqueConstraintSchemaUpdateStrategy {
 		catch ( Exception ignore ) {
 		}
 
-		SCHEMA_LOGGER.unableToInterpretUniqueConstraintSchemaUpdateStrategy( setting );
+		SCHEMA_UPDATE_LOGGER.unableToInterpretUniqueConstraintUpdateStrategy( setting );
 
 		// default
 		return DROP_RECREATE_QUIETLY;

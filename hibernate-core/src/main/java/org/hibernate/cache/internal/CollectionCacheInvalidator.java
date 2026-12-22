@@ -20,11 +20,11 @@ import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
 import org.jboss.logging.Logger;
 
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
 import static org.hibernate.engine.internal.CacheHelper.usingCache;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
+import static org.hibernate.cache.internal.CacheEvictionLogging.CACHE_EVICTION_LOGGER;
 
 /**
  * Allows the collection cache to be automatically evicted if an element is inserted/removed/updated *without* properly
@@ -120,8 +120,8 @@ public class CollectionCacheInvalidator
 				handleInverseOneToMany( entity, persister, oldState, collectionPersister, session );
 			}
 			else {
-				if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-					L2CACHE_LOGGER.autoEvictingCollectionCacheByRole( collectionPersister.getRole() );
+				if ( CACHE_EVICTION_LOGGER.isTraceEnabled() ) {
+					CACHE_EVICTION_LOGGER.lockingCollectionCacheRegionForAutoEviction( collectionPersister.getRole() );
 				}
 				final var softLock = cache.lockRegion();
 				session.getActionQueue()
@@ -176,8 +176,8 @@ public class CollectionCacheInvalidator
 	}
 
 	private void evict(Object id, CollectionPersister collectionPersister, EventSource session) {
-		if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-			L2CACHE_LOGGER.autoEvictingCollectionCache(
+		if ( CACHE_EVICTION_LOGGER.isTraceEnabled() ) {
+			CACHE_EVICTION_LOGGER.autoEvictingCollectionCacheEntry(
 					collectionInfoString( collectionPersister, id, collectionPersister.getFactory() ) );
 		}
 		final var evictCacheAction =

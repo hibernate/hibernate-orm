@@ -10,7 +10,7 @@ import org.hibernate.boot.model.naming.ImplicitNamingStrategyLegacyJpaImpl;
 import org.hibernate.boot.model.naming.spi.StandardImplicitNamingStrategy;
 import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.internal.log.DeprecationLogger;
+import org.hibernate.internal.log.DeprecationLogging;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
 import org.hibernate.testing.orm.junit.Logger;
@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 ///
 /// @author Steve Ebersole
 @BaseUnitTest
-@MessageKeyInspection(messageKey = "HHH90000048", logger = @Logger(loggerName = DeprecationLogger.CATEGORY))
+@MessageKeyInspection(messageKey = "ORM850007", logger = @Logger(loggerName = DeprecationLogging.NAME))
 class ImplicitNamingStrategyDeprecationTest {
 	static Stream<Object> configuredStrategies() {
 		return Stream.of(

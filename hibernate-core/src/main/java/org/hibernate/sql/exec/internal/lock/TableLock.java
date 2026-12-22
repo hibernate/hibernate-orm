@@ -45,7 +45,7 @@ import java.util.Map;
 import static org.hibernate.internal.util.collections.CollectionHelper.arrayList;
 import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 import static org.hibernate.Timeouts.SKIP_LOCKED_MILLI;
-import static org.hibernate.sql.exec.SqlExecLogger.SQL_EXEC_LOGGER;
+import static org.hibernate.sql.exec.internal.lock.LockingLogging.LOCKING_LOGGER;
 
 
 /**
@@ -88,8 +88,8 @@ public class TableLock {
 			EntityMappingType entityMappingType,
 			List<EntityKey> entityKeys,
 			SharedSessionContractImplementor session) {
-		if ( SQL_EXEC_LOGGER.isDebugEnabled() ) {
-			SQL_EXEC_LOGGER.addingTableForFollowOnLocking( tableDetails.getTableName(), entityMappingType.getEntityName() );
+		if ( LOCKING_LOGGER.isDebugEnabled() ) {
+			LOCKING_LOGGER.addingTableForFollowOnLocking( tableDetails.getTableName(), entityMappingType.getEntityName() );
 		}
 
 		this.tableDetails = tableDetails;

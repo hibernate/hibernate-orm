@@ -21,7 +21,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
 
-import static org.hibernate.jpa.internal.JpaLogger.JPA_LOGGER;
+import static org.hibernate.jpa.internal.ClassTransformerLogging.CLASS_TRANSFORMER_LOGGER;
 
 /// [PersistenceUnitDescriptor] implementation describing the information
 /// gleaned from a `<persistence-unit/>` element in a `persistence.xml` when
@@ -249,8 +249,8 @@ public class ParsedPersistenceXmlDescriptor implements PersistenceUnitDescriptor
 
 	@Override
 	public ClassTransformer pushClassTransformer(EnhancementModel model, EnhancementOptions options, BytecodeProvider provider) {
-		if ( JPA_LOGGER.isDebugEnabled() ) {
-			JPA_LOGGER.pushingClassTransformerUnsupported( getName() );
+		if ( CLASS_TRANSFORMER_LOGGER.isDebugEnabled() ) {
+			CLASS_TRANSFORMER_LOGGER.classTransformerPushUnsupported( getName() );
 		}
 		return null;
 	}

@@ -44,8 +44,8 @@ import java.util.function.Consumer;
 
 import static org.hibernate.action.queue.internal.decompose.collection.CollectionOrdinalSupport.Slot;
 import static org.hibernate.action.queue.internal.decompose.collection.CollectionOrdinalSupport.calculateOrdinal;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.sql.ast.spi.model.builder.TableMutationBuilder.NULL;
+import static org.hibernate.persister.collection.mutation.CollectionMutationLogging.COLLECTION_MUTATION_LOGGER;
 
 /// @author Steve Ebersole
 public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer {
@@ -958,7 +958,7 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 				}
 			}
 			else {
-				MODEL_MUTATION_LOGGER.noRowsToDelete();
+				COLLECTION_MUTATION_LOGGER.noCollectionRowsToDelete();
 			}
 		}
 	}
@@ -1123,10 +1123,10 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 
 					entryCount++;
 				}
-				MODEL_MUTATION_LOGGER.doneInsertingCollectionRows( entryCount, persister.getRolePath() );
+				COLLECTION_MUTATION_LOGGER.collectionInsertEntriesExamined( entryCount, persister.getRolePath() );
 			}
 			else {
-				MODEL_MUTATION_LOGGER.noCollectionRowsToInsert( persister.getRolePath(), key );
+				COLLECTION_MUTATION_LOGGER.noCollectionRowsToInsert( persister.getRolePath(), key );
 			}
 		}
 	}

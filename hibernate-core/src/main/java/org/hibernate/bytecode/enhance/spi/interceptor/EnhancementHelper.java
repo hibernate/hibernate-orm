@@ -11,7 +11,8 @@ import org.hibernate.mapping.ManyToOne;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.ToOne;
 
-import static org.hibernate.bytecode.enhance.spi.interceptor.BytecodeInterceptorLogging.BYTECODE_INTERCEPTOR_LOGGER;
+import static org.hibernate.bytecode.enhance.internal.BytecodeInterceptorLogging.BYTECODE_INTERCEPTOR_LOGGER;
+
 
 /**
  * @author Steve Ebersole
@@ -35,7 +36,7 @@ public class EnhancementHelper {
 
 		if ( !isEnhanced ) {
 			if ( value instanceof ToOne toOne && toOne.isUnwrapProxy() ) {
-				BYTECODE_INTERCEPTOR_LOGGER.toOneLazyNoProxyButNotEnhanced(
+				BYTECODE_INTERCEPTOR_LOGGER.noProxyRequestedWithoutEnhancement(
 						property.getPersistentClass().getEntityName(),
 						property.getName()
 				);
@@ -98,7 +99,7 @@ public class EnhancementHelper {
 				// the associated type has subclasses - we cannot use the enhanced proxy and will generate a HibernateProxy
 				if ( unwrapExplicitlyRequested ) {
 					// NO_PROXY was explicitly requested
-					BYTECODE_INTERCEPTOR_LOGGER.lazyNoProxyButAssociatedHasSubclasses(
+					BYTECODE_INTERCEPTOR_LOGGER.noProxyRequestedForTargetWithSubclasses(
 							property.getPersistentClass().getEntityName(),
 							property.getName(),
 							toOne.getReferencedEntityName()
@@ -110,7 +111,7 @@ public class EnhancementHelper {
 
 			if ( toOne instanceof ManyToOne manyToOne && manyToOne.isIgnoreNotFound() ) {
 				if ( unwrapExplicitlyRequested ) {
-					BYTECODE_INTERCEPTOR_LOGGER.notFoundIgnoreWithNoProxySkippingFkSelection(
+					BYTECODE_INTERCEPTOR_LOGGER.skippingForeignKeySelectionForNoProxyWithNotFoundIgnore(
 							property.getPersistentClass().getEntityName(),
 							property.getName()
 					);
@@ -176,7 +177,7 @@ public class EnhancementHelper {
 
 		// If we are using a temporary Session, begin a transaction if necessary
 		if ( isTempSession ) {
-			BYTECODE_INTERCEPTOR_LOGGER.enhancementHelperStartedTemporarySession();
+			BYTECODE_INTERCEPTOR_LOGGER.temporarySessionOpened();
 
 			isJta = session.getTransactionCoordinator().getTransactionCoordinatorBuilder().isJta();
 
@@ -186,7 +187,7 @@ public class EnhancementHelper {
 				// be created even if a current session and transaction are
 				// open (ex: session.clear() was used).  We must prevent
 				// multiple transactions.
-				BYTECODE_INTERCEPTOR_LOGGER.enhancementHelperStartingTransactionOnTemporarySession();
+				BYTECODE_INTERCEPTOR_LOGGER.startingTemporarySessionTransaction();
 				session.beginTransaction();
 			}
 		}
@@ -203,17 +204,17 @@ public class EnhancementHelper {
 				try {
 					// Commit the JDBC transaction if we started one.
 					if ( !isJta ) {
-						BYTECODE_INTERCEPTOR_LOGGER.enhancementHelperCommittingTransactionOnTemporarySession();
+						BYTECODE_INTERCEPTOR_LOGGER.committingTemporarySessionTransaction();
 						session.getTransaction().commit();
 					}
 				}
 				catch (Exception e) {
-					BYTECODE_INTERCEPTOR_LOGGER.unableToCommitTransactionOnTemporarySession();
+					BYTECODE_INTERCEPTOR_LOGGER.unableToCommitTemporarySessionTransaction();
 				}
 
 				// Close the just opened temp Session
 				try {
-					BYTECODE_INTERCEPTOR_LOGGER.enhancementHelperClosingTemporarySession();
+					BYTECODE_INTERCEPTOR_LOGGER.closingTemporarySession();
 					session.close();
 				}
 				catch (Exception e) {

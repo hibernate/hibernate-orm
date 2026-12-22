@@ -7,7 +7,7 @@ import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.util.EnumSet;
 
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.id.enhanced.SequenceGeneratorLogger;
+import org.hibernate.id.enhanced.SequenceGeneratorLogging;
 import org.hibernate.testing.logger.Triggerable;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -42,9 +42,9 @@ public class SequenceMismatchStrategyFixLoggingTest {
 
 	@RegisterExtension
 	public LoggerInspectionExtension logInspection = LoggerInspectionExtension.builder()
-			.setLogger( SequenceGeneratorLogger.SEQUENCE_GENERATOR_LOGGER ).build();
+			.setLogger( SequenceGeneratorLogging.SEQUENCE_GENERATOR_LOGGER ).build();
 
-	private final Triggerable mismatch = logInspection.watchForLogMessages( "HHH090203:" );
+	private final Triggerable mismatch = logInspection.watchForLogMessages( "ORM321202:" );
 
 	@Test
 	public void testOriginalMappingIncrementInLog() {
@@ -52,7 +52,7 @@ public class SequenceMismatchStrategyFixLoggingTest {
 			final var schemaMetadata = MetadataBuildingHelper.buildMetadata( schemaRegistry, new MappingSources().addManagedClass( DatabaseMapping.class ) );
 			final var schemaExport = new SchemaExport();
 			schemaExport.create( EnumSet.of( TargetType.DATABASE ), schemaMetadata );
-			try (var logLevel = withLevel( SequenceGeneratorLogger.NAME, Logger.Level.TRACE );
+			try (var logLevel = withLevel( SequenceGeneratorLogging.NAME, Logger.Level.TRACE );
 					var registry = ServiceRegistryUtil.serviceRegistryBuilder()
 							.applySetting( AvailableSettings.HBM2DDL_AUTO, "none" )
 							.applySetting( AvailableSettings.SEQUENCE_INCREMENT_SIZE_MISMATCH_STRATEGY, "fix" )

@@ -132,7 +132,6 @@ import org.hibernate.type.descriptor.jdbc.UUIDJdbcType;
 import org.hibernate.type.descriptor.jdbc.spi.JdbcTypeRegistry;
 import org.hibernate.type.descriptor.sql.spi.DdlTypeRegistry;
 import org.hibernate.type.spi.TypeConfiguration;
-import org.jboss.logging.Logger;
 
 import jakarta.persistence.TemporalType;
 
@@ -165,6 +164,7 @@ import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering
 import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering.appendAsTime;
 import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering.appendAsTimestampWithMillis;
 import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering.appendAsTimestampWithNanos;
+import static org.hibernate.community.dialect.internal.CommunityDialectLogging.COMMUNITY_DIALECT_LOGGER;
 
 /**
  * A legacy {@linkplain Dialect SQL dialect} for H2.
@@ -174,7 +174,6 @@ import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering
  * @author Yoobin Yoon
  */
 public class H2LegacyDialect extends Dialect implements CurrentTemporalSupport, TemporalFormatSupport, TemporalOperationSupport {
-	private static final Logger LOG = Logger.getLogger( H2LegacyDialect.class );
 	private IfExistsSupport ifExistsSupport;
 	private SchemaDropSupport schemaDropSupport;
 
@@ -247,9 +246,7 @@ public class H2LegacyDialect extends Dialect implements CurrentTemporalSupport, 
 				: LimitOffsetLimitHandler.OFFSET_ONLY_INSTANCE;
 
 		if ( version.isBefore( 1, 2, 139 ) ) {
-			LOG.warnf(
-					"The %s.%s.%s version of H2 implements temporary table creation such that it commits current "
-							+ "transaction;multi-table, bulk HQL/JPQL will not work properly",
+			COMMUNITY_DIALECT_LOGGER.legacyH2TemporaryTableCommit(
 					version.getMajor(),
 					version.getMinor(),
 					version.getMicro()

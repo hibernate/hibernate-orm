@@ -9,7 +9,8 @@ import org.hibernate.FlushMode;
 import org.hibernate.MappingException;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 
-import static org.hibernate.jpa.internal.JpaLogger.JPA_LOGGER;
+import static org.hibernate.jpa.internal.util.FlushModeLogging.FLUSH_MODE_LOGGER;
+
 
 /**
  * Helper to deal with conversions between {@link FlushModeType} and {@link FlushMode}.
@@ -27,11 +28,11 @@ public class FlushModeTypeHelper {
 		}
 		return switch (flushMode) {
 			case ALWAYS -> {
-				JPA_LOGGER.interpretingFlushModeAlwaysAsJpaAuto();
+				FLUSH_MODE_LOGGER.interpretingFlushModeAlwaysAsJpaAuto();
 				yield FlushModeType.AUTO;
 			}
 			case MANUAL -> {
-				JPA_LOGGER.interpretingFlushModeManualAsJpaCommit();
+				FLUSH_MODE_LOGGER.interpretingFlushModeManualAsJpaCommit();
 				yield FlushModeType.COMMIT;
 			}
 			case COMMIT -> FlushModeType.COMMIT;
@@ -202,11 +203,11 @@ public class FlushModeTypeHelper {
 		}
 
 		try {
-			JPA_LOGGER.attemptingToInterpretExternalSettingAsFlushModeName( externalName );
+			FLUSH_MODE_LOGGER.interpretingSettingAsHibernateFlushMode( externalName );
 			return FlushMode.valueOf( externalName.toUpperCase( Locale.ROOT) );
 		}
 		catch ( IllegalArgumentException e ) {
-			JPA_LOGGER.attemptingToInterpretExternalSettingAsFlushModeTypeName( externalName );
+			FLUSH_MODE_LOGGER.interpretingSettingAsJpaFlushModeType( externalName );
 		}
 
 		try {

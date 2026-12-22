@@ -7,6 +7,8 @@ import org.hibernate.models.spi.AnnotationTarget;
 import jakarta.annotation.Nullable;
 import jakarta.persistence.SqlResultSetMapping;
 
+import static org.hibernate.boot.mapping.internal.BootMappingQueryLogging.BOOT_MAPPING_QUERY_LOGGER;
+
 /// Binding phase for query-oriented global boot registrations.
 ///
 /// @since 9.0
@@ -33,5 +35,6 @@ class QueryBindingPhase {
 		else {
 			bindingState.addResultSetMapping( mappingDefinition );
 		}
+		BOOT_MAPPING_QUERY_LOGGER.resultSetMappingRegistered( resultSetMapping.name(), isDefault ? "default" : "explicit" );
 	}
 }

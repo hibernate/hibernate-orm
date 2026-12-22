@@ -10,8 +10,8 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.resource.transaction.spi.TransactionCoordinator;
 import org.hibernate.resource.transaction.spi.TransactionStatus;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.resource.transaction.spi.TransactionCoordinator.TransactionDriver;
+import static org.hibernate.engine.transaction.internal.TransactionLogging.TRANSACTION_LOGGER;
 
 /**
  * @author Andrea Boriero
@@ -43,11 +43,11 @@ public class TransactionImpl implements Transaction {
 					transactionCoordinator.getTransactionDriverControl();
 		}
 		else {
-			CORE_LOGGER.transactionCreatedOnClosedSession();
+			TRANSACTION_LOGGER.transactionCreatedOnClosedSession();
 		}
 
-		if ( CORE_LOGGER.isDebugEnabled() && jpaCompliance ) {
-			CORE_LOGGER.transactionCreatedInJpaCompliantMode();
+		if ( TRANSACTION_LOGGER.isDebugEnabled() && jpaCompliance ) {
+			TRANSACTION_LOGGER.transactionCreatedInJpaCompliantMode();
 		}
 	}
 
@@ -71,7 +71,7 @@ public class TransactionImpl implements Transaction {
 			}
 		}
 		else {
-			CORE_LOGGER.beginningTransaction();
+			TRANSACTION_LOGGER.beginningTransaction();
 			transactionDriverControl.begin();
 		}
 	}
@@ -84,7 +84,7 @@ public class TransactionImpl implements Transaction {
 			throw new IllegalStateException( "Transaction not successfully started" );
 		}
 		else {
-			CORE_LOGGER.committingTransaction();
+			TRANSACTION_LOGGER.committingTransaction();
 			try {
 				internalGetTransactionDriverControl().commit();
 			}
@@ -114,13 +114,13 @@ public class TransactionImpl implements Transaction {
 		final var status = getStatus();
 		if ( status == TransactionStatus.ROLLED_BACK || status == TransactionStatus.NOT_ACTIVE ) {
 			// allow rollback() on completed transaction as noop
-			CORE_LOGGER.rollbackCalledOnInactiveTransaction();
+			TRANSACTION_LOGGER.rollbackCalledOnInactiveTransaction();
 		}
 		else if ( !status.canRollback() ) {
 			throw new TransactionException( "Cannot roll back transaction in current status [" + status.name() + "]" );
 		}
 		else if ( status != TransactionStatus.FAILED_COMMIT || allowFailedCommitToPhysicallyRollback() ) {
-			CORE_LOGGER.rollingBackTransaction();
+			TRANSACTION_LOGGER.rollingBackTransaction();
 			internalGetTransactionDriverControl().rollback();
 		}
 	}
@@ -200,7 +200,7 @@ public class TransactionImpl implements Transaction {
 			else {
 				// JpaCompliance disables the check, so this method
 				// is equivalent to our native markRollbackOnly()
-				CORE_LOGGER.setRollbackOnlyCalledOnInactiveTransaction();
+				TRANSACTION_LOGGER.setRollbackOnlyCalledOnInactiveTransaction();
 			}
 		}
 		else {

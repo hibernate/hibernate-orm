@@ -4,8 +4,9 @@ import org.hibernate.boot.model.FunctionContributions;
 import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.service.ServiceRegistry;
-import org.hibernate.spatial.HSMessageLogger;
 import org.hibernate.spatial.contributor.ContributorImplementor;
+
+import static org.hibernate.spatial.SpatialLogging.SPATIAL_LOGGER;
 
 public class SqlServerDialectContributor implements ContributorImplementor {
 	private final ServiceRegistry serviceRegistry;
@@ -16,14 +17,14 @@ public class SqlServerDialectContributor implements ContributorImplementor {
 
 	@Override
 	public void contributeJdbcTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
-		HSMessageLogger.SPATIAL_MSG_LOGGER.typeContributions( this.getClass().getCanonicalName() );
+		SPATIAL_LOGGER.contributingSpatialTypes( this.getClass().getCanonicalName() );
 		typeContributions.contributeJdbcType( SqlServerGeometryType.INSTANCE );
 		typeContributions.contributeJdbcType( SqlServerGeographyType.INSTANCE );
 	}
 
 	@Override
 	public void contributeFunctions(FunctionContributions functionContributions) {
-		HSMessageLogger.SPATIAL_MSG_LOGGER.functionContributions( this.getClass().getCanonicalName() );
+		SPATIAL_LOGGER.contributingSpatialFunctions( this.getClass().getCanonicalName() );
 		final SqlServerSqmFunctionDescriptors functions = new SqlServerSqmFunctionDescriptors( functionContributions );
 		final SqmFunctionRegistry functionRegistry = functionContributions.getFunctionRegistry();
 		functions.asMap().forEach( (key, desc) -> {

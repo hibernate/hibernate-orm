@@ -24,7 +24,7 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singleton;
 import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
+import static org.hibernate.event.service.internal.EventListenerRegistryLogging.EVENT_LISTENER_REGISTRY_LOGGER;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -285,7 +285,7 @@ class EventListenerGroupImpl<T> implements EventListenerGroup<T> {
 		final T[] listenersWrite = createListenerArrayForWrite( size );
 		arraycopy( listenersRead, 0, listenersWrite, 0, size );
 
-		final boolean traceEnabled = EVENT_LISTENER_LOGGER.isTraceEnabled();
+		final boolean traceEnabled = EVENT_LISTENER_REGISTRY_LOGGER.isTraceEnabled();
 
 		for ( DuplicationStrategy strategy : duplicationStrategies ) {
 
@@ -297,12 +297,12 @@ class EventListenerGroupImpl<T> implements EventListenerGroup<T> {
 			for ( int i = 0; i < size; i++ ) {
 				final T existingListener = listenersRead[i];
 				if ( traceEnabled ) {
-					EVENT_LISTENER_LOGGER.checkingListenerMatch( listener, existingListener );
+					EVENT_LISTENER_REGISTRY_LOGGER.checkingListenerMatch( listener, existingListener );
 				}
 
 				if ( strategy.areMatch( listener,  existingListener ) ) {
 					if ( traceEnabled ) {
-						EVENT_LISTENER_LOGGER.listenerMatchFound( listener, existingListener );
+						EVENT_LISTENER_REGISTRY_LOGGER.listenerMatchFound( listener, existingListener );
 					}
 
 					final DuplicationStrategy.Action action = strategy.getAction();
@@ -311,12 +311,12 @@ class EventListenerGroupImpl<T> implements EventListenerGroup<T> {
 							throw new EventListenerRegistrationException( "Duplicate event listener found" );
 						case KEEP_ORIGINAL:
 							if ( traceEnabled ) {
-								EVENT_LISTENER_LOGGER.skippingListenerRegistration( action, listener );
+								EVENT_LISTENER_REGISTRY_LOGGER.skippingListenerRegistration( action, listener );
 							}
 							return;
 						case REPLACE_ORIGINAL:
 							if ( traceEnabled ) {
-								EVENT_LISTENER_LOGGER.replacingListenerRegistration( action, existingListener, listener );
+								EVENT_LISTENER_REGISTRY_LOGGER.replacingListenerRegistration( action, existingListener, listener );
 							}
 							prepareListener( listener );
 							listenersWrite[i] = listener;

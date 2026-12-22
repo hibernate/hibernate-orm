@@ -42,10 +42,11 @@ import org.hibernate.type.spi.CompositeTypeImplementor;
 
 import static java.lang.reflect.Modifier.isFinal;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isPersistentAttributeInterceptableType;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.getMethod;
 import static org.hibernate.metamodel.internal.PropertyAccessHelper.accessContainer;
 import static org.hibernate.metamodel.internal.PropertyAccessHelper.propertyAccessStrategy;
+import static org.hibernate.property.access.internal.PropertyAccessLogging.PROPERTY_ACCESS_LOGGER;
+import static org.hibernate.proxy.ProxyLogging.PROXY_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -232,7 +233,7 @@ public class EntityRepresentationStrategyPojoStandard implements EntityRepresent
 					finalFields, mappedJtd.getTypeName()
 			) );
 		}
-		CORE_LOGGER.finalPersistentFields(
+		PROPERTY_ACCESS_LOGGER.finalPersistentFields(
 				finalFields, "entity", mappedJtd.getTypeName(),
 				MappingSettings.FINAL_PERSISTENT_FIELDS
 		);
@@ -286,7 +287,7 @@ public class EntityRepresentationStrategyPojoStandard implements EntityRepresent
 			}
 		}
 		catch (HibernateException he) {
-			CORE_LOGGER.unableToCreateProxyFactory( clazz.getName(), he );
+			PROXY_LOGGER.unableToCreateProxyFactory( clazz.getName(), he );
 			return null;
 		}
 
@@ -379,7 +380,7 @@ public class EntityRepresentationStrategyPojoStandard implements EntityRepresent
 			);
 		}
 		catch (HibernateException he) {
-			CORE_LOGGER.unableToCreateProxyFactory( entityName, he );
+			PROXY_LOGGER.unableToCreateProxyFactory( entityName, he );
 			return null;
 		}
 		return proxyFactory;

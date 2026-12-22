@@ -7,13 +7,14 @@ import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.config.spi.StandardConverters;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.service.ServiceRegistry;
-import org.hibernate.spatial.HSMessageLogger;
 import org.hibernate.spatial.HibernateSpatialConfigurationSettings;
 import org.hibernate.spatial.KeyedSqmFunctionDescriptors;
 import org.hibernate.spatial.contributor.ContributorImplementor;
 
 import org.geolatte.geom.codec.db.oracle.ConnectionFinder;
 import org.geolatte.geom.codec.db.oracle.OracleJDBCTypeFactory;
+
+import static org.hibernate.spatial.SpatialLogging.SPATIAL_LOGGER;
 
 public class OracleDialectContributor implements ContributorImplementor {
 
@@ -32,7 +33,7 @@ public class OracleDialectContributor implements ContributorImplementor {
 
 	@Override
 	public void contributeJdbcTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
-		HSMessageLogger.SPATIAL_MSG_LOGGER.typeContributions( this.getClass().getCanonicalName() );
+		SPATIAL_LOGGER.contributingSpatialTypes( this.getClass().getCanonicalName() );
 		final var cfgService = getServiceRegistry().requireService( ConfigurationService.class );
 		final var strategySelector = getServiceRegistry().requireService( StrategySelector.class );
 
@@ -45,7 +46,7 @@ public class OracleDialectContributor implements ContributorImplementor {
 				)
 		);
 
-		HSMessageLogger.SPATIAL_MSG_LOGGER.connectionFinder( connectionFinder.getClass().getCanonicalName() );
+		SPATIAL_LOGGER.oracleConnectionFinder( connectionFinder.getClass().getCanonicalName() );
 
 		SDOGeometryType sdoGeometryType = new SDOGeometryType(
 				new OracleJDBCTypeFactory( connectionFinder ), useSTGeometry
@@ -56,7 +57,7 @@ public class OracleDialectContributor implements ContributorImplementor {
 
 	@Override
 	public void contributeFunctions(FunctionContributions functionContributions) {
-		HSMessageLogger.SPATIAL_MSG_LOGGER.functionContributions( this.getClass().getCanonicalName() );
+		SPATIAL_LOGGER.contributingSpatialFunctions( this.getClass().getCanonicalName() );
 
 		KeyedSqmFunctionDescriptors functionDescriptors;
 		if ( useSTGeometry ) {

@@ -28,9 +28,9 @@ import static org.hibernate.cfg.MappingSettings.PREFERRED_BOOLEAN_JDBC_TYPE;
 import static org.hibernate.cfg.MappingSettings.PREFERRED_DURATION_JDBC_TYPE;
 import static org.hibernate.cfg.MappingSettings.PREFERRED_INSTANT_JDBC_TYPE;
 import static org.hibernate.cfg.MappingSettings.PREFERRED_UUID_JDBC_TYPE;
-import static org.hibernate.internal.log.IncubationLogger.INCUBATION_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isBlank;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
+import static org.hibernate.internal.log.IncubationLogging.INCUBATION_LOGGER;
 
 /**
  * Collection of helper methods for dealing with configuration settings.

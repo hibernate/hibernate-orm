@@ -29,7 +29,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import static org.hibernate.id.enhanced.SequenceGeneratorLogger.SEQUENCE_GENERATOR_LOGGER;
+import static org.hibernate.id.enhanced.SequenceGeneratorLogging.SEQUENCE_GENERATOR_LOGGER;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -44,7 +44,7 @@ public class SequenceMismatchStrategyLogTest extends EntityManagerFactoryBasedFu
 	public LoggerInspectionExtension logInspection =
 			LoggerInspectionExtension.builder().setLogger( SEQUENCE_GENERATOR_LOGGER ).build();
 
-	private final Triggerable triggerable = logInspection.watchForLogMessages( "HHH090202:" );
+	private final Triggerable triggerable = logInspection.watchForLogMessages( "ORM321201:" );
 
 	protected StandardServiceRegistry serviceRegistry;
 	protected MetadataImplementor metadata;

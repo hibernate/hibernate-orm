@@ -14,9 +14,10 @@ import org.hibernate.persister.entity.EntityPersister;
 
 import static org.hibernate.engine.internal.ProxyUtil.assertInitialized;
 import static org.hibernate.event.internal.EntityState.getEntityState;
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.event.internal.LifecycleLogging.LIFECYCLE_LOGGER;
+import static org.hibernate.event.internal.PersistLogging.PERSIST_LOGGER;
 import jakarta.annotation.Nonnull;
 
 /**
@@ -118,8 +119,8 @@ public class DefaultPersistEventListener
 		//TODO: check that entry.getIdentifier().equals(requestedId)
 		final Object entity = assertInitialized( event.getObject() );
 		final var persister = source.getEntityPersister( entityName, entity );
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.ignoringPersistentInstance(
+		if ( LIFECYCLE_LOGGER.isTraceEnabled() ) {
+			LIFECYCLE_LOGGER.ignoringPersistentInstance(
 					infoString( entityName, persister.getIdentifier( entity ) ) );
 		}
 		if ( createCache.add( entity ) ) {
@@ -138,7 +139,7 @@ public class DefaultPersistEventListener
 	}
 
 	protected void entityIsTransient(@Nonnull PersistEvent event, @Nonnull PersistContext createCache) {
-		EVENT_LISTENER_LOGGER.persistingTransientInstance();
+		PERSIST_LOGGER.persistingTransientInstance();
 		final Object entity = assertInitialized( event.getObject() );
 		if ( createCache.add( entity ) ) {
 			final var source = event.getSession();

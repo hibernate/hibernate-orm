@@ -55,8 +55,8 @@ import static java.util.Collections.emptyList;
 import static org.hibernate.action.queue.internal.decompose.collection.CollectionOrdinalSupport.Slot;
 import static org.hibernate.action.queue.internal.decompose.collection.CollectionOrdinalSupport.calculateOrdinal;
 import static org.hibernate.action.queue.internal.decompose.collection.CollectionMutationPlanSupport.createTableMapping;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.temporal.TemporalTableStrategy.SINGLE_TABLE;
+import static org.hibernate.persister.collection.mutation.CollectionMutationLogging.COLLECTION_MUTATION_LOGGER;
 
 /// Decomposition support for [BasicCollectionPersister] which managed inserts, updates and deletes
 /// into the collection table.
@@ -593,7 +593,7 @@ public class BasicCollectionDecomposer implements CollectionDecomposer {
 			}
 		}
 		else {
-			MODEL_MUTATION_LOGGER.noRowsToDelete();
+			COLLECTION_MUTATION_LOGGER.noCollectionRowsToDelete();
 		}
 	}
 

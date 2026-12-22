@@ -3,7 +3,7 @@ package org.hibernate.orm.test.tool.schema;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import org.hibernate.internal.CoreMessageLogger;
+import org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformLogging;
 import org.hibernate.testing.jta.TestingJtaBootstrap;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -22,9 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @JiraKey( value = "HHH-12763" )
 @MessageKeyInspection(
-		messageKey = "HHH000490",
+		messageKey = "ORM431202",
 		resetBeforeEach = false,
-		logger = @Logger( loggerName = CoreMessageLogger.NAME )
+		logger = @Logger( loggerName = JtaPlatformLogging.NAME )
 )
 @ServiceRegistry(settingConfigurations = @SettingConfiguration( configurer = TestingJtaBootstrap.class ) )
 @DomainModel(annotatedClasses = JtaPlatformLoggingTest.TestEntity.class)
@@ -34,7 +34,7 @@ public class JtaPlatformLoggingTest {
 	public void test(MessageKeyWatcher messageKeyWatcher) {
 		assertTrue( messageKeyWatcher.wasTriggered() );
 		assertThat( messageKeyWatcher.getTriggeredMessages() ).hasSize( 1 );
-		assertThat( messageKeyWatcher.getTriggeredMessages().get( 0 ) ).startsWith( "HHH000490: Using JTA platform" );
+		assertThat( messageKeyWatcher.getTriggeredMessages().get( 0 ) ).startsWith( "ORM431202: Using JTA platform" );
 	}
 
 	@Entity( name = "TestEntity" )

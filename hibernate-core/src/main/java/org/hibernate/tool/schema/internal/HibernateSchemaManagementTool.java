@@ -57,12 +57,12 @@ import static org.hibernate.cfg.JdbcSettings.JAKARTA_HBM2DDL_DB_NAME;
 import static org.hibernate.cfg.JdbcSettings.JAKARTA_HBM2DDL_DB_VERSION;
 import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_DELIMITER;
 import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_FILTER_PROVIDER;
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getString;
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaLogging.SCHEMA_LOGGER;
 
 /**
  * The standard Hibernate implementation of {@link SchemaManagementTool}

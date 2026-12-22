@@ -10,7 +10,8 @@ import org.hibernate.cache.spi.access.AccessType;
 import org.hibernate.cache.spi.access.SoftLock;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
+import static org.hibernate.cache.internal.CacheAccessLogging.CACHE_ACCESS_LOGGER;
+
 
 /**
  * Standard support for {@link org.hibernate.cache.spi.access.NaturalIdDataAccess}
@@ -26,7 +27,7 @@ public class NaturalIdReadOnlyAccess extends AbstractNaturalIdDataAccess {
 			@Nonnull NaturalIdDataCachingConfig config) {
 		super( region, keysFactory, storageAccess, config );
 		if ( config.isMutable() ) {
-			L2CACHE_LOGGER.readOnlyCachingMutableNaturalId( config.getNavigableRole().getFullPath() );
+			CACHE_ACCESS_LOGGER.readOnlyCachingRequestedForMutableNaturalId( config.getNavigableRole().getFullPath() );
 		}
 	}
 

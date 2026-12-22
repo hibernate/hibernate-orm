@@ -7,7 +7,8 @@ import java.sql.Statement;
 
 import org.hibernate.engine.jdbc.spi.SqlExceptionHelper;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.engine.jdbc.internal.JdbcWarningLogging.JDBC_WARNING_LOGGER;
+
 
 /**
 * @author Steve Ebersole
@@ -49,7 +50,7 @@ class DatabaseExporter implements Exporter {
 			}
 		}
 		catch( SQLException e ) {
-			CORE_LOGGER.unableToLogSqlWarnings( e );
+			JDBC_WARNING_LOGGER.unableToRetrieveStatementWarnings( e );
 		}
 	}
 

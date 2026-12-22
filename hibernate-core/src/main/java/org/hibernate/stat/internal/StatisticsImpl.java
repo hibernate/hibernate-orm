@@ -1,6 +1,7 @@
 package org.hibernate.stat.internal;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import static org.hibernate.stat.internal.StatisticsLogging.STATISTICS_LOGGER;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -26,7 +27,6 @@ import org.hibernate.stat.spi.StatisticsImplementor;
 
 import jakarta.annotation.Nullable;
 
-import static org.hibernate.internal.log.StatisticsLogger.STATISTICS_LOGGER;
 
 /**
  * Implementation of {@link Statistics} based on the {@link java.util.concurrent} package.
@@ -905,7 +905,7 @@ public class StatisticsImpl implements StatisticsImplementor {
 
 	@Override
 	public void logSummary() {
-		STATISTICS_LOGGER.logStatistics(
+		STATISTICS_LOGGER.statisticsSummary(
 				startTime.toEpochMilli(),
 				sessionOpenCount.sum(),
 				sessionCloseCount.sum(),

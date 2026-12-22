@@ -13,7 +13,6 @@ import org.hibernate.boot.archive.internal.StandardArchiveDescriptorFactory;
 import org.hibernate.boot.archive.spi.ArchiveDescriptorFactory;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.scan.internal.ProvidedScannerProvider;
-import org.hibernate.boot.scan.internal.ScannerLogger;
 import org.hibernate.boot.scan.internal.ScanningContextImpl;
 import org.hibernate.boot.scan.internal.StandardScanningProvider;
 import org.hibernate.boot.scan.spi.Scanner;
@@ -25,6 +24,8 @@ import org.hibernate.cfg.PersistenceSettings;
 import org.hibernate.internal.util.collections.CollectionHelper;
 import org.hibernate.jpa.HibernatePersistenceConfiguration;
 import org.hibernate.jpa.boot.spi.PersistenceUnitDescriptor;
+
+import static org.hibernate.boot.scan.internal.ScanLogging.SCAN_LOGGER;
 
 /// Scanning support for persistence-unit source declarations.
 ///
@@ -124,13 +125,13 @@ class HibernatePersistenceConfigurationScanner {
 
 		final Collection<ScanningProvider> scanningProviders = classLoaderService.loadJavaServices( ScanningProvider.class );
 		if ( scanningProviders.isEmpty() ) {
-			ScannerLogger.SCANNER_LOGGER.noScannerFactoryAvailable();
+			SCAN_LOGGER.noScanningProviderAvailable();
 			return new StandardScanningProvider();
 		}
 		else {
 			final ScanningProvider first = scanningProviders.iterator().next();
 			if ( scanningProviders.size() > 1 ) {
-				ScannerLogger.SCANNER_LOGGER.multipleScannerFactoriesAvailable( first.getClass().getName() );
+				SCAN_LOGGER.multipleScanningProvidersAvailable( first.getClass().getName() );
 			}
 			return first;
 		}

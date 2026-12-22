@@ -23,8 +23,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.sql.model.internal.MutationOperationGroupFactory.singleOperation;
+import static org.hibernate.persister.collection.mutation.CollectionMutationLogging.COLLECTION_MUTATION_LOGGER;
 
 /**
  * OneToMany insert coordinator if the element is a {@link org.hibernate.persister.entity.UnionSubclassEntityPersister}.
@@ -63,8 +63,8 @@ public class InsertRowsCoordinatorTablePerSubclass implements InsertRowsCoordina
 			@Nonnull Object id,
 			@Nullable EntryFilter entryChecker,
 			@Nonnull SharedSessionContractImplementor session) {
-		if ( MODEL_MUTATION_LOGGER.isTraceEnabled() ) {
-			MODEL_MUTATION_LOGGER.insertingNewCollectionRows( mutationTarget.getRolePath(), id );
+		if ( COLLECTION_MUTATION_LOGGER.isTraceEnabled() ) {
+			COLLECTION_MUTATION_LOGGER.insertingCollectionRows( mutationTarget.getRolePath(), id );
 		}
 
 		final var pluralAttribute = mutationTarget.getTargetPart();
@@ -73,7 +73,7 @@ public class InsertRowsCoordinatorTablePerSubclass implements InsertRowsCoordina
 		final var entries = collection.entries( collectionDescriptor );
 		collection.preInsert( collectionDescriptor );
 		if ( !entries.hasNext() ) {
-			MODEL_MUTATION_LOGGER.noCollectionRowsToInsert( mutationTarget.getRolePath(), id );
+			COLLECTION_MUTATION_LOGGER.noCollectionRowsToInsert( mutationTarget.getRolePath(), id );
 			return;
 		}
 		final Map<EntityPersister, MutationExecutor> executors = new HashMap<>();
@@ -102,7 +102,7 @@ public class InsertRowsCoordinatorTablePerSubclass implements InsertRowsCoordina
 				entryCount++;
 			}
 
-			MODEL_MUTATION_LOGGER.doneInsertingCollectionRows( entryCount, mutationTarget.getRolePath() );
+			COLLECTION_MUTATION_LOGGER.collectionInsertEntriesExamined( entryCount, mutationTarget.getRolePath() );
 
 		}
 		finally {

@@ -96,6 +96,8 @@ import org.hibernate.usertype.UserType;
 
 import jakarta.persistence.AttributeConverter;
 
+import static org.hibernate.boot.mapping.internal.BootMappingLogging.BOOT_MAPPING_LOGGER;
+
 /// Mutable binding-state implementation shared by all coordinator phases.
 ///
 /// `BindingStateImpl` is the local registry for objects that need to be visible
@@ -507,6 +509,11 @@ public class BindingStateImpl implements BindingState {
 	@Override
 	public void addFilterDefinition(FilterDefinition filterDefinition) {
 		metadataCollector.addFilterDefinition( filterDefinition );
+		BOOT_MAPPING_LOGGER.filterDefinitionRegistered(
+				filterDefinition.getFilterName(),
+				filterDefinition.isAutoEnabled(),
+				filterDefinition.isAppliedToLoadByKey()
+		);
 	}
 
 	@Override

@@ -39,8 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * {@code afterCompletion} callbacks run before regular ones, while Hibernate registers its own
  * callback-processing synchronization as a regular one. So the session is closed while the
  * transaction is no longer active but before Hibernate has processed the bulk-operation cleanup
- * callbacks; {@code SessionImpl}'s close guard then force-executes them and logs HHH90010101 /
- * HHH90010108, even though the (regular) synchronization processes them moments later.
+ * callbacks; {@code SessionImpl}'s close guard then force-executes them and logs ORM500003 /
+ * ORM500002, even though the (regular) synchronization processes them moments later.
  *
  * @see <a href="https://hibernate.atlassian.net/browse/HHH-20583">HHH-20583</a>
  */
@@ -64,7 +64,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 )
 @ServiceRegistry(settingConfigurations = @SettingConfiguration(configurer = TestingJtaBootstrap.class))
 @MessageKeyInspection(
-		messageKey = "HHH90010108",
+		messageKey = "ORM500002",
 		logger = @Logger(loggerName = "org.hibernate.orm.session")
 )
 public class JtaSessionCloseBulkCleanupTest {

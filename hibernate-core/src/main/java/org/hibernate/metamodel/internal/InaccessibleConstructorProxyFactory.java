@@ -9,7 +9,8 @@ import org.hibernate.type.CompositeType;
 import java.lang.reflect.Method;
 import java.util.Set;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.proxy.ProxyLogging.PROXY_LOGGER;
+
 
 /// ProxyFactory for cases where we need a non-null ProxyFactory, but will never be able to
 /// create a runtime proxy because the entity default constructor is not accessible.
@@ -21,7 +22,7 @@ public class InaccessibleConstructorProxyFactory implements ProxyFactory {
 
 	public InaccessibleConstructorProxyFactory(String entityName) {
 		this.entityName = entityName;
-		CORE_LOGGER.missingProxyableConstructor( entityName );
+		PROXY_LOGGER.missingAccessibleDefaultConstructorForProxy( entityName );
 	}
 
 	@Override

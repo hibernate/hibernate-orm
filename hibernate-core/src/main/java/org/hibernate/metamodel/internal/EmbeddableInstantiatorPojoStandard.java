@@ -13,8 +13,8 @@ import org.hibernate.accessor.Instantiator;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.spi.ValueAccess;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.getDefaultConstructor;
+import static org.hibernate.property.access.internal.PropertyAccessLogging.PROPERTY_ACCESS_LOGGER;
 
 /**
  * Support for instantiating embeddables as POJO representation
@@ -42,7 +42,7 @@ public class EmbeddableInstantiatorPojoStandard
 			return getDefaultConstructor( mappedPojoClass );
 		}
 		catch ( PropertyNotFoundException e ) {
-			CORE_LOGGER.noDefaultConstructor( mappedPojoClass.getName() );
+			PROPERTY_ACCESS_LOGGER.noDefaultConstructor( mappedPojoClass.getName() );
 			return null;
 		}
 	}

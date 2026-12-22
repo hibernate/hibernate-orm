@@ -15,7 +15,6 @@ import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.cfg.MappingSettings;
-import org.hibernate.internal.log.DeprecationLogger;
 import org.hibernate.internal.util.collections.ArrayHelper;
 
 import org.apache.tools.ant.BuildException;
@@ -23,6 +22,8 @@ import org.apache.tools.ant.DirectoryScanner;
 import org.apache.tools.ant.Project;
 import org.apache.tools.ant.taskdefs.MatchingTask;
 import org.apache.tools.ant.types.FileSet;
+
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * An Ant task for {@code SchemaUpdate}.
@@ -104,7 +105,7 @@ public class SchemaUpdateTask extends MatchingTask {
 
 	@SuppressWarnings("unused")
 	public void setNamingStrategy(String namingStrategy) {
-		DeprecationLogger.DEPRECATION_LOGGER.logDeprecatedNamingStrategyAntArgument();
+		DEPRECATION_LOGGER.deprecatedNamingStrategyAntArgument();
 	}
 
 	@SuppressWarnings("unused")

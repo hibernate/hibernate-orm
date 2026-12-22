@@ -5,7 +5,6 @@ import org.geolatte.geom.GeometryEquality;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.service.ServiceRegistry;
-import org.hibernate.spatial.HSMessageLogger;
 import org.hibernate.spatial.SpatialFunction;
 import org.hibernate.spatial.testing.datareader.TestData;
 import org.hibernate.spatial.testing.datareader.TestSupport;
@@ -13,6 +12,7 @@ import org.hibernate.spatial.testing.domain.GeomEntity;
 import org.hibernate.spatial.testing.domain.JtsGeomEntity;
 import org.hibernate.testing.orm.junit.BaseSessionFactoryFunctionalTest;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.jboss.logging.Logger;
 import org.locationtech.jts.geom.Geometry;
 
 import java.util.List;
@@ -116,7 +116,7 @@ public abstract class SpatialFunctionalTestCase extends BaseSessionFactoryFuncti
 	}
 
 
-	abstract protected HSMessageLogger getLogger();
+	abstract protected Logger getLogger();
 
 	/**
 	 * Adds the query results to a Map.

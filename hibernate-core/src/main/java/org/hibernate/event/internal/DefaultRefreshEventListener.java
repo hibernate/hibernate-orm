@@ -25,9 +25,9 @@ import static org.hibernate.engine.internal.CacheHelper.usingCache;
 import static org.hibernate.engine.internal.CacheHelper.writingToCache;
 import static org.hibernate.engine.internal.ProxyUtil.forceInitialize;
 import static org.hibernate.engine.internal.ProxyUtil.isUninitialized;
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.event.internal.RefreshLogging.REFRESH_LOGGER;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -66,7 +66,7 @@ public class DefaultRefreshEventListener implements RefreshEventListener {
 				refresh( event, refreshedAlready, entity );
 			}
 			else {
-				EVENT_LISTENER_LOGGER.alreadyRefreshed();
+				REFRESH_LOGGER.entityAlreadyInRefreshContext();
 			}
 		}
 	}
@@ -156,8 +156,8 @@ public class DefaultRefreshEventListener implements RefreshEventListener {
 		final var persister = entry.getPersister();
 		final Object id = entry.getId();
 
-		if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-			EVENT_LISTENER_LOGGER.refreshing(
+		if ( REFRESH_LOGGER.isTraceEnabled() ) {
+			REFRESH_LOGGER.refreshingManagedEntity(
 					infoString( persister, id, event.getFactory() ) );
 		}
 		if ( !entry.isExistsInDatabase() ) {

@@ -7,8 +7,9 @@ import org.hibernate.resource.beans.container.spi.ExtendedBeanManager;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBean;
 
+import static org.hibernate.resource.beans.internal.BeansLogging.BEANS_LOGGER;
 
-import static org.hibernate.resource.beans.internal.BeansMessageLogger.BEANS_MSG_LOGGER;
+
 
 /**
  * @author Steve Ebersole
@@ -23,7 +24,7 @@ public class CdiBeanContainerExtendedAccessImpl
 
 	CdiBeanContainerExtendedAccessImpl(ExtendedBeanManager beanManager) {
 		beanManager.registerLifecycleListener( this );
-		BEANS_MSG_LOGGER.extendedAccessToBeanManager();
+		BEANS_LOGGER.extendedBeanManagerAccess();
 	}
 
 	@Override

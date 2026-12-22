@@ -17,7 +17,7 @@ import org.hibernate.cache.spi.access.SoftLock;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 
 
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
+import static org.hibernate.cache.internal.CacheAccessLogging.CACHE_ACCESS_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -63,29 +63,29 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 	@Override
 	@Nullable
 	public Object get(@Nonnull SharedSessionContractImplementor session, @Nonnull Object key) {
-			final boolean traceEnabled = L2CACHE_LOGGER.isTraceEnabled();
+			final boolean traceEnabled = CACHE_ACCESS_LOGGER.isTraceEnabled();
 			if ( traceEnabled ) {
-				L2CACHE_LOGGER.gettingCachedData( getRegion().getName(), getAccessType(), key );
+				CACHE_ACCESS_LOGGER.gettingCachedData( getRegion().getName(), getAccessType(), key );
 			}
 			try {
 				readLock.lock();
 				final var item = (Lockable) getStorageAccess().getFromCache( key, session );
 				if ( item == null ) {
 					if ( traceEnabled ) {
-						L2CACHE_LOGGER.cacheMiss( getRegion().getName(), key );
+						CACHE_ACCESS_LOGGER.cacheMiss( getRegion().getName(), key );
 					}
 					return null;
 				}
 
 				if ( isReadable( session, item ) ) {
 					if ( traceEnabled ) {
-						L2CACHE_LOGGER.cacheHit( getRegion().getName(), key );
+						CACHE_ACCESS_LOGGER.cacheHit( getRegion().getName(), key );
 					}
 					return item.getValue();
 				}
 				else {
 					if ( traceEnabled ) {
-						L2CACHE_LOGGER.cacheHitUnreadable( getRegion().getName(), key );
+						CACHE_ACCESS_LOGGER.cachedItemUnreadable( getRegion().getName(), key );
 					}
 					return null;
 				}
@@ -125,9 +125,9 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 			@Nullable Object version,
 			boolean minimalPutOverride) {
 		try {
-			final boolean traceEnabled = L2CACHE_LOGGER.isTraceEnabled();
+			final boolean traceEnabled = CACHE_ACCESS_LOGGER.isTraceEnabled();
 			if ( traceEnabled ) {
-				L2CACHE_LOGGER.cachingDataFromLoad( getRegion().getName(), getAccessType(), key, value );
+				CACHE_ACCESS_LOGGER.cachingDataFromLoad( getRegion().getName(), getAccessType(), key, value );
 			}
 			writeLock.lock();
 			final var item = (Lockable) getStorageAccess().getFromCache( key, session );
@@ -137,7 +137,7 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 					// sure whether the cached item is stale, but 'minimal puts'
 					// is enabled, so we just assume it's not stale
 					if ( traceEnabled ) {
-						L2CACHE_LOGGER.cachePutFromLoadSkippedDueToMinimalPut(
+						CACHE_ACCESS_LOGGER.cachePutFromLoadSkippedDueToMinimalPut(
 								getRegion().getName(),
 								getAccessType(),
 								key
@@ -158,7 +158,7 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 			}
 			else {
 				if ( traceEnabled ) {
-					L2CACHE_LOGGER.cachePutFromLoadFailedNonWritable(
+					CACHE_ACCESS_LOGGER.cachePutFromLoadRejectedForNonWritableItem(
 							getRegion().getName(),
 							getAccessType(),
 							key,
@@ -197,8 +197,8 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 		try {
 			writeLock.lock();
 			final long timeout = nextTimestamp() + getTimeout();
-			if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-				L2CACHE_LOGGER.lockingCacheItem( getRegion().getName(), getAccessType(), key, timeout, version );
+			if ( CACHE_ACCESS_LOGGER.isTraceEnabled() ) {
+				CACHE_ACCESS_LOGGER.lockingCacheItem( getRegion().getName(), getAccessType(), key, timeout, version );
 			}
 			final var item = (Lockable) getStorageAccess().getFromCache( key, session );
 			final var lock = lock( item, version, timeout );
@@ -223,8 +223,8 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 			@Nonnull Object key,
 			@Nullable SoftLock lock) {
 		try {
-			if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-				L2CACHE_LOGGER.unlockingCacheItem( getRegion().getName(), getAccessType(), key );
+			if ( CACHE_ACCESS_LOGGER.isTraceEnabled() ) {
+				CACHE_ACCESS_LOGGER.unlockingCacheItem( getRegion().getName(), getAccessType(), key );
 			}
 			writeLock.lock();
 			final var item = (Lockable) getStorageAccess().getFromCache( key, session );
@@ -257,9 +257,9 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 	}
 
 	protected void handleLockExpiry(@Nonnull SharedSessionContractImplementor session, @Nonnull Object key) {
-		L2CACHE_LOGGER.softLockedCacheExpired( getRegion().getName(), key );
-		if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-			L2CACHE_LOGGER.cachedEntryExpired( key );
+		CACHE_ACCESS_LOGGER.softLockedCacheEntryExpired( getRegion().getName(), key );
+		if ( CACHE_ACCESS_LOGGER.isTraceEnabled() ) {
+			CACHE_ACCESS_LOGGER.cachedEntryExpired( key );
 		}
 		final var regionFactory = getRegion().getRegionFactory();
 		// create a new lock that times out immediately
@@ -283,8 +283,8 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 	@Override
 	public void remove(@Nonnull SharedSessionContractImplementor session, @Nonnull Object key) {
 		if ( getStorageAccess().getFromCache( key, session ) instanceof SoftLock ) {
-			if ( L2CACHE_LOGGER.isDebugEnabled() ) {
-				L2CACHE_LOGGER.debugf( "Skipping remove call in read-write access to maintain SoftLock: ", key );
+			if ( CACHE_ACCESS_LOGGER.isDebugEnabled() ) {
+				CACHE_ACCESS_LOGGER.debugf( "Skipping remove call in read-write access to maintain SoftLock: ", key );
 			}
 			// don't do anything... we want the SoftLock to remain in place
 		}
@@ -357,8 +357,8 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 
 		@Override
 		public boolean isReadable(long txTimestamp) {
-			if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-				L2CACHE_LOGGER.checkingReadWriteItemReadability( timestamp, version, txTimestamp );
+			if ( CACHE_ACCESS_LOGGER.isTraceEnabled() ) {
+				CACHE_ACCESS_LOGGER.checkingReadWriteItemReadability( timestamp, version, txTimestamp );
 			}
 
 			return txTimestamp > timestamp;
@@ -369,8 +369,8 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 				long txTimestamp,
 				@Nullable Object newVersion,
 				@Nullable Comparator<Object> versionComparator) {
-			if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-				L2CACHE_LOGGER.checkingReadWriteItemWriteability( timestamp, version, txTimestamp, newVersion );
+			if ( CACHE_ACCESS_LOGGER.isTraceEnabled() ) {
+				CACHE_ACCESS_LOGGER.checkingReadWriteItemWritability( timestamp, version, txTimestamp, newVersion );
 			}
 
 			return version != null && versionComparator.compare( version, newVersion ) < 0;
@@ -441,8 +441,8 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 				long txTimestamp,
 				@Nullable Object newVersion,
 				@Nullable Comparator<Object> versionComparator) {
-			if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-				L2CACHE_LOGGER.checkingReadWriteLockWriteability(
+			if ( CACHE_ACCESS_LOGGER.isTraceEnabled() ) {
+				CACHE_ACCESS_LOGGER.checkingReadWriteLockWritability(
 						timeout,
 						lockId,
 						version,

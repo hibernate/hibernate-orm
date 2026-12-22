@@ -10,7 +10,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 
-import static org.hibernate.boot.jaxb.JaxbLogger.JAXB_LOGGER;
+import static org.hibernate.boot.jaxb.internal.JaxbLogging.JAXB_LOGGER;
 
 /**
  * Support for processing mapping XML from a {@linkplain File} reference.

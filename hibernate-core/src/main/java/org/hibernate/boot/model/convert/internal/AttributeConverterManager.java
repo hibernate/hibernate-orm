@@ -22,9 +22,9 @@ import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.models.spi.MemberDetails;
 
 import static java.util.Collections.emptyList;
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 import static org.hibernate.internal.util.GenericsHelper.typeArguments;
 import static org.hibernate.internal.util.GenericsHelper.actualMemberType;
+import static org.hibernate.boot.mapping.internal.BootMappingConverterLogging.BOOT_MAPPING_CONVERTER_LOGGER;
 
 /**
  * @implNote It is important that all {@link RegisteredConversion} be registered
@@ -43,8 +43,8 @@ public class AttributeConverterManager implements ConverterAutoApplyHandler {
 
 	public void addConverter(ConverterDescriptor<?,?> descriptor) {
 		final var converterClass = descriptor.getAttributeConverterClass();
-		if ( BOOT_LOGGER.isTraceEnabled() ) {
-			BOOT_LOGGER.registeringAttributeConverter( converterClass.getName() );
+		if ( BOOT_MAPPING_CONVERTER_LOGGER.isTraceEnabled() ) {
+			BOOT_MAPPING_CONVERTER_LOGGER.registeringAttributeConverter( converterClass.getName() );
 		}
 
 		if ( registeredConversionsByDomainType != null ) {
@@ -52,8 +52,8 @@ public class AttributeConverterManager implements ConverterAutoApplyHandler {
 			final var registeredConversion = registeredConversionsByDomainType.get( domainType );
 			if ( registeredConversion != null ) {
 				// we can skip registering the converter, the RegisteredConversion will always take precedence
-				if ( BOOT_LOGGER.isDebugEnabled() ) {
-					BOOT_LOGGER.skippingRegistrationAttributeConverterForAutoApply( converterClass.getName() );
+				if ( BOOT_MAPPING_CONVERTER_LOGGER.isDebugEnabled() ) {
+					BOOT_MAPPING_CONVERTER_LOGGER.skippingAutoApplyConverterRegistration( converterClass.getName() );
 				}
 				return;
 			}
@@ -86,8 +86,8 @@ public class AttributeConverterManager implements ConverterAutoApplyHandler {
 		// If so, remove it. The conversion being registered will always take precedence.
 		if ( attributeConverterDescriptorsByClass != null ) {
 			final var removed = attributeConverterDescriptorsByClass.remove( conversion.getConverterType() );
-			if ( removed != null && BOOT_LOGGER.isDebugEnabled() ) {
-				BOOT_LOGGER.removedPotentiallyAutoApplicableConverterDueToRegistration(
+			if ( removed != null && BOOT_MAPPING_CONVERTER_LOGGER.isDebugEnabled() ) {
+				BOOT_MAPPING_CONVERTER_LOGGER.autoApplyConverterRemovedByRegistration(
 						removed.getAttributeConverterClass().getName() );
 			}
 		}
@@ -104,7 +104,7 @@ public class AttributeConverterManager implements ConverterAutoApplyHandler {
 												+ converterTypeName + "'" );
 			}
 			else {
-				BOOT_LOGGER.skippingDuplicateConverterRegistration( converterTypeName );
+				BOOT_MAPPING_CONVERTER_LOGGER.skippingDuplicateConverterRegistration( converterTypeName );
 			}
 		}
 	}
@@ -241,8 +241,8 @@ public class AttributeConverterManager implements ConverterAutoApplyHandler {
 			ConverterDescriptor<?,?>> matcher) {
 		final List<ConverterDescriptor<?,?>> matches = new ArrayList<>();
 		for ( var descriptor : converterDescriptors() ) {
-			if ( BOOT_LOGGER.isTraceEnabled() ) {
-				BOOT_LOGGER.checkingAutoApplyAttributeConverter(
+			if ( BOOT_MAPPING_CONVERTER_LOGGER.isTraceEnabled() ) {
+				BOOT_MAPPING_CONVERTER_LOGGER.checkingAutoApplyAttributeConverter(
 						descriptor.getAttributeConverterClass().getName(),
 						descriptor.getDomainValueResolvedType().getTypeName(),
 						conversionSite.getSiteDescriptor(),

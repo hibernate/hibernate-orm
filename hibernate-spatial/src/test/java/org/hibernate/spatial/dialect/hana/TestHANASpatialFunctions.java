@@ -1,7 +1,6 @@
 package org.hibernate.spatial.dialect.hana;
 
 import jakarta.persistence.Query;
-import org.hibernate.spatial.HSMessageLogger;
 import org.hibernate.spatial.testing.SpatialFunctionalTestCase;
 import org.hibernate.spatial.testing.dialects.hana.HANAExpectationsFactory;
 import org.hibernate.testing.orm.junit.RequiresDialect;
@@ -14,7 +13,6 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.io.WKBWriter;
 import org.locationtech.jts.io.WKTWriter;
 
-import java.lang.invoke.MethodHandles;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Locale;
@@ -30,18 +28,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @Deprecated
 public class TestHANASpatialFunctions extends SpatialFunctionalTestCase {
 
-	private static final HSMessageLogger LOG = Logger.getMessageLogger(
-			MethodHandles.lookup(),
-			HSMessageLogger.class,
-			TestHANASpatialFunctions.class.getName(),
-			Locale.ROOT
-	);
+	private static final Logger LOG = Logger.getLogger( TestHANASpatialFunctions.class.getName() );
 
 	protected HANAExpectationsFactory hanaExpectationsFactory;
 
 
 	@Override
-	protected HSMessageLogger getLogger() {
+	protected Logger getLogger() {
 		return LOG;
 	}
 

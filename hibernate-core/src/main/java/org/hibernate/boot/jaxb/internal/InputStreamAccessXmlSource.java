@@ -6,7 +6,8 @@ import org.hibernate.boot.jaxb.SourceType;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbEntityMappingsImpl;
 import org.hibernate.boot.jaxb.spi.Binding;
 
-import static org.hibernate.boot.jaxb.JaxbLogger.JAXB_LOGGER;
+import static org.hibernate.boot.jaxb.internal.JaxbLogging.JAXB_LOGGER;
+
 
 /**
  * Support for processing mapping XML from a {@linkplain InputStreamAccess} reference.

@@ -10,8 +10,7 @@ import org.hibernate.resource.jdbc.spi.LogicalConnectionImplementor;
 import org.hibernate.resource.jdbc.spi.PhysicalJdbcTransaction;
 import org.hibernate.resource.transaction.spi.TransactionStatus;
 
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
-import static org.hibernate.resource.jdbc.internal.LogicalConnectionLogging.CONNECTION_LOGGER;
+import static org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging.LOCAL_TRANSACTION_LOGGER;
 
 /**
  * Base support for {@link LogicalConnection} implementations
@@ -57,9 +56,9 @@ public abstract class AbstractLogicalConnectionImplementor implements LogicalCon
 	public void begin() {
 		try {
 			if ( !doConnectionsFromProviderHaveAutoCommitDisabled() ) {
-				CONNECTION_LOGGER.preparingToBeginViaSetAutoCommitFalse();
+				LOCAL_TRANSACTION_LOGGER.disablingAutoCommitForTransaction();
 				getConnectionForTransactionManagement().setAutoCommit( false );
-				CONNECTION_LOGGER.transactionBegunViaSetAutoCommitFalse();
+				LOCAL_TRANSACTION_LOGGER.autoCommitDisabledForTransaction();
 			}
 			status = TransactionStatus.ACTIVE;
 		}
@@ -82,11 +81,11 @@ public abstract class AbstractLogicalConnectionImplementor implements LogicalCon
 
 	private void commitConnection() {
 		try {
-			CONNECTION_LOGGER.preparingToCommitViaConnectionCommit();
+			LOCAL_TRANSACTION_LOGGER.committingJdbcTransaction();
 			status = TransactionStatus.COMMITTING;
 			getConnectionForTransactionManagement().commit();
 			status = TransactionStatus.COMMITTED;
-			CONNECTION_LOGGER.transactionCommittedViaConnectionCommit();
+			LOCAL_TRANSACTION_LOGGER.jdbcTransactionCommitted();
 		}
 		catch (SQLException e) {
 			// commit failed, the current status of the
@@ -99,7 +98,7 @@ public abstract class AbstractLogicalConnectionImplementor implements LogicalCon
 			}
 			catch (SQLException e2) {
 				e.addSuppressed( e2 );
-				JDBC_LOGGER.encounteredFailureRollingBackFailedCommit( e2 );
+				LOCAL_TRANSACTION_LOGGER.unableToRollBackAfterFailedCommit( e2 );
 				// at this point we can't really know for
 				// sure what happened to the transaction
 			}
@@ -114,20 +113,20 @@ public abstract class AbstractLogicalConnectionImplementor implements LogicalCon
 	protected void resetConnection(boolean initiallyAutoCommit) {
 		try {
 			if ( initiallyAutoCommit ) {
-				CONNECTION_LOGGER.reenablingAutoCommitAfterJdbcTransaction();
+				LOCAL_TRANSACTION_LOGGER.reenablingAutoCommitAfterJdbcTransaction();
 				getConnectionForTransactionManagement().setAutoCommit( true );
 				status = TransactionStatus.NOT_ACTIVE;
 			}
 		}
 		catch ( Exception e ) {
-			CONNECTION_LOGGER.couldNotReEnableAutoCommit( e );
+			LOCAL_TRANSACTION_LOGGER.unableToReenableAutoCommit( e );
 		}
 	}
 
 	@Override
 	public void rollback() {
 		try {
-			CONNECTION_LOGGER.preparingToRollbackViaConnectionRollback();
+			LOCAL_TRANSACTION_LOGGER.rollingBackJdbcTransaction();
 			status = TransactionStatus.ROLLING_BACK;
 			if ( isPhysicallyConnected() ) {
 				getConnectionForTransactionManagement().rollback();
@@ -136,7 +135,7 @@ public abstract class AbstractLogicalConnectionImplementor implements LogicalCon
 				errorIfClosed();
 			}
 			status = TransactionStatus.ROLLED_BACK;
-			CONNECTION_LOGGER.transactionRolledBackViaConnectionRollback();
+			LOCAL_TRANSACTION_LOGGER.jdbcTransactionRolledBack();
 		}
 		catch ( SQLException e ) {
 			status = TransactionStatus.FAILED_ROLLBACK;
@@ -151,7 +150,7 @@ public abstract class AbstractLogicalConnectionImplementor implements LogicalCon
 			return providedConnection.getAutoCommit();
 		}
 		catch (SQLException e) {
-			CONNECTION_LOGGER.unableToAscertainInitialAutoCommit();
+			LOCAL_TRANSACTION_LOGGER.unableToDetermineInitialAutoCommit();
 			return true;
 		}
 	}

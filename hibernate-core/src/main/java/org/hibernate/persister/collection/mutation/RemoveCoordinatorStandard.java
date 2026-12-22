@@ -16,8 +16,8 @@ import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.spi.mutation.jdbc.JdbcMutationOperation;
 
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.sql.model.internal.MutationOperationGroupFactory.singleOperation;
+import static org.hibernate.persister.collection.mutation.CollectionMutationLogging.COLLECTION_MUTATION_LOGGER;
 
 /**
  * Handles complete removal of a collection by its key
@@ -77,8 +77,8 @@ public class RemoveCoordinatorStandard implements RemoveCoordinator {
 
 	@Override
 	public void deleteAllRows(@Nonnull Object key, @Nonnull SharedSessionContractImplementor session) {
-		if ( MODEL_MUTATION_LOGGER.isTraceEnabled() ) {
-			MODEL_MUTATION_LOGGER.removingCollection( mutationTarget.getRolePath(), key );
+		if ( COLLECTION_MUTATION_LOGGER.isTraceEnabled() ) {
+			COLLECTION_MUTATION_LOGGER.removingEntireCollection( mutationTarget.getRolePath(), key );
 		}
 
 		if ( operationGroup == null ) {

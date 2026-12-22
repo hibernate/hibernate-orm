@@ -53,7 +53,7 @@ import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_SCRIPTS_AC
 import static org.hibernate.cfg.TransactionSettings.FLUSH_BEFORE_COMPLETION;
 import static org.hibernate.cfg.ValidationSettings.JAKARTA_VALIDATION_MODE;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
-import static org.hibernate.jpa.internal.JpaLogger.JPA_LOGGER;
+import static org.hibernate.jpa.internal.JpaBootLogging.JPA_BOOT_LOGGER;
 
 /// Canonical coordinator for SessionFactory bootstrap.
 ///
@@ -452,7 +452,7 @@ public class BootstrapPipeline {
 			org.hibernate.boot.registry.BootstrapServiceRegistry bootstrapServiceRegistry) {
 		final var configurationValues = configurationValues( persistenceConfiguration );
 		if ( getBoolean( FLUSH_BEFORE_COMPLETION, configurationValues ) ) {
-			JPA_LOGGER.definingFlushBeforeCompletionIgnoredInHem( FLUSH_BEFORE_COMPLETION );
+			JPA_BOOT_LOGGER.flushBeforeCompletionSettingIgnored( FLUSH_BEFORE_COMPLETION );
 			configurationValues.put( FLUSH_BEFORE_COMPLETION, String.valueOf( false ) );
 		}
 		final var bootstrapSettings = SettingsResolver.resolveBootstrapSettings(
@@ -521,7 +521,7 @@ public class BootstrapPipeline {
 		if ( !getBoolean( FLUSH_BEFORE_COMPLETION, bootstrapSettings.configurationValues() ) ) {
 			return bootstrapSettings;
 		}
-		JPA_LOGGER.definingFlushBeforeCompletionIgnoredInHem( FLUSH_BEFORE_COMPLETION );
+		JPA_BOOT_LOGGER.flushBeforeCompletionSettingIgnored( FLUSH_BEFORE_COMPLETION );
 		final var configurationValues = new LinkedHashMap<>( bootstrapSettings.configurationValues() );
 		configurationValues.put( FLUSH_BEFORE_COMPLETION, String.valueOf( false ) );
 		return new ResolvedBootstrapSettings( configurationValues, bootstrapSettings.jpaBootstrap() );

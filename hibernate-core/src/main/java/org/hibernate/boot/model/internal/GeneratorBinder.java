@@ -81,10 +81,10 @@ import static org.hibernate.boot.model.internal.GeneratorParameters.interpretSeq
 import static org.hibernate.boot.model.internal.GeneratorParameters.interpretTableGenerator;
 import static org.hibernate.boot.model.internal.GeneratorStrategies.resolveGeneratorClass;
 import static org.hibernate.id.IdentifierGenerator.GENERATOR_NAME;
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.internal.util.collections.CollectionHelper.combineUntyped;
 import static org.hibernate.resource.beans.internal.Helper.getBean;
+import static org.hibernate.boot.mapping.internal.BootMappingGeneratorLogging.BOOT_MAPPING_GENERATOR_LOGGER;
 
 /**
  * Responsible for configuring and instantiating {@link Generator}s.
@@ -353,8 +353,8 @@ public class GeneratorBinder {
 	private static IdentifierGeneratorRegistration buildSequenceIdGenerator(SequenceGenerator generatorAnnotation) {
 		final var definitionBuilder = new IdentifierGeneratorRegistration.Builder();
 		interpretSequenceGenerator( generatorAnnotation, definitionBuilder );
-		if ( BOOT_LOGGER.isTraceEnabled() ) {
-			BOOT_LOGGER.addedSequenceGenerator( definitionBuilder.getName() );
+		if ( BOOT_MAPPING_GENERATOR_LOGGER.isTraceEnabled() ) {
+			BOOT_MAPPING_GENERATOR_LOGGER.sequenceGeneratorAdded( definitionBuilder.getName() );
 		}
 		return definitionBuilder.build();
 	}
@@ -362,8 +362,8 @@ public class GeneratorBinder {
 	private static IdentifierGeneratorRegistration buildTableIdGenerator(TableGenerator generatorAnnotation) {
 		final var definitionBuilder = new IdentifierGeneratorRegistration.Builder();
 		interpretTableGenerator( generatorAnnotation, definitionBuilder );
-		if ( BOOT_LOGGER.isTraceEnabled() ) {
-			BOOT_LOGGER.addedTableGenerator( definitionBuilder.getName() );
+		if ( BOOT_MAPPING_GENERATOR_LOGGER.isTraceEnabled() ) {
+			BOOT_MAPPING_GENERATOR_LOGGER.tableGeneratorAdded( definitionBuilder.getName() );
 		}
 		return definitionBuilder.build();
 	}

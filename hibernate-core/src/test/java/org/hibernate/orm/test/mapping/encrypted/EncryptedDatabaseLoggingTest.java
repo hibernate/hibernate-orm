@@ -14,7 +14,7 @@ import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SQLServerDialect;
-import org.hibernate.engine.jdbc.JdbcLogging;
+import org.hibernate.dialect.encryption.internal.EncryptionLogging;
 import org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProvider;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.Jira;
@@ -228,7 +228,7 @@ class EncryptedDatabaseLoggingTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "V$SESSION", "V$PARAMETER" })
 	@RequiresDialect(OracleDialect.class)
-	@MessageKeyInspection(logger = @Logger(loggerName = JdbcLogging.NAME), messageKey = "HHH100050")
+	@MessageKeyInspection(logger = @Logger(loggerName = EncryptionLogging.NAME), messageKey = "ORM440002")
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void inaccessibleOracleView(String view, MessageKeyWatcher warning) {
 		try ( var registry = builder().build() ) {

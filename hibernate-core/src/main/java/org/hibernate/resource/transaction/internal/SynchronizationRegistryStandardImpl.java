@@ -9,6 +9,7 @@ import org.hibernate.resource.transaction.spi.SynchronizationRegistryImplementor
 
 import static org.hibernate.resource.transaction.internal.SynchronizationLogging.SYNCHRONIZATION_LOGGER;
 
+
 /**
  * The standard implementation of the {@link org.hibernate.resource.transaction.spi.SynchronizationRegistry} contract.
  *
@@ -45,14 +46,14 @@ public class SynchronizationRegistryStandardImpl implements SynchronizationRegis
 
 	@Override
 	public void notifySynchronizationsBeforeTransactionCompletion() {
-		SYNCHRONIZATION_LOGGER.notifyingSynchronizationsBefore();
+		SYNCHRONIZATION_LOGGER.notifyingSynchronizationsBeforeCompletion();
 		if ( synchronizations != null ) {
 			for ( var synchronization : synchronizations ) {
 				try {
 					synchronization.beforeCompletion();
 				}
 				catch (Throwable t) {
-					SYNCHRONIZATION_LOGGER.synchronizationFailed( synchronization, t );
+					SYNCHRONIZATION_LOGGER.synchronizationCallbackFailed( synchronization, t );
 					throw new LocalSynchronizationException(
 							"Exception calling user Synchronization (beforeCompletion): " + synchronization.getClass().getName(),
 							t
@@ -64,7 +65,7 @@ public class SynchronizationRegistryStandardImpl implements SynchronizationRegis
 
 	@Override
 	public void notifySynchronizationsAfterTransactionCompletion(int status) {
-		SYNCHRONIZATION_LOGGER.notifyingSynchronizationsAfter( status );
+		SYNCHRONIZATION_LOGGER.notifyingSynchronizationsAfterCompletion( status );
 		if ( synchronizations != null ) {
 			try {
 				for ( var synchronization : synchronizations ) {
@@ -72,7 +73,7 @@ public class SynchronizationRegistryStandardImpl implements SynchronizationRegis
 						synchronization.afterCompletion( status );
 					}
 					catch (Throwable t) {
-						SYNCHRONIZATION_LOGGER.synchronizationFailed( synchronization, t );
+						SYNCHRONIZATION_LOGGER.synchronizationCallbackFailed( synchronization, t );
 						throw new LocalSynchronizationException(
 								"Exception calling user Synchronization (afterCompletion): " + synchronization.getClass().getName(),
 								t

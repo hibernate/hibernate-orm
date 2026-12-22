@@ -12,7 +12,7 @@ import org.hibernate.engine.spi.TypedValue;
 import org.hibernate.type.Type;
 
 import static org.hibernate.Hibernate.isInitialized;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.event.internal.FlushLogging.FLUSH_LOGGER;
 
 /**
  * Renders entities and query parameters to a nicely readable string.
@@ -94,17 +94,17 @@ public final class EntityPrinter {
 	// Cannot use Map as an argument because it clashes with the previous method (due to type erasure)
 	public void logEntities(Iterable<Map.Entry<EntityKey, EntityHolder>> entitiesByEntityKey)
 			throws HibernateException {
-		if ( CORE_LOGGER.isDebugEnabled() && entitiesByEntityKey.iterator().hasNext() ) {
-			CORE_LOGGER.debug( "Listing entities:" );
+		if ( FLUSH_LOGGER.isDebugEnabled() && entitiesByEntityKey.iterator().hasNext() ) {
+			FLUSH_LOGGER.debug( "Listing entities:" );
 			int i = 0;
 			for ( var entityKeyAndEntity : entitiesByEntityKey ) {
 				final var holder = entityKeyAndEntity.getValue();
 				if ( holder.getEntity() != null ) {
 					if ( i++ > 20 ) {
-						CORE_LOGGER.debug( "More......" );
+						FLUSH_LOGGER.debug( "More......" );
 						break;
 					}
-					CORE_LOGGER.debug( toString( entityKeyAndEntity.getKey().getEntityName(), holder.getEntity() ) );
+					FLUSH_LOGGER.debug( toString( entityKeyAndEntity.getKey().getEntityName(), holder.getEntity() ) );
 				}
 			}
 		}

@@ -7,7 +7,8 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.persister.collection.AbstractCollectionPersister;
 
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
+import static org.hibernate.persister.collection.mutation.CollectionMutationLogging.COLLECTION_MUTATION_LOGGER;
+
 
 /**
  * @author Steve Ebersole
@@ -41,12 +42,12 @@ public abstract class AbstractUpdateRowsCoordinator implements UpdateRowsCoordin
 
 	@Override
 	public void updateRows(@Nonnull Object key, @Nonnull PersistentCollection<?> collection, @Nonnull SharedSessionContractImplementor session) {
-		MODEL_MUTATION_LOGGER.updatingCollectionRows( mutationTarget.getRolePath(), key );
+		COLLECTION_MUTATION_LOGGER.updatingCollectionRows( mutationTarget.getRolePath(), key );
 
 		// update all the modified entries
-		final int count = doUpdate( key, collection, session );
+		doUpdate( key, collection, session );
 
-		MODEL_MUTATION_LOGGER.updatedCollectionRows( count, mutationTarget.getRolePath(), key );
+		COLLECTION_MUTATION_LOGGER.collectionRowUpdateCompleted( mutationTarget.getRolePath(), key );
 	}
 
 	protected abstract int doUpdate(@Nonnull Object key, @Nonnull PersistentCollection<?> collection, @Nonnull SharedSessionContractImplementor session);

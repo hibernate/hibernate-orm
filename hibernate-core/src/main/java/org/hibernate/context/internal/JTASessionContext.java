@@ -13,11 +13,11 @@ import org.hibernate.Session;
 import org.hibernate.context.spi.AbstractCurrentSessionContext;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.transaction.jta.platform.spi.JtaPlatform;
-import static org.hibernate.context.internal.CurrentSessionLogging.CURRENT_SESSION_LOGGER;
 
 import org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode;
 
 import static org.hibernate.engine.transaction.internal.jta.JtaStatusHelper.isActive;
+import static org.hibernate.context.internal.CurrentSessionLogging.CURRENT_SESSION_LOGGER;
 
 /**
  * An implementation of {@link org.hibernate.context.spi.CurrentSessionContext} which scopes the notion
@@ -85,7 +85,7 @@ public class JTASessionContext extends AbstractCurrentSessionContext {
 				currentSession.close();
 			}
 			catch ( Throwable e ) {
-				CURRENT_SESSION_LOGGER.unableToReleaseGeneratedCurrentSessionOnFailedSynchronizationRegistration(e);
+				CURRENT_SESSION_LOGGER.unableToCloseCurrentSessionAfterSynchronizationRegistrationFailure(e);
 			}
 			throw new HibernateException( "Unable to register cleanup Synchronization with TransactionManager" );
 		}

@@ -98,10 +98,7 @@ public class StaticClassListsTest {
 				// like in PERSISTERS.
 				// Putting anything here is running the risk of forgetting
 				// why it was necessary in the first place...
-				return Stream.of(
-						// Logging - sometimes looked up without a static field
-						org.hibernate.internal.CoreMessageLogger_$logger.class
-				);
+				return Stream.empty();
 			}
 		};
 

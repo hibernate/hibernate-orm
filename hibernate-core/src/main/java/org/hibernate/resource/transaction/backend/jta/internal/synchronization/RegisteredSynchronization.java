@@ -2,8 +2,9 @@ package org.hibernate.resource.transaction.backend.jta.internal.synchronization;
 
 import jakarta.transaction.Synchronization;
 
+import static org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging.JTA_SYNCHRONIZATION_LOGGER;
 
-import static org.hibernate.resource.transaction.backend.jta.internal.JtaLogging.JTA_LOGGER;
+
 
 /**
  * The JTA {@link jakarta.transaction.Synchronization} Hibernate registers when needed for JTA callbacks.
@@ -24,13 +25,13 @@ public class RegisteredSynchronization implements Synchronization {
 
 	@Override
 	public void beforeCompletion() {
-		JTA_LOGGER.registeredSynchronizationBeforeCompletion();
+		JTA_SYNCHRONIZATION_LOGGER.registeredSynchronizationBeforeCompletion();
 		synchronizationCallbackCoordinator.beforeCompletion();
 	}
 
 	@Override
 	public void afterCompletion(int status) {
-		JTA_LOGGER.registeredSynchronizationAfterCompletion( status );
+		JTA_SYNCHRONIZATION_LOGGER.registeredSynchronizationAfterCompletion( status );
 		synchronizationCallbackCoordinator.afterCompletion( status );
 	}
 }

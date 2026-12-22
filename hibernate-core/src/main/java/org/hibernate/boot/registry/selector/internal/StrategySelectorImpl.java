@@ -20,7 +20,7 @@ import org.hibernate.boot.registry.selector.spi.NamedStrategyContributions;
 import org.hibernate.boot.registry.selector.spi.NamedStrategyContributor;
 
 import static java.util.Collections.emptySet;
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
+import static org.hibernate.boot.registry.selector.internal.StrategySelectorLogging.STRATEGY_SELECTOR_LOGGER;
 
 /**
  * Standard implementation of the {@link StrategySelector} contract.
@@ -212,16 +212,16 @@ public class StrategySelectorImpl implements StrategySelector {
 				namedStrategyImplementorByStrategyMap.computeIfAbsent( strategy, clazz -> new ConcurrentHashMap<>() );
 		for ( String name : names ) {
 			final var old = namedStrategyImplementorMap.put( name, implementation );
-			if ( BOOT_LOGGER.isTraceEnabled() ) {
+			if ( STRATEGY_SELECTOR_LOGGER.isTraceEnabled() ) {
 				if ( old == null ) {
-					BOOT_LOGGER.strategySelectorMapping(
+					STRATEGY_SELECTOR_LOGGER.strategyMapping(
 							strategy.getSimpleName(),
 							name,
 							implementation.getName()
 					);
 				}
 				else {
-					BOOT_LOGGER.strategySelectorMappingReplacing(
+					STRATEGY_SELECTOR_LOGGER.replacingStrategyMapping(
 							strategy.getSimpleName(),
 							name,
 							implementation.getName(),
@@ -235,7 +235,7 @@ public class StrategySelectorImpl implements StrategySelector {
 	private <T> void removeImplementation(Class<T> strategy, Class<? extends T> implementation) {
 		final var namedStrategyImplementorMap = namedStrategyImplementorByStrategyMap.get( strategy );
 		if ( namedStrategyImplementorMap == null ) {
-			BOOT_LOGGER.namedStrategyMapDidNotExistOnUnregister();
+			STRATEGY_SELECTOR_LOGGER.strategyMapMissingOnUnregister();
 		}
 		else {
 			final var itr = namedStrategyImplementorMap.values().iterator();

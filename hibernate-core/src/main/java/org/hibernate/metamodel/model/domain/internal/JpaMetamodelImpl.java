@@ -58,11 +58,11 @@ import jakarta.persistence.metamodel.ManagedType;
 import jakarta.persistence.metamodel.Type;
 
 import static java.util.Collections.emptySet;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.type.PrimitiveWrappers.canonicalize;
 import static org.hibernate.metamodel.internal.InjectionHelper.injectEntityGraph;
 import static org.hibernate.metamodel.internal.InjectionHelper.injectResultSetMapping;
 import static org.hibernate.metamodel.internal.InjectionHelper.injectTypedQueryReference;
+import static org.hibernate.metamodel.internal.MetamodelLogging.METAMODEL_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -410,7 +410,7 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 	public void addNamedEntityGraph(String graphName, RootGraphImplementor<?> rootGraph) {
 		final var old = entityGraphMap.put( graphName, rootGraph.makeCopy( false, graphName ) );
 		if ( old != null ) {
-			CORE_LOGGER.tracef( "EntityGraph named '%s' was replaced", graphName );
+			METAMODEL_LOGGER.tracef( "EntityGraph named '%s' was replaced", graphName );
 		}
 	}
 
@@ -504,7 +504,7 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 
 	private void applyNamedEntityGraphs(Collection<NamedEntityGraphDefinition> namedEntityGraphs) {
 		for ( var definition : namedEntityGraphs ) {
-			CORE_LOGGER.tracef( "Applying named entity graph [name=%s, source=%s]",
+			METAMODEL_LOGGER.tracef( "Applying named entity graph [name=%s, source=%s]",
 					definition.name(), definition.source() );
 
 			final var graph = definition.graphCreator().createEntityGraph(
@@ -856,7 +856,7 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 		final var unusedMappedSuperclasses = context.getUnusedMappedSuperclasses();
 		if ( !unusedMappedSuperclasses.isEmpty() ) {
 			for ( var mappedSuperclass : unusedMappedSuperclasses ) {
-				CORE_LOGGER.unusedMappedSuperclass( mappedSuperclass.getMappedClass().getName() );
+				METAMODEL_LOGGER.unusedMappedSuperclass( mappedSuperclass.getMappedClass().getName() );
 				locateOrBuildMappedSuperclassType( mappedSuperclass, context, typeConfiguration );
 			}
 		}

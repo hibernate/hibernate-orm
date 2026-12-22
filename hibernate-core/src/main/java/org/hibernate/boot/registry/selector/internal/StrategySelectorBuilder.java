@@ -52,7 +52,7 @@ import org.hibernate.type.format.jaxb.JaxbXmlFormatMapper;
 import org.hibernate.type.format.jakartajson.JsonBJsonFormatMapper;
 
 
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
+import static org.hibernate.boot.registry.selector.internal.StrategySelectorLogging.STRATEGY_SELECTOR_LOGGER;
 
 /**
  * Builder for {@link StrategySelector} instances.
@@ -85,8 +85,8 @@ public class StrategySelectorBuilder {
 	 */
 	public <T> void addExplicitStrategyRegistration(StrategyRegistration<T> strategyRegistration) {
 		final var strategyRole = strategyRegistration.getStrategyRole();
-		if ( BOOT_LOGGER.isTraceEnabled() && !strategyRole.isInterface() ) {
-			BOOT_LOGGER.registeringNonInterfaceStrategy( strategyRole.getName() );
+		if ( STRATEGY_SELECTOR_LOGGER.isTraceEnabled() && !strategyRole.isInterface() ) {
+			STRATEGY_SELECTOR_LOGGER.registeringNonInterfaceStrategy( strategyRole.getName() );
 		}
 		if ( !strategyRole.isAssignableFrom( strategyRegistration.getStrategyImplementation() ) ) {
 			throw new StrategySelectionException(

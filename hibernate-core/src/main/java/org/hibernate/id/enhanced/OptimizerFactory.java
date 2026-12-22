@@ -3,10 +3,10 @@ package org.hibernate.id.enhanced;
 import java.util.Properties;
 
 import static org.hibernate.cfg.MappingSettings.PREFERRED_POOLED_OPTIMIZER;
-import static org.hibernate.id.enhanced.OptimizerLogger.OPTIMIZER_MESSAGE_LOGGER;
 
 
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
+import static org.hibernate.id.enhanced.OptimizerLogging.OPTIMIZER_LOGGER;
 
 /**
  * Factory for {@link Optimizer} instances.
@@ -28,7 +28,7 @@ public class OptimizerFactory {
 			optimizerClass = descriptor.getOptimizerClass();
 		}
 		catch ( Throwable ignore ) {
-			OPTIMIZER_MESSAGE_LOGGER.unableToLocateCustomOptimizerClass( descriptor.getExternalName() );
+			OPTIMIZER_LOGGER.unableToResolveOptimizerClass( descriptor.getExternalName() );
 			return buildFallbackOptimizer( returnClass, incrementSize );
 		}
 
@@ -37,7 +37,7 @@ public class OptimizerFactory {
 					.newInstance( returnClass, incrementSize );
 		}
 		catch ( Throwable ignore ) {
-			OPTIMIZER_MESSAGE_LOGGER.unableToInstantiateOptimizer( descriptor.getExternalName() );
+			OPTIMIZER_LOGGER.unableToInstantiateOptimizer( descriptor.getExternalName() );
 		}
 		return null;
 	}

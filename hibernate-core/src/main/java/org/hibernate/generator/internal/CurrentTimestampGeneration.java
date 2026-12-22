@@ -42,10 +42,10 @@ import jakarta.annotation.Nullable;
 import org.hibernate.type.descriptor.java.JavaType;
 
 import static java.sql.Types.TIMESTAMP;
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
 import static org.hibernate.generator.EventTypeSets.INSERT_AND_UPDATE;
 import static org.hibernate.generator.EventTypeSets.INSERT_ONLY;
 import static org.hibernate.generator.EventTypeSets.fromArray;
+import static org.hibernate.engine.jdbc.internal.JdbcLogging.JDBC_LOGGER;
 
 /**
  * Value generation strategy which produces a timestamp using the database

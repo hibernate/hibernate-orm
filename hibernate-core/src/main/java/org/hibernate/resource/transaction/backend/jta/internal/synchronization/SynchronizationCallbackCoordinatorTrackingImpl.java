@@ -5,7 +5,7 @@ import jakarta.transaction.Status;
 import org.hibernate.HibernateException;
 
 import static org.hibernate.engine.transaction.internal.jta.JtaStatusHelper.isRollback;
-import static org.hibernate.resource.transaction.backend.jta.internal.JtaLogging.JTA_LOGGER;
+import static org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging.JTA_SYNCHRONIZATION_LOGGER;
 
 /**
  * Extension of {@link SynchronizationCallbackCoordinatorNonTrackingImpl} that adds
@@ -44,7 +44,7 @@ public class SynchronizationCallbackCoordinatorTrackingImpl extends Synchronizat
 
 	@Override
 	public void afterCompletion(int status) {
-		JTA_LOGGER.synchronizationCoordinatorAfterCompletion( status );
+		JTA_SYNCHRONIZATION_LOGGER.synchronizationCoordinatorAfterCompletion( status );
 
 		// The whole concept of "tracking" comes down to this code block.
 		// Essentially, we need to see if we can process the callback immediately. So here we check whether the
@@ -61,7 +61,7 @@ public class SynchronizationCallbackCoordinatorTrackingImpl extends Synchronizat
 				// Set the flag here and check for it in SessionImpl. See HHH-7910.
 				delayedCompletionStatus = status;
 				delayedCompletionHandling = true;
-				JTA_LOGGER.rollbackFromBackgroundThread( status );
+				JTA_SYNCHRONIZATION_LOGGER.deferringRollbackCompletionFromBackgroundThread( status );
 				return;
 			}
 		}

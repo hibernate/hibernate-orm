@@ -13,7 +13,7 @@ import org.hibernate.engine.jdbc.env.spi.LobCreatorBuilder;
 import static java.util.Objects.requireNonNull;
 import static org.hibernate.engine.jdbc.env.internal.LobCreationHelper.NONE;
 import static org.hibernate.engine.jdbc.env.internal.LobCreationHelper.getSupportedContextualLobTypes;
-import static org.hibernate.engine.jdbc.env.internal.LobCreationLogging.LOB_MESSAGE_LOGGER;
+import static org.hibernate.engine.jdbc.internal.JdbcLobLogging.JDBC_LOB_LOGGER;
 
 /**
  * Builds {@link LobCreator} instances based on the capabilities of the environment.
@@ -58,7 +58,7 @@ public class LobCreatorBuilderImpl implements LobCreatorBuilder {
 	 */
 	@Nonnull
 	public static LobCreatorBuilderImpl makeLobCreatorBuilder(@Nonnull Dialect dialect) {
-		LOB_MESSAGE_LOGGER.disablingContextualLOBCreationSinceConnectionNull();
+		JDBC_LOB_LOGGER.disablingContextualLobCreationWithoutConnection();
 		return new LobCreatorBuilderImpl( dialect.getLobSupport().useConnectionToCreateLob(), NONE );
 	}
 
@@ -81,7 +81,7 @@ public class LobCreatorBuilderImpl implements LobCreatorBuilder {
 					: new StandardLobCreator( lobCreationContext, useConnectionToCreateLob );
 		}
 		else {
-			LOB_MESSAGE_LOGGER.fallingBackToNonContextual();
+			JDBC_LOB_LOGGER.fallingBackToNonContextualLobCreation();
 			return NonContextualLobCreator.INSTANCE;
 		}
 	}

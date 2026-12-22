@@ -3,10 +3,11 @@ package org.hibernate.resource.transaction.backend.jdbc.internal;
 import java.sql.Connection;
 import java.sql.SQLException;
 
-import org.hibernate.internal.log.ConnectionAccessLogger;
 import org.hibernate.internal.util.ExceptionHelper;
 import org.hibernate.resource.transaction.spi.DdlTransactionIsolator;
 import org.hibernate.tool.schema.internal.exec.JdbcContext;
+
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging.CONNECTION_ACCESS_LOGGER;
 
 /**
  * DdlExecutor for use in non-JTA environments (JDBC transaction)
@@ -42,7 +43,7 @@ public class DdlTransactionIsolatorNonJtaImpl implements DdlTransactionIsolator 
 					if ( jdbcConnection.getAutoCommit() != autocommit ) {
 						try {
 							if ( autocommit ) {
-								ConnectionAccessLogger.INSTANCE.informConnectionLocalTransactionForNonJtaDdl();
+								CONNECTION_ACCESS_LOGGER.committingLocalTransactionForNonJtaDdl();
 								jdbcConnection.commit();
 							}
 							jdbcConnection.setAutoCommit( autocommit );

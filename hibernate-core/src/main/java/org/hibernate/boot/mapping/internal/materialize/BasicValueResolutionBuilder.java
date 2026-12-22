@@ -96,7 +96,6 @@ import org.hibernate.resource.beans.internal.FallbackBeanInstanceProducer;
 import jakarta.persistence.AttributeConverter;
 
 import static java.lang.Boolean.parseBoolean;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.GenericsHelper.typeArguments;
 import static org.hibernate.internal.util.GenericAssignability.isAssignableFrom;
 import static org.hibernate.internal.util.ReflectHelper.reflectedPropertyType;
@@ -104,6 +103,7 @@ import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 import static org.hibernate.internal.util.collections.CollectionHelper.isNotEmpty;
 import static org.hibernate.mapping.MappingHelper.injectParameters;
+import static org.hibernate.type.internal.TypeLogging.TYPE_LOGGER;
 
 /// Builds [BasicValue.Resolution] instances for explicit materialization paths.
 ///
@@ -787,7 +787,7 @@ public final class BasicValueResolutionBuilder {
 				&& ( !basicJavaType.getJavaTypeClass().isEnum() || details.getEnumerationStyle() == null ) ) {
 			final var autoAppliedTypeDef = state.typeDefinitionRegistry().resolveAutoApplied( castType );
 			if ( autoAppliedTypeDef != null ) {
-				CORE_LOGGER.trace( "BasicValue resolution matched auto-applied type definition" );
+				TYPE_LOGGER.trace( "BasicValue resolution matched auto-applied type definition" );
 				return autoAppliedTypeDef.resolve( details.getTypeParameters(), services, state, indicators );
 			}
 		}
@@ -1022,7 +1022,7 @@ public final class BasicValueResolutionBuilder {
 			return TypeDefinition.createLocalResolution( name, typeNamedClass, localTypeParams, services, state );
 		}
 		catch (ClassLoadingException e) {
-			CORE_LOGGER.couldNotResolveTypeName( name, e );
+			TYPE_LOGGER.unableToResolveJavaTypeName( name, e );
 		}
 
 		throw new MappingException( "Could not resolve named type: " + name );

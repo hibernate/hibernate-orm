@@ -1,0 +1,1832 @@
+[
+ {
+  "iface": "JdbcLogging",
+  "method": "initialAutoCommit",
+  "params": "boolean wasInitiallyAutoCommit",
+  "const": "CONNECTION_ACCESS_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging",
+  "newMethod": "initialAutoCommitState",
+  "newParams": "boolean wasInitiallyAutoCommit",
+  "note": "`jdbc` HHH100047"
+ },
+ {
+  "iface": "ConnectionAccessLogger",
+  "method": "informConnectionLocalTransactionForNonJtaDdl",
+  "params": "",
+  "const": "CONNECTION_ACCESS_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging",
+  "newMethod": "committingLocalTransactionForNonJtaDdl",
+  "newParams": "",
+  "note": "`connections.access` HHH10001501"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "unableToRollBackIsolatedConnection",
+  "params": "@Cause Exception ignored",
+  "const": "CONNECTION_ACCESS_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging",
+  "newMethod": "unableToRollBackIsolatedConnection",
+  "newParams": "@Cause Exception ignored",
+  "note": "`jdbc` HHH100022"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "unableToResetAutoCommitDisabled",
+  "params": "@Cause Exception ignored",
+  "const": "CONNECTION_ACCESS_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging",
+  "newMethod": "unableToRestoreDisabledAutoCommit",
+  "newParams": "@Cause Exception ignored",
+  "note": "`jdbc` HHH100041"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "unableToResetAutoCommitEnabled",
+  "params": "@Cause Exception ignored",
+  "const": "CONNECTION_ACCESS_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging",
+  "newMethod": "unableToRestoreEnabledAutoCommit",
+  "newParams": "@Cause Exception ignored",
+  "note": "`jdbc` HHH100040"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "unableToReleaseIsolatedConnection",
+  "params": "@Cause Exception ignored",
+  "const": "CONNECTION_ACCESS_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging",
+  "newMethod": "unableToReleaseIsolatedConnection",
+  "newParams": "@Cause Throwable ignored",
+  "note": "`jdbc`, `jta` HHH100020, HHH90007018; one method accepting a Throwable cause"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "unableToReleaseIsolatedConnection",
+  "params": "@Cause Throwable ignore",
+  "const": "CONNECTION_ACCESS_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging",
+  "newMethod": "unableToReleaseIsolatedConnection",
+  "newParams": "@Cause Throwable ignored",
+  "note": "`jdbc`, `jta` HHH100020, HHH90007018; one method accepting a Throwable cause"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "unableToReleaseConnection",
+  "params": "@Cause Exception ignored",
+  "const": "CONNECTION_ACCESS_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionAccessLogging",
+  "newMethod": "unableToReleaseConnection",
+  "newParams": "@Cause Exception ignored",
+  "note": "`jdbc` HHH100021"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "ignoredSetting",
+  "params": "String setting, Class<?> provider",
+  "const": "CONNECTION_PROVIDER_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionProviderLogging",
+  "newMethod": "ignoringConnectionProviderSetting",
+  "newParams": "String setting, Class<?> provider",
+  "note": "`connections.pooling` HHH10001013"
+ },
+ {
+  "iface": "ConnectionProviderLogging",
+  "method": "instantiatingExplicitConnectionProvider",
+  "params": "String providerClassName",
+  "const": "CONNECTION_PROVIDER_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionProviderLogging",
+  "newMethod": "instantiatingExplicitConnectionProvider",
+  "newParams": "String providerClassName",
+  "note": "`connection` HHH102002"
+ },
+ {
+  "iface": "ConnectionProviderLogging",
+  "method": "providerClassNotFound",
+  "params": "String c3p0ProviderClassName",
+  "const": "CONNECTION_PROVIDER_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionProviderLogging",
+  "newMethod": "unableToInstantiateConnectionProvider",
+  "newParams": "String strategy",
+  "note": "`connection` HHH102001; argument: strategy"
+ },
+ {
+  "iface": "ConnectionProviderLogging",
+  "method": "noAppropriateConnectionProvider",
+  "params": "",
+  "const": "CONNECTION_PROVIDER_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionProviderLogging",
+  "newMethod": "noSuitableConnectionProvider",
+  "newParams": "",
+  "note": "`connection` HHH102003"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "couldNotSetLoginTimeout",
+  "params": "@Cause SQLException e",
+  "const": "CONNECTION_PROVIDER_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionProviderLogging",
+  "newMethod": "unableToSetLoginTimeout",
+  "newParams": "@Cause SQLException e",
+  "note": "`connections.pooling` HHH10001024"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "configureConnectionPool",
+  "params": "String type",
+  "const": "CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionPoolLogging",
+  "newMethod": "configuringConnectionPool",
+  "newParams": "String type",
+  "note": "`connections.pooling` HHH10001012"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "jdbcDriverNotSpecified",
+  "params": "",
+  "const": "CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionPoolLogging",
+  "newMethod": "jdbcDriverClassNotSpecified",
+  "newParams": "",
+  "note": "`connections.pooling` HHH10001006"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "unableToInstantiateConnectionPool",
+  "params": "@Cause Exception e",
+  "const": "CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionPoolLogging",
+  "newMethod": "unableToInstantiateConnectionPool",
+  "newParams": "@Cause Exception e",
+  "note": "`connections.pooling` HHH10001011"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "cleaningUpConnectionPool",
+  "params": "String info",
+  "const": "CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionPoolLogging",
+  "newMethod": "cleaningUpConnectionPool",
+  "newParams": "String info",
+  "note": "`connections.pooling` HHH10001008"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "unableToDestroyConnectionPool",
+  "params": "@Cause Exception e",
+  "const": "CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.ConnectionPoolLogging",
+  "newMethod": "unableToDestroyConnectionPool",
+  "newParams": "@Cause Exception e",
+  "note": "`connections.pooling` HHH10001010"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "usingHibernateBuiltInConnectionPool",
+  "params": "",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "usingHibernateBuiltInConnectionPool",
+  "newParams": "",
+  "note": "`connections.pooling` HHH10001002"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "noDriverClassSpecified",
+  "params": "",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "noExplicitDriverClass",
+  "newParams": "",
+  "note": "`connections.pooling` HHH10001021"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "availableJdbcDrivers",
+  "params": "String availableDrivers",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "availableJdbcDrivers",
+  "newParams": "String availableDrivers",
+  "note": "`connections.pooling` HHH10001007"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "noConnectionCreatorFactoryClassSpecified",
+  "params": "",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "noExplicitConnectionCreatorFactoryClass",
+  "newParams": "",
+  "note": "`connections.pooling` HHH10001022"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "initializingConnectionPool",
+  "params": "int size",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "initializingConnectionPool",
+  "newParams": "int size",
+  "note": "`connections.pooling` HHH10001014"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "addingConnectionsToPool",
+  "params": "int numberToBeAdded",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "addingConnectionsToPool",
+  "newParams": "int numberToBeAdded",
+  "note": "`connections.pooling` HHH10001016"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "connectionPoolPrimed",
+  "params": "",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "connectionPoolPrimed",
+  "newParams": "",
+  "note": "`connections.pooling` HHH10001015"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "connectionPreparationFailedClosingPooledConnection",
+  "params": "@Cause Throwable t",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "pooledConnectionPreparationFailed",
+  "newParams": "@Cause Throwable t",
+  "note": "`connections.pooling` HHH10001019"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "connectionReleaseFailedClosingPooledConnection",
+  "params": "@Cause Throwable t",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "pooledConnectionReleaseFailed",
+  "newParams": "@Cause Throwable t",
+  "note": "`connections.pooling` HHH10001018"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "removingConnectionsFromPool",
+  "params": "int numberToBeRemoved",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "removingConnectionsFromPool",
+  "newParams": "int numberToBeRemoved",
+  "note": "`connections.pooling` HHH10001017"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "connectionRemoveFailed",
+  "params": "",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "unableToRemoveConnectionFromPool",
+  "newParams": "",
+  "note": "`connections.pooling` HHH10001020"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "unableToClosePooledConnection",
+  "params": "@Cause SQLException e",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "unableToClosePooledConnection",
+  "newParams": "@Cause SQLException e",
+  "note": "`connections.pooling` HHH10001009"
+ },
+ {
+  "iface": "ConnectionInfoLogger",
+  "method": "connectionLeakDetected",
+  "params": "int allocationCount",
+  "const": "BUILT_IN_CONNECTION_POOL_LOGGER",
+  "type": "org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging",
+  "newMethod": "connectionLeakDetected",
+  "newParams": "int allocationCount",
+  "note": "`connections.pooling` HHH10001023"
+ },
+ {
+  "iface": "C3P0MessageLogger",
+  "method": "bothHibernateAndC3p0StylesSet",
+  "params": "String hibernateStyle,String c3p0Style",
+  "const": "C3P0_LOGGER",
+  "type": "org.hibernate.c3p0.internal.C3P0Logging",
+  "newMethod": "duplicateHibernateAndC3p0Settings",
+  "newParams": "String hibernateStyle,String c3p0Style",
+  "note": "`connections.pooling.c3p0` HHH010001"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "exceptionInSubResolver",
+  "params": "String message",
+  "const": "DIALECT_LOGGER",
+  "type": "org.hibernate.dialect.DialectLogging",
+  "newMethod": "dialectResolverFailed",
+  "newParams": "String message",
+  "note": "`core` HHH000089"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unsupportedDatabaseVersion",
+  "params": "String databaseName, String actualVersion, String minimumVersion",
+  "const": "DIALECT_LOGGER",
+  "type": "org.hibernate.dialect.DialectLogging",
+  "newMethod": "unsupportedDatabaseVersion",
+  "newParams": "String databaseName, String actualVersion, String minimumVersion",
+  "note": "`core` HHH000511"
+ },
+ {
+  "iface": "DialectLogging",
+  "method": "usingDialect",
+  "params": "Dialect dialect",
+  "const": "DIALECT_LOGGER",
+  "type": "org.hibernate.dialect.DialectLogging",
+  "newMethod": "usingDialect",
+  "newParams": "Dialect dialect",
+  "note": "`dialect` HHH035001"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "createdJdbcCoordinator",
+  "params": "int hashCode",
+  "const": "JDBC_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLogging",
+  "newMethod": "jdbcCoordinatorCreated",
+  "newParams": "int hashCode",
+  "note": "`jdbc` HHH100002"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "transactionAfterBegin",
+  "params": "int hashCode",
+  "const": "JDBC_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLogging",
+  "newMethod": "jdbcCoordinatorAfterTransactionBegin",
+  "newParams": "int hashCode",
+  "note": "`jdbc` HHH100005"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "currentTimestampRetrievedFromDatabase",
+  "params": "Object timestamp, int nanos, long time",
+  "const": "JDBC_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLogging",
+  "newMethod": "currentTimestampRetrievedFromDatabase",
+  "newParams": "Object timestamp, int nanos, long time",
+  "note": "`jdbc` HHH100031"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "transactionBeforeCompletion",
+  "params": "int hashCode",
+  "const": "JDBC_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLogging",
+  "newMethod": "jdbcCoordinatorBeforeTransactionCompletion",
+  "newParams": "int hashCode",
+  "note": "`jdbc` HHH100006"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "transactionAfterCompletion",
+  "params": "String completionStatus, int hashCode",
+  "const": "JDBC_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLogging",
+  "newMethod": "jdbcCoordinatorAfterTransactionCompletion",
+  "newParams": "String completionStatus, int hashCode",
+  "note": "`jdbc` HHH100007"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "closingJdbcCoordinator",
+  "params": "int hashCode",
+  "const": "JDBC_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLogging",
+  "newMethod": "closingJdbcCoordinator",
+  "newParams": "int hashCode",
+  "note": "`jdbc` HHH100003"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "batchingEnabled",
+  "params": "int batchSize",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "jdbcBatchingEnabled",
+  "newParams": "int batchSize",
+  "note": "`jdbc.batch` HHH100501"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "unexpectedRowCounts",
+  "params": "String tableName, int expected, int actual",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "unexpectedBatchResultCount",
+  "newParams": "String tableName, int expected, int actual",
+  "note": "`jdbc` HHH100001; text unchanged; pass table name, batch position as expected, row count length as actual"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "batchContainedStatementsOnRelease",
+  "params": "",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "batchContainedStatementsOnRelease",
+  "newParams": "",
+  "note": "`jdbc.batch` HHH100503"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "unableToReleaseBatchStatement",
+  "params": "",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "unableToReleaseBatchStatement",
+  "newParams": "",
+  "note": "`jdbc.batch` HHH100502"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "closingUnreleasedBatch",
+  "params": "int hashCode",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "closingUnreleasedBatch",
+  "newParams": "int hashCode",
+  "note": "`jdbc` HHH100008"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "createBatch",
+  "params": "int batchSize, String batchKey",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "jdbcBatchCreated",
+  "newParams": "int batchSize, String batchKey",
+  "note": "`jdbc.batch` unnumbered"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "addToBatch",
+  "params": "int batchPosition, int batchSize, String batchKey",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "addingToBatch",
+  "newParams": "int batchPosition, int batchSize, String batchKey",
+  "note": "`jdbc.batch` unnumbered"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "executeBatch",
+  "params": "int batchPosition, int batchSize, String batchKey",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "executingBatch",
+  "newParams": "int batchPosition, int batchSize, String batchKey",
+  "note": "`jdbc.batch` unnumbered"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "conditionallyExecuteBatch",
+  "params": "String batchKey",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "conditionallyExecutingBatch",
+  "newParams": "String batchKey",
+  "note": "`jdbc.batch` unnumbered"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "abortBatch",
+  "params": "String batchKey",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "abortingBatch",
+  "newParams": "String batchKey",
+  "note": "`jdbc.batch` unnumbered"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "usingStandardBatchBuilder",
+  "params": "",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "usingStandardBatchBuilder",
+  "newParams": "",
+  "note": "`jdbc.batch` unnumbered"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "emptyBatch",
+  "params": "String batchKey",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "noBatchStatementsToExecute",
+  "newParams": "String batchKey",
+  "note": "`jdbc.batch` unnumbered"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "noPreparedStatements",
+  "params": "String sqlString",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "missingPreparedStatementOnRelease",
+  "newParams": "String sqlString",
+  "note": "`jdbc.batch` unnumbered"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "batchSuccessUnknown",
+  "params": "int batchPosition",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "batchUpdateRowCountUnknown",
+  "newParams": "int batchPosition",
+  "note": "`jdbc.batch` unnumbered"
+ },
+ {
+  "iface": "JdbcBatchLogging",
+  "method": "retryingBatch",
+  "params": "String batchKey",
+  "const": "JDBC_BATCH_LOGGER",
+  "type": "org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging",
+  "newMethod": "retryingBatch",
+  "newParams": "String batchKey",
+  "note": "`jdbc.batch` unnumbered"
+ },
+ {
+  "iface": "SQLExceptionLogging",
+  "method": "logErrorCodes",
+  "params": "@Pos(1) int errorCode, @Pos(2) @Nullable String sqlState",
+  "const": "JDBC_ERROR_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcErrorLogging",
+  "newMethod": "sqlErrorCodeAndState",
+  "newParams": "@Pos(1) int errorCode, @Pos(2) @Nullable String sqlState",
+  "note": "`jdbc.error, jdbc.warn` HHH000247"
+ },
+ {
+  "iface": "LobCreationLogging",
+  "method": "disablingContextualLOBCreation",
+  "params": "String settingName",
+  "const": "JDBC_LOB_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLobLogging",
+  "newMethod": "disablingContextualLobCreationBySetting",
+  "newParams": "String settingName",
+  "note": "`jdbc.lob` HHH10010001"
+ },
+ {
+  "iface": "LobCreationLogging",
+  "method": "disablingContextualLOBCreationSinceConnectionNull",
+  "params": "",
+  "const": "JDBC_LOB_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLobLogging",
+  "newMethod": "disablingContextualLobCreationWithoutConnection",
+  "newParams": "",
+  "note": "`jdbc.lob` HHH10010002"
+ },
+ {
+  "iface": "LobCreationLogging",
+  "method": "nonContextualLobCreationJdbcVersion",
+  "params": "int jdbcMajorVersion",
+  "const": "JDBC_LOB_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLobLogging",
+  "newMethod": "disablingContextualLobCreationForJdbcVersion",
+  "newParams": "int jdbcMajorVersion",
+  "note": "`jdbc.lob` HHH10010003"
+ },
+ {
+  "iface": "LobCreationLogging",
+  "method": "nonContextualLobCreationDialect",
+  "params": "",
+  "const": "JDBC_LOB_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLobLogging",
+  "newMethod": "disablingContextualLobCreationForDialect",
+  "newParams": "",
+  "note": "`jdbc.lob` HHH10010004"
+ },
+ {
+  "iface": "LobCreationLogging",
+  "method": "contextualClobCreationFailed",
+  "params": "Throwable t",
+  "const": "JDBC_LOB_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLobLogging",
+  "newMethod": "contextualClobCreationFailed",
+  "newParams": "Throwable t",
+  "note": "`jdbc.lob` HHH10010005"
+ },
+ {
+  "iface": "LobCreationLogging",
+  "method": "contextualNClobCreationFailed",
+  "params": "Throwable t",
+  "const": "JDBC_LOB_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLobLogging",
+  "newMethod": "contextualNClobCreationFailed",
+  "newParams": "Throwable t",
+  "note": "`jdbc.lob` HHH10010006"
+ },
+ {
+  "iface": "LobCreationLogging",
+  "method": "fallingBackToNonContextual",
+  "params": "",
+  "const": "JDBC_LOB_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLobLogging",
+  "newMethod": "fallingBackToNonContextualLobCreation",
+  "newParams": "",
+  "note": "`jdbc.lob` HHH10010007"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToCloseInputStream",
+  "params": "@Cause IOException e",
+  "const": "JDBC_LOB_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLobLogging",
+  "newMethod": "unableToCloseInputStream",
+  "newParams": "@Cause IOException e",
+  "note": "`core` HHH000287"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToCloseOutputStream",
+  "params": "@Cause IOException e",
+  "const": "JDBC_LOB_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLobLogging",
+  "newMethod": "unableToCloseOutputStream",
+  "newParams": "@Cause IOException e",
+  "note": "`core` HHH000292"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToCloseStream",
+  "params": "@Cause IOException e",
+  "const": "JDBC_LOB_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcLobLogging",
+  "newMethod": "unableToCloseStream",
+  "newParams": "@Cause IOException e",
+  "note": "`core` HHH000296"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "unableToObtainConnectionToQueryMetadata",
+  "params": "@Cause Exception e",
+  "const": "JDBC_METADATA_LOGGER",
+  "type": "org.hibernate.engine.jdbc.env.internal.JdbcMetadataLogging",
+  "newMethod": "unableToObtainConnectionToQueryMetadata",
+  "newParams": "@Cause Exception e",
+  "note": "`jdbc` HHH100046"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "unableToObtainConnectionMetadata",
+  "params": "SQLException error",
+  "const": "JDBC_METADATA_LOGGER",
+  "type": "org.hibernate.engine.jdbc.env.internal.JdbcMetadataLogging",
+  "newMethod": "unableToObtainConnectionMetadata",
+  "newParams": "SQLException error",
+  "note": "`jdbc` HHH100045"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "logDatabaseInfo",
+  "params": "String name, String version, int major, int minor",
+  "const": "JDBC_METADATA_LOGGER",
+  "type": "org.hibernate.engine.jdbc.env.internal.JdbcMetadataLogging",
+  "newMethod": "databaseInfo",
+  "newParams": "String name, String version, int major, int minor",
+  "note": "`jdbc` HHH100017"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "logDriverInfo",
+  "params": "String name, String version, int major, int minor, int jdbcMajor, int jdbcMinor",
+  "const": "JDBC_METADATA_LOGGER",
+  "type": "org.hibernate.engine.jdbc.env.internal.JdbcMetadataLogging",
+  "newMethod": "driverInfo",
+  "newParams": "String name, String version, int major, int minor, int jdbcMajor, int jdbcMinor",
+  "note": "`jdbc` HHH100018"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "connectionProviderDisablesAutoCommitEnabled",
+  "params": "",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "providerDisablesAutoCommitSettingEnabled",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003030"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "reconnectingSameConnectionAlreadyConnected",
+  "params": "",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "reconnectingWithSameConnection",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003010"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "manuallyReconnectedLogicalConnection",
+  "params": "",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "logicalConnectionManuallyReconnected",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003011"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "statementExecutionComplete",
+  "params": "ConnectionReleaseMode connectionReleaseMode, int hashCode",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "statementExecutionCompleted",
+  "newParams": "ConnectionReleaseMode connectionReleaseMode, int hashCode",
+  "note": "`jdbc` HHH100004"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "skippingAggressiveRelease",
+  "params": "String reason",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "skippingAggressiveConnectionRelease",
+  "newParams": "String reason",
+  "note": "`jdbc` HHH100010"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "skipConnectionReleaseAfterStatementDueToResources",
+  "params": "int hashCode",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "skippingConnectionReleaseWithRegisteredResources",
+  "newParams": "int hashCode",
+  "note": "`resource.jdbc` HHH10003012"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "initiatingConnectionReleaseAfterStatement",
+  "params": "int hashCode",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "releasingConnectionAfterStatement",
+  "newParams": "int hashCode",
+  "note": "`resource.jdbc` HHH10003013"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "initiatingConnectionReleaseBeforeTransactionCompletion",
+  "params": "int hashCode",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "releasingConnectionBeforeTransactionCompletion",
+  "newParams": "int hashCode",
+  "note": "`resource.jdbc` HHH10003014"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "initiatingConnectionReleaseAfterTransaction",
+  "params": "int hashCode",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "releasingConnectionAfterTransaction",
+  "newParams": "int hashCode",
+  "note": "`resource.jdbc` HHH10003015"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "errorBeforeReleasingJdbcConnection",
+  "params": "int hashCode, @Cause Throwable e",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "beforeReleaseConnectionCallbackFailed",
+  "newParams": "int hashCode, @Cause Throwable e",
+  "note": "`resource.jdbc` HHH10003016"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "closingLogicalConnection",
+  "params": "",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "closingLogicalConnection",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003017, HHH10003019"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "closingLogicalConnection",
+  "params": "int hashCode",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "closingLogicalConnection",
+  "newParams": "int hashCode",
+  "note": "`resource.jdbc` HHH10003017, HHH10003019"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "logicalConnectionClosed",
+  "params": "",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "logicalConnectionClosed",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003018, HHH10003020"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "logicalConnectionClosed",
+  "params": "int hashCode",
+  "const": "LOGICAL_CONNECTION_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.LogicalConnectionLogging",
+  "newMethod": "logicalConnectionClosed",
+  "newParams": "int hashCode",
+  "note": "`resource.jdbc` HHH10003018, HHH10003020"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "registeringStatement",
+  "params": "Statement statement",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "registeringStatement",
+  "newParams": "Statement statement",
+  "note": "`resource.registry` HHH10002502"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "registeringResultSet",
+  "params": "ResultSet resultSet",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "registeringResultSet",
+  "newParams": "ResultSet resultSet",
+  "note": "`resource.registry` HHH10002507"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "resultSetStatementWasNotRegistered",
+  "params": "",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "unregisteredStatementDuringResultSetTracking",
+  "newParams": "",
+  "note": "`jdbc` HHH100048"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "releasingResources",
+  "params": "",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "releasingJdbcResources",
+  "newParams": "",
+  "note": "`resource.registry` HHH10002501"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "releasingResultSet",
+  "params": "ResultSet resultSet",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "releasingResultSet",
+  "newParams": "ResultSet resultSet",
+  "note": "`resource.registry` HHH10002504"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "unregisteredResultSetWithoutStatement",
+  "params": "",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "unregisteredResultSetWithoutStatement",
+  "newParams": "",
+  "note": "`resource.registry` HHH10002515"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "closingResultSet",
+  "params": "ResultSet resultSet",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "closingResultSet",
+  "newParams": "ResultSet resultSet",
+  "note": "`resource.registry` HHH10002505"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "unableToReleaseResultSet",
+  "params": "String message",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "unableToReleaseResultSet",
+  "newParams": "String message",
+  "note": "`resource.registry` HHH10002509"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "releasingStatement",
+  "params": "Statement statement",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "releasingStatement",
+  "newParams": "Statement statement",
+  "note": "`resource.registry` HHH10002503"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "unregisteredStatement",
+  "params": "",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "unregisteredStatementOnRelease",
+  "newParams": "",
+  "note": "`resource.registry` HHH10002514"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "closingPreparedStatement",
+  "params": "Statement statement",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "closingStatement",
+  "newParams": "Statement statement",
+  "note": "`resource.registry` HHH10002506"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "exceptionClearingMaxRowsOrQueryTimeout",
+  "params": "String message",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "unableToResetMaxRowsOrQueryTimeout",
+  "newParams": "String message",
+  "note": "`resource.registry` HHH10002510"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "unableToReleaseStatement",
+  "params": "String message",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "unableToReleaseStatement",
+  "newParams": "String message",
+  "note": "`resource.registry` HHH10002508"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "noRegisteredLobs",
+  "params": "String lobType",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "noRegisteredLobs",
+  "newParams": "String lobType",
+  "note": "`resource.registry` HHH10002516"
+ },
+ {
+  "iface": "ResourceRegistryLogger",
+  "method": "unableToFreeLob",
+  "params": "String lobType, String message",
+  "const": "RESOURCE_REGISTRY_LOGGER",
+  "type": "org.hibernate.resource.jdbc.internal.ResourceRegistryLogging",
+  "newMethod": "unableToFreeLob",
+  "newParams": "String lobType, String message",
+  "note": "`resource.registry` HHH10002511"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "fetchSize",
+  "params": "int fetchSize",
+  "const": "JDBC_STATEMENT_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcStatementLogging",
+  "newMethod": "statementFetchSize",
+  "newParams": "int fetchSize",
+  "note": "`jdbc` HHH100124"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "lowFetchSize",
+  "params": "int fetchSize",
+  "const": "JDBC_STATEMENT_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcStatementLogging",
+  "newMethod": "lowStatementFetchSize",
+  "newParams": "int fetchSize",
+  "note": "`jdbc` HHH100125"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "warnLowFetchSize",
+  "params": "int fetchSize",
+  "const": "JDBC_STATEMENT_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcStatementLogging",
+  "newMethod": "lowDefaultFetchSize",
+  "newParams": "int fetchSize",
+  "note": "`jdbc` HHH100123"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "usingFetchSize",
+  "params": "int fetchSize",
+  "const": "JDBC_STATEMENT_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcStatementLogging",
+  "newMethod": "usingDefaultFetchSize",
+  "newParams": "int fetchSize",
+  "note": "`jdbc` HHH100122"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "settingFetchSize",
+  "params": "int fetchSize",
+  "const": "JDBC_STATEMENT_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcStatementLogging",
+  "newMethod": "settingFetchSize",
+  "newParams": "int fetchSize",
+  "note": "`jdbc` HHH100126"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "settingQueryTimeout",
+  "params": "int timeout",
+  "const": "JDBC_STATEMENT_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcStatementLogging",
+  "newMethod": "settingQueryTimeout",
+  "newParams": "int timeout",
+  "note": "`jdbc` HHH100127"
+ },
+ {
+  "iface": "SQLExceptionLogging",
+  "method": "logErrorCodes",
+  "params": "@Pos(1) int errorCode, @Pos(2) @Nullable String sqlState",
+  "const": "JDBC_WARNING_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcWarningLogging",
+  "newMethod": "sqlWarningCodeAndState",
+  "newParams": "@Pos(1) int errorCode, @Pos(2) @Nullable String sqlState",
+  "note": "`jdbc.error, jdbc.warn` HHH000247; new split for the warning path; text unchanged"
+ },
+ {
+  "iface": "SQLExceptionLogging",
+  "method": "couldNotLogWarnings",
+  "params": "@Cause @Nonnull SQLException sqle",
+  "const": "JDBC_WARNING_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcWarningLogging",
+  "newMethod": "unableToHandleSqlWarnings",
+  "newParams": "@Cause @Nonnull SQLException sqle",
+  "note": "`jdbc.error, jdbc.warn` HHH000248"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToLogSqlWarnings",
+  "params": "SQLException sqle",
+  "const": "JDBC_WARNING_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcWarningLogging",
+  "newMethod": "unableToRetrieveStatementWarnings",
+  "newParams": "SQLException sqle",
+  "note": "`core` HHH000335"
+ },
+ {
+  "iface": "SQLExceptionLogging",
+  "method": "couldNotClearWarnings",
+  "params": "@Cause @Nonnull SQLException sqle",
+  "const": "JDBC_WARNING_LOGGER",
+  "type": "org.hibernate.engine.jdbc.internal.JdbcWarningLogging",
+  "newMethod": "unableToClearSqlWarnings",
+  "newParams": "@Cause @Nonnull SQLException sqle",
+  "note": "`jdbc.error, jdbc.warn` HHH000249"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "transactionCreatedOnClosedSession",
+  "params": "",
+  "const": "TRANSACTION_LOGGER",
+  "type": "org.hibernate.engine.transaction.internal.TransactionLogging",
+  "newMethod": "transactionCreatedOnClosedSession",
+  "newParams": "",
+  "note": "`core` HHH006581"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "transactionCreatedInJpaCompliantMode",
+  "params": "",
+  "const": "TRANSACTION_LOGGER",
+  "type": "org.hibernate.engine.transaction.internal.TransactionLogging",
+  "newMethod": "transactionCreatedInJpaCompliantMode",
+  "newParams": "",
+  "note": "`core` HHH006582"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "beginningTransaction",
+  "params": "",
+  "const": "TRANSACTION_LOGGER",
+  "type": "org.hibernate.engine.transaction.internal.TransactionLogging",
+  "newMethod": "beginningTransaction",
+  "newParams": "",
+  "note": "`core` HHH006583"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "setRollbackOnlyCalledOnInactiveTransaction",
+  "params": "",
+  "const": "TRANSACTION_LOGGER",
+  "type": "org.hibernate.engine.transaction.internal.TransactionLogging",
+  "newMethod": "setRollbackOnlyCalledOnInactiveTransaction",
+  "newParams": "",
+  "note": "`core` HHH006587"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToMarkForRollbackOnDetachedObjectException",
+  "params": "@Cause Exception e",
+  "const": "TRANSACTION_LOGGER",
+  "type": "org.hibernate.engine.transaction.internal.TransactionLogging",
+  "newMethod": "unableToMarkForRollbackOnDetachedObjectException",
+  "newParams": "@Cause Exception e",
+  "note": "`core` HHH000339"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToMarkForRollbackOnPersistenceException",
+  "params": "@Cause Exception e",
+  "const": "TRANSACTION_LOGGER",
+  "type": "org.hibernate.engine.transaction.internal.TransactionLogging",
+  "newMethod": "unableToMarkForRollbackOnPersistenceException",
+  "newParams": "@Cause Exception e",
+  "note": "`core` HHH000337"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToMarkForRollbackOnTransientObjectException",
+  "params": "@Cause Exception e",
+  "const": "TRANSACTION_LOGGER",
+  "type": "org.hibernate.engine.transaction.internal.TransactionLogging",
+  "newMethod": "unableToMarkForRollbackOnTransientObjectException",
+  "newParams": "@Cause Exception e",
+  "note": "`core` HHH000338"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "committingTransaction",
+  "params": "",
+  "const": "TRANSACTION_LOGGER",
+  "type": "org.hibernate.engine.transaction.internal.TransactionLogging",
+  "newMethod": "committingTransaction",
+  "newParams": "",
+  "note": "`core` HHH006584"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "rollbackCalledOnInactiveTransaction",
+  "params": "",
+  "const": "TRANSACTION_LOGGER",
+  "type": "org.hibernate.engine.transaction.internal.TransactionLogging",
+  "newMethod": "rollbackCalledOnInactiveTransaction",
+  "newParams": "",
+  "note": "`core` HHH006586"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "rollingBackTransaction",
+  "params": "",
+  "const": "TRANSACTION_LOGGER",
+  "type": "org.hibernate.engine.transaction.internal.TransactionLogging",
+  "newMethod": "rollingBackTransaction",
+  "newParams": "",
+  "note": "`core` HHH006585"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "alreadyJoinedJtaTransaction",
+  "params": "",
+  "const": "JTA_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaLogging",
+  "newMethod": "jtaTransactionAlreadyJoined",
+  "newParams": "",
+  "note": "`jta` HHH90007034"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "transactionSuspended",
+  "params": "Object transaction",
+  "const": "JTA_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaLogging",
+  "newMethod": "transactionSuspended",
+  "newParams": "Object transaction",
+  "note": "`jta` HHH90007015"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "unableToRollBackIsolatedTransaction",
+  "params": "Exception original, @Cause Exception ignore",
+  "const": "JTA_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaLogging",
+  "newMethod": "unableToRollBackIsolatedTransaction",
+  "newParams": "Exception original, @Cause Exception ignore",
+  "note": "`jta` HHH90007017"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "transactionResumed",
+  "params": "Object transaction",
+  "const": "JTA_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaLogging",
+  "newMethod": "transactionResumed",
+  "newParams": "Object transaction",
+  "note": "`jta` HHH90007016"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "suspendedTransactionForDdlIsolation",
+  "params": "Transaction suspendedTransaction",
+  "const": "JTA_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaLogging",
+  "newMethod": "transactionSuspendedForDdlIsolation",
+  "newParams": "Transaction suspendedTransaction",
+  "note": "`jta` HHH90007030"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "resumedTransactionForDdlIsolation",
+  "params": "",
+  "const": "JTA_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaLogging",
+  "newMethod": "transactionResumedAfterDdlIsolation",
+  "newParams": "",
+  "note": "`jta` HHH90007031"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "callingTransactionManagerBegin",
+  "params": "",
+  "const": "JTA_TRANSACTION_MANAGER_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaTransactionManagerLogging",
+  "newMethod": "callingTransactionManagerBegin",
+  "newParams": "",
+  "note": "`jta` HHH90007001"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "calledTransactionManagerBegin",
+  "params": "",
+  "const": "JTA_TRANSACTION_MANAGER_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaTransactionManagerLogging",
+  "newMethod": "transactionManagerBeginReturned",
+  "newParams": "",
+  "note": "`jta` HHH90007002"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "skippingTransactionManagerBegin",
+  "params": "",
+  "const": "JTA_TRANSACTION_MANAGER_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaTransactionManagerLogging",
+  "newMethod": "skippingTransactionManagerBegin",
+  "newParams": "",
+  "note": "`jta` HHH90007003"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "callingTransactionManagerCommit",
+  "params": "",
+  "const": "JTA_TRANSACTION_MANAGER_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaTransactionManagerLogging",
+  "newMethod": "callingTransactionManagerCommit",
+  "newParams": "",
+  "note": "`jta` HHH90007004"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "calledTransactionManagerCommit",
+  "params": "",
+  "const": "JTA_TRANSACTION_MANAGER_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaTransactionManagerLogging",
+  "newMethod": "transactionManagerCommitReturned",
+  "newParams": "",
+  "note": "`jta` HHH90007005"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "skippingTransactionManagerCommit",
+  "params": "",
+  "const": "JTA_TRANSACTION_MANAGER_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaTransactionManagerLogging",
+  "newMethod": "skippingTransactionManagerCommit",
+  "newParams": "",
+  "note": "`jta` HHH90007006"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "callingTransactionManagerRollback",
+  "params": "",
+  "const": "JTA_TRANSACTION_MANAGER_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaTransactionManagerLogging",
+  "newMethod": "callingTransactionManagerRollback",
+  "newParams": "",
+  "note": "`jta` HHH90007007"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "calledTransactionManagerRollback",
+  "params": "",
+  "const": "JTA_TRANSACTION_MANAGER_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaTransactionManagerLogging",
+  "newMethod": "transactionManagerRollbackReturned",
+  "newParams": "",
+  "note": "`jta` HHH90007008"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "noJtaPlatform",
+  "params": "",
+  "const": "JTA_PLATFORM_LOGGER",
+  "type": "org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformLogging",
+  "newMethod": "noJtaPlatform",
+  "newParams": "",
+  "note": "`core` HHH000489"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "usingJtaPlatform",
+  "params": "String jtaPlatformClassName",
+  "const": "JTA_PLATFORM_LOGGER",
+  "type": "org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformLogging",
+  "newMethod": "usingJtaPlatform",
+  "newParams": "String jtaPlatformClassName",
+  "note": "`core` HHH000490"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "transactionManagerReturnedNull",
+  "params": "",
+  "const": "JTA_PLATFORM_LOGGER",
+  "type": "org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformLogging",
+  "newMethod": "transactionManagerLookupReturnedNull",
+  "newParams": "",
+  "note": "`jta` HHH90007046"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "exceptionRetrievingTransactionManager",
+  "params": "String message, @Cause Exception cause",
+  "const": "JTA_PLATFORM_LOGGER",
+  "type": "org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformLogging",
+  "newMethod": "unableToRetrieveTransactionManager",
+  "newParams": "String message, @Cause Exception cause",
+  "note": "`jta` HHH90007047"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "unableToAccessTransactionManagerTryingUserTransaction",
+  "params": "",
+  "const": "JTA_PLATFORM_LOGGER",
+  "type": "org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformLogging",
+  "newMethod": "tryingUserTransactionAsFallback",
+  "newParams": "",
+  "note": "`jta` HHH90007042"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "userTransactionReturnedNull",
+  "params": "",
+  "const": "JTA_PLATFORM_LOGGER",
+  "type": "org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformLogging",
+  "newMethod": "userTransactionLookupReturnedNull",
+  "newParams": "",
+  "note": "`jta` HHH90007044"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "exceptionRetrievingUserTransaction",
+  "params": "String message, @Cause Exception cause",
+  "const": "JTA_PLATFORM_LOGGER",
+  "type": "org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformLogging",
+  "newMethod": "unableToRetrieveUserTransaction",
+  "newParams": "String message, @Cause Exception cause",
+  "note": "`jta` HHH90007045"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "unableToAccessUserTransactionTryingTransactionManager",
+  "params": "",
+  "const": "JTA_PLATFORM_LOGGER",
+  "type": "org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformLogging",
+  "newMethod": "tryingTransactionManagerAsFallback",
+  "newParams": "",
+  "note": "`jta` HHH90007043"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "cannotRegisterSynchronization",
+  "params": "",
+  "const": "JTA_SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging",
+  "newMethod": "skippingSynchronizationRegistration",
+  "newParams": "",
+  "note": "`jta` HHH90007032"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "registeredSynchronization",
+  "params": "",
+  "const": "JTA_SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging",
+  "newMethod": "jtaSynchronizationRegistered",
+  "newParams": "",
+  "note": "`jta` HHH90007033"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "registeredSynchronizationBeforeCompletion",
+  "params": "",
+  "const": "JTA_SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging",
+  "newMethod": "registeredSynchronizationBeforeCompletion",
+  "newParams": "",
+  "note": "`jta` HHH90007037"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "synchronizationCoordinatorBeforeCompletion",
+  "params": "",
+  "const": "JTA_SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging",
+  "newMethod": "synchronizationCoordinatorBeforeCompletion",
+  "newParams": "",
+  "note": "`jta` HHH90007039"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "notifyingJtaObserversBeforeCompletion",
+  "params": "",
+  "const": "JTA_SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging",
+  "newMethod": "notifyingJtaObserversBeforeCompletion",
+  "newParams": "",
+  "note": "`jta` HHH90007035"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "registeredSynchronizationAfterCompletion",
+  "params": "int status",
+  "const": "JTA_SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging",
+  "newMethod": "registeredSynchronizationAfterCompletion",
+  "newParams": "int status",
+  "note": "`jta` HHH90007038"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "synchronizationCoordinatorAfterCompletion",
+  "params": "int status",
+  "const": "JTA_SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging",
+  "newMethod": "synchronizationCoordinatorAfterCompletion",
+  "newParams": "int status",
+  "note": "`jta` HHH90007040"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "rollbackFromBackgroundThread",
+  "params": "int status",
+  "const": "JTA_SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging",
+  "newMethod": "deferringRollbackCompletionFromBackgroundThread",
+  "newParams": "int status",
+  "note": "`jta` HHH90007020"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "synchronizationCoordinatorDoAfterCompletion",
+  "params": "boolean successful, boolean delayed",
+  "const": "JTA_SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging",
+  "newMethod": "processingSynchronizationAfterCompletion",
+  "newParams": "boolean successful, boolean delayed",
+  "note": "`jta` HHH90007041"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "notifyingJtaObserversAfterCompletion",
+  "params": "",
+  "const": "JTA_SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.synchronization.JtaSynchronizationLogging",
+  "newMethod": "notifyingJtaObserversAfterCompletion",
+  "newParams": "",
+  "note": "`jta` HHH90007036"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "callingUserTransactionBegin",
+  "params": "",
+  "const": "JTA_USER_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaUserTransactionLogging",
+  "newMethod": "callingUserTransactionBegin",
+  "newParams": "",
+  "note": "`jta` HHH90007009"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "calledUserTransactionBegin",
+  "params": "",
+  "const": "JTA_USER_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaUserTransactionLogging",
+  "newMethod": "userTransactionBeginReturned",
+  "newParams": "",
+  "note": "`jta` HHH90007010"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "skippingTransactionManagerBegin",
+  "params": "",
+  "const": "JTA_USER_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaUserTransactionLogging",
+  "newMethod": "skippingUserTransactionBegin",
+  "newParams": "",
+  "note": "`jta` HHH90007003; new split from the TransactionManager message; names UserTransaction"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "callingUserTransactionCommit",
+  "params": "",
+  "const": "JTA_USER_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaUserTransactionLogging",
+  "newMethod": "callingUserTransactionCommit",
+  "newParams": "",
+  "note": "`jta` HHH90007011"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "calledUserTransactionCommit",
+  "params": "",
+  "const": "JTA_USER_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaUserTransactionLogging",
+  "newMethod": "userTransactionCommitReturned",
+  "newParams": "",
+  "note": "`jta` HHH90007012"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "skippingTransactionManagerCommit",
+  "params": "",
+  "const": "JTA_USER_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaUserTransactionLogging",
+  "newMethod": "skippingUserTransactionCommit",
+  "newParams": "",
+  "note": "`jta` HHH90007006; new split from the TransactionManager message; names UserTransaction"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "callingUserTransactionRollback",
+  "params": "",
+  "const": "JTA_USER_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaUserTransactionLogging",
+  "newMethod": "callingUserTransactionRollback",
+  "newParams": "",
+  "note": "`jta` HHH90007013"
+ },
+ {
+  "iface": "JtaLogging",
+  "method": "calledUserTransactionRollback",
+  "params": "",
+  "const": "JTA_USER_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jta.internal.JtaUserTransactionLogging",
+  "newMethod": "userTransactionRollbackReturned",
+  "newParams": "",
+  "note": "`jta` HHH90007014"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "callingJoinTransactionOnNonJtaEntityManager",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "ignoringJoinTransactionOnNonJtaEntityManager",
+  "newParams": "",
+  "note": "`jdbc` HHH100030"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "unableToAscertainInitialAutoCommit",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "unableToDetermineInitialAutoCommit",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003009"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "preparingToBeginViaSetAutoCommitFalse",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "disablingAutoCommitForTransaction",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003001"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "transactionBegunViaSetAutoCommitFalse",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "autoCommitDisabledForTransaction",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003002"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "notifyingResourceLocalObserversAfterBegin",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "notifyingResourceLocalObserversAfterBegin",
+  "newParams": "",
+  "note": "`jdbc` HHH100033"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "jdbcTransactionMarkedForRollbackOnly",
+  "params": "@Cause Throwable stackTraceHolder",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "jdbcTransactionMarkedRollbackOnly",
+  "newParams": "@Cause Throwable stackTraceHolder",
+  "note": "`jdbc` HHH100037"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "onCommitMarkedRollbackOnlyRollingBack",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "rollingBackInsteadOfCommitting",
+  "newParams": "",
+  "note": "`jdbc` HHH100036"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "notifyingResourceLocalObserversBeforeCompletion",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "notifyingResourceLocalObserversBeforeCompletion",
+  "newParams": "",
+  "note": "`jdbc` HHH100034"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "preparingToCommitViaConnectionCommit",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "committingJdbcTransaction",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003003"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "transactionCommittedViaConnectionCommit",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "jdbcTransactionCommitted",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003004"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "preparingToRollbackViaConnectionRollback",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "rollingBackJdbcTransaction",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003005"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "transactionRolledBackViaConnectionRollback",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "jdbcTransactionRolledBack",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003006"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "encounteredFailureRollingBackFailedCommit",
+  "params": "@Cause Throwable cause",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "unableToRollBackAfterFailedCommit",
+  "newParams": "@Cause Throwable cause",
+  "note": "`jdbc` HHH100038"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "reenablingAutoCommitAfterJdbcTransaction",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "reenablingAutoCommitAfterJdbcTransaction",
+  "newParams": "",
+  "note": "`resource.jdbc` HHH10003007"
+ },
+ {
+  "iface": "LogicalConnectionLogging",
+  "method": "couldNotReEnableAutoCommit",
+  "params": "@Cause Exception e",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "unableToReenableAutoCommit",
+  "newParams": "@Cause Exception e",
+  "note": "`resource.jdbc` HHH10003008"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "notifyingResourceLocalObserversAfterCompletion",
+  "params": "",
+  "const": "LOCAL_TRANSACTION_LOGGER",
+  "type": "org.hibernate.resource.transaction.backend.jdbc.internal.LocalTransactionLogging",
+  "newMethod": "notifyingResourceLocalObserversAfterCompletion",
+  "newParams": "",
+  "note": "`jdbc` HHH100035"
+ },
+ {
+  "iface": "SynchronizationLogging",
+  "method": "synchronizationAlreadyRegistered",
+  "params": "Synchronization synchronization",
+  "const": "SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.internal.SynchronizationLogging",
+  "newMethod": "synchronizationAlreadyRegistered",
+  "newParams": "Synchronization synchronization",
+  "note": "`synchronization` HHH90008004"
+ },
+ {
+  "iface": "SynchronizationLogging",
+  "method": "notifyingSynchronizationsBefore",
+  "params": "",
+  "const": "SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.internal.SynchronizationLogging",
+  "newMethod": "notifyingSynchronizationsBeforeCompletion",
+  "newParams": "",
+  "note": "`synchronization` HHH90008001"
+ },
+ {
+  "iface": "SynchronizationLogging",
+  "method": "notifyingSynchronizationsAfter",
+  "params": "int status",
+  "const": "SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.internal.SynchronizationLogging",
+  "newMethod": "notifyingSynchronizationsAfterCompletion",
+  "newParams": "int status",
+  "note": "`synchronization` HHH90008002"
+ },
+ {
+  "iface": "SynchronizationLogging",
+  "method": "synchronizationFailed",
+  "params": "Synchronization synchronization, @Cause Throwable t",
+  "const": "SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.internal.SynchronizationLogging",
+  "newMethod": "synchronizationCallbackFailed",
+  "newParams": "Synchronization synchronization, @Cause Throwable t",
+  "note": "`synchronization` HHH90008005"
+ },
+ {
+  "iface": "SynchronizationLogging",
+  "method": "clearingSynchronizations",
+  "params": "",
+  "const": "SYNCHRONIZATION_LOGGER",
+  "type": "org.hibernate.resource.transaction.internal.SynchronizationLogging",
+  "newMethod": "clearingSynchronizations",
+  "newParams": "",
+  "note": "`synchronization` HHH90008003"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "couldNotCheckEncryptionSettings",
+  "params": "@Cause Exception cause",
+  "const": "ENCRYPTION_LOGGER",
+  "type": "org.hibernate.dialect.encryption.internal.EncryptionLogging",
+  "newMethod": "unableToVerifyEncryptionSettings",
+  "newParams": "@Cause Exception cause",
+  "note": "`jdbc` HHH100049"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "incompleteOracleEncryptionSettings",
+  "params": "String view",
+  "const": "ENCRYPTION_LOGGER",
+  "type": "org.hibernate.dialect.encryption.internal.EncryptionLogging",
+  "newMethod": "unableToVerifyOracleBindLogging",
+  "newParams": "String view",
+  "note": "`jdbc` HHH100050"
+ }
+]

@@ -4,7 +4,6 @@ import static org.hibernate.cfg.BytecodeSettings.ENHANCER_ENABLE_DIRTY_TRACKING;
 import static org.hibernate.cfg.BytecodeSettings.ENHANCER_ENABLE_LAZY_INITIALIZATION;
 import static org.hibernate.cfg.BytecodeSettings.ENHANCER_ENABLE_ASSOCIATION_MANAGEMENT;
 import static org.hibernate.cfg.BytecodeSettings.BYTECODE_PROVIDER_INSTANCE;
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 
 import java.util.Locale;
 
@@ -46,7 +45,10 @@ import java.util.Map;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.unmodifiableMap;
 import static org.hibernate.jpa.boot.spi.ProviderChecker.isProvider;
-import static org.hibernate.jpa.internal.JpaLogger.JPA_LOGGER;
+import static org.hibernate.jpa.internal.ClassTransformerLogging.CLASS_TRANSFORMER_LOGGER;
+import static org.hibernate.jpa.internal.JpaBootLogging.JPA_BOOT_LOGGER;
+import static org.hibernate.jpa.internal.PersistenceUnitLogging.PERSISTENCE_UNIT_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * The best-ever implementation of a JPA {@link PersistenceProvider}.
@@ -66,10 +68,10 @@ public class HibernatePersistenceProvider implements PersistenceProvider {
 	 */
 	@Override
 	public EntityManagerFactory createEntityManagerFactory(String persistenceUnitName, Map<?,?> map) {
-		JPA_LOGGER.startingCreateEntityManagerFactory( persistenceUnitName );
+		JPA_BOOT_LOGGER.creatingEntityManagerFactory( persistenceUnitName );
 		final var persistenceUnitDescriptor = getPersistenceUnitDescriptorOrNull( persistenceUnitName, map );
 		if ( persistenceUnitDescriptor == null ) {
-			JPA_LOGGER.couldNotObtainPersistenceUnit("null");
+			PERSISTENCE_UNIT_LOGGER.unableToObtainPersistenceUnit("null");
 			return null;
 		}
 		else {
@@ -96,18 +98,18 @@ public class HibernatePersistenceProvider implements PersistenceProvider {
 			Map<?,?> properties,
 			@Nullable ClassLoader providedClassLoader,
 			@Nullable ClassLoaderService providedClassLoaderService) {
-		JPA_LOGGER.attemptingToLocatePersistenceUnit( persistenceUnitName );
+		PERSISTENCE_UNIT_LOGGER.locatingPersistenceUnit( persistenceUnitName );
 		final var integration = wrap( properties );
 		final var units = locatePersistenceUnits( integration, providedClassLoader, providedClassLoaderService );
-		JPA_LOGGER.locatedAndParsedPersistenceUnits( units.size() );
+		PERSISTENCE_UNIT_LOGGER.persistenceUnitsLocatedAndParsed( units.size() );
 		if ( persistenceUnitName == null && units.size() > 1 ) {
 			// no persistence-unit name was specified, and we found multiple persistence-units
 			throw new PersistenceException( "No name provided and multiple persistence units found" );
 		}
 
 		for ( var persistenceUnit : units ) {
-			if ( JPA_LOGGER.isTraceEnabled() ) {
-				JPA_LOGGER.checkingPersistenceUnitName(
+			if ( PERSISTENCE_UNIT_LOGGER.isTraceEnabled() ) {
+				PERSISTENCE_UNIT_LOGGER.checkingPersistenceUnitName(
 						persistenceUnit.getName(),
 						persistenceUnit.getProviderClassName(),
 						persistenceUnitName
@@ -123,16 +125,16 @@ public class HibernatePersistenceProvider implements PersistenceProvider {
 					return persistenceUnit;
 				}
 				else {
-					JPA_LOGGER.excludingDueToProviderMismatch();
+					PERSISTENCE_UNIT_LOGGER.excludingPersistenceUnitOnProviderMismatch();
 				}
 
 			}
 			else {
-				JPA_LOGGER.excludingDueToNameMismatch();
+				PERSISTENCE_UNIT_LOGGER.excludingPersistenceUnitOnNameMismatch();
 			}
 		}
 
-		JPA_LOGGER.foundNoMatchingPersistenceUnits();
+		PERSISTENCE_UNIT_LOGGER.noMatchingPersistenceUnits();
 		return null;
 	}
 
@@ -152,7 +154,7 @@ public class HibernatePersistenceProvider implements PersistenceProvider {
 					parser.getClassLoaderService()
 							.locateResources( "META-INF/persistence.xml" );
 			if ( xmlUrls.isEmpty() ) {
-				JPA_LOGGER.unableToFindPersistenceXmlInClasspath();
+				PERSISTENCE_UNIT_LOGGER.unableToFindPersistenceXmlOnClasspath();
 				return List.of();
 			}
 			else {
@@ -160,7 +162,7 @@ public class HibernatePersistenceProvider implements PersistenceProvider {
 			}
 		}
 		catch (Exception e) {
-			JPA_LOGGER.unableToLocatePersistenceUnits( e );
+			PERSISTENCE_UNIT_LOGGER.unableToLocatePersistenceUnits( e );
 			throw new PersistenceException( "Unable to locate persistence units", e );
 		}
 	}
@@ -174,7 +176,7 @@ public class HibernatePersistenceProvider implements PersistenceProvider {
 	 */
 	@Override
 	public EntityManagerFactory createContainerEntityManagerFactory(PersistenceUnitInfo info, Map<?,?> map) {
-		JPA_LOGGER.startingCreateContainerEntityManagerFactory( info.getPersistenceUnitName() );
+		JPA_BOOT_LOGGER.creatingContainerEntityManagerFactory( info.getPersistenceUnitName() );
 		return org.hibernate.boot.pipeline.internal.BootstrapPipeline.build(
 				PersistenceUnitSources.container( new PersistenceUnitInfoDescriptor( info ) ),
 				wrap( map )
@@ -190,7 +192,7 @@ public class HibernatePersistenceProvider implements PersistenceProvider {
 	 */
 	@Override
 	public void generateSchema(PersistenceUnitInfo info, Map<?,?> map) {
-		JPA_LOGGER.startingGenerateSchemaForPuiName( info.getPersistenceUnitName() );
+		JPA_BOOT_LOGGER.generatingSchemaForPersistenceUnitInfo( info.getPersistenceUnitName() );
 		org.hibernate.boot.pipeline.internal.BootstrapPipeline.generateSchema(
 				PersistenceUnitSources.container( new PersistenceUnitInfoDescriptor( info ) ),
 				wrap( map )
@@ -205,10 +207,10 @@ public class HibernatePersistenceProvider implements PersistenceProvider {
 	 */
 	@Override
 	public boolean generateSchema(String persistenceUnitName, Map<?,?> map) {
-		JPA_LOGGER.startingGenerateSchema( persistenceUnitName );
+		JPA_BOOT_LOGGER.generatingSchemaForPersistenceUnitName( persistenceUnitName );
 		final var persistenceUnitDescriptor = getPersistenceUnitDescriptorOrNull( persistenceUnitName, map );
 		if ( persistenceUnitDescriptor == null ) {
-			JPA_LOGGER.couldNotObtainPersistenceUnit("false");
+			PERSISTENCE_UNIT_LOGGER.unableToObtainPersistenceUnit("false");
 			return false;
 		}
 		else {
@@ -222,9 +224,9 @@ public class HibernatePersistenceProvider implements PersistenceProvider {
 
 	@Override
 	public boolean generateSchema(@Nonnull PersistenceConfiguration persistenceConfiguration) {
-		JPA_LOGGER.startingGenerateSchema( persistenceConfiguration.name() );
+		JPA_BOOT_LOGGER.generatingSchemaForPersistenceUnitName( persistenceConfiguration.name() );
 		if ( !isRequestedProvider( persistenceConfiguration ) ) {
-			JPA_LOGGER.excludingDueToProviderMismatch();
+			PERSISTENCE_UNIT_LOGGER.excludingPersistenceUnitOnProviderMismatch();
 			return false;
 		}
 		org.hibernate.boot.pipeline.internal.BootstrapPipeline.generateSchema( persistenceConfiguration );
@@ -234,7 +236,7 @@ public class HibernatePersistenceProvider implements PersistenceProvider {
 	@Override
 	public EntityManagerFactory createEntityManagerFactory(@Nonnull PersistenceConfiguration configuration) {
 		if ( !isRequestedProvider( configuration ) ) {
-			JPA_LOGGER.excludingDueToProviderMismatch();
+			PERSISTENCE_UNIT_LOGGER.excludingPersistenceUnitOnProviderMismatch();
 			return null;
 		}
 		return org.hibernate.boot.pipeline.internal.BootstrapPipeline.build( configuration );
@@ -258,14 +260,14 @@ public class HibernatePersistenceProvider implements PersistenceProvider {
 		integrationSettings = integrationSettings == null ? Map.of() : integrationSettings;
 		var transformerKey = TransformerKey.from( persistenceUnit );
 		if ( !TransformerTracker.canSupplyTransformer( transformerKey ) ) {
-			if ( JPA_LOGGER.isTraceEnabled() ) {
-				JPA_LOGGER.duplicatedRequestForClassTransformer( transformerKey.puName(), transformerKey.loaderName() );
+			if ( CLASS_TRANSFORMER_LOGGER.isTraceEnabled() ) {
+				CLASS_TRANSFORMER_LOGGER.duplicateClassTransformerRequest( transformerKey.puName(), transformerKey.loaderName() );
 			}
 			return null;
 		}
 
-		if ( JPA_LOGGER.isTraceEnabled() ) {
-			JPA_LOGGER.requestForClassTransformer( transformerKey.puName(), transformerKey.loaderName() );
+		if ( CLASS_TRANSFORMER_LOGGER.isTraceEnabled() ) {
+			CLASS_TRANSFORMER_LOGGER.classTransformerRequested( transformerKey.puName(), transformerKey.loaderName() );
 		}
 
 		//noinspection removal

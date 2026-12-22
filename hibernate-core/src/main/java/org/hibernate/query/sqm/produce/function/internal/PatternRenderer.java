@@ -18,9 +18,9 @@ import java.util.List;
 import static java.lang.Character.isDigit;
 import static java.lang.Integer.parseInt;
 import static java.util.Collections.emptyList;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_STRING_ARRAY;
 import static org.hibernate.query.sqm.function.AbstractSqmSelfRenderingFunctionDescriptor.filterClauseSupported;
+import static org.hibernate.query.internal.QueryLogging.QUERY_LOGGER;
 
 /**
  * Delegate for handling function "templates".
@@ -198,7 +198,7 @@ public class PatternRenderer {
 			SqlAstTranslator<?> translator) {
 		final int numberOfArguments = args.size();
 		if ( numberOfArguments < maxParamIndex ) {
-			CORE_LOGGER.missingArguments( maxParamIndex, numberOfArguments );
+			QUERY_LOGGER.tooFewFunctionArguments( maxParamIndex, numberOfArguments );
 		}
 
 		final boolean caseWrapper = filter != null && !filterClauseSupported( translator );

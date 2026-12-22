@@ -20,10 +20,10 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.relational.naming.internal.QualifiedPhysicalNameSnapshot;
 import org.hibernate.relational.naming.spi.QualifiedPhysicalName;
 
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
 import static org.hibernate.id.IdentifierGeneratorHelper.extractLong;
 import static org.hibernate.id.enhanced.ResyncHelper.getNextSequenceValue;
 import static org.hibernate.id.enhanced.ResyncHelper.getMaxPrimaryKey;
+import static org.hibernate.id.enhanced.SequenceGeneratorLogging.SEQUENCE_GENERATOR_LOGGER;
 
 /**
  * Describes a sequence.
@@ -131,8 +131,8 @@ public class SequenceStructure implements DatabaseStructure, Serializable {
 							try {
 								resultSet.next();
 								final long value = extractLong( resultSet, 1 );
-								if ( JDBC_LOGGER.isTraceEnabled() ) {
-									JDBC_LOGGER.sequenceValueRetrievedFromDatabase( value );
+								if ( SEQUENCE_GENERATOR_LOGGER.isTraceEnabled() ) {
+									SEQUENCE_GENERATOR_LOGGER.sequenceValueRetrievedFromDatabase( value );
 								}
 								return value;
 						}

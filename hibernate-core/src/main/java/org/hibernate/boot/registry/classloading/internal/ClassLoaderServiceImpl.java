@@ -19,7 +19,7 @@ import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.registry.classloading.spi.ClassLoadingException;
 
 import static java.util.Collections.singletonList;
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
+import static org.hibernate.boot.registry.classloading.internal.ClassLoadingLogging.CLASS_LOADING_LOGGER;
 
 /**
  * Standard implementation of the service for interacting with class loaders
@@ -134,7 +134,7 @@ public class ClassLoaderServiceImpl implements ClassLoaderService {
 	public InputStream locateResourceStream(@Nonnull String name) {
 		// first we try name as a URL
 		try {
-			BOOT_LOGGER.tryingURL( name );
+			CLASS_LOADING_LOGGER.tryingUrl( name );
 			return new URL( name ).openStream();
 		}
 		catch (Exception ignore) {
@@ -145,7 +145,7 @@ public class ClassLoaderServiceImpl implements ClassLoaderService {
 		name = stripClasspathScheme( name );
 
 		try {
-			BOOT_LOGGER.tryingClassLoader( name );
+			CLASS_LOADING_LOGGER.tryingClassLoader( name );
 			final InputStream stream = getAggregatedClassLoader().getResourceAsStream( name );
 			if ( stream != null ) {
 				return stream;
@@ -158,14 +158,14 @@ public class ClassLoaderServiceImpl implements ClassLoaderService {
 
 		if ( stripped != null ) {
 			try {
-				BOOT_LOGGER.tryingURL( stripped );
+				CLASS_LOADING_LOGGER.tryingUrl( stripped );
 				return new URL( stripped ).openStream();
 			}
 			catch (Exception ignore) {
 			}
 
 			try {
-				BOOT_LOGGER.tryingClassLoader( stripped );
+				CLASS_LOADING_LOGGER.tryingClassLoader( stripped );
 				final InputStream stream = getAggregatedClassLoader().getResourceAsStream( stripped );
 				if ( stream != null ) {
 					return stream;
@@ -227,11 +227,11 @@ public class ClassLoaderServiceImpl implements ClassLoaderService {
 					.getPackage();
 		}
 		catch (ClassNotFoundException e) {
-			BOOT_LOGGER.packageNotFound( packageName );
+			CLASS_LOADING_LOGGER.packageNotFound( packageName );
 			return null;
 		}
 		catch (LinkageError e) {
-			BOOT_LOGGER.linkageError( packageName, e );
+			CLASS_LOADING_LOGGER.packageLinkageError( packageName, e );
 			return null;
 		}
 	}

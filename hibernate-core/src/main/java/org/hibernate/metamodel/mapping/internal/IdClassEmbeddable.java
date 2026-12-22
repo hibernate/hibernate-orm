@@ -43,9 +43,9 @@ import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.CompositeTypeImplementor;
 
 import static java.lang.reflect.Modifier.isFinal;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getTableIdentifierExpression;
+import static org.hibernate.property.access.internal.PropertyAccessLogging.PROPERTY_ACCESS_LOGGER;
 
 
 /**
@@ -360,7 +360,7 @@ public class IdClassEmbeddable extends AbstractEmbeddableMapping implements Iden
 						finalFields, idClassSource.getComponentClassName()
 				) );
 			}
-			CORE_LOGGER.finalPersistentFields(
+			PROPERTY_ACCESS_LOGGER.finalPersistentFields(
 					finalFields, "id class", idClassSource.getComponentClassName(),
 					MappingSettings.FINAL_PERSISTENT_FIELDS
 			);

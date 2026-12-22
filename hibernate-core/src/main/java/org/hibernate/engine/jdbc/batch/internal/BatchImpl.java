@@ -31,9 +31,8 @@ import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
 import org.hibernate.sql.spi.mutation.TableMapping;
 
 import static java.util.Objects.requireNonNull;
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
-import static org.hibernate.engine.jdbc.batch.JdbcBatchLogging.BATCH_MESSAGE_LOGGER;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
+import static org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging.JDBC_BATCH_LOGGER;
+import static org.hibernate.sql.model.internal.MutationLogging.MUTATION_LOGGER;
 
 /**
  * Standard implementation of
@@ -78,8 +77,8 @@ public class BatchImpl implements GroupedBatch {
 		statementObserver = jdbcCoordinator.getJdbcSessionOwner().getJdbcSessionContext().getStatementObserver();
 		sqlExceptionHelper = jdbcServices.getSqlExceptionHelper();
 
-		if ( BATCH_MESSAGE_LOGGER.isTraceEnabled() ) {
-			BATCH_MESSAGE_LOGGER.createBatch(
+		if ( JDBC_BATCH_LOGGER.isTraceEnabled() ) {
+			JDBC_BATCH_LOGGER.jdbcBatchCreated(
 					batchSizeToUse,
 					key.toLoggableString()
 			);
@@ -121,9 +120,9 @@ public class BatchImpl implements GroupedBatch {
 
 	@Override
 	public void addToBatch(JdbcValueBindings jdbcValueBindings, TableInclusionChecker inclusionChecker) {
-		final boolean loggerTraceEnabled = BATCH_MESSAGE_LOGGER.isTraceEnabled();
+		final boolean loggerTraceEnabled = JDBC_BATCH_LOGGER.isTraceEnabled();
 		if ( loggerTraceEnabled ) {
-			BATCH_MESSAGE_LOGGER.addToBatch(
+			JDBC_BATCH_LOGGER.addingToBatch(
 					batchPosition + 1,
 					batchSizeToUse,
 					getKey().toLoggableString()
@@ -135,14 +134,14 @@ public class BatchImpl implements GroupedBatch {
 				if ( inclusionChecker != null
 						&& !inclusionChecker.include( statementDetails.getMutatingTableDetails() ) ) {
 					if ( loggerTraceEnabled ) {
-						MODEL_MUTATION_LOGGER.skippingAddBatchForTable(
+						MUTATION_LOGGER.skippingTableMutationForBatch(
 								statementDetails.getMutatingTableDetails().getTableName(),
 								batchPosition+1
 						);
 					}
 				}
 				else {
-					MODEL_MUTATION_LOGGER.addBatchForTable(
+					MUTATION_LOGGER.addingTableMutationToBatch(
 							statementDetails.getMutatingTableDetails().getTableName(),
 							batchPosition+1
 					);
@@ -210,7 +209,7 @@ public class BatchImpl implements GroupedBatch {
 			}
 		}
 		catch ( SQLException e ) {
-			BATCH_MESSAGE_LOGGER.unableToReleaseBatchStatement();
+			JDBC_BATCH_LOGGER.unableToReleaseBatchStatement();
 		}
 	}
 
@@ -248,8 +247,8 @@ public class BatchImpl implements GroupedBatch {
 		if ( getStatementGroup().getNumberOfStatements() > 0 ) {
 			try {
 				if ( batchPosition == 0 ) {
-					if ( !batchExecuted && BATCH_MESSAGE_LOGGER.isTraceEnabled() ) {
-						BATCH_MESSAGE_LOGGER.emptyBatch( getKey().toLoggableString() );
+					if ( !batchExecuted && JDBC_BATCH_LOGGER.isTraceEnabled() ) {
+						JDBC_BATCH_LOGGER.noBatchStatementsToExecute( getKey().toLoggableString() );
 					}
 				}
 				else {
@@ -263,8 +262,8 @@ public class BatchImpl implements GroupedBatch {
 	}
 
 	protected void performExecution() {
-		if ( BATCH_MESSAGE_LOGGER.isTraceEnabled() ) {
-			BATCH_MESSAGE_LOGGER.executeBatch(
+		if ( JDBC_BATCH_LOGGER.isTraceEnabled() ) {
+			JDBC_BATCH_LOGGER.executingBatch(
 					batchPosition,
 					batchSizeToUse,
 					getKey().toLoggableString()
@@ -363,9 +362,9 @@ public class BatchImpl implements GroupedBatch {
 			do {
 				// Even though a failure happened, we reach this line of code, which means to retry,
 				// but this time, we don't allow another retry and let the exception bubble up
-				final boolean loggerTraceEnabled = BATCH_MESSAGE_LOGGER.isTraceEnabled();
+				final boolean loggerTraceEnabled = JDBC_BATCH_LOGGER.isTraceEnabled();
 				if ( loggerTraceEnabled ) {
-					BATCH_MESSAGE_LOGGER.retryingBatch( getKey().toLoggableString() );
+					JDBC_BATCH_LOGGER.retryingBatch( getKey().toLoggableString() );
 				}
 				statement.clearBatch();
 				int retryBatchPosition = 1;
@@ -477,10 +476,10 @@ public class BatchImpl implements GroupedBatch {
 			throws SQLException, HibernateException {
 		final int numberOfRowCounts = rowCounts.length;
 		if ( batchPosition != 0 && numberOfRowCounts != batchPosition ) {
-			JDBC_LOGGER.unexpectedRowCounts(
+			JDBC_BATCH_LOGGER.unexpectedBatchResultCount(
 					statementDetails.getMutatingTableDetails().getTableName(),
-					numberOfRowCounts,
-					batchPosition
+					batchPosition,
+					numberOfRowCounts
 			);
 		}
 
@@ -503,11 +502,11 @@ public class BatchImpl implements GroupedBatch {
 
 	@Override
 	public void release() {
-		if ( BATCH_MESSAGE_LOGGER.isInfoEnabled() ) {
+		if ( JDBC_BATCH_LOGGER.isInfoEnabled() ) {
 			final var statementGroup = getStatementGroup();
 			if ( statementGroup.getNumberOfStatements() > 0
 					&& statementGroup.hasMatching( statementDetails -> statementDetails.getStatement() != null ) ) {
-				BATCH_MESSAGE_LOGGER.batchContainedStatementsOnRelease();
+				JDBC_BATCH_LOGGER.batchContainedStatementsOnRelease();
 			}
 		}
 		close();

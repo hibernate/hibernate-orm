@@ -39,12 +39,13 @@ import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionI
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.getSchema;
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.hasCatalog;
 import static org.hibernate.engine.jdbc.connections.internal.DatabaseConnectionInfoImpl.hasSchema;
-import static org.hibernate.internal.log.ConnectionInfoLogger.CONNECTION_INFO_LOGGER;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getInt;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getInteger;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getLong;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getString;
+import static org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging.BUILT_IN_CONNECTION_POOL_LOGGER;
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionPoolLogging.CONNECTION_POOL_LOGGER;
 
 /**
  * A connection provider that uses the {@link DriverManager} directly to open connections and provides
@@ -80,7 +81,7 @@ public class DriverManagerConnectionProvider
 
 	@Override
 	public void configure(@Nonnull Map<String, Object> configurationValues) {
-		CONNECTION_INFO_LOGGER.usingHibernateBuiltInConnectionPool();
+		BUILT_IN_CONNECTION_POOL_LOGGER.usingHibernateBuiltInConnectionPool();
 		final var pool = buildPool( configurationValues, serviceRegistry );
 		final long validationInterval = getLong( VALIDATION_INTERVAL, configurationValues, 30 );
 		state = new PoolState( pool, validationInterval );
@@ -184,7 +185,7 @@ public class DriverManagerConnectionProvider
 	}
 
 	private static void logAvailableDrivers() {
-		CONNECTION_INFO_LOGGER.jdbcDriverNotSpecified();
+		CONNECTION_POOL_LOGGER.jdbcDriverClassNotSpecified();
 		final var list = new StringBuilder();
 		DriverManager.drivers()
 				.forEach( driver -> {
@@ -193,7 +194,7 @@ public class DriverManagerConnectionProvider
 					}
 					list.append( driver.getClass().getName() );
 				} );
-		CONNECTION_INFO_LOGGER.availableJdbcDrivers( list.toString() );
+		BUILT_IN_CONNECTION_POOL_LOGGER.availableJdbcDrivers( list.toString() );
 	}
 
 	private static String jdbcUrl(Map<String, Object> configuration) {
@@ -222,7 +223,7 @@ public class DriverManagerConnectionProvider
 
 	private static Driver loadDriverIfPossible(String driverClassName, ServiceRegistry serviceRegistry) {
 		if ( driverClassName == null ) {
-			CONNECTION_INFO_LOGGER.noDriverClassSpecified();
+			BUILT_IN_CONNECTION_POOL_LOGGER.noExplicitDriverClass();
 			return null;
 		}
 		else if ( serviceRegistry != null ) {
@@ -249,7 +250,7 @@ public class DriverManagerConnectionProvider
 	private static ConnectionCreatorFactory loadConnectionCreatorFactory(
 			String connectionCreatorFactoryClassName, ServiceRegistry serviceRegistry) {
 		if ( connectionCreatorFactoryClassName == null ) {
-			CONNECTION_INFO_LOGGER.noConnectionCreatorFactoryClassSpecified();
+			BUILT_IN_CONNECTION_POOL_LOGGER.noExplicitConnectionCreatorFactoryClass();
 			return null;
 		}
 		else if ( serviceRegistry != null ) {
@@ -343,7 +344,7 @@ public class DriverManagerConnectionProvider
 	protected void validateConnectionsReturned() {
 		final int allocationCount = getOpenConnections();
 		if ( allocationCount != 0 ) {
-			CONNECTION_INFO_LOGGER.connectionLeakDetected( allocationCount );
+			BUILT_IN_CONNECTION_POOL_LOGGER.connectionLeakDetected( allocationCount );
 		}
 	}
 

@@ -5,8 +5,8 @@ import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.PersistenceContext;
 import org.hibernate.persister.entity.EntityPersister;
 
-import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.proxy.ProxyLogging.PROXY_LOGGER;
 
 /**
  * Proxy handling used by {@link StatelessSessionImpl}.
@@ -32,7 +32,7 @@ class Proxies {
 		else if ( persister.hasSubclasses() ) {
 			// Entities with subclasses that define a ProxyFactory
 			// can create a HibernateProxy.
-			SESSION_LOGGER.creatingHibernateProxyToHonorLaziness();
+			PROXY_LOGGER.creatingHibernateProxyToHonorLaziness();
 			return createProxy( entityKey, persistenceContext );
 		}
 		else {
@@ -47,9 +47,9 @@ class Proxies {
 			PersistenceContext persistenceContext,
 			EntityPersister persister,
 			EntityKey entityKey) {
-		SESSION_LOGGER.entityProxyFoundInSessionCache();
-		if ( SESSION_LOGGER.isDebugEnabled() && extractLazyInitializer( proxy ).isUnwrap() ) {
-			SESSION_LOGGER.ignoringNoProxyToHonorLaziness();
+		PROXY_LOGGER.entityProxyFoundInSessionCache();
+		if ( PROXY_LOGGER.isDebugEnabled() && extractLazyInitializer( proxy ).isUnwrap() ) {
+			PROXY_LOGGER.ignoringNoProxyToHonorLaziness();
 		}
 
 		return persistenceContext.narrowProxy( proxy, persister, entityKey, null );

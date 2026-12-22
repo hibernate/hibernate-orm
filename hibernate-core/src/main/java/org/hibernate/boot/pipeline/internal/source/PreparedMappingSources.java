@@ -3,6 +3,7 @@ package org.hibernate.boot.pipeline.internal.source;
 import jakarta.persistence.PersistenceConfiguration;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbEntityMappingsImpl;
 import org.hibernate.boot.jaxb.spi.Binding;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.boot.pipeline.internal.settings.ResolvedMappingSettings;
 import org.hibernate.boot.pipeline.internal.settings.SettingsResolver;
 import org.hibernate.boot.model.process.internal.ManagedClassDetails;
@@ -17,6 +18,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+
+import static org.hibernate.boot.mapping.internal.BootMappingXmlLogging.BOOT_MAPPING_XML_LOGGER;
 
 /// Prepared mapping sources ready for XML pre-processing and domain-model categorization.
 /// This is the prepared form of [MappingSources].
@@ -199,6 +202,12 @@ public record PreparedMappingSources(
 				}
 				source.bind( mappingFileBinder, classLoading, xmlBindings::add );
 			}
+		}
+		else if ( !mappingSources.xmlMappingSources().isEmpty() ) {
+			BOOT_MAPPING_XML_LOGGER.ignoringXmlMappings(
+					mappingSources.xmlMappingSources().size(),
+					MappingSettings.XML_MAPPING_ENABLED
+			);
 		}
 
 		return new PreparedMappingSources(

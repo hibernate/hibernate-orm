@@ -617,7 +617,7 @@ jobs:
       - name: Run build script
         run: |
           read -ra common_gradle_args <<< "$COMMON_GRADLE_ARGS"
-          ./gradlew "${common_gradle_args[@]}" formatChecks
+          ./gradlew "${common_gradle_args[@]}" formatChecks :documentation:checkLoggingAggregate
         env:
           POPULATE_REMOTE_GRADLE_CACHE: ${{ github.event_name != 'pull_request' && github.repository == 'hibernate/hibernate-orm' && 'true' || 'false' }}
           DEVELOCITY_ACCESS_KEY: "${{ steps.credentials.outputs.develocity-access-key }}"

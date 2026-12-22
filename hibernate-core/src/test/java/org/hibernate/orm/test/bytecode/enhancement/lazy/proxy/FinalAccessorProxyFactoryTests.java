@@ -18,7 +18,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.Hibernate.isInitialized;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.proxy.ProxyLogging.PROXY_LOGGER;
 
 /**
  * Tests that final accessors do not prevent a {@link ProxyFactory} after bytecode enhancement.
@@ -37,12 +37,12 @@ import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 public class FinalAccessorProxyFactoryTests {
 	@RegisterExtension
 	public LoggerInspectionExtension logInspection =
-			LoggerInspectionExtension.builder().setLogger( CORE_LOGGER ).build();
+			LoggerInspectionExtension.builder().setLogger( PROXY_LOGGER ).build();
 
 	/**
 	 * See org.hibernate.internal.CoreMessageLogger#unableToCreateProxyFactory
 	 */
-	private final Triggerable triggerable = logInspection.watchForLogMessages( "HHH000305" );
+	private final Triggerable triggerable = logInspection.watchForLogMessages( "ORM550001" );
 
 	@Test
 	public void finalAccessorsAreMadeProxyable(SessionFactoryScope scope) {

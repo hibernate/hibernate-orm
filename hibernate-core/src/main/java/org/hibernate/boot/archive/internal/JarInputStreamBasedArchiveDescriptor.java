@@ -19,7 +19,8 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarInputStream;
 import java.util.zip.ZipEntry;
 
-import static org.hibernate.internal.log.UrlMessageBundle.URL_MESSAGE_LOGGER;
+import static org.hibernate.boot.archive.internal.ArchiveLogging.ARCHIVE_LOGGER;
+
 
 /// An `ArchiveDescriptor` that works on archives accessible through a [JarInputStream].
 ///
@@ -49,7 +50,7 @@ public class JarInputStreamBasedArchiveDescriptor extends AbstractArchiveDescrip
 		}
 		catch (Exception e) {
 			//really should catch IOException but Eclipse is buggy and raise NPE...
-			URL_MESSAGE_LOGGER.logUnableToFindFileByUrl( getArchiveUrl(), e );
+			ARCHIVE_LOGGER.unableToFindFileByUrl( getArchiveUrl(), e );
 			return;
 		}
 
@@ -155,7 +156,7 @@ public class JarInputStreamBasedArchiveDescriptor extends AbstractArchiveDescrip
 		}
 		catch (Exception e) {
 			//really should catch IOException but Eclipse is buggy and raise NPE...
-			URL_MESSAGE_LOGGER.logUnableToFindFileByUrl( getArchiveUrl(), e );
+			ARCHIVE_LOGGER.unableToFindFileByUrl( getArchiveUrl(), e );
 			return null;
 		}
 

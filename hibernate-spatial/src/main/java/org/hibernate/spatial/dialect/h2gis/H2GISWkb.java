@@ -5,12 +5,9 @@ package org.hibernate.spatial.dialect.h2gis;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.invoke.MethodHandles;
 import java.sql.Blob;
-import java.util.Locale;
 
 import org.hibernate.HibernateException;
-import org.hibernate.spatial.HSMessageLogger;
 
 import org.jboss.logging.Logger;
 
@@ -38,12 +35,7 @@ import org.geolatte.geom.jts.JTS;
  */
 public class H2GISWkb {
 
-	private static final HSMessageLogger LOGGER = Logger.getMessageLogger(
-			MethodHandles.lookup(),
-			HSMessageLogger.class,
-			H2GISWkb.class.getName(),
-			Locale.ROOT
-	);
+	private static final Logger LOGGER = Logger.getLogger( H2GISWkb.class.getName() );
 
 	private H2GISWkb() {
 	}

@@ -6,7 +6,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
-import static org.hibernate.internal.log.ConnectionInfoLogger.CONNECTION_INFO_LOGGER;
+import static org.hibernate.engine.jdbc.connections.internal.BuiltInConnectionPoolLogging.BUILT_IN_CONNECTION_POOL_LOGGER;
 
 class PooledConnections {
 
@@ -27,7 +27,7 @@ class PooledConnections {
 
 	private PooledConnections(
 			Builder builder) {
-		CONNECTION_INFO_LOGGER.initializingConnectionPool( builder.initialSize );
+		BUILT_IN_CONNECTION_POOL_LOGGER.initializingConnectionPool( builder.initialSize );
 		connectionCreator = builder.connectionCreator;
 		connectionValidator = builder.connectionValidator == null
 				? ConnectionValidator.ALWAYS_VALID
@@ -44,18 +44,18 @@ class PooledConnections {
 		if ( !primed && size >= minSize ) {
 			// IMPL NOTE: the purpose of primed is to allow the pool to lazily reach its
 			// defined min-size.
-			CONNECTION_INFO_LOGGER.connectionPoolPrimed();
+			BUILT_IN_CONNECTION_POOL_LOGGER.connectionPoolPrimed();
 			primed = true;
 		}
 
 		if ( size < minSize && primed ) {
 			int numberToBeAdded = minSize - size;
-			CONNECTION_INFO_LOGGER.addingConnectionsToPool( numberToBeAdded );
+			BUILT_IN_CONNECTION_POOL_LOGGER.addingConnectionsToPool( numberToBeAdded );
 			addConnections( numberToBeAdded );
 		}
 		else if ( size > maxSize ) {
 			int numberToBeRemoved = size - maxSize;
-			CONNECTION_INFO_LOGGER.removingConnectionsFromPool( numberToBeRemoved );
+			BUILT_IN_CONNECTION_POOL_LOGGER.removingConnectionsFromPool( numberToBeRemoved );
 			removeConnections( numberToBeRemoved );
 		}
 	}
@@ -80,7 +80,7 @@ class PooledConnections {
 			t = ex;
 		}
 		closeConnection( conn, t );
-		CONNECTION_INFO_LOGGER.connectionReleaseFailedClosingPooledConnection( t );
+		BUILT_IN_CONNECTION_POOL_LOGGER.pooledConnectionReleaseFailed( t );
 		return null;
 	}
 
@@ -116,7 +116,7 @@ class PooledConnections {
 			t = ex;
 		}
 		closeConnection( conn, t );
-		CONNECTION_INFO_LOGGER.connectionPreparationFailedClosingPooledConnection( t );
+		BUILT_IN_CONNECTION_POOL_LOGGER.pooledConnectionPreparationFailed( t );
 		return null;
 	}
 
@@ -125,14 +125,14 @@ class PooledConnections {
 			conn.close();
 		}
 		catch (SQLException ex) {
-			CONNECTION_INFO_LOGGER.unableToClosePooledConnection( ex );
+			BUILT_IN_CONNECTION_POOL_LOGGER.unableToClosePooledConnection( ex );
 			if ( t != null ) {
 				t.addSuppressed( ex );
 			}
 		}
 		finally {
 			if ( !allConnections.remove( conn ) ) {
-				CONNECTION_INFO_LOGGER.connectionRemoveFailed();
+				BUILT_IN_CONNECTION_POOL_LOGGER.unableToRemoveConnectionFromPool();
 			}
 		}
 	}
@@ -141,7 +141,7 @@ class PooledConnections {
 		try {
 			final int allocationCount = allConnections.size() - availableConnections.size();
 			if ( allocationCount > 0 ) {
-				CONNECTION_INFO_LOGGER.error(
+				BUILT_IN_CONNECTION_POOL_LOGGER.error(
 						"Connection leak detected: there are " + allocationCount + " unclosed connections upon shutting down pool " + getUrl() );
 			}
 		}

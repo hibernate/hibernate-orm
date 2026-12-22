@@ -7,7 +7,7 @@ import jakarta.transaction.UserTransaction;
 import org.hibernate.TransactionException;
 import org.hibernate.resource.transaction.spi.TransactionStatus;
 
-import static org.hibernate.resource.transaction.backend.jta.internal.JtaLogging.JTA_LOGGER;
+import static org.hibernate.resource.transaction.backend.jta.internal.JtaUserTransactionLogging.JTA_USER_TRANSACTION_LOGGER;
 
 /**
  * JtaTransactionAdapter for coordinating with the JTA UserTransaction
@@ -29,13 +29,13 @@ public class JtaTransactionAdapterUserTransactionImpl implements JtaTransactionA
 	public void begin() {
 		try {
 			if ( getStatus() == TransactionStatus.NOT_ACTIVE ) {
-				JTA_LOGGER.callingUserTransactionBegin();
+				JTA_USER_TRANSACTION_LOGGER.callingUserTransactionBegin();
 				userTransaction.begin();
 				initiator = true;
-				JTA_LOGGER.calledUserTransactionBegin();
+				JTA_USER_TRANSACTION_LOGGER.userTransactionBeginReturned();
 			}
 			else {
-				JTA_LOGGER.skippingTransactionManagerBegin();
+				JTA_USER_TRANSACTION_LOGGER.skippingUserTransactionBegin();
 			}
 		}
 		catch (Exception e) {
@@ -48,12 +48,12 @@ public class JtaTransactionAdapterUserTransactionImpl implements JtaTransactionA
 		try {
 			if ( initiator ) {
 				initiator = false;
-				JTA_LOGGER.callingUserTransactionCommit();
+				JTA_USER_TRANSACTION_LOGGER.callingUserTransactionCommit();
 				userTransaction.commit();
-				JTA_LOGGER.calledUserTransactionCommit();
+				JTA_USER_TRANSACTION_LOGGER.userTransactionCommitReturned();
 			}
 			else {
-				JTA_LOGGER.skippingTransactionManagerCommit();
+				JTA_USER_TRANSACTION_LOGGER.skippingUserTransactionCommit();
 			}
 		}
 		catch (Exception e) {
@@ -66,9 +66,9 @@ public class JtaTransactionAdapterUserTransactionImpl implements JtaTransactionA
 		try {
 			if ( initiator ) {
 				initiator = false;
-				JTA_LOGGER.callingUserTransactionRollback();
+				JTA_USER_TRANSACTION_LOGGER.callingUserTransactionRollback();
 				userTransaction.rollback();
-				JTA_LOGGER.calledUserTransactionRollback();
+				JTA_USER_TRANSACTION_LOGGER.userTransactionRollbackReturned();
 			}
 			else {
 				markRollbackOnly();

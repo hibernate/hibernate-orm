@@ -1,11 +1,11 @@
 package org.hibernate.internal;
 
 import org.hibernate.Internal;
+import org.hibernate.internal.log.MessageIdBlock;
 import org.hibernate.internal.log.SubSystemLogging;
 
 import org.jboss.logging.BasicLogger;
 import org.jboss.logging.Logger;
-import org.jboss.logging.annotations.Cause;
 import org.jboss.logging.annotations.LogMessage;
 import org.jboss.logging.annotations.Message;
 import org.jboss.logging.annotations.MessageLogger;
@@ -16,171 +16,95 @@ import java.util.Locale;
 import java.util.UUID;
 
 import static org.jboss.logging.Logger.Level.DEBUG;
-import static org.jboss.logging.Logger.Level.ERROR;
 import static org.jboss.logging.Logger.Level.TRACE;
 import static org.jboss.logging.Logger.Level.WARN;
+import static org.jboss.logging.annotations.Message.NONE;
 
-/**
- * Sub-system logging related to Session/StatelessSession runtime events
- */
+/// Opening and closing sessions and stateless sessions, and session creation options.
+///
+/// @since 9.0
+///
+/// @author Steve Ebersole
+@MessageLogger(projectCode = SubSystemLogging.PROJECT_CODE)
+@MessageIdBlock(min = 500000, max = 509999)
+@ValidIdRange(min = 500001, max = 500099)
 @SubSystemLogging(
 		name = SessionLogging.NAME,
-		description = "Logging related to session lifecycle and operations"
+		description = "Opening and closing sessions and stateless sessions, and session creation options"
 )
-@MessageLogger(projectCode = "HHH")
-@ValidIdRange(min = 90010001, max = 90020000)
 @Internal
 public interface SessionLogging extends BasicLogger {
 	String NAME = SubSystemLogging.BASE + ".session";
 
-	SessionLogging SESSION_LOGGER = Logger.getMessageLogger( MethodHandles.lookup(), SessionLogging.class, NAME, Locale.ROOT );
+	SessionLogging SESSION_LOGGER = Logger.getMessageLogger(
+			MethodHandles.lookup(),
+			SessionLogging.class,
+			NAME,
+			Locale.ROOT
+	);
 
 	@LogMessage(level = DEBUG)
-	@Message("Session creation specified 'autoJoinTransactions', "
-			+ "which is invalid in conjunction with sharing JDBC connection between sessions; ignoring")
-	void invalidAutoJoinTransactionsWithSharedConnection();
+	@Message(id = NONE, value = "Opening session [tenant=%s]")
+	void openingSession(Object tenantIdentifier);
 
 	@LogMessage(level = DEBUG)
-	@Message("Session creation specified a 'PhysicalConnectionHandlingMode', "
-			+ "which is invalid in conjunction with sharing JDBC connection between sessions; ignoring")
-	void invalidPhysicalConnectionHandlingModeWithSharedConnection();
-
-	@LogMessage(level = TRACE)
-	@Message("Opened Session [%s] at timestamp: %s")
-	void openedSession(UUID sessionIdentifier, long timestamp);
-
-	@LogMessage(level = TRACE)
-	@Message("Already closed")
-	void alreadyClosed();
-
-	@LogMessage(level = TRACE)
-	@Message("Closing session [%s]")
-	void closingSession(UUID sessionIdentifier);
+	@Message(id = NONE, value = "Opening stateless session [tenant=%s]")
+	void openingStatelessSession(Object tenantIdentifier);
 
 	@LogMessage(level = WARN)
-	@Message(id = 90010101, value = "Closing shared session with unprocessed transaction completion actions")
-	void closingSharedSessionWithUnprocessedTxCompletions();
+	@Message(id = 500001, value = "Property '%s' is not serializable, value won't be set")
+	void ignoringNonSerializableSessionProperty(String propertyName);
+
+	@LogMessage(level = WARN)
+	@Message(
+			id = 500002,
+			value = "Closing session with pending after-transaction work, checking for bulk operations to clean up"
+	)
+	void checkingForBulkCleanupAtSessionClose();
+
+	@LogMessage(level = WARN)
+	@Message(id = 500003, value = "Closing JDBC coordinator with pending transaction completion actions")
+	void closingJdbcCoordinatorWithPendingTransactionActions();
 
 	@LogMessage(level = TRACE)
-	@Message("Forcing-closing session since factory is already closed")
-	void forcingCloseBecauseFactoryClosed();
+	@Message(id = NONE, value = "Already closed")
+	void sessionAlreadyClosed();
 
 	@LogMessage(level = TRACE)
-	@Message("Skipping auto-flush since the session is closed")
-	void skippingAutoFlushSessionClosed();
-
-	@LogMessage(level = TRACE)
-	@Message("Automatically flushing session")
-	void automaticallyFlushingSession();
-
-	@LogMessage(level = TRACE)
-	@Message("Automatically flushing child session")
-	void automaticallyFlushingChildSession();
-
-	@LogMessage(level = TRACE)
-	@Message("Automatically closing session")
-	void automaticallyClosingSession();
-
-
-	@LogMessage(level = TRACE)
-	@Message("Automatically closing child session")
+	@Message(id = NONE, value = "Automatically closing child session")
 	void automaticallyClosingChildSession();
 
 	@LogMessage(level = TRACE)
-	@Message("%s remove orphan before updates: [%s]")
-	void removeOrphanBeforeUpdates(String timing, String entityInfo);
+	@Message(id = NONE, value = "Automatically closing session")
+	void automaticallyClosingSession();
 
 	@LogMessage(level = TRACE)
-	@Message("Initializing proxy: %s")
-	void initializingProxy(String entityInfo);
-
-	@LogMessage(level = TRACE)
-	@Message("Clearing effective entity graph for subsequent select")
+	@Message(id = NONE, value = "Clearing effective entity graph for subsequent select")
 	void clearingEffectiveEntityGraph();
 
 	@LogMessage(level = TRACE)
-	@Message("Flushing to force deletion of re-saved object: %s")
-	void flushingToForceDeletion(String entityInfo);
+	@Message(id = NONE, value = "Closing session [%s]")
+	void closingSession(UUID sessionIdentifier);
 
 	@LogMessage(level = TRACE)
-	@Message("Before transaction completion processing")
-	void beforeTransactionCompletion();
-
-	@LogMessage(level = TRACE)
-	@Message("After transaction completion processing (successful=%s, delayed=%s)")
-	void afterTransactionCompletion(boolean successful, boolean delayed);
-
-	@LogMessage(level = ERROR)
-	@Message(id = 90010102, value = "JDBC exception executing SQL; transaction rolled back")
-	void jdbcExceptionThrownWithTransactionRolledBack(@Cause Exception e);
+	@Message(id = NONE, value = "Forcing-closing session since factory is already closed")
+	void forcingSessionCloseAfterSessionFactoryClosure();
 
 	@LogMessage(level = DEBUG)
-	@Message(id = 90010103, value = "Ignoring EntityNotFoundException for '%s.%s'")
-	void ignoringEntityNotFound(String entityName, Object id);
-
-	@LogMessage(level = WARN)
-	@Message(id = 90010104, value = "Property '%s' is not serializable, value won't be set")
-	void nonSerializableProperty(String propertyName);
-
-//	@LogMessage(level = WARN)
-//	@Message(id = 90010105, value = "Property having key null is illegal, value won't be set")
-//	void nullPropertyKey();
-
-	@LogMessage(level = TRACE)
-	@Message("Serializing Session [%s]")
-	void serializingSession(UUID sessionIdentifier);
-
-	@LogMessage(level = TRACE)
-	@Message("Deserializing Session [%s]")
-	void deserializingSession(UUID sessionIdentifier);
-
-	@LogMessage(level = ERROR)
-	@Message(id = 90010106, value = "Exception in interceptor beforeTransactionCompletion()")
-	void exceptionInBeforeTransactionCompletionInterceptor(@Cause Throwable e);
-
-	@LogMessage(level = ERROR)
-	@Message(id = 90010107, value = "Exception in interceptor afterTransactionCompletion()")
-	void exceptionInAfterTransactionCompletionInterceptor(@Cause Throwable e);
-
-	@LogMessage(level = WARN)
-	@Message(id = 90010108, value = "Closing session with unprocessed clean up bulk operations, forcing their execution")
-	void closingSessionWithUnprocessedBulkOperations();
-
-	// StatelessSession-specific
-
-	@LogMessage(level = TRACE)
-	@Message("Refreshing transient %s")
-	void refreshingTransient(String entityInfo);
-
-	@LogMessage(level = TRACE)
-	@Message("Initializing collection %s")
-	void initializingCollection(String collectionInfo);
-
-	@LogMessage(level = TRACE)
-	@Message("Collection initialized from cache")
-	void collectionInitializedFromCache();
-
-	@LogMessage(level = TRACE)
-	@Message("Collection initialized")
-	void collectionInitialized();
-
-	@LogMessage(level = TRACE)
-	@Message("Entity proxy found in session cache")
-	void entityProxyFoundInSessionCache();
+	@Message(
+			id = NONE,
+			value = "Session creation specified 'autoJoinTransactions', which is invalid in conjunction with sharing JDBC connection between sessions; ignoring"
+	)
+	void ignoringAutoJoinTransactionsWithSharedConnection();
 
 	@LogMessage(level = DEBUG)
-	@Message("Ignoring NO_PROXY to honor laziness")
-	void ignoringNoProxyToHonorLaziness();
+	@Message(
+			id = NONE,
+			value = "Session creation specified a 'PhysicalConnectionHandlingMode', which is invalid in conjunction with sharing JDBC connection between sessions; ignoring"
+	)
+	void ignoringConnectionHandlingModeWithSharedConnection();
 
 	@LogMessage(level = TRACE)
-	@Message("Creating a HibernateProxy for to-one association with subclasses to honor laziness")
-	void creatingHibernateProxyToHonorLaziness();
-
-	@LogMessage(level = TRACE)
-	@Message("Collection fetched from cache")
-	void collectionFetchedFromCache();
-
-	@LogMessage(level = TRACE)
-	@Message("Collection fetched")
-	void collectionFetched();
+	@Message(id = NONE, value = "Opened Session [%s] at timestamp: %s")
+	void sessionOpened(UUID sessionIdentifier, long timestamp);
 }

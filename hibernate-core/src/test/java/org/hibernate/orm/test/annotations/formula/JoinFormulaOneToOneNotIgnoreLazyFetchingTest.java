@@ -26,7 +26,7 @@ import java.io.Serializable;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
+import static org.hibernate.boot.mapping.internal.BootMappingLogging.BOOT_MAPPING_LOGGER;
 
 @JiraKey(value = "HHH-12770")
 @Exclude
@@ -41,11 +41,11 @@ public class JoinFormulaOneToOneNotIgnoreLazyFetchingTest {
 
 	@RegisterExtension
 	public LoggerInspectionExtension logger =
-			LoggerInspectionExtension.builder().setLogger( BOOT_LOGGER ).build();
+			LoggerInspectionExtension.builder().setLogger( BOOT_MAPPING_LOGGER ).build();
 
 	@BeforeAll
 	public void beforeAll(EntityManagerFactoryScope scope) {
-		triggerable = logger.watchForLogMessages( "HHH160133" );
+		triggerable = logger.watchForLogMessages( "ORM215003" );
 		triggerable.reset();
 
 		scope.inTransaction( entityManager -> {

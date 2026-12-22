@@ -7,7 +7,9 @@ import org.jboss.logging.Logger;
 
 @SubSystemLogging(
 		name = JdbcBindingLogging.NAME,
-		description = "Logging of JDBC parameter value binding"
+		description = "Logging of JDBC parameter value binding",
+		usage = "Enable TRACE to see each bound parameter with its position, JDBC type and value. Values can contain sensitive data.",
+		related = "org.hibernate.SQL"
 )
 @Internal
 public interface JdbcBindingLogging {

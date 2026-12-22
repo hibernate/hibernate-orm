@@ -48,9 +48,9 @@ import static java.util.Collections.emptyList;
 import static java.util.stream.Collectors.joining;
 import static org.hibernate.exception.ConstraintViolationException.ConstraintKind.UNIQUE;
 import static org.hibernate.internal.util.collections.CollectionHelper.arrayList;
-import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.USE;
+import static org.hibernate.sql.model.internal.MutationLogging.MUTATION_LOGGER;
 
 /**
  * Legacy "upsert" handling, conditionally using INSERT, UPDATE and DELETE
@@ -244,7 +244,7 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 			SharedSessionContractImplementor session,
 			boolean needsUpdate,
 			boolean needsStoredValues) {
-		MODEL_MUTATION_LOGGER.upsertUpdateNoRowsPerformingInsert( tableMapping.getTableName() );
+		MUTATION_LOGGER.insertingIntoOptionalTable( tableMapping.getTableName() );
 		try {
 			final boolean retryUpdate = performInsert( jdbcValueBindings, session );
 			if ( needsUpdate && retryUpdate ) {
@@ -349,7 +349,7 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 			JdbcValueBindings jdbcValueBindings,
 			SharedSessionContractImplementor session,
 			boolean needsStoredValues) {
-		MODEL_MUTATION_LOGGER.performingUpdate( tableMapping.getTableName() );
+		MUTATION_LOGGER.updatingOptionalTable( tableMapping.getTableName() );
 
 		final var jdbcServices = session.getJdbcServices();
 		final var plan = translatedUpdate( session, needsStoredValues );

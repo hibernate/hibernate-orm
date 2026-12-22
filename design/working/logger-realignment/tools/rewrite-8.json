@@ -1,0 +1,672 @@
+[
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "multipleSchemaCreationSettingsDefined",
+  "params": "",
+  "const": "SCHEMA_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaLogging",
+  "newMethod": "multipleSchemaCreationSettingsDefined",
+  "newParams": "",
+  "note": "`schema` HHH90090013"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "noSchemaActionsForContributor",
+  "params": "String contributor",
+  "const": "SCHEMA_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaLogging",
+  "newMethod": "noSchemaActionsForContributor",
+  "newParams": "String contributor",
+  "note": "`schema` HHH90090029"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "noSchemaManagementActions",
+  "params": "",
+  "const": "SCHEMA_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaLogging",
+  "newMethod": "noSchemaManagementActions",
+  "newParams": "",
+  "note": "`schema` HHH90090028"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "unableToResolveSchemaDialect",
+  "params": "String databaseName, String majorVersion, String minorVersion",
+  "const": "SCHEMA_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaLogging",
+  "newMethod": "unableToResolveSchemaDialect",
+  "newParams": "String databaseName, String majorVersion, String minorVersion",
+  "note": "`schema` HHH90090025"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "generationTargetEncounteredException",
+  "params": "String message, @Cause CommandAcceptanceException exception",
+  "const": "SCHEMA_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaLogging",
+  "newMethod": "unableToAcceptSchemaCommand",
+  "newParams": "String message, @Cause CommandAcceptanceException exception",
+  "note": "`schema` HHH90090023"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "problemReleasingGenerationTarget",
+  "params": "GenerationTarget target, @Cause Exception e",
+  "const": "SCHEMA_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaLogging",
+  "newMethod": "unableToReleaseGenerationTarget",
+  "newParams": "GenerationTarget target, @Cause Exception e",
+  "note": "`schema` HHH90090014"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "skippingSchemaExportWithNoAction",
+  "params": "",
+  "const": "SCHEMA_EXPORT_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaExportLogging",
+  "newMethod": "skippingSchemaExportWithNoAction",
+  "newParams": "",
+  "note": "`schema` HHH90090030"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "skippingSchemaExportWithNoTargets",
+  "params": "",
+  "const": "SCHEMA_EXPORT_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaExportLogging",
+  "newMethod": "skippingSchemaExportWithNoTargets",
+  "newParams": "",
+  "note": "`schema` HHH90090031"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "runningHbm2ddlSchemaExport",
+  "params": "",
+  "const": "SCHEMA_EXPORT_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaExportLogging",
+  "newMethod": "runningSchemaExport",
+  "newParams": "",
+  "note": "`schema` HHH90090001"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "unableToCreateSchema",
+  "params": "@Cause Exception e",
+  "const": "SCHEMA_EXPORT_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaExportLogging",
+  "newMethod": "unableToRunSchemaExport",
+  "newParams": "@Cause Exception e",
+  "note": "`schema` HHH90090006"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "skippingSchemaUpdateWithNoTargets",
+  "params": "",
+  "const": "SCHEMA_UPDATE_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaUpdateLogging",
+  "newMethod": "skippingSchemaUpdateWithNoTargets",
+  "newParams": "",
+  "note": "`schema` HHH90090032"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "runningHbm2ddlSchemaUpdate",
+  "params": "",
+  "const": "SCHEMA_UPDATE_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaUpdateLogging",
+  "newMethod": "runningSchemaUpdate",
+  "newParams": "",
+  "note": "`schema` HHH90090002"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "interpretingUniqueConstraintSchemaUpdateStrategy",
+  "params": "Object setting",
+  "const": "SCHEMA_UPDATE_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaUpdateLogging",
+  "newMethod": "interpretingUniqueConstraintUpdateStrategy",
+  "newParams": "Object setting",
+  "note": "`schema` HHH90090019"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "unableToInterpretUniqueConstraintSchemaUpdateStrategy",
+  "params": "Object setting",
+  "const": "SCHEMA_UPDATE_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaUpdateLogging",
+  "newMethod": "unableToInterpretUniqueConstraintUpdateStrategy",
+  "newParams": "Object setting",
+  "note": "`schema` HHH90090020"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "unableToRunSchemaUpdate",
+  "params": "@Cause Exception e",
+  "const": "SCHEMA_UPDATE_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaUpdateLogging",
+  "newMethod": "unableToRunSchemaUpdate",
+  "newParams": "@Cause Exception e",
+  "note": "`schema` HHH90090007"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "runningSchemaValidator",
+  "params": "",
+  "const": "SCHEMA_VALIDATE_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaValidateLogging",
+  "newMethod": "runningSchemaValidation",
+  "newParams": "",
+  "note": "`schema` HHH90090003"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "unableToRunSchemaUpdate",
+  "params": "@Cause Exception e",
+  "const": "SCHEMA_VALIDATE_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaValidateLogging",
+  "newMethod": "unableToRunSchemaValidation",
+  "newParams": "@Cause Exception e",
+  "note": "`schema` HHH90090007; new split from the schema update error"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "startingDelayedSchemaDrop",
+  "params": "",
+  "const": "SCHEMA_DROP_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaDropLogging",
+  "newMethod": "startingDelayedSchemaDrop",
+  "newParams": "",
+  "note": "`schema` HHH90090010"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "unsuccessfulSchemaManagementCommand",
+  "params": "String command",
+  "const": "SCHEMA_DROP_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaDropLogging",
+  "newMethod": "delayedDropCommandFailed",
+  "newParams": "String command",
+  "note": "`schema` HHH90090011"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "unsuccessfulDelayedDropCommand",
+  "params": "CommandAcceptanceException e",
+  "const": "SCHEMA_DROP_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaDropLogging",
+  "newMethod": "delayedDropCommandFailureDetails",
+  "newParams": "@Cause CommandAcceptanceException e",
+  "note": "`schema` HHH90090012; exception passed as @Cause"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "multipleSchemasFound",
+  "params": "String catalogName, String schemaName",
+  "const": "SCHEMA_METADATA_LOGGER",
+  "type": "org.hibernate.tool.schema.extract.internal.SchemaMetadataLogging",
+  "newMethod": "multipleSchemasFound",
+  "newParams": "String catalogName, String schemaName",
+  "note": "`schema` HHH90090021"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "multipleTablesFound",
+  "params": "String name",
+  "const": "SCHEMA_METADATA_LOGGER",
+  "type": "org.hibernate.tool.schema.extract.internal.SchemaMetadataLogging",
+  "newMethod": "multipleTablesFound",
+  "newParams": "String name",
+  "note": "`schema` HHH90090005"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "tableNotFound",
+  "params": "String name",
+  "const": "SCHEMA_METADATA_LOGGER",
+  "type": "org.hibernate.tool.schema.extract.internal.SchemaMetadataLogging",
+  "newMethod": "tableNotFound",
+  "newParams": "String name",
+  "note": "`schema` HHH90090004; numbered in review, formerly unnumbered"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "logCannotLocateIndexColumnInformation",
+  "params": "String columnIdentifierText, String indexIdentifierText",
+  "const": "SCHEMA_METADATA_LOGGER",
+  "type": "org.hibernate.tool.schema.extract.internal.SchemaMetadataLogging",
+  "newMethod": "unableToResolveIndexColumn",
+  "newParams": "String columnIdentifierText, String indexIdentifierText",
+  "note": "`schema` HHH90090008"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "problemReleasingDatabaseInformation",
+  "params": "@Cause Exception exception",
+  "const": "SCHEMA_METADATA_LOGGER",
+  "type": "org.hibernate.tool.schema.extract.internal.SchemaMetadataLogging",
+  "newMethod": "unableToReleaseDatabaseInformation",
+  "newParams": "@Cause Exception exception",
+  "note": "`schema` HHH90090022"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "attemptingToResolveScriptSourceSetting",
+  "params": "String scriptSourceSettingString",
+  "const": "SCHEMA_SCRIPT_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaScriptLogging",
+  "newMethod": "resolvingScriptSetting",
+  "newParams": "String role, String setting",
+  "note": "`schema` HHH90090015; arguments: role (\"source\" or \"target\"), setting"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "tryingScriptSourceAsUrl",
+  "params": "",
+  "const": "SCHEMA_SCRIPT_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaScriptLogging",
+  "newMethod": "locatingScriptSource",
+  "newParams": "",
+  "note": "`schema` HHH90090024"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "schemaGenerationScriptFileNotFound",
+  "params": "File file",
+  "const": "SCHEMA_SCRIPT_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaScriptLogging",
+  "newMethod": "scriptSourceFileNotFound",
+  "newParams": "File file",
+  "note": "`schema` HHH90090026"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "attemptingToCreateScriptTarget",
+  "params": "String absolutePath",
+  "const": "SCHEMA_SCRIPT_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaScriptLogging",
+  "newMethod": "creatingScriptTargetFile",
+  "newParams": "String absolutePath",
+  "note": "`schema` HHH90090016"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "couldNotCreateScriptTarget",
+  "params": "@Cause Exception e",
+  "const": "SCHEMA_SCRIPT_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaScriptLogging",
+  "newMethod": "unableToCreateScriptTargetFile",
+  "newParams": "@Cause Exception e",
+  "note": "`schema` HHH90090017"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "attemptingToCreateWriter",
+  "params": "URL url",
+  "const": "SCHEMA_SCRIPT_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaScriptLogging",
+  "newMethod": "openingScriptTargetWriter",
+  "newParams": "URL url",
+  "note": "`schema` HHH90090018"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "executingScript",
+  "params": "String scriptName",
+  "const": "SCHEMA_SCRIPT_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaScriptLogging",
+  "newMethod": "processingSchemaScript",
+  "newParams": "String scriptName",
+  "note": "`schema` HHH90090009"
+ },
+ {
+  "iface": "SchemaManagementLogging",
+  "method": "unableToCloseSchemaScriptReader",
+  "params": "@Cause IOException exception",
+  "const": "SCHEMA_SCRIPT_LOGGER",
+  "type": "org.hibernate.tool.schema.internal.SchemaScriptLogging",
+  "newMethod": "unableToCloseScriptReader",
+  "newParams": "@Cause IOException exception",
+  "note": "`schema` HHH90090027"
+ },
+ {
+  "iface": "HSMessageLogger",
+  "method": "spatialEnabled",
+  "params": "boolean enabled",
+  "const": "SPATIAL_LOGGER",
+  "type": "org.hibernate.spatial.SpatialLogging",
+  "newMethod": "spatialIntegrationEnabled",
+  "newParams": "boolean enabled",
+  "note": "`org.hibernate.spatial` HHH80000001"
+ },
+ {
+  "iface": "HSMessageLogger",
+  "method": "typeContributions",
+  "params": "String source",
+  "const": "SPATIAL_LOGGER",
+  "type": "org.hibernate.spatial.SpatialLogging",
+  "newMethod": "contributingSpatialTypes",
+  "newParams": "String source",
+  "note": "`org.hibernate.spatial` HHH80000003"
+ },
+ {
+  "iface": "HSMessageLogger",
+  "method": "connectionFinder",
+  "params": "String className",
+  "const": "SPATIAL_LOGGER",
+  "type": "org.hibernate.spatial.SpatialLogging",
+  "newMethod": "oracleConnectionFinder",
+  "newParams": "String className",
+  "note": "`org.hibernate.spatial` HHH80000002"
+ },
+ {
+  "iface": "HSMessageLogger",
+  "method": "functionContributions",
+  "params": "String source",
+  "const": "SPATIAL_LOGGER",
+  "type": "org.hibernate.spatial.SpatialLogging",
+  "newMethod": "contributingSpatialFunctions",
+  "newParams": "String source",
+  "note": "`org.hibernate.spatial` HHH80000004"
+ },
+ {
+  "iface": "StatisticsLogger",
+  "method": "statisticsInitialized",
+  "params": "",
+  "const": "STATISTICS_LOGGER",
+  "type": "org.hibernate.stat.internal.StatisticsLogging",
+  "newMethod": "statisticsInitialized",
+  "newParams": "",
+  "note": "`org.hibernate.statistics` HHH000460"
+ },
+ {
+  "iface": "StatisticsLogger",
+  "method": "statisticsEnabled",
+  "params": "",
+  "const": "STATISTICS_LOGGER",
+  "type": "org.hibernate.stat.internal.StatisticsLogging",
+  "newMethod": "statisticsEnabled",
+  "newParams": "",
+  "note": "`org.hibernate.statistics` HHH000461"
+ },
+ {
+  "iface": "StatisticsLogger",
+  "method": "statisticsDisabled",
+  "params": "",
+  "const": "STATISTICS_LOGGER",
+  "type": "org.hibernate.stat.internal.StatisticsLogging",
+  "newMethod": "statisticsDisabled",
+  "newParams": "",
+  "note": "`org.hibernate.statistics` HHH000462"
+ },
+ {
+  "iface": "StatisticsLogger",
+  "method": "statisticsReset",
+  "params": "",
+  "const": "STATISTICS_LOGGER",
+  "type": "org.hibernate.stat.internal.StatisticsLogging",
+  "newMethod": "statisticsReset",
+  "newParams": "",
+  "note": "`org.hibernate.statistics` HHH000463"
+ },
+ {
+  "iface": "StatisticsLogger",
+  "method": "logStatistics",
+  "params": " long startTime, long sessionOpenCount, long sessionCloseCount, long transactionCount, long committedTransactionCount, long optimisticFailureCount, long flushCount, long connectCount, long prepareStatementCount, long closeStatementCount, long secondLevelCachePutCount, long secondLevelCacheHitCount, long secondLevelCacheMissCount, long entityLoadCount, long entityFetchCount, long entityUpdateCount, long entityUpsertCount, long entityInsertCount, long entityDeleteCount, long collectionLoadCount, long collectionFetchCount, long collectionUpdateCount, long collectionRemoveCount, long collectionRecreateCount, long naturalIdQueryExecutionCount, long naturalIdCachePutCount, long naturalIdCacheHitCount, long naturalIdCacheMissCount, long naturalIdQueryExecutionMaxTime, long queryExecutionCount, long queryCachePutCount, long queryCacheHitCount, long queryCacheMissCount, long queryExecutionMaxTime, long updateTimestampsCachePutCount, long updateTimestampsCacheHitCount, long updateTimestampsCacheMissCount, long queryPlanCacheHitCount, long queryPlanCacheMissCount",
+  "const": "STATISTICS_LOGGER",
+  "type": "org.hibernate.stat.internal.StatisticsLogging",
+  "newMethod": "statisticsSummary",
+  "newParams": " long startTime, long sessionOpenCount, long sessionCloseCount, long transactionCount, long committedTransactionCount, long optimisticFailureCount, long flushCount, long connectCount, long prepareStatementCount, long closeStatementCount, long secondLevelCachePutCount, long secondLevelCacheHitCount, long secondLevelCacheMissCount, long entityLoadCount, long entityFetchCount, long entityUpdateCount, long entityUpsertCount, long entityInsertCount, long entityDeleteCount, long collectionLoadCount, long collectionFetchCount, long collectionUpdateCount, long collectionRemoveCount, long collectionRecreateCount, long naturalIdQueryExecutionCount, long naturalIdCachePutCount, long naturalIdCacheHitCount, long naturalIdCacheMissCount, long naturalIdQueryExecutionMaxTime, long queryExecutionCount, long queryCachePutCount, long queryCacheHitCount, long queryCacheMissCount, long queryExecutionMaxTime, long updateTimestampsCachePutCount, long updateTimestampsCacheHitCount, long updateTimestampsCacheMissCount, long queryPlanCacheHitCount, long queryPlanCacheMissCount",
+  "note": "`org.hibernate.statistics` HHH000400"
+ },
+ {
+  "iface": "StatisticsLogger",
+  "method": "queryExecuted",
+  "params": "String query, Long time, Long rows",
+  "const": "QUERY_STATISTICS_LOGGER",
+  "type": "org.hibernate.stat.internal.QueryStatisticsLogging",
+  "newMethod": "queryExecuted",
+  "newParams": "String query, Long time, Long rows",
+  "note": "`org.hibernate.statistics` HHH000117"
+ },
+ {
+  "iface": "SessionMetricsLogger",
+  "method": "sessionMetrics",
+  "params": " long jdbcConnectionAcquisitionTime, int jdbcConnectionAcquisitionCount, long jdbcConnectionReleaseTime, int jdbcConnectionReleaseCount, long jdbcPrepareStatementTime, int jdbcPrepareStatementCount, long jdbcExecuteStatementTime, int jdbcExecuteStatementCount, long jdbcExecuteBatchTime, int jdbcExecuteBatchCount, long cachePutTime, int cachePutCount, long cacheHitTime, int cacheHitCount, long cacheMissTime, int cacheMissCount, long flushTime, int flushCount, long flushEntityCount, long flushCollectionCount, long prePartialFlushTime, int prePartialFlushCount, long partialFlushTime, int partialFlushCount, long partialFlushEntityCount, long partialFlushCollectionCount",
+  "const": "SESSION_METRICS_LOGGER",
+  "type": "org.hibernate.engine.internal.SessionMetricsLogging",
+  "newMethod": "sessionMetrics",
+  "newParams": " long jdbcConnectionAcquisitionTime, int jdbcConnectionAcquisitionCount, long jdbcConnectionReleaseTime, int jdbcConnectionReleaseCount, long jdbcPrepareStatementTime, int jdbcPrepareStatementCount, long jdbcExecuteStatementTime, int jdbcExecuteStatementCount, long jdbcExecuteBatchTime, int jdbcExecuteBatchCount, long cachePutTime, int cachePutCount, long cacheHitTime, int cacheHitCount, long cacheMissTime, int cacheMissCount, long flushTime, int flushCount, long flushEntityCount, long flushCollectionCount, long prePartialFlushTime, int prePartialFlushCount, long partialFlushTime, int partialFlushCount, long partialFlushEntityCount, long partialFlushCollectionCount",
+  "note": "`org.hibernate.session.metrics` HHH000401"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "automaticDialect",
+  "params": "String dialect",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "automaticDialectSelectionAvailable",
+  "newParams": "String dialect",
+  "note": "`deprecation` HHH90000025"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedAnnotation",
+  "params": "Class<? extends Annotation> annotationType, String locationDescription",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedAnnotation",
+  "newParams": "Class<? extends Annotation> annotationType, String locationDescription",
+  "note": "`deprecation` HHH90000033"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedArrayContainsWithArray",
+  "params": "",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedArrayContainsWithArray",
+  "newParams": "",
+  "note": "`deprecation` HHH90000032"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedDialect",
+  "params": "String dialect",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedDialect",
+  "newParams": "String dialect",
+  "note": "`deprecation` HHH90000026"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedDialect",
+  "params": "String dialect, String replacement",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedDialect",
+  "newParams": "String dialect, String replacement",
+  "note": "`deprecation` HHH90000026"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "envers",
+  "params": "",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedEnvers",
+  "newParams": "",
+  "note": "`deprecation` HHH90000045"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedHint",
+  "params": "String deprecatedHint",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedHint",
+  "newParams": "String deprecatedHint",
+  "note": "`deprecation` HHH90000036, HHH90000037, HHH90000021"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedHint",
+  "params": "String deprecatedHint, String replacementHint",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedHint",
+  "newParams": "String deprecatedHint, String replacementHint",
+  "note": "`deprecation` HHH90000036, HHH90000037, HHH90000021"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedImplicitNamingStrategy",
+  "params": "String strategyClass",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedImplicitNamingStrategy",
+  "newParams": "String strategyClass",
+  "note": "`deprecation` HHH90000048"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedJtaPlatformSetting",
+  "params": "String settingName, String deprecatedValue, List<String> replacements",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedJtaPlatformSetting",
+  "newParams": "String settingName, String deprecatedValue, List<String> replacements",
+  "note": "`deprecation` HHH90000038"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedNamedEntityGraphTextThatContainTypeIndicator",
+  "params": "",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedNamedEntityGraphTypePrefix",
+  "newParams": "",
+  "note": "`deprecation` HHH90000044"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "logDeprecatedNamingStrategyAntArgument",
+  "params": "",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedNamingStrategyAntArgument",
+  "newParams": "",
+  "note": "`deprecation` HHH90000008"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "logDeprecatedNamingStrategyArgument",
+  "params": "",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedNamingStrategyCommandLineArgument",
+  "newParams": "",
+  "note": "`deprecation` HHH90000007"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedNativeQueryColonEscaping",
+  "params": "String oldOperator, String newOperator",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedNativeQueryColonEscaping",
+  "newParams": "String oldOperator, String newOperator",
+  "note": "`deprecation` HHH90000031"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedSchemaExportActionArguments",
+  "params": "",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedSchemaExportActionArguments",
+  "newParams": "",
+  "note": "`deprecation` HHH90000046"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedSchemaToolTargetArguments",
+  "params": "",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedSchemaToolTargetArguments",
+  "newParams": "",
+  "note": "`deprecation` HHH90000047"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedSetting",
+  "params": "String settingName",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedSetting",
+  "newParams": "String settingName",
+  "note": "`deprecation` HHH90000021, HHH90000022"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedSetting",
+  "params": "String oldSettingName, String newSettingName",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedSetting",
+  "newParams": "String oldSettingName, String newSettingName",
+  "note": "`deprecation` HHH90000021, HHH90000022"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedSettingNoReplacement",
+  "params": "String settingName",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedSettingForRemoval",
+  "newParams": "String settingName",
+  "note": "`deprecation` HHH90000029, HHH90000030"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "deprecatedSettingForRemoval",
+  "params": "String settingName, String defaultValue",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedSettingForRemoval",
+  "newParams": "String settingName, String defaultValue",
+  "note": "`deprecation` HHH90000029, HHH90000030"
+ },
+ {
+  "iface": "DeprecationLogger",
+  "method": "logDeprecatedTransactionFactorySetting",
+  "params": "String legacySettingName, String updatedSettingName",
+  "const": "DEPRECATION_LOGGER",
+  "type": "org.hibernate.internal.log.DeprecationLogging",
+  "newMethod": "deprecatedTransactionFactorySetting",
+  "newParams": "String legacySettingName, String updatedSettingName",
+  "note": "`deprecation` HHH90000018"
+ },
+ {
+  "iface": "IncubationLogger",
+  "method": "incubatingSetting",
+  "params": "String settingName",
+  "const": "INCUBATION_LOGGER",
+  "type": "org.hibernate.internal.log.IncubationLogging",
+  "newMethod": "incubatingSetting",
+  "newParams": "String settingName",
+  "note": "`incubating` HHH90006001"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "failed",
+  "params": "Throwable throwable",
+  "const": "ASSERTION_LOGGER",
+  "type": "org.hibernate.internal.log.AssertionLogging",
+  "newMethod": "assertionFailed",
+  "newParams": "Throwable throwable",
+  "note": "`core` HHH000099"
+ }
+]

@@ -44,6 +44,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 
+import static org.hibernate.boot.mapping.internal.BootMappingBindingLogging.BOOT_MAPPING_BINDING_LOGGER;
+
 /// Base binder for entity and mapped-superclass types.
 ///
 /// The mapping model does not have a single concrete "identifiable type" class,
@@ -480,6 +482,13 @@ public abstract class IdentifiableTypeBinder extends ManagedTypeBinder {
 			if ( ownerOverride != null ) {
 				result = ownerOverride;
 			}
+		}
+		if ( result != null && BOOT_MAPPING_BINDING_LOGGER.isTraceEnabled() ) {
+			final String columnName = result.column() == null ? null : result.column().name();
+			BOOT_MAPPING_BINDING_LOGGER.columnOverrideApplied(
+					ownerClassDetails.getName() + "." + attributeName,
+					columnName == null || columnName.isEmpty() ? "implicit column name" : "column " + columnName
+			);
 		}
 		return result;
 	}

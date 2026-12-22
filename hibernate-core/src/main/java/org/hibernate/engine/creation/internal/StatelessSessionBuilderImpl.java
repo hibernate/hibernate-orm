@@ -8,7 +8,8 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.StatelessSessionImplementor;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
+
 
 /**
  * @author Steve Ebersole
@@ -44,7 +45,7 @@ public abstract class StatelessSessionBuilderImpl
 	@Override
 	@Nonnull
 	public StatelessSession openStatelessSession() {
-		CORE_LOGGER.openingStatelessSession( options.getTenantIdentifierValue() );
+		SESSION_LOGGER.openingStatelessSession( options.getTenantIdentifierValue() );
 		return createStatelessSession( options );
 	}
 

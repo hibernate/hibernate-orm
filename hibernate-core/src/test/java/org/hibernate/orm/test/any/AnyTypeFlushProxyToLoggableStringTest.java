@@ -8,8 +8,7 @@ import org.hibernate.Hibernate;
 import org.hibernate.annotations.Any;
 import org.hibernate.annotations.AnyDiscriminatorValue;
 import org.hibernate.annotations.AnyKeyJavaClass;
-import org.hibernate.event.internal.EventListenerLogging;
-import org.hibernate.internal.CoreMessageLogger;
+import org.hibernate.event.internal.FlushLogging;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.Jpa;
@@ -45,8 +44,7 @@ class AnyTypeFlushProxyToLoggableStringTest {
 		scope.inTransaction( entityManager -> entityManager.persist( new Book( 1L ) ) );
 
 		try (
-				var l1 = withLevel( EventListenerLogging.NAME, Logger.Level.DEBUG );
-				var l2 = withLevel( CoreMessageLogger.NAME, Logger.Level.DEBUG )
+				var l1 = withLevel( FlushLogging.NAME, Logger.Level.DEBUG )
 		) {
 			scope.inTransaction(
 					entityManager -> {

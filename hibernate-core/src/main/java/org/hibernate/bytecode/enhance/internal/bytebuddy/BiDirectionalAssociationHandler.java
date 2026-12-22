@@ -31,6 +31,7 @@ import net.bytebuddy.jar.asm.Type;
 
 import static org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging.ENHANCEMENT_LOGGER;
 
+
 final class BiDirectionalAssociationHandler implements Implementation {
 
 	static Implementation wrap(
@@ -53,7 +54,7 @@ final class BiDirectionalAssociationHandler implements Implementation {
 						: mappedBy;
 		if ( bidirectionalAttributeName == null || bidirectionalAttributeName.isEmpty() ) {
 			if ( ENHANCEMENT_LOGGER.isInfoEnabled() ) {
-				ENHANCEMENT_LOGGER.bidirectionalNotManagedCouldNotFindTargetField(
+				ENHANCEMENT_LOGGER.unableToResolveAssociationTargetField(
 						managedCtClass.getName(),
 						persistentField.getName(),
 						targetEntity.getCanonicalName()
@@ -110,7 +111,7 @@ final class BiDirectionalAssociationHandler implements Implementation {
 			if ( persistentField.getType().asErasure().isAssignableTo( Map.class )
 				|| targetType.isAssignableTo( Map.class ) ) {
 				if ( ENHANCEMENT_LOGGER.isInfoEnabled() ) {
-					ENHANCEMENT_LOGGER.manyToManyInMapNotSupported(
+					ENHANCEMENT_LOGGER.unsupportedManyToManyMap(
 							managedCtClass.getName(),
 							persistentField.getName()
 					);
@@ -125,6 +126,13 @@ final class BiDirectionalAssociationHandler implements Implementation {
 					.to( CodeTemplates.ManyToManyHandler.class )
 					.wrap( implementation );
 		}
+
+		ENHANCEMENT_LOGGER.mappedByAssociation(
+				managedCtClass.getName(),
+				persistentField.getName(),
+				targetEntity.getName(),
+				bidirectionalAttributeName
+		);
 
 		return new BiDirectionalAssociationHandler( implementation, managedCtClass, persistentField, targetEntity, targetType, targetFieldDeclarer, bidirectionalAttributeName );
 	}
@@ -151,7 +159,7 @@ final class BiDirectionalAssociationHandler implements Implementation {
 			}
 			else {
 				if ( ENHANCEMENT_LOGGER.isInfoEnabled() ) {
-					ENHANCEMENT_LOGGER.bidirectionalNotManagedCouldNotFindTargetType(
+					ENHANCEMENT_LOGGER.unableToResolveAssociationTargetType(
 							managedCtClass.getName(),
 							persistentField.getName()
 					);

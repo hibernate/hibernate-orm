@@ -17,9 +17,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hibernate.jpa.internal.JpaLogger.NAME;
+import static org.hibernate.jpa.internal.PersistenceUnitLogging.NAME;
 
-@MessageKeyInspection(logger = @Logger(loggerName = NAME), messageKey = "HHH008541")
+@MessageKeyInspection(logger = @Logger(loggerName = NAME), messageKey = "ORM214205")
 class EncryptedLoggingTest {
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })

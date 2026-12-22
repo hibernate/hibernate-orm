@@ -15,7 +15,7 @@ import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 import org.hibernate.query.sqm.mutation.spi.AfterUseAction;
 
 
-import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
+import static org.hibernate.query.sqm.mutation.internal.MutationTableLogging.MUTATION_TABLE_LOGGER;
 
 /**
  * Strategy based on ANSI SQL's definition of a "global temporary table".
@@ -74,14 +74,14 @@ public class GlobalTemporaryTableStrategy {
 		final var creationContext = mappingModelCreationProcess.getCreationContext();
 		final var configService = creationContext.getConfigurationService();
 		if ( configService.getSetting( CREATE_ID_TABLES, StandardConverters.BOOLEAN, true ) ) {
-			QUERY_MESSAGE_LOGGER.creatingGlobalTemporaryIdTable( getTemporaryTable().getTableExpression() );
+			MUTATION_TABLE_LOGGER.creatingGlobalTemporaryIdTable( getTemporaryTable().getTableExpression() );
 			final var work = new TemporaryTableHelper.TemporaryTableCreationWork( getTemporaryTable(), jdbcServices );
 			if ( TemporaryTableHelper.executeDdl(
 					creationContext.getServiceRegistry(),
 					jdbcServices,
 					connectionAccess,
 					work::execute,
-					QUERY_MESSAGE_LOGGER::idTableConnectionUnavailable
+					MUTATION_TABLE_LOGGER::skippingIdTableCreation
 			) ) {
 				dropIdTables = configService.getSetting( DROP_ID_TABLES, StandardConverters.BOOLEAN, false );
 			}
@@ -94,13 +94,13 @@ public class GlobalTemporaryTableStrategy {
 		}
 		dropIdTables = false;
 		final var table = getTemporaryTable();
-		QUERY_MESSAGE_LOGGER.droppingGlobalTemporaryIdTable( table.getTableExpression() );
+		MUTATION_TABLE_LOGGER.droppingGlobalTemporaryIdTable( table.getTableExpression() );
 		final var work = new TemporaryTableHelper.TemporaryTableDropWork( table, jdbcServices );
 		TemporaryTableHelper.executeDdl(
 				sessionFactory,
 				connectionAccess,
 				work::execute,
-				() -> QUERY_MESSAGE_LOGGER.unableToDropGlobalTemporaryIdTable( table.getTableExpression() )
+				() -> MUTATION_TABLE_LOGGER.skippingGlobalTemporaryIdTableDrop( table.getTableExpression() )
 		);
 	}
 

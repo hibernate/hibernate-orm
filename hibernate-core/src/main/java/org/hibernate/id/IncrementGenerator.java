@@ -19,9 +19,9 @@ import static org.hibernate.id.IdentifierGeneratorHelper.makeIntegralValue;
 import static org.hibernate.id.PersistentIdentifierGenerator.CATALOG;
 import static org.hibernate.id.PersistentIdentifierGenerator.PK;
 import static org.hibernate.id.PersistentIdentifierGenerator.SCHEMA;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.StringHelper.splitAtCommas;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getString;
+import static org.hibernate.id.IdGenerationLogging.ID_GENERATION_LOGGER;
 
 /**
  * An {@link IdentifierGenerator} that returns a {@code long}, constructed by counting
@@ -126,8 +126,8 @@ public class IncrementGenerator implements IdentifierGenerator {
 	}
 
 	private void initializePreviousValue(SharedSessionContractImplementor session) {
-		if ( CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.tracef( "Fetching initial value: %s", sql );
+		if ( ID_GENERATION_LOGGER.isTraceEnabled() ) {
+			ID_GENERATION_LOGGER.tracef( "Fetching initial value: %s", sql );
 		}
 		try {
 			final var jdbcCoordinator = session.getJdbcCoordinator();
@@ -143,8 +143,8 @@ public class IncrementGenerator implements IdentifierGenerator {
 							previousValue = 1L;
 						}
 						sql = null;
-						if ( CORE_LOGGER.isTraceEnabled() ) {
-							CORE_LOGGER.tracef( "First free id: %s", makeIntegralValue( previousValue, returnClass ) );
+						if ( ID_GENERATION_LOGGER.isTraceEnabled() ) {
+							ID_GENERATION_LOGGER.tracef( "First free id: %s", makeIntegralValue( previousValue, returnClass ) );
 						}
 					}
 				finally {

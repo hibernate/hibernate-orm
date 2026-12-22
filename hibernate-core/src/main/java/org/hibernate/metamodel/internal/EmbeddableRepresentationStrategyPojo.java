@@ -36,11 +36,11 @@ import org.hibernate.type.internal.CompositeUserTypeJavaTypeWrapper;
 import org.hibernate.usertype.CompositeUserType;
 
 import static java.lang.reflect.Modifier.isFinal;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.ReflectHelper.isAbstractClass;
 import static org.hibernate.metamodel.internal.PropertyAccessHelper.accessContainer;
 import static org.hibernate.metamodel.internal.PropertyAccessHelper.propertyAccessStrategy;
+import static org.hibernate.property.access.internal.PropertyAccessLogging.PROPERTY_ACCESS_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -274,7 +274,7 @@ public class EmbeddableRepresentationStrategyPojo implements EmbeddableRepresent
 					finalFields, bootDescriptor.getComponentClassName()
 			) );
 		}
-		CORE_LOGGER.finalPersistentFields(
+		PROPERTY_ACCESS_LOGGER.finalPersistentFields(
 				finalFields, "embeddable", bootDescriptor.getComponentClassName(),
 				MappingSettings.FINAL_PERSISTENT_FIELDS
 		);

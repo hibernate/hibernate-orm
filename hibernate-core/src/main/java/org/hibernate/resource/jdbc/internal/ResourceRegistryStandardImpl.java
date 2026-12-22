@@ -14,7 +14,8 @@ import org.hibernate.JDBCException;
 import org.hibernate.resource.jdbc.ResourceRegistry;
 import org.hibernate.resource.jdbc.spi.JdbcEventHandler;
 
-import static org.hibernate.resource.jdbc.internal.ResourceRegistryLogger.RESOURCE_REGISTRY_LOGGER;
+import static org.hibernate.resource.jdbc.internal.ResourceRegistryLogging.RESOURCE_REGISTRY_LOGGER;
+
 
 /**
  * Helps to track {@link Statement}s and {@link ResultSet}s which need to be closed.
@@ -80,7 +81,7 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 			closeAll( resultSets );
 		}
 		else {
-			RESOURCE_REGISTRY_LOGGER.unregisteredStatement();
+			RESOURCE_REGISTRY_LOGGER.unregisteredStatementOnRelease();
 		}
 
 		close( statement );
@@ -112,7 +113,7 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 		if ( statement != null ) {
 			final ResultSetsSet resultSets = xref.getForResultSetRemoval( statement );
 			if ( resultSets == null ) {
-				RESOURCE_REGISTRY_LOGGER.unregisteredStatement();
+				RESOURCE_REGISTRY_LOGGER.unregisteredStatementOnRelease();
 			}
 			else {
 				resultSets.removeResultSet( resultSet );
@@ -171,7 +172,7 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 
 	private void close(Statement statement) {
 		if ( IS_TRACE_ENABLED ) {
-			RESOURCE_REGISTRY_LOGGER.closingPreparedStatement(statement);
+			RESOURCE_REGISTRY_LOGGER.closingStatement(statement);
 		}
 
 		try {
@@ -188,7 +189,7 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 			catch (SQLException sqle) {
 				// there was a problem "cleaning" the prepared statement
 				if ( RESOURCE_REGISTRY_LOGGER.isDebugEnabled() ) {
-					RESOURCE_REGISTRY_LOGGER.exceptionClearingMaxRowsOrQueryTimeout( sqle.getMessage() );
+					RESOURCE_REGISTRY_LOGGER.unableToResetMaxRowsOrQueryTimeout( sqle.getMessage() );
 				}
 				// EARLY EXIT!!!
 				return;
@@ -334,7 +335,7 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 
 	@Override
 	public void releaseResources() {
-		RESOURCE_REGISTRY_LOGGER.releasingResources();
+		RESOURCE_REGISTRY_LOGGER.releasingJdbcResources();
 
 		if ( jdbcEventHandler != null ) {
 			jdbcEventHandler.jdbcReleaseRegistryResourcesStart();

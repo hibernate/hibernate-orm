@@ -50,11 +50,11 @@ import java.util.concurrent.CompletionStage;
 import java.util.stream.Stream;
 
 import static java.lang.Character.isWhitespace;
-import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 import static org.hibernate.boot.query.internal.Helper.extractHints;
 import static org.hibernate.internal.util.GenericsHelper.actualInheritedMemberType;
 import static org.hibernate.internal.util.PrimitiveHelper.boxedType;
 import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_OBJECT_ARRAY;
+import static org.hibernate.boot.mapping.internal.BootMappingQueryLogging.BOOT_MAPPING_QUERY_LOGGER;
 
 /**
  * Responsible for reading named queries defined in annotations and registering
@@ -84,8 +84,8 @@ public abstract class QueryBinder {
 						"Class or package level '@NamedQuery' annotation must specify a 'name'" );
 			}
 
-			if ( BOOT_LOGGER.isTraceEnabled() ) {
-				BOOT_LOGGER.bindingNamedQuery( queryName,
+			if ( BOOT_MAPPING_QUERY_LOGGER.isTraceEnabled() ) {
+				BOOT_MAPPING_QUERY_LOGGER.bindingNamedQuery( queryName,
 						queryString.replace( '\n', ' ' ) );
 			}
 
@@ -111,8 +111,8 @@ public abstract class QueryBinder {
 						"Class or package level '@NamedStatement' annotation must specify a 'name'" );
 			}
 
-			if ( BOOT_LOGGER.isTraceEnabled() ) {
-				BOOT_LOGGER.bindingNamedMutation( registrationName,
+			if ( BOOT_MAPPING_QUERY_LOGGER.isTraceEnabled() ) {
+				BOOT_MAPPING_QUERY_LOGGER.bindingNamedMutation( registrationName,
 						annotation.statement().replace( '\n', ' ' ) );
 			}
 
@@ -132,8 +132,8 @@ public abstract class QueryBinder {
 						"Class or package level '@NamedStatement' annotation must specify a 'name'" );
 			}
 
-			if ( BOOT_LOGGER.isTraceEnabled() ) {
-				BOOT_LOGGER.bindingNamedNativeMutation( registrationName,
+			if ( BOOT_MAPPING_QUERY_LOGGER.isTraceEnabled() ) {
+				BOOT_MAPPING_QUERY_LOGGER.bindingNamedNativeMutation( registrationName,
 						annotation.statement().replace( '\n', ' ' ) );
 			}
 
@@ -155,8 +155,8 @@ public abstract class QueryBinder {
 						"Class or package level '@NamedNativeQuery' annotation must specify a 'name'" );
 			}
 
-			if ( BOOT_LOGGER.isTraceEnabled() ) {
-				BOOT_LOGGER.bindingNamedNativeQuery( registrationName,
+			if ( BOOT_MAPPING_QUERY_LOGGER.isTraceEnabled() ) {
+				BOOT_MAPPING_QUERY_LOGGER.bindingNamedNativeQuery( registrationName,
 						queryString.replace( '\n', ' ' ) );
 			}
 
@@ -307,8 +307,8 @@ public abstract class QueryBinder {
 		final String queryString = staticQueryString( methodDetails, modelsContext );
 		if ( queryString != null ) {
 			final String registrationName = staticQueryName( classDetails, methodDetails );
-			if ( BOOT_LOGGER.isTraceEnabled() ) {
-				BOOT_LOGGER.bindingNamedQuery( registrationName, queryString.replace( '\n', ' ' ) );
+			if ( BOOT_MAPPING_QUERY_LOGGER.isTraceEnabled() ) {
+				BOOT_MAPPING_QUERY_LOGGER.bindingNamedQuery( registrationName, queryString.replace( '\n', ' ' ) );
 			}
 
 			final var options = methodDetails.getAnnotationUsage( QueryOptions.class, modelsContext );
@@ -494,8 +494,8 @@ public abstract class QueryBinder {
 		final var query = methodDetails.getAnnotationUsage( NativeQuery.class, modelsContext );
 		if ( query != null ) {
 			final String registrationName = staticQueryName( classDetails, methodDetails );
-			if ( BOOT_LOGGER.isTraceEnabled() ) {
-				BOOT_LOGGER.bindingNamedNativeQuery( registrationName, query.value().replace( '\n', ' ' ) );
+			if ( BOOT_MAPPING_QUERY_LOGGER.isTraceEnabled() ) {
+				BOOT_MAPPING_QUERY_LOGGER.bindingNamedNativeQuery( registrationName, query.value().replace( '\n', ' ' ) );
 			}
 
 			final var options = methodDetails.getAnnotationUsage( QueryOptions.class, modelsContext );
@@ -839,8 +839,8 @@ public abstract class QueryBinder {
 						"Class or package level '@NamedNativeQuery' annotation must specify a 'name'" );
 			}
 
-			if ( BOOT_LOGGER.isTraceEnabled() ) {
-				BOOT_LOGGER.bindingNamedNativeQuery( registrationName,
+			if ( BOOT_MAPPING_QUERY_LOGGER.isTraceEnabled() ) {
+				BOOT_MAPPING_QUERY_LOGGER.bindingNamedNativeQuery( registrationName,
 						namedNativeQuery.query().replace( '\n', ' ' ) );
 			}
 
@@ -868,8 +868,8 @@ public abstract class QueryBinder {
 						"Class or package level '@NamedQuery' annotation must specify a 'name'" );
 			}
 
-			if ( BOOT_LOGGER.isTraceEnabled() ) {
-				BOOT_LOGGER.bindingNamedQuery( registrationName,
+			if ( BOOT_MAPPING_QUERY_LOGGER.isTraceEnabled() ) {
+				BOOT_MAPPING_QUERY_LOGGER.bindingNamedQuery( registrationName,
 						namedQuery.query().replace( '\n', ' ' ) );
 			}
 
@@ -895,7 +895,7 @@ public abstract class QueryBinder {
 			else {
 				collector.addNamedProcedureCallDefinition( definition );
 			}
-			BOOT_LOGGER.boundStoredProcedureQuery(
+			BOOT_MAPPING_QUERY_LOGGER.namedStoredProcedureQueryBound(
 					definition.getRegistrationName(),
 					definition.getProcedureName() );
 		}

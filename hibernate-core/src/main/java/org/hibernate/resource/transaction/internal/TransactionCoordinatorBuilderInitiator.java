@@ -10,7 +10,7 @@ import org.hibernate.resource.transaction.spi.TransactionCoordinatorBuilder;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 
 import static org.hibernate.cfg.TransactionSettings.TRANSACTION_COORDINATOR_STRATEGY;
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * StandardServiceInitiator for initiating the TransactionCoordinatorBuilder service.
@@ -42,7 +42,7 @@ public class TransactionCoordinatorBuilderInitiator implements StandardServiceIn
 
 		final Object legacySetting = configurationValues.get( LEGACY_SETTING_NAME );
 		if ( legacySetting != null ) {
-			DEPRECATION_LOGGER.logDeprecatedTransactionFactorySetting(
+			DEPRECATION_LOGGER.deprecatedTransactionFactorySetting(
 					LEGACY_SETTING_NAME,
 					TRANSACTION_COORDINATOR_STRATEGY
 			);

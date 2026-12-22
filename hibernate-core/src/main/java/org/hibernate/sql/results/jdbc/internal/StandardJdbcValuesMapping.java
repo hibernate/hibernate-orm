@@ -33,7 +33,7 @@ import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_INT_ARRA
 import static org.hibernate.internal.util.collections.CollectionHelper.arrayList;
 import static org.hibernate.metamodel.CollectionClassification.BAG;
 import static org.hibernate.metamodel.CollectionClassification.ID_BAG;
-import static org.hibernate.sql.results.internal.ResultsLogger.RESULTS_MESSAGE_LOGGER;
+import static org.hibernate.sql.results.internal.ResultsLogger.RESULTS_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -273,12 +273,12 @@ public class StandardJdbcValuesMapping implements JdbcValuesMapping {
 			if ( existing != null
 					&& Objects.equals( fetchedModelPart.getNavigableRole(),
 						existing.getInitializedPart().getNavigableRole() ) ) {
-				RESULTS_MESSAGE_LOGGER.tracef( "Returning previously-registered initializer: %s", existing );
+				RESULTS_LOGGER.tracef( "Returning previously-registered initializer: %s", existing );
 				return existing;
 			}
 
 			final var initializer = producer.createInitializer( resultGraphNode, parent, this );
-			RESULTS_MESSAGE_LOGGER.tracef( "Registering initializer: %s", initializer );
+			RESULTS_LOGGER.tracef( "Registering initializer: %s", initializer );
 
 			if ( initializer instanceof AbstractImmediateCollectionInitializer ) {
 				hasCollectionInitializers = true;

@@ -102,7 +102,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import static org.hibernate.boot.mapping.ModelBindingLogging.MODEL_BINDING_LOGGER;
+import static org.hibernate.boot.mapping.internal.BootMappingBindingLogging.BOOT_MAPPING_BINDING_LOGGER;
 import static org.hibernate.boot.models.internal.DialectOverrideAnnotationHelper.getOverridableAnnotation;
 import static org.hibernate.boot.models.internal.DialectOverrideAnnotationHelper.getOverridableAnnotationUsages;
 import static org.hibernate.internal.util.ReflectHelper.ensureAccessibility;
@@ -1272,7 +1272,7 @@ public class EntityTypeBinder extends IdentifiableTypeBinder
 			// JoinedSubclass can define a discriminator in certain circumstances
 			if ( bindingOptions.ignoreExplicitDiscriminatorsForJoinedInheritance() ) {
 				if ( columnAnn != null || formulaAnn != null ) {
-					MODEL_BINDING_LOGGER.debugf( "Skipping explicit discriminator for JOINED hierarchy due to configuration - " + typeBinding.getEntityName() );
+					BOOT_MAPPING_BINDING_LOGGER.debugf( "Skipping explicit discriminator for JOINED hierarchy due to configuration - " + typeBinding.getEntityName() );
 				}
 				return;
 			}
@@ -1288,6 +1288,10 @@ public class EntityTypeBinder extends IdentifiableTypeBinder
 			if ( !managedType.hasSubTypes() && columnAnn == null && formulaAnn == null ) {
 				return;
 			}
+		}
+
+		if ( inheritanceType == InheritanceType.JOINED && columnAnn == null && formulaAnn == null ) {
+			BOOT_MAPPING_BINDING_LOGGER.inferringImplicitDiscriminatorForJoined( typeBinding.getClassName() );
 		}
 
 		final BasicValue value = BasicValue.unregistered( bindingState.getMetadataBuildingContext(), typeBinding.getIdentityTable() );

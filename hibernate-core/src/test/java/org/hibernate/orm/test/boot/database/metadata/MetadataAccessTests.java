@@ -2,7 +2,7 @@ package org.hibernate.orm.test.boot.database.metadata;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.dialect.SimpleDatabaseVersion.ZERO_VERSION;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.dialect.DialectLogging.DIALECT_LOGGER;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.lang.reflect.Field;
@@ -68,11 +68,11 @@ public class MetadataAccessTests {
 
 	@RegisterExtension
 	public LoggerInspectionExtension logger =
-			LoggerInspectionExtension.builder().setLogger( CORE_LOGGER ).build();
+			LoggerInspectionExtension.builder().setLogger( DIALECT_LOGGER ).build();
 
 	@BeforeEach
 	public void setUp() {
-		triggerable = logger.watchForLogMessages( "HHH000511" );
+		triggerable = logger.watchForLogMessages( "ORM410002" );
 		triggerable.reset();
 	}
 

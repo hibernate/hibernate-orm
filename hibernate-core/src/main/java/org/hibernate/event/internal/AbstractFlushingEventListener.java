@@ -26,7 +26,9 @@ import org.hibernate.persister.entity.EntityPersister;
 
 
 import static org.hibernate.engine.internal.Collections.processUnreachableCollection;
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
+import static org.hibernate.event.internal.DirtyCheckingLogging.DIRTY_CHECKING_LOGGER;
+import static org.hibernate.event.internal.FlushCollectionLogging.FLUSH_COLLECTION_LOGGER;
+import static org.hibernate.event.internal.FlushLogging.FLUSH_LOGGER;
 import jakarta.annotation.Nonnull;
 
 /**
@@ -50,7 +52,7 @@ public abstract class AbstractFlushingEventListener {
 	 */
 	@Nonnull
 	protected FlushProcessingContext prepareFlushProcessing(@Nonnull FlushEvent event) {
-		EVENT_LISTENER_LOGGER.flushingSession();
+		FLUSH_LOGGER.preparingSessionFlush();
 		final var session = event.getSession();
 		final var persistenceContext = session.getPersistenceContextInternal();
 		final var flushProcessingContext = beginFlushProcessing( session, persistenceContext );
@@ -135,17 +137,17 @@ public abstract class AbstractFlushingEventListener {
 	}
 
 	protected void logFlushResults(@Nonnull FlushEvent event) {
-		if ( EVENT_LISTENER_LOGGER.isDebugEnabled() ) {
+		if ( FLUSH_LOGGER.isDebugEnabled() ) {
 			final var session = event.getSession();
 			final var persistenceContext = session.getPersistenceContextInternal();
 			final var actionQueue = session.getActionQueue();
-			EVENT_LISTENER_LOGGER.flushedEntitiesSummary(
+			FLUSH_LOGGER.queuedEntityActionsSummary(
 					actionQueue.numberOfInsertions(),
 					actionQueue.numberOfUpdates(),
 					actionQueue.numberOfDeletions(),
 					persistenceContext.getNumberOfManagedEntities()
 			);
-			EVENT_LISTENER_LOGGER.flushedCollectionsSummary(
+			FLUSH_LOGGER.queuedCollectionActionsSummary(
 					actionQueue.numberOfCollectionCreations(),
 					actionQueue.numberOfCollectionUpdates(),
 					actionQueue.numberOfCollectionRemovals(),
@@ -163,7 +165,7 @@ public abstract class AbstractFlushingEventListener {
 	 */
 	private void prepareEntityFlushes(@Nonnull EventSource session, @Nonnull PersistenceContext persistenceContext)
 			throws HibernateException {
-		EVENT_LISTENER_LOGGER.processingFlushTimeCascades();
+		FLUSH_LOGGER.processingFlushTimeCascades();
 		final var context = PersistContext.create();
 		// safe from concurrent modification because of how concurrentEntries() is implemented on IdentityMap
 		for ( var entry : persistenceContext.reentrantSafeManagedEntities() ) {
@@ -230,7 +232,7 @@ public abstract class AbstractFlushingEventListener {
 	private void prepareCollectionFlushes(@Nonnull PersistenceContext persistenceContext) {
 		// Initialize dirty flags for arrays + collections with composite elements
 		// and reset flush-local collection processing state.
-		EVENT_LISTENER_LOGGER.dirtyCheckingCollections();
+		DIRTY_CHECKING_LOGGER.dirtyCheckingCollections();
 		final var collectionEntries = persistenceContext.getCollectionEntries();
 		if ( collectionEntries != null ) {
 			final var identityMap =
@@ -251,7 +253,7 @@ public abstract class AbstractFlushingEventListener {
 	 */
 	@SuppressWarnings("removal")
 	private int flushEntities(@Nonnull FlushEvent event, @Nonnull PersistenceContext persistenceContext) {
-		EVENT_LISTENER_LOGGER.flushingEntitiesAndProcessingReferencedCollections();
+		FLUSH_LOGGER.flushingEntitiesAndProcessingReferencedCollections();
 
 		final var source = event.getSession();
 		final var flushListeners =
@@ -318,10 +320,10 @@ public abstract class AbstractFlushingEventListener {
 			@Nonnull PersistenceContext persistenceContext,
 			@Nonnull FlushProcessingContext flushProcessingContext)
 			throws HibernateException {
-		EVENT_LISTENER_LOGGER.processingUnreferencedCollections();
+		FLUSH_COLLECTION_LOGGER.processingUnreferencedCollections();
 		final int count = processUnreachableCollections( session, persistenceContext, flushProcessingContext );
 
-		EVENT_LISTENER_LOGGER.schedulingCollectionOperations();
+		FLUSH_COLLECTION_LOGGER.schedulingCollectionOperations();
 		final var actionQueue = session.getActionQueue();
 		persistenceContext.forEachCollectionEntry(
 				(collection, collectionEntry) -> {
@@ -413,7 +415,7 @@ public abstract class AbstractFlushingEventListener {
 	 * </ol>
 	 */
 	protected void postFlush(@Nonnull SessionImplementor session, @Nonnull FlushProcessingContext flushProcessingContext) {
-		EVENT_LISTENER_LOGGER.postFlush();
+		FLUSH_LOGGER.startingPostFlushProcessing();
 
 		final var persistenceContext = session.getPersistenceContextInternal();
 		persistenceContext.clearCollectionsByKey();

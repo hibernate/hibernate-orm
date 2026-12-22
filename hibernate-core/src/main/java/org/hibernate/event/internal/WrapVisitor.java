@@ -21,8 +21,8 @@ import org.hibernate.type.Type;
 
 import static org.hibernate.engine.internal.ManagedTypeHelper.asPersistentAttributeInterceptable;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isPersistentAttributeInterceptable;
-import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.persister.entity.AbstractEntityPersister.getCollectionKey;
+import static org.hibernate.collection.internal.CollectionWrapperLogging.COLLECTION_WRAPPER_LOGGER;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -107,8 +107,8 @@ public class WrapVisitor extends ProxyVisitor {
 
 				final var persistentCollection = collectionType.wrap( session, collection );
 				persistenceContext.addNewCollection( persister, persistentCollection );
-				if ( EVENT_LISTENER_LOGGER.isTraceEnabled() ) {
-					EVENT_LISTENER_LOGGER.wrappedCollectionInRole( collectionType.getRole() );
+				if ( COLLECTION_WRAPPER_LOGGER.isTraceEnabled() ) {
+					COLLECTION_WRAPPER_LOGGER.collectionWrappedForRole( collectionType.getRole() );
 				}
 				return persistentCollection; //Force a substitution!
 			}

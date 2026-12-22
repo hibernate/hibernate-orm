@@ -1,0 +1,58 @@
+include::{root-project-dir}/.asciidoctorconfig.adoc[]
+:doctype: book
+:icons: font
+:toc: left
+:toclevels: 2
+
+[[root]]
+= Hibernate ORM logging reference
+
+Hibernate logs through https://github.com/jboss-logging[JBoss Logging], which delegates to the logging framework of the application.
+This reference lists the logging categories of Hibernate ORM and shows how to use them to answer common questions.
+
+[[categories-inheritance]]
+== Categories
+
+A category is the name of a logger.
+Category names form a hierarchy by their dot-separated segments, and a level configured for a name applies to every name beneath it which does not configure its own.
+Enabling `org.hibernate.orm.flush` therefore also enables `org.hibernate.orm.flush.queue` and everything beneath that.
+Prefer the most specific name which answers the question, since a parent can enable far more output than intended.
+
+Most categories are named for a capability of Hibernate rather than for the class which logs.
+Nearly all of them share the root `org.hibernate.orm`.
+A few long-standing names, such as `org.hibernate.SQL`, are kept as they are.
+
+Many messages carry a code, such as `ORM421004`.
+A code identifies one condition and stays the same when the wording of its message is improved, which makes it the reliable thing to search for or to match in monitoring rules.
+Developer-oriented messages at DEBUG and TRACE often have no code.
+
+Each entry names the module which declares the category.
+Other modules can log to it too: the connection pool integrations, for example, report through categories declared by `hibernate-core`.
+
+[[questions]]
+== Common questions
+
+* <<question-flush-before-query,Why did Hibernate flush before my query?>>
+* <<question-unexpected-update,Why did Hibernate update an entity I didn't change?>>
+* <<question-collection-recreate,Why did Hibernate delete and recreate a collection's rows?>>
+* <<question-insert-order,Why did Hibernate insert entities in this order?>>
+* <<question-cache-bypass,Why did Hibernate bypass the second-level cache?>>
+* <<question-query-cache-skip,Why did Hibernate skip the query results cache or reject a cached result?>>
+* <<question-bound-values,Which values did Hibernate bind to my SQL statement?>>
+* <<question-not-batched,Why aren't my statements being batched?>>
+* <<question-rollback-only,Why was my transaction marked rollback-only?>>
+* <<question-connection-held,Why is Hibernate holding onto a JDBC connection?>>
+* <<question-builtin-pool,How can I investigate the built-in connection pool without tracing other providers?>>
+* <<question-schema-commands,Why did Hibernate issue unexpected schema commands?>>
+
+[[category-index]]
+== Category index
+
+include::generated/category-index.adoc[]
+
+[[category-entries]]
+== Category entries
+
+include::generated/categories.adoc[]
+
+include::investigations.adoc[]

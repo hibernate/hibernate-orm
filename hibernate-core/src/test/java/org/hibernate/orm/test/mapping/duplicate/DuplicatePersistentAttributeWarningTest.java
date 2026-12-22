@@ -11,7 +11,7 @@ import jakarta.persistence.MappedSuperclass;
 import org.hibernate.AnnotationException;
 import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
-import org.hibernate.internal.log.DeprecationLogger;
+import org.hibernate.internal.log.DeprecationLogging;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
 import org.hibernate.testing.orm.junit.Jira;
@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @ServiceRegistry
 @MessageKeyInspection(
 		messageKey = "HHH90000049",
-		logger = @Logger(loggerName = DeprecationLogger.CATEGORY)
+		logger = @Logger(loggerName = DeprecationLogging.NAME)
 )
 public class DuplicatePersistentAttributeWarningTest {
 

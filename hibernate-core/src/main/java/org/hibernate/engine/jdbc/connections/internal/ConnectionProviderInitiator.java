@@ -40,9 +40,9 @@ import static org.hibernate.cfg.JdbcSettings.URL;
 import static org.hibernate.cfg.JdbcSettings.USER;
 import static org.hibernate.cfg.SchemaToolingSettings.ENABLE_SYNONYMS;
 import static org.hibernate.context.spi.MultiTenancy.isMultiTenancyEnabled;
-import static org.hibernate.engine.jdbc.connections.internal.ConnectionProviderLogging.CONNECTION_PROVIDER_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isBlank;
 import static org.hibernate.internal.util.StringHelper.nullIfBlank;
+import static org.hibernate.engine.jdbc.connections.internal.ConnectionProviderLogging.CONNECTION_PROVIDER_LOGGER;
 
 /**
  * Instantiates and configures an appropriate {@link ConnectionProvider}.
@@ -189,7 +189,7 @@ public class ConnectionProviderInitiator implements StandardServiceInitiator<Con
 	}
 
 	private ConnectionProvider noAppropriateConnectionProvider() {
-		CONNECTION_PROVIDER_LOGGER.noAppropriateConnectionProvider();
+		CONNECTION_PROVIDER_LOGGER.noSuitableConnectionProvider();
 		return new UserSuppliedConnectionProviderImpl();
 	}
 
@@ -233,7 +233,7 @@ public class ConnectionProviderInitiator implements StandardServiceInitiator<Con
 			return selector.selectStrategyImplementor( ConnectionProvider.class, strategy ).getConstructor().newInstance();
 		}
 		catch ( Exception e ) {
-			CONNECTION_PROVIDER_LOGGER.providerClassNotFound(strategy);
+			CONNECTION_PROVIDER_LOGGER.unableToInstantiateConnectionProvider(strategy);
 			return null;
 		}
 	}

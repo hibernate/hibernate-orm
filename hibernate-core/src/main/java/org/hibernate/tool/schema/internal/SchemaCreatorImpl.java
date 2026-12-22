@@ -50,7 +50,7 @@ import static org.hibernate.tool.schema.internal.Helper.applyScript;
 import static org.hibernate.tool.schema.internal.Helper.applySqlStrings;
 import static org.hibernate.tool.schema.internal.Helper.createSqlStringGenerationContext;
 import static org.hibernate.tool.schema.internal.Helper.interpretFormattingEnabled;
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaLogging.SCHEMA_LOGGER;
 
 /**
  * Basic implementation of {@link SchemaCreator}.
@@ -129,7 +129,7 @@ public class SchemaCreatorImpl extends AbstractSchemaPopulator implements Schema
 					target.release();
 				}
 				catch (Exception e) {
-					SCHEMA_LOGGER.problemReleasingGenerationTarget( target, e );
+					SCHEMA_LOGGER.unableToReleaseGenerationTarget( target, e );
 				}
 			}
 		}

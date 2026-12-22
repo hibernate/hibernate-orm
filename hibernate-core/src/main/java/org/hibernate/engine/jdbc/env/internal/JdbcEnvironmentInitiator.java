@@ -67,13 +67,13 @@ import static org.hibernate.cfg.JdbcSettings.DIALECT_DB_VERSION;
 import static org.hibernate.cfg.JdbcSettings.JAKARTA_HBM2DDL_DB_VERSION;
 import static org.hibernate.context.spi.MultiTenancy.isMultiTenancyEnabled;
 import static org.hibernate.engine.config.spi.StandardConverters.BOOLEAN;
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.internal.util.StringHelper.split;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getInteger;
+import static org.hibernate.engine.jdbc.env.internal.JdbcMetadataLogging.JDBC_METADATA_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * @author Steve Ebersole
@@ -388,7 +388,7 @@ public class JdbcEnvironmentInitiator implements StandardServiceInitiator<JdbcEn
 									throw e;
 								}
 								else {
-									JDBC_LOGGER.unableToObtainConnectionMetadata( e );
+									JDBC_METADATA_LOGGER.unableToObtainConnectionMetadata( e );
 								}
 							}
 
@@ -429,7 +429,7 @@ public class JdbcEnvironmentInitiator implements StandardServiceInitiator<JdbcEn
 				throw new HibernateException( "Unable to access JDBC metadata", e );
 			}
 			else {
-				JDBC_LOGGER.unableToObtainConnectionToQueryMetadata( e );
+				JDBC_METADATA_LOGGER.unableToObtainConnectionToQueryMetadata( e );
 			}
 		}
 		finally {
@@ -441,14 +441,14 @@ public class JdbcEnvironmentInitiator implements StandardServiceInitiator<JdbcEn
 	}
 
 	private static void logDatabaseAndDriver(DatabaseMetaData dbmd) throws SQLException {
-		if ( JDBC_LOGGER.isDebugEnabled() ) {
-			JDBC_LOGGER.logDatabaseInfo(
+		if ( JDBC_METADATA_LOGGER.isDebugEnabled() ) {
+			JDBC_METADATA_LOGGER.databaseInfo(
 					dbmd.getDatabaseProductName(),
 					dbmd.getDatabaseProductVersion(),
 					dbmd.getDatabaseMajorVersion(),
 					dbmd.getDatabaseMinorVersion()
 			);
-			JDBC_LOGGER.logDriverInfo(
+			JDBC_METADATA_LOGGER.driverInfo(
 					dbmd.getDriverName(),
 					dbmd.getDriverVersion(),
 					dbmd.getDriverMajorVersion(),

@@ -3,7 +3,7 @@ package org.hibernate.id.enhanced;
 import org.hibernate.HibernateException;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import static org.hibernate.id.IdentifierGeneratorHelper.makeIntegralValue;
-import static org.hibernate.id.enhanced.OptimizerLogger.OPTIMIZER_MESSAGE_LOGGER;
+import static org.hibernate.id.enhanced.OptimizerLogging.OPTIMIZER_LOGGER;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 
 import java.io.Serializable;
@@ -57,7 +57,7 @@ public class PooledLoOptimizer extends AbstractOptimizer {
 		if ( incrementSize < 1 ) {
 			throw new HibernateException( "increment size cannot be less than 1" );
 		}
-		OPTIMIZER_MESSAGE_LOGGER.creatingPooledLoOptimizer( incrementSize, returnClass.getName() );
+		OPTIMIZER_LOGGER.creatingPooledLoOptimizer( incrementSize, returnClass.getName() );
 	}
 
 	@Override

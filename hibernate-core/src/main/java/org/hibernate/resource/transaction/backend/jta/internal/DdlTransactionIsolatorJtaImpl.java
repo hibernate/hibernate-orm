@@ -10,8 +10,9 @@ import org.hibernate.engine.transaction.jta.platform.spi.JtaPlatform;
 import org.hibernate.resource.transaction.spi.DdlTransactionIsolator;
 import org.hibernate.tool.schema.internal.exec.JdbcContext;
 
-
 import static org.hibernate.resource.transaction.backend.jta.internal.JtaLogging.JTA_LOGGER;
+
+
 
 /**
  * DdlExecutor for use in JTA environments
@@ -41,7 +42,7 @@ public class DdlTransactionIsolatorJtaImpl implements DdlTransactionIsolator {
 				);
 			}
 			suspendedTransaction = transactionManager.suspend();
-			JTA_LOGGER.suspendedTransactionForDdlIsolation( suspendedTransaction );
+			JTA_LOGGER.transactionSuspendedForDdlIsolation( suspendedTransaction );
 		}
 		catch (SystemException e) {
 			throw new HibernateException( "Unable to suspend current JTA transaction in preparation for DDL execution" );
@@ -100,7 +101,7 @@ public class DdlTransactionIsolatorJtaImpl implements DdlTransactionIsolator {
 				getJtaPlatform( jdbcContext )
 						.retrieveTransactionManager()
 						.resume( suspendedTransaction );
-				JTA_LOGGER.resumedTransactionForDdlIsolation();
+				JTA_LOGGER.transactionResumedAfterDdlIsolation();
 			}
 			catch (Exception e) {
 				throw new HibernateException( "Unable to resume JTA transaction after DDL execution" );

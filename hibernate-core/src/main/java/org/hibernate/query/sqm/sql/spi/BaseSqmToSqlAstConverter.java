@@ -446,7 +446,6 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.StringHelper.unquote;
 import static org.hibernate.metamodel.mapping.EntityDiscriminatorMapping.DISCRIMINATOR_ROLE_NAME;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.buildColumnReferenceExpression;
-import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
 import static org.hibernate.query.common.TemporalUnit.EPOCH;
 import static org.hibernate.query.common.TemporalUnit.NANOSECOND;
 import static org.hibernate.query.common.TemporalUnit.NATIVE;
@@ -469,6 +468,7 @@ import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.combinePredicates
 import static org.hibernate.type.spi.TypeConfiguration.getSqlTemporalType;
 import static org.hibernate.type.spi.TypeConfiguration.isDuration;
 import static org.hibernate.usertype.internal.AbstractTimeZoneStorageCompositeUserType.ZONE_OFFSET_NAME;
+import static org.hibernate.query.internal.QueryLogging.QUERY_LOGGER;
 
 /// Supported base for provider-defined SQM-to-SQL-AST translators.
 ///
@@ -4226,7 +4226,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			SqmJoinType sqmJoinType,
 			boolean correlatedOwner) {
 		if ( sqmJoin.isFetched() ) {
-			QUERY_MESSAGE_LOGGER.debugf( "Join fetch [%s] is restricted", sqmJoinNavigablePath );
+			QUERY_LOGGER.debugf( "Join fetch [%s] is restricted", sqmJoinNavigablePath );
 		}
 
 		final var oldJoin = currentlyProcessingJoin;

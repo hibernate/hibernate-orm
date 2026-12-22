@@ -8,9 +8,8 @@ import java.util.Map;
 import org.hibernate.cfg.Environment;
 import org.hibernate.dialect.Dialect;
 
-import static org.hibernate.engine.jdbc.env.internal.LobCreationLogging.LOB_LOGGER;
-import static org.hibernate.engine.jdbc.env.internal.LobCreationLogging.LOB_MESSAGE_LOGGER;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
+import static org.hibernate.engine.jdbc.internal.JdbcLobLogging.JDBC_LOB_LOGGER;
 
 /**
  * Utilities for LOB creation
@@ -32,12 +31,12 @@ public class LobCreationHelper {
 	 */
 	public static EnumSet<LobTypes> getSupportedContextualLobTypes(Dialect dialect, Map<String,Object> configValues, Connection jdbcConnection) {
 		if ( getBoolean( Environment.NON_CONTEXTUAL_LOB_CREATION, configValues ) ) {
-			LOB_MESSAGE_LOGGER.disablingContextualLOBCreation( Environment.NON_CONTEXTUAL_LOB_CREATION );
+			JDBC_LOB_LOGGER.disablingContextualLobCreationBySetting( Environment.NON_CONTEXTUAL_LOB_CREATION );
 			return NONE;
 		}
 
 		if ( jdbcConnection == null ) {
-			LOB_MESSAGE_LOGGER.disablingContextualLOBCreationSinceConnectionNull();
+			JDBC_LOB_LOGGER.disablingContextualLobCreationWithoutConnection();
 			return NONE;
 		}
 
@@ -45,12 +44,12 @@ public class LobCreationHelper {
 			final var databaseMetaData = jdbcConnection.getMetaData();
 			// if the jdbc driver version is less than 4, it shouldn't have createClob
 			if ( databaseMetaData.getJDBCMajorVersion() < 4 ) {
-				LOB_MESSAGE_LOGGER.nonContextualLobCreationJdbcVersion( databaseMetaData.getJDBCMajorVersion() );
+				JDBC_LOB_LOGGER.disablingContextualLobCreationForJdbcVersion( databaseMetaData.getJDBCMajorVersion() );
 				return NONE;
 			}
 
 			if ( !dialect.getLobSupport().supportsJdbcConnectionLobCreation( databaseMetaData ) ) {
-				LOB_MESSAGE_LOGGER.nonContextualLobCreationDialect();
+				JDBC_LOB_LOGGER.disablingContextualLobCreationForDialect();
 				return NONE;
 			}
 		}
@@ -78,12 +77,12 @@ public class LobCreationHelper {
 				clob.free();
 			}
 			catch (Throwable e) {
-				LOB_LOGGER.tracef( "Unable to free CLOB created to test createClob() implementation: %s", e );
+				JDBC_LOB_LOGGER.tracef( "Unable to free CLOB created to test createClob() implementation: %s", e );
 			}
 			return true;
 		}
 		catch (SQLException e) {
-			LOB_MESSAGE_LOGGER.contextualClobCreationFailed( e );
+			JDBC_LOB_LOGGER.contextualClobCreationFailed( e );
 			return false;
 		}
 	}
@@ -97,12 +96,12 @@ public class LobCreationHelper {
 				clob.free();
 			}
 			catch (Throwable e) {
-				LOB_LOGGER.tracef( "Unable to free NCLOB created to test createNClob() implementation: %s", e );
+				JDBC_LOB_LOGGER.tracef( "Unable to free NCLOB created to test createNClob() implementation: %s", e );
 			}
 			return true;
 		}
 		catch (SQLException e) {
-			LOB_MESSAGE_LOGGER.contextualNClobCreationFailed( e );
+			JDBC_LOB_LOGGER.contextualNClobCreationFailed( e );
 			return false;
 		}
 	}

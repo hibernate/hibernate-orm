@@ -23,8 +23,8 @@ import java.util.List;
 
 import static org.hibernate.event.spi.LoadEventListener.GET;
 import static org.hibernate.internal.util.collections.CollectionHelper.arrayList;
-import static org.hibernate.loader.ast.internal.MultiKeyLoadLogging.MULTI_KEY_LOAD_LOGGER;
 import static org.hibernate.loader.internal.CacheLoadHelper.loadFromSessionCache;
+import static org.hibernate.loader.ast.internal.MultiKeyLoadLogging.MULTI_KEY_LOAD_LOGGER;
 
 /**
  * Base support for {@link MultiIdEntityLoader} implementations.
@@ -101,7 +101,7 @@ public abstract class AbstractMultiIdEntityLoader<T> implements MultiIdEntityLoa
 		assert loadOptions.getOrderingMode() == FindMultipleOption.OrderingMode.UNORDERED;
 		assert ids != null;
 		if ( MULTI_KEY_LOAD_LOGGER.isTraceEnabled() ) {
-			MULTI_KEY_LOAD_LOGGER.unorderedBatchLoadStarting( getLoadable().getEntityName() );
+			MULTI_KEY_LOAD_LOGGER.startingUnorderedMultiLoad( getLoadable().getEntityName() );
 		}
 		return unorderedMultiLoad( ids, loadOptions, session );
 	}
@@ -114,7 +114,7 @@ public abstract class AbstractMultiIdEntityLoader<T> implements MultiIdEntityLoa
 		assert loadOptions.getOrderingMode() == FindMultipleOption.OrderingMode.ORDERED;
 		assert ids != null;
 		if ( MULTI_KEY_LOAD_LOGGER.isTraceEnabled() ) {
-			MULTI_KEY_LOAD_LOGGER.orderedMultiLoadStarting( getLoadable().getEntityName() );
+			MULTI_KEY_LOAD_LOGGER.startingOrderedMultiLoad( getLoadable().getEntityName() );
 		}
 		return orderedMultiLoad( ids, loadOptions, session );
 	}

@@ -14,7 +14,7 @@ import org.jboss.logging.Logger;
 )
 @Internal
 public interface GraphParserLogging {
-	String LOGGER_NAME = SubSystemLogging.BASE + ".graph.parsing";
+	String LOGGER_NAME = SubSystemLogging.BASE + ".entitygraph.parsing";
 
 	Logger PARSING_LOGGER = Logger.getLogger( LOGGER_NAME );
 }

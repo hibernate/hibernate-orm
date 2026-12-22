@@ -13,7 +13,8 @@ import org.hibernate.internal.util.collections.ArrayHelper;
 
 import jakarta.annotation.Nullable;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.property.access.internal.PropertyAccessLogging.PROPERTY_ACCESS_LOGGER;
+
 
 /**
  * @author Steve Ebersole
@@ -61,7 +62,7 @@ public class GetterMethodImpl implements Getter {
 			//cannot occur
 		}
 		catch (IllegalArgumentException iae) {
-			CORE_LOGGER.illegalPropertyGetterArgument( containerClass.getName(), propertyName );
+			PROPERTY_ACCESS_LOGGER.illegalPropertyGetterArgument( containerClass.getName(), propertyName );
 			throw new PropertyAccessException(
 					iae,
 					"IllegalArgumentException occurred calling",

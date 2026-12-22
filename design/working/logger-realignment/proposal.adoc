@@ -1,0 +1,2582 @@
+= A capability hierarchy for Hibernate ORM logging
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-17
+Source:: `wip/9.0` at `07ff8e23a589`
+Status:: Design direction accepted. See link:specification.adoc[working specification]. Candidate selected.
+Candidate selection:: Steve selected project code `ORM` with the common numeric layout (PR 1 below). `HHH` with the same digits (PR 2) is a fallback. The selective (PR 3) and restricted (PR 4) layouts are dropped. Sections comparing four pull requests remain as the record of that comparison. The specification governs.
+Direction acceptance:: Steve agreed to the final three decisions including all twelve scenarios and requested the working specification.
+Specification approval:: Pending. Implementation is not authorized.
+Evidence:: link:ledger.adoc#inventory[All 56 message loggers] and link:ledger.adoc#routing[proposed ownership by method]
+
+== Direction
+
+Choose the category by the question a log reader is investigating. Give each typed
+owner one category and give each diagnostic one declaring interface.
+Call a shared logger directly for common messages. Reserve child categories
+for diagnostics specific to that child. A parent may serve only as a
+filter or may have messages of its own. Preserve useful existing names unless moving
+them enables a meaningful parent filter or fixes an incorrect category.
+
+Compare four independently mergeable
+alternatives targeting the same revision of `wip/9.0`. Only one would be merged.
+
+[[consolidated]]
+== Consolidated direction for review
+
+The common change defines what Hibernate emits and where. The four candidates
+vary only the code, allocation metadata and corresponding tests and migration
+material. Choose one candidate for release after comparison.
+
+* Use the link:ledger.adoc#ranges-2[assignment tables] through
+  link:ledger.adoc#ranges-8[8xxxxx] for the post-cleanup inventory.
+  Apply the seven naming tables by category and event, starting with
+  link:ledger.adoc#names-2[2xxxxx]. The earlier routing counts describe the
+  source audit. The baseline inventory has 852 typed signatures, 791 numbered
+  including seven inheriting forms, 61 explicitly unnumbered and 784 IDs.
+  The 125 numbered categories use 126 direct blocks across modules. See
+  <<eligibility-eight,the current eligibility projection>> for revised totals.
+* Review the <<audience,intended reader>> of each event before finalizing the common inventory.
+* Keep one typed owner per event. Route common diagnostics directly to shared
+  loggers. Move related guards and plain calls with their events. Keep filter-only
+  nodes, plain holders and typed interfaces distinct. Preserve independent
+  controls for session metrics and SQL output.
+* Preserve behavior except for the reviewed changes. Compare normalized events
+  across candidates, including disabled filters, exception rendering, overloads,
+  multi-module ownership and plain messages. Check the emitted prefix separately.
+* Use one mapping for contributor tables, migration guidance and test
+  expectations. Keep `hibernate-migration-recipes` deferred. Recheck
+  maintained branches before release and coordinate the PR 3 reservations.
+
+[[ongoing-policy]]
+=== After the 9.0 realignment
+
+Proposed in response to Steve's review. Keep an event's full code and
+category through Java renames, wording corrections and implementation
+moves when its meaning remains the same. For example, transferring a
+collection write diagnostic from a coordinator to a graph decomposer
+can keep `mutation.collection`. Moving a call site alone does not require
+a new identity.
+
+For removal, stop emitting the event and retain the original typed
+declaration with `@Deprecated(since = "<first release without emissions>")`,
+its `@Message` and original numeric ID. Use the actual version and leave
+`forRemoval` false. No forwarding call or duplicate log. Retain the
+numeric source and inheritance relationship when retiring an entire
+overload family. Removing a single overload while its event remains
+active does not retire the shared ID. Keep retired IDs occupied in the
+range checks and omit retired events from the active reference.
+
+For a new meaning or a genuine reclassification retire the old declaration
+and add a new event in the destination block. Document the replacement.
+If a reservation would disappear with the owning interface, retain the
+declaration in the original block. Avoid dependencies on obsolete types
+when designing new logger signatures. This policy applies prospectively.
+Keep the agreed one-time cleanup and historical exclusions for pre-9.0
+codes, including the PR 3 holes. These have no guaranteed live declaration.
+
+[[documentation-policy]]
+=== Documentation for contributors and users
+
+* Maintain policy, examples and the contributor checklist in `design/logging.adoc`.
+  Keep the existing working document until its migration is settled.
+  Generate the current allocation table from the same validated index as
+  the logging report. Include generated data at build time or fail the
+  build on a stale checked-in copy. Update explanatory prose in the same
+  change as the convention it describes. Review descriptions for accuracy.
+* Reshape the published logging reference around the category tree. Show
+  the question a category answers, the operations and components that emit
+  there, useful levels, children and related filters. Include plain and
+  exclusively unnumbered categories. Put codes and selected examples under
+  their category. Avoid duplicating every typed method or call site.
+* Steve chose category-only logging migration guidance. Show the previous
+  category, the replacement filters and what each covers. For example,
+  users of `org.hibernate.orm.jdbc.mutation` may need `org.hibernate.orm.mutation`
+  (including its `collection` child) and `org.hibernate.orm.sql.static`.
+  Explain when to select the child alone.
+* For message ID conversion point readers to `hibernate-migration-recipes`
+  once the relevant recipes are available. Recipe design remains deferred.
+  Keep historical ID mappings for internal review and verification. Omit
+  ID conversion tables, individual key changes and a separate public lookup
+  from the ORM logging migration guidance.
+
+[[published-reference]]
+=== Agreed direction for the published logging reference
+
+Steve accepted all nine decisions and requested hand-authored scenarios.
+Use the same category documentation in each PR. Keep the public reference
+focused on configuring logging. Allocation tables belong in contributor
+documentation. Omit an exhaustive message catalog.
+
+. Introduction with links to common questions in <<logging-scenarios,Scenarios>>.
+. Generated hierarchical category index with short descriptions.
+. Generated category entries with usage guidance, children and related filters.
+. Scenarios written by contributors and linked to the generated entries.
+
+Help an application developer choose a filter, a useful level and a
+follow-up investigation. Keep the existing versioned logging URL and
+generated AsciiDoc report. Lead with a short explanation of category
+inheritance and a few task links. Follow with a navigable tree and a
+stable anchor for each full logger name. Preserve existing category anchors
+where unambiguous. Include the independent SQL, slow SQL, HQL function and
+session metrics names. Keep range ownership in the contributor reference.
+Do not make a public message inventory a prerequisite for finding a filter.
+
+==== Agreed metadata
+
+Keep `name` and `description` required. Write the description as a short
+explanation of the diagnostic scope, including the operation or component
+that emits there. Use this text in the tree and the category entry.
+Extend `@SubSystemLogging` to target both types and packages, retaining
+runtime retention. Add two optional members.
+
+[cols="2,4",options="header"]
+|===
+|Member |Purpose
+|`String usage() default ""` |One short paragraph on when to enable this filter, which level to try and what the output means. Include caveats about data, volume or activation where relevant.
+|`String[] related() default {}` |Full category names for useful companion filters. Use constants where accessible without introducing dependencies. Resolve links against the complete published inventory.
+|===
+
+Keep prose plain text. Generate headings and links in the report. Avoid
+manual lists of methods, levels and calling classes. The module of a
+declaration is available from the artifact index. It need not be the module
+of every caller. List source components by role in the prose where that
+adds information. Leave exact Java owners in contributor material.
+
+Use prose for level guidance, source components and caveats such as bound
+parameter exposure. No dedicated level, source or sensitivity attributes.
+Typed `@LogMessage` levels alone cannot describe plain calls.
+
+Use `related` sparingly for companion filters outside the obvious tree.
+Generate parent and child links without annotations. A directed link
+appears only on the declaring category. Prefer a scenario for a sequence
+of investigation steps. Do not duplicate scenario text in `usage`.
+
+==== Example entries
+
+`org.hibernate.orm.cache.query.results`::
+The JDBC select executor decides whether to read cached results. The
+query results cache checks whether an entry is present and still current.
+Enable TRACE to distinguish a skipped lookup, a miss and a stale entry.
+A skipped read can still allow a cache write. Link to
+`org.hibernate.orm.cache.query.timestamps` for invalidation checks and
+`org.hibernate.orm.query.plan.cache` for query interpretation reuse.
+
+`org.hibernate.orm.jdbc.bind`::
+JDBC binders report parameter positions or names, JDBC types and bound
+values. Enable TRACE alongside `org.hibernate.SQL` to match values to
+placeholders. Bound values may contain sensitive data.
+
+==== Coverage and checks
+
+* Derive the tree from actual category names. Include plain channels and
+  exclusively unnumbered loggers. A grouping node such as `jdbc.resource`
+  may have an authored `@SubSystemLogging` entry on `package-info.java`.
+  Otherwise derive an entry explaining that the filter covers its children
+  and list their summaries. Match package metadata to explicit block
+  categories by full name, never by annotation order. No new type is needed. Omit future reservation-only paths with no active descendants.
+* Combine all declarations for a shared category in one entry. For
+  `dialect` use the block owner's summary and retain module-specific
+  guidance, with the contributing artifact named. Never let indexing
+  order silently pick a winner.
+* Derive parents and children automatically. Reject unknown related names,
+  self-links and duplicate links. Do not require reciprocal links.
+  Check nonblank names and descriptions. Verify unique anchors, stable
+  output and links to plain channels. Resolve all scenario links against
+  the published category inventory. Missing targets must fail the report
+  build. Review descriptions for usefulness and revisit incoming links
+  and scenarios when the purpose or scope of an existing category changes.
+  A valid target alone cannot establish that its guidance still applies.
+  Test two modules contributing to one category and a group without
+  direct methods. A reviewer checks that the suggested filter and level
+  actually answer the question. See link:ledger.adoc#report-review[evidence].
+
+[[logging-scenarios]]
+==== Scenarios
+
+The scenarios are editorial content. A reader should be able to start
+from a symptom without knowing any category names. Put a short linked list
+of questions near the top of the introduction. Give each question a stable
+anchor in section four. Link each recommended category to its generated
+entry. Generate reverse links from entries to scenarios
+using those references. Keep the links independent of numeric allocations.
+
+Authoring approach::
+Keep a tracked AsciiDoc source under `documentation/src/main/asciidoc/logging/`.
+Assemble it with the generated fragments for the versioned logging page.
+Register both sources as build inputs. Keep generated files out of the
+authored directory. Use ordinary AsciiDoc cross-references with stable
+category anchors. Check that the rendered targets exist. Scenario authors
+own the question, initial filters, observations and next steps. Do not
+introduce a scenario annotation.
+
+Agreed initial questions::
+
+* Why did Hibernate flush before my query?
+* Why did Hibernate update an entity I didn't change?
+* Why did Hibernate delete and recreate a collection's rows?
+* Why did Hibernate insert entities in this order?
+* Why did Hibernate bypass the second-level cache?
+* Why did Hibernate skip the query results cache or reject a cached result?
+* Which values did Hibernate bind to my SQL statement?
+* Why aren't my statements being batched?
+* Why was my transaction marked rollback-only?
+* Why is Hibernate holding onto a JDBC connection?
+* How can I investigate the built-in connection pool without tracing other providers?
+* Why did Hibernate issue unexpected schema commands?
+
+Example investigation for the proposed 9.0 categories::
+
+Why did Hibernate flush before my query? Start with `org.hibernate.orm.flush`
+at TRACE. Unless overridden, this includes `org.hibernate.orm.flush.queue`.
+The action summaries describe prepared work. Look for the subsequent
+auto-flush decision before concluding Hibernate executed it. If a query
+space is reported, compare it to the tables the query reads. With
+`FlushMode.ALWAYS` the decision can bypass the query-space check.
+An early exit before preparation can produce neither decision message.
+If the pending update itself is unexpected, enable `org.hibernate.orm.dirtychecking`
+at TRACE and inspect the dirty property list.
+
+[[validation-policy]]
+=== Validation responsibilities
+
+Keep JBoss Logging's method and direct range validation. Extend the
+aggregated Hibernate build check using the compiled module index.
+Resolve `@MessageIdBlock` by category, including package declarations.
+Validate child containment, sibling and direct disjointness, and direct
+IDs against `@ValidIdRange`. A direct range must lie inside its own block
+and outside child allocations. Require each typed declaration to have a
+resolvable category and direct reservation. Allow community dialects to
+reference the block declared in core. A grouping package has no direct
+methods. Check that names and descriptions intended for publication exist.
+
+Count one explicit numeric declaration for each project code and number
+across all artifacts, including deprecated declarations. Resolve inherited
+overloads to their source within the declaring logger. See
+link:ledger.adoc#retired-probe[compiler counterexamples]. Require explicit
+`Message.NONE` on unnumbered typed messages and explicit `Message.INHERIT`
+on secondary numbered overloads. The latter is the annotation default.
+Checking explicit spelling requires examining the supplied annotation
+members before default expansion. This is a declaration convention.
+
+Only the selected layout's rules belong in each candidate. PR 4 checks
+the complete interval including empty blocks. PR 3 checks historical
+exclusions and the initial spare capacity. Compare PR 1 and PR 2 numeric
+assignments once across candidates. No permanent four-layout runtime switch.
+
+[[audience]]
+== Who is the diagnostic for?
+
+Steve agreed to the three uses below. Choose the primary reader per event and write
+down the question they can answer. An application developer, integrator or
+operator using Hibernate counts as a user. A contributor investigating the ORM
+implementation has different needs. A support engineer may be doing either.
+Use the knowledge needed to interpret the event as the deciding factor.
+
+[cols="2,3,4",options="header"]
+|===
+|Primary use |Reader's question |Writing guidance
+|Application operation |What happened to my application, and what should I do?
+|Identify the affected object or setting, consequence and known remedy when useful.
+|Application diagnosis |Why did Hibernate make this choice for my mapping, query or transaction?
+|Explain the decision in application terms.
+|ORM implementation diagnosis |Which internal state transition or algorithm step ran?
+|Identify the internal state or decision and enough context to follow its progression.
+|===
+
+Before adding a diagnostic::
+
+. Can the reader do anything with it, including verifying a choice or collecting
+  useful evidence? Omit redundant output. Where an exception already communicates
+  a failure to the caller, identify the independent purpose of logging it.
+. Can someone interpret it using the application's configuration, model, SQL or
+  documented Hibernate behavior? If so, write for that person. Otherwise identify
+  the internal question and the narrowest useful category.
+. Choose the level by impact, frequency and expected visibility. A maintainer
+  investigating an assertion needs internal detail, while the person encountering
+  the failure needs a recognizable reportable event. Keep the latter at ERROR.
+  Leave high-volume detail opt-in. Avoid exposing sensitive data at any level.
+. Choose an ID for a stable event that someone needs to identify across reports.
+  Choose a typed method for a reusable or structured template. A system logger
+  can serve all three uses. Keep one owner and one emission for a shared event.
+  If additional detail answers a different question, keep it independently
+  filterable without repeating the primary message.
+
+=== Stable external identity
+
+Assign an ID when the event warrants a stable external identity. Apply the
+same test to every audience and level, including DEBUG and TRACE. Ask who
+needs to recognize this exact event across versions, wording changes or
+reports, and for what purpose. Examples include a troubleshooting reference,
+monitoring rule or repeatable support investigation. A test checking that a
+message still exists warrants a migration check but alone does not justify
+permanent identity. A useful diagnostic can remain unnumbered.
+
+Steve agreed to the link:ledger.adoc#audience-pilot[first 59 decisions].
+Keep 14 numbered events including 731007, 731012 and 605007. Use
+`Message.NONE` for the other 45. The original 784 IDs remain the comparison
+baseline. Apply the eligibility tables from link:ledger.adoc#eligibility-2[2xxxxx] through link:ledger.adoc#eligibility-8[8xxxxx] before reconciling allocations. Review overloads
+as one event. For a removed ID keep the typed method with explicit
+`Message.NONE`, category, level, payload and cause. Document the old key
+and unnumbered destination. Flag affected assertions and monitoring rules.
+Do not silently substitute a different event. Keep all four layouts as
+comparison baselines until the affected decisions are reviewed together.
+
+=== Agreed ID eligibility for 2xxxxx
+
+Keep 68 IDs and use `Message.NONE` for 86 additional events. Retain
+identifiable configuration outcomes, mapping decisions, failures and JNDI
+notifications. Use unnumbered methods for routine steps, including five
+of the eight new mapping traces. In the original review numbering, retain 215003 for fetch profile precedence,
+215103 for the chosen column override and 215303 for the resolved generator.
+All eight traces retain their agreed content. Keep typed interfaces even
+where the last ID is removed. Preserve the overload rule for 230005.
+
+Steve accepted all eight link:ledger.adoc#eligibility-2[2xxxxx decisions].
+For a typed interface with only `Message.NONE` methods retain `@MessageLogger`
+and declare its direct reservation with `@ValidIdRange` per <<block-design>>. Check annotation processing and report generation for this case.
+A parent with no direct IDs may still have numbered children.
+
+=== Agreed ID eligibility for 3xxxxx
+
+Steve accepted all seven link:ledger.adoc#eligibility-3[decisions], including
+B for the setter failure. Keep 48 IDs, unnumber 48 methods and fold draft 301001
+into draft 301004 (compacted 301003). Emit one `illegalPropertySetterArgument` ERROR with the class,
+property, expected type and supplied type in that order. Suggested wording
+"IllegalArgumentException in class: %s, setter method of property: %s. Expected type: %s, actual type: %s".
+Reuse the existing type names and null handling. Never render the supplied
+object. Preserve the separate primitive-null branch and thrown exceptions.
+Map HHH000091 and HHH000123 to the combined event. Review assertions about
+counts or ordering. This supersedes the separate 301001 rename.
+
+Keep the sequence mismatch fix and forced version calculation at TRACE with
+IDs. Restore mappedBy without an ID. Keep `model.metamodel` and `id` as typed
+parents with unnumbered direct methods. The consolidation reduces the
+baseline of 852 typed signatures to 851.
+
+=== Agreed ID eligibility for 4xxxxx
+
+See the link:ledger.adoc#eligibility-4[full table]. Keep 86 IDs and unnumber
+85 events including the agreed JDBC batch decisions. Keep `jdbc` typed with
+a design reservation and no direct IDs. Give every form of 424111 and 424112
+explicit `Message.NONE`. Test both arities without a prefix. This supersedes
+the allocation table's numeric inheritance for those two families.
+Preserve separate error and warning headers, JTA adapter skip messages and
+the rollback-only diagnostics. Retain the original allocations as references
+throughout the review.
+
+Steve accepted all seven decisions. Keep 431103, 431106, 431403 and 431406
+for skipped JTA operations and 432006 and 432007 for rollback-only handling.
+Apply explicit `Message.NONE` to every form of any unnumbered overload family.
+
+[[eligibility-five]]
+=== Agreed ID eligibility for 5xxxxx
+
+See the link:ledger.adoc#eligibility-5[80-event table]. Keep 35 IDs and
+use `Message.NONE` for 45 additional methods. Preserve all shared methods.
+Use `Message.NONE` for 513003 and 550003. Keep the corrected
+stateless refresh wording and both proxy cache-hit callers. Retain 550004
+and 550006 as numbered. Record migrations from numbered and plain sources
+individually. Retain typed interfaces where all direct methods lose IDs.
+
+Agreed wording changes::
+
+* 512007: `mergeTargetNotFound` with "No matching entity found during merge".
+  Hibernate checks transience next. Avoid asserting that the instance is detached.
+* 542002: `schedulingCollectionRemovalOnReattachment` with
+  "Scheduling collection removal during reattachment: %s". Preserve the
+  existing role and owner description. Keep the call before queue insertion.
+  This supersedes the earlier decision to preserve this collection text.
+
+=== Agreed ID eligibility for 6xxxxx
+
+See the link:ledger.adoc#eligibility-6[82-event table]. Preserve the agreed
+four numbered queue events. Of the other 46, retain 16 IDs and use
+`Message.NONE` for 30. Keep the four existing unnumbered flush methods.
+
+* Retain the two prepared action summaries and both auto-flush decisions.
+  605007 reports an affected space. Auto-flush can also follow FlushMode.ALWAYS.
+* Keep collection dereference and forced initialization, plus the three
+  deleted-entity update paths. For 601007 use "Forcing initialization of
+  collection [%s] because its role or key changed". Pass the current role
+  inside a live TRACE check on the collection logger. Leave `forceInitialization()`
+  outside that guard. No key values or collection contents are needed.
+* Keep dirty collection detection and the entity-level dirty property list.
+  Leave individual property comparisons unnumbered and preserve their callers.
+* Keep the immutable property warning, three distinct table skips and
+  the whole-collection removal request. Keep the row-level operations and
+  counts unnumbered. Preserve the agreed wording, count and guard corrections.
+
+Steve agreed to all seven decisions, including the 601007 wording and
+current role argument. Keep 610004 as the only numbered dirty property
+report. Keep the separate 610002 dirty collection diagnostic.
+
+[[eligibility-seven]]
+=== Agreed ID eligibility for 7xxxxx
+
+See the link:ledger.adoc#eligibility-7[137-event table]. Preserve the six
+numbered cache.access events. Retain 58 of the 119 other IDs. Preserve
+all methods, including the consolidated collection initialization methods.
+Give draft 721001, 721003 and 721005 explicit `Message.NONE`. Keep `sql.static`
+and `cache.query.timestamps` typed with `@MessageIdBlock` and `@ValidIdRange`.
+Keep the static DELETE routing correction and the historical ambiguity
+of HHH90005105 in migration data even when both targets are unnumbered.
+
+Agreed wording change for 733101::
+
+Keep one TRACE event and one ID. Use "Skipping query results cache read: %s (cache mode %s)".
+Report the first applicable reason in existing evaluation order:
+"query cache disabled", "result consumer does not support caching",
+"result caching not enabled for this query" or "cache mode disallows reads".
+The third case covers both null and false. Use the existing short-circuit
+decision and cache mode. Do not evaluate query options on a previously
+skipped branch, repeat calls, log parameter values or change cache writes.
+Check the four paths, a cache read and a put-only mode independently.
+
+Steve agreed to all seven decisions, including the four reasons for 733101
+and exclusive use of `Message.NONE` for static SQL.
+
+[[eligibility-eight]]
+=== ID eligibility for 8xxxxx agreed
+
+Steve agreed to all five recommendations, including retaining `queryExecuted`.
+See the link:ledger.adoc#eligibility-8[63-event table and overall reconciliation].
+Keep 52 IDs. Give 11 methods explicit `Message.NONE`. Preserve all 67
+signatures, including the four inheriting deprecation overloads.
+
+* Retain the overall no-action diagnostic and explicit tooling skip decisions.
+  Leave individual contributor checks and ordinary strategy interpretation
+  unnumbered. Keep the fallback when strategy interpretation fails.
+* Keep the delayed drop command failure at ERROR. Its DEBUG cause detail
+  follows it in the same catch. Remove only the detail ID. Keep the
+  missing-table metadata lookup at INFO without an ID.
+* Retain script processing and failures. Use one unnumbered method (draft 816001)
+  for both source and target resolution. Preserve the role argument.
+* Keep Spatial activation and the selected Oracle connection finder. Unnumber
+  routine type and function contributions.
+* Retain statistics enablement, disablement, reset, summary, query report
+  and session metrics. Unnumber initialization. Keep all deprecation,
+  incubation and assertion IDs.
+
+The earlier numeric layouts describe the 784-entry comparison baseline.
+Reconcile them against 373 surviving IDs before using preservation
+and capacity figures. Keep all historical mappings, including unnumbered
+destinations, and preserve reservations for typed categories without IDs.
+
+=== Contributor convention
+
+Document the reader questions and examples in `design/logging.adoc`. Use them
+during development and review. Steve chose guidance alone. Omit audience
+annotations and per-event audience fields in the audit, registry and migration
+data. Keep the ID decision independent of the intended reader.
+
+== Shared system loggers
+
+Follow the system-specific logging style in link:../logger_id_ranges.adoc[the logging design].
+Use a shared logger instance named for the capability under `org.hibernate.orm`,
+independent of the calling class, package or implementation. The agreed
+exception for session metrics preserves its existing listener activation filter. Use the same category
+constant for the instance and its `@SubSystemLogging` metadata. A typed interface
+owns its messages and its direct allocation. A filter-only parent needs neither.
+Keep related plain debug and trace calls and their level guards on the appropriate
+system logger. Do not turn those calls into numbered messages merely to move them.
+The audit covers typed message loggers and their related channels. Converting every
+unrelated class-based logger would require a broader inventory.
+
+All four alternatives would make the same decisions about ownership, caller routing,
+method splits, existing unnumbered messages and category names. For example,
+`org.hibernate.orm.flush.queue` should capture queue work across implementations,
+and `org.hibernate.orm.flush.queue.graph.ordering` should isolate graph ordering diagnostics
+regardless of the prefix or range chosen.
+
+[[interfaces]]
+=== Agreed system logger interface conventions
+
+Use the shape of `ActionLogging` for typed loggers. The example shows one of
+the five plan cache methods with the PR 2 and PR 4 allocation.
+
+[source,java]
+----
+@MessageLogger(projectCode = "HHH")
+@MessageIdBlock(min = 703100, max = 703199)
+@ValidIdRange(min = 703101, max = 703199)
+@SubSystemLogging(
+		name = QueryPlanCacheLogging.NAME,
+		description = "Query interpretation and query plan caching"
+)
+@Internal
+public interface QueryPlanCacheLogging extends BasicLogger {
+	String NAME = SubSystemLogging.BASE + ".query.plan.cache";
+
+	QueryPlanCacheLogging QUERY_PLAN_CACHE_LOGGER = Logger.getMessageLogger(
+			MethodHandles.lookup(),
+			QueryPlanCacheLogging.class,
+			NAME,
+			Locale.ROOT
+	);
+
+	@LogMessage(level = TRACE)
+	@Message(id = 703101, value = "Starting query interpretation cache (size %s)")
+	void startingQueryInterpretationCache(int maxQueryPlanCount);
+}
+----
+
+PR 1 uses `ORM` with the same numbers. PR 3 uses `HHH`, range
+90003301-90003399 and ID 90003301 here. The caller stays the same in all four.
+
+[source,java]
+----
+QUERY_PLAN_CACHE_LOGGER.startingQueryInterpretationCache( maxQueryPlanCount );
+----
+
+==== Ownership and naming
+
+* Put `<Capability>Logging` in the owning subsystem's internal package.
+  Use `org.hibernate.internal.log` for shared core concerns without a natural home.
+  This keeps declarations near call sites as packages evolve independently of filters.
+  Mark new interfaces `@Internal` and expose them publicly when callers cross packages.
+  Apply `@Internal` to retained logger interfaces as well as new ones.
+* Give each typed interface one category and extend `BasicLogger` directly.
+  Split `QueryLogging` and `QueryPlanCacheLogging` so the query logger cannot
+  call a plan cache method. Use the common pooling and queue loggers directly.
+  Core and community dialects each own a separate interface and direct block
+  for the same category. Neither inherits the other's messages.
+* Declare `NAME` using `SubSystemLogging.BASE` plus the complete suffix.
+  A child can then exist without a Java declaration for its parent. Preserve
+  exact names outside that namespace, including `org.hibernate.session.metrics`.
+  Supply a concise description of what enabling this category reveals.
+* Statically import a single typed `<CAPABILITY>_LOGGER` field at call sites.
+  This makes the destination visible when a class uses several categories.
+  Use it for typed messages, plain logging and enabled checks. A uniform
+  `LOGGER` field would require qualification to convey the same information.
+  Review APIs requiring a concrete `Logger` individually.
+
+==== Declarations and guards
+
+* Write full decimal IDs and direct `@ValidIdRange` bounds so a search for
+  `703101` finds the declaration. Keep subtree reservations in the design.
+  Preserve the agreed order, explicit `Message.NONE` and one numeric source
+  per shared ID with `Message.INHERIT` on the other overloads.
+* For a category used only by plain calls, use an internal holder with
+  `@SubSystemLogging`, `NAME` and a `Logger.getLogger( NAME )` field.
+  Omit message annotations and ranges. A grouping node with no calls needs
+  no Java type.
+* Guard expensive arguments with a live check on the receiving logger.
+  Avoid static level flags, which retain the setting at initialization.
+  In `Decomposer`, enabling dependencies alone must show the deferred insert
+  even when decomposition tracing is disabled. Check each destination separately.
+
+See link:ledger.adoc#interface-evidence[existing patterns and review cases].
+
+[[java-compatibility]]
+=== Logger interfaces are internal
+
+All four alternatives treat all 56 existing message logger interfaces and their
+replacements as Hibernate implementation details. Mark each retained or new
+logger interface explicitly `@Internal`, including those in internal packages.
+Use public visibility where Hibernate callers cross package boundaries.
+Verify the internal classification in the generated report.
+
+The link:ledger.adoc#compatibility-evidence[source review] found two accidental
+exposures. Current rules classify `SQLExceptionLogging` as SPI `USE` and
+`HSMessageLogger` as application API. Neither is an intended extension point.
+Refactor both on the same basis as the other 54, without compatibility bridges
+or deprecated field aliases. Update Hibernate modules and tests together.
+
+* Split `SQLExceptionLogging` while preserving `org.hibernate.orm.jdbc.error`
+  and `org.hibernate.orm.jdbc.warn`. Document the names directly in `JdbcSettings`.
+* Move the four `HSMessageLogger` methods and the two class-specific emitters
+  to internal `SpatialLogging`. Document the filter change from `org.hibernate.spatial`
+  to `org.hibernate.orm.spatial`. Leave unrelated package logging alone.
+* Preserve both public `DomainResultGraphPrinter.logDomainResultGraph` overloads
+  when changing the nested logging holder. Keep the independent `info` filter.
+
+Cover category changes in the logging migration section. Separately flag the two
+formerly exposed types because their removal can break source and binary clients.
+An inlined spatial category remains unchanged until the client updates and
+recompiles. Recipes should flag typed references for review and avoid directing
+clients to replacement internal interfaces.
+
+[[message-methods]]
+=== Agreed message method conventions
+
+Use the same method names, signatures, templates and levels in all alternatives.
+See link:ledger.adoc#method-evidence[method audit and JDBC example].
+
+. *Shape and naming.* Declare `void` methods with explicit `@LogMessage(level = ...)`
+  followed by `@Message(id = ..., value = ...)`. Name the event or condition
+  in lower camel case. Prefer `startingQueryInterpretationCache` and
+  `unableToObtainConnectionMetadata` over names repeating a level, logger or ID.
+  Review every retained method for consistency and rename methods and callers
+  together where needed. Preserve ID ownership and overload groups through
+  the rename. Record old and new names in the ledger. Keep agreed corrections and
+  distinguish `sqlErrorCodeAndState` from `sqlWarningCodeAndState`.
+. *Parameters.* Prefer the narrowest useful type already available to the caller.
+  Use primitives for required numeric values, preserve nullable values such as
+  SQLState, and give each argument a descriptive name. Pass stable identifiers
+  or existing safe log representations. Avoid traversing entities, initializing
+  proxies or exposing extra data just to render a message. Keep the actual
+  formula expression out of mapping diagnostics.
+. *Formatting.* Use the default printf format. For new methods, use `%s` for
+  ordinary values and `%d` for integral decimal output. Put arguments in
+  reading order. Reserve indexed placeholders for reuse or reordering.
+  Preserve existing rendering, including punctuation, whitespace and null handling.
+  Keep formatting in the template. Guard expensive argument preparation at
+  the call site using the destination logger.
+. *Exceptions.* Put `@Cause` last for an attached exception. It consumes no
+  placeholder. Preserve existing text-only exceptions as formatting arguments.
+  Never add a stack trace, drop a cause or repeat exception text as a side
+  effect of relocation. Treat any deliberate change separately.
+. *Overloads.* Use an overload for optional context on the same event at the
+  same level in the same category. For numbered overloads keep one numeric source and explicit
+  `Message.INHERIT` on each other form. For unnumbered overloads write
+  `Message.NONE` on every form. Give every form its own template.
+  Different events need separate names even when they render identical text.
+. *Typed and plain calls.* Retain the agreed typed inventory and explicit
+  `Message.NONE` methods. Use typed methods for new numbered diagnostics and
+  shared templates. Keep one-off plain traces and debug calls on the system
+  logger. Severity alone never triggers conversion. Preserve agreed exceptions
+  such as the plain Spatial warnings.
+
+[[text-exceptions]]
+=== Agreed exception rendering
+
+The link:ledger.adoc#exception-evidence[caller audit] covers 12 methods at 14
+production call sites. Names here identify the original declarations pending
+the naming pass. Keep levels, allocations, control flow and event counts unchanged.
+
+Attach the original exception as the final `@Cause` on five diagnostics.
+Remove the throwable placeholder and its surrounding separator. The table includes the agreed callback correction.
+
+[cols="2,3",options="header"]
+|===
+|Original method |Agreed message
+|`unableToCloseStreamError` |Could not close stream on hibernate.properties
+|`namingExceptionAccessingFactory` |Naming exception occurred accessing factory
+|`unableToCleanupTemporaryIdTable` |Unable to clean up temporary id table after use
+|`unableToReleaseCacheLock` |Cache failure in an after-transaction completion callback
+|`unsuccessfulDelayedDropCommand` |Error performing delayed DROP command
+|===
+
+Retain text-only rendering for `cachedFileNotFound`, `unableToDeserializeCache`,
+`contextualClobCreationFailed`, `contextualNClobCreationFailed`,
+`unableToObtainConnectionMetadata`, `unableToLogSqlWarnings` and `failed`.
+The last follows the earlier assertion decision.
+
+An attached cause exposes nested exceptions and stack frames to logging backends.
+A layout that omits throwable output loses the former inline exception detail.
+Document the five rendering changes. Verify formatted text and
+throwable identity separately, including absence of a throwable on the seven
+text-only events and the separate delayed DROP summary.
+
+[[cache-callback]]
+==== Agreed cache callback wording
+
+The link:ledger.adoc#cache-callback-evidence[callback audit] shows that
+`HHH000353` can report a cache insert, update, eviction or unlock failure.
+Replace "Could not release a cache lock" with
+"Cache failure in an after-transaction completion callback".
+This names the callback even when pending bulk cleanup runs at session close.
+Keep `cache.access`, ERROR, the assigned ID (draft 731017, compacted 731006 in PRs 1 and 2) and the original
+`CacheException` as `@Cause`. Use one diagnostic at the catch site. The queue
+cannot infer the failed operation from the callback type or transaction result.
+Preserve continuation and bulk cleanup behavior. Use `cacheFailureDuringTransactionCompletion` for this event.
+
+[[method-naming]]
+=== Agreed method naming conventions
+
+Use the same Java names in all four alternatives. Keep the allocation tables
+as the baseline and apply the link:ledger.adoc#names-2[rename table for 2xxxxx]
+by category and original method. Each shared name covers its whole overload
+family. Preserve the separate agreed changes to templates and exception handling.
+
+. Name the event as read at the call site. Omit mechanical `log` prefixes,
+  severity and IDs. For informational values prefer `hibernateVersion` and
+  `databaseConnectionInfo`. Keep the domain noun where dropping it would
+  obscure which object or operation the caller is reporting.
+. Use a present participle for work in progress (`creatingEntityManagerFactory`),
+  subject then outcome for completed events (`sessionFactoryInstantiated`)
+  and plain conditions for states (`cacheFileNotFound`). Use `duplicate`
+  for conflicts. Preserve the distinction between starting and completing work.
+. Prefer `unableTo` plus a verb for an operation that failed. Name a fallback
+  explicitly when that is the diagnostic. A condition such as a missing file
+  need not imply that an operation failed.
+. Use lower camel case with acronyms treated as words (`Url`, `Jdbc`, `Uuid`).
+  Keep recognizable domain terms such as `SessionFactory` and `ScanningProvider`.
+  Use the `Observed` suffix to distinguish listener notifications from direct operations.
+. Avoid collisions within a category. Shared overloads retain one method name.
+  Distinct events keep separate names even when their templates are similar.
+  No ID, category, level or output changes arise from a Java rename alone.
+
+[[method-naming-3]]
+==== Model, types, identifiers, versioning and bytecode
+
+Apply the link:ledger.adoc#names-3[3xxxxx rename table] to all alternatives.
+Keep the agreed lowercase `java` correction for 310001 and the restored
+`mappedByAssociation` at 341018. Keep names for missing agent outcomes
+distinct from explicit refusals. For versioning, describe when the value
+was calculated without implying a database write.
+
+Agreed wording correction for 303006 (`HHH90005706`)::
+Replace "old-school composite identifier" with a description of the work.
+Proposed rendering for `buildingIdClassAttributes` is "Building id class attributes for [%s]".
+The argument names the owning Java type.
+
+Agreed wording correction for 341002 (`HHH90009001`)::
+The existing TRACE message assumes `@EnhancementInfo` is present. The skip
+also covers classes implementing `Managed` manually. Use
+"Skipping enhancement of [%s] because it already implements org.hibernate.engine.spi.Managed".
+Preserve the guard, argument, category, level and allocation.
+
+[[method-naming-4]]
+==== Connections, dialects, JDBC, transactions and encryption
+
+Apply the link:ledger.adoc#names-4[4xxxxx rename table] across all alternatives.
+Keep both logical connection overload pairs and the ten unnumbered batch methods.
+Keep the two codes for SQL errors and warnings distinct. Prefer `sqlErrorCodeAndState`
+and `sqlWarningCodeAndState`. Separate general handling (`unableToHandleSqlWarnings`)
+from the schema tools' initial retrieval (`unableToRetrieveStatementWarnings`).
+The former keeps its DEBUG cause and the latter its formatted WARN argument.
+
+For the JTA adapters use `callingTransactionManagerBegin` before the call,
+`transactionManagerBeginReturned` after a normal return and
+`skippingTransactionManagerBegin` when bypassing the call. Apply this pattern
+to both adapters and to commit. Rollback has no skip message. These events
+describe API invocations independently of final transaction outcome.
+
+===== Agreed corrections to emitted diagnostics
+
+Keep all levels, arguments except the
+ordering correction below, causes, guards, event counts and allocations.
+
+[cols="1,4",options="header"]
+|===
+|Reference |Change
+|402003 |Use "Unable to instantiate connection provider '%s'" for strategy resolution and construction failures. Name the parameter `strategy`.
+|421002 |Preserve the template and pass the table name, `batchPosition` as expected, then `rowCounts.length` as actual in both batch implementations.
+|`Message.NONE` |Use "Batch update succeeded with unknown row count at position %s" for `SUCCESS_NO_INFO`.
+|424203 |Use "Statement was not registered during result set tracking" for the assertion-only trace.
+|424210 |Use "Statement was not registered at release" for both release paths.
+|424211 |Use "Closing JDBC statement [%s]" for the general `Statement` parameter.
+|432011 |Use "Preparing to roll back JDBC transaction".
+|432012 |Use "JDBC transaction rolled back". The physical rollback call is conditional.
+|===
+
+[[method-naming-5]]
+==== Sessions, lifecycle, events, cascade, collections and proxies
+
+Apply the link:ledger.adoc#names-5[5xxxxx rename table] across all alternatives.
+Keep the six agreed collection names. Name containment and index lookups
+independently of whether the child is found. Keep the distinction between
+an entity already being merged and an entity previously added to the merge context.
+Distinguish traversal of collection elements from the subsequent orphan processing.
+Retain `Message.NONE` on all 30 unnumbered declarations.
+
+===== Agreed diagnostic corrections
+
+Keep the existing arguments, levels, guards and allocations for these messages.
+Numbers refer to PR 2.
+
+[cols="1,4",options="header"]
+|===
+|Reference |Proposed template
+|500004 |Closing session with pending after-transaction work, checking for bulk operations to clean up
+|500005 |Closing JDBC coordinator with pending transaction completion actions
+|513003 |Refreshing %s in a stateless session
+|515001 |Entity being removed is not associated with the current session
+|530009 |Finished processing cascade %s for entity '%s'
+|543003 |Requested stored snapshot reset to %s for %s
+|===
+
+Keep 543003 at its existing location before the guard. It reports a request even when the snapshot is unchanged.
+
+===== Session transaction trace counts
+
+Steve chose A. Emit one unnumbered TRACE per session callback invocation at entry, before
+the work begins. Keep the existing stateful entry traces, add equivalent traces
+at stateless entry and cover the stateful shared observer's separate before path.
+The stateful shared after path delegates to the existing entry point. Do not add
+events to the stateless shared observer's separate cleanup. Remove both repeated
+traces in the common event helpers. Always pass the actual `successful` and
+`delayed` arguments on after-completion. Keep interceptor failure messages
+505001 and 505002 separate and preserve callback behavior.
+
+This deliberately reduces duplicate stateful events. Entry logging also captures
+stateless and shared before paths that fail before reaching the old helper.
+Keeping both sites would require separate phase descriptions and propagation
+of `delayed` into the helper to prevent misleading output.
+
+[[method-naming-6]]
+==== Agreed flush, dirty checking and mutation names
+
+Apply the link:ledger.adoc#names-6[6xxxxx rename table] across all alternatives.
+Retain the <<legacy-insert-trace,agreed insert changes>>. Keep the four
+unnumbered flush traces and the 82 allocations. The following decisions affect
+output independently of the Java renames. References use PR 2 numbers.
+
+===== Flush preparation
+
+* 600005 and 600006 describe the queue before the auto-flush decision. Use
+  "Queued entity actions: %s insertions, %s updates, %s deletions (%s managed entities)"
+  and "Queued collection actions: %s (re)creations, %s updates, %s removals (%s collection entries)".
+  Preserve the argument order and DEBUG timing even when the checkpoint is restored.
+* Start 602001-602004 with "Scheduling update for" and keep the four entity
+  descriptions. These traces precede checks that can prevent queue insertion.
+
+===== Action queues
+
+* 606003 should count insert actions. Use "Unable to sort all %s insert actions (possible circular entity relationship)".
+  606105 resolves the last remaining dependency, which may be one of several
+  originally present. Use "Resolved final dependency of insert [%s] on [%s]".
+* 607002 reports successful removal. Use "Unscheduled deletion for entity %s".
+  Emit 607003 alone at zero actions and 607004 alone otherwise. Change only
+  the logging branch. Always run the existing execution, cleanup and batch work.
+* 607101 reports sizes of identity sets. Use "Starting flush decomposition with %d insert targets and %d delete targets".
+  607102 precedes dependency checks. Use "Preparing to decompose insert for %s".
+  607103 confirms the resolved path. Use "Decomposing insert for %s with no unresolved dependencies".
+  For 607202 use "Deferring insert for %s due to unresolved dependencies".
+  Supply the entity name on both decision paths so each category works independently.
+  Remove continuation arrows and make 607201 and 607204 self-contained
+  ("Excluding dependency on %s scheduled for insertion in this flush" and
+  "Unresolved insert dependency: %s@%s").
+* Use "Skipping dependency graph construction" and "Building dependency graph"
+  for 607301 and 607302. The planner may build a graph to check for dependencies.
+
+===== Mutation output
+
+* Describe the actual branch. For draft 620002 (now 620003) use "Skipping non-batched mutation of '%s'",
+  for draft 620003 (now 620002) "Skipping mutation of '%s'" and for draft 620005 (unnumbered) "Attempting insert into optional table '%s'".
+  For 620009 replace "upsert-deleted" with "deleted". Preserve the JDBC counts in
+  620007 and 620009 and the distinct optional table operations.
+* Report 621003 as "Processed %s collection row deletions for %s" and 621008
+  as "Examined %s collection entries for insertion into %s". Keep the counters
+  and their positions unchanged. They do not establish affected database rows.
+* For 621005 use "Finished processing collection row updates for %s#%s".
+  Drop the count from the logger signature only. Leave the coordinator contracts
+  and update loops alone.
+
+[[method-naming-7]]
+==== Agreed query, static SQL, loading, caching and locking names
+
+Apply the link:ledger.adoc#names-7[7xxxxx rename table] to all four alternatives.
+Use PR 2 references below. Keep levels, categories, causes, event counts and
+call locations. Preserve the two unnumbered collection traces and the agreed
+changes for temporary table warnings, DELETE SQL and cache callbacks.
+
+===== Query validation and resolution
+
+* For 702002 (WARN) and 702003 (DEBUG) use "Query [%s] targets an immutable entity (query spaces: %s)".
+  Keep the nullable HQL argument and the list of query spaces. The check runs
+  during validation. Leave the exception path alone.
+* Use `resolvingQueryPlan` for 703104. The lookup may still miss.
+
+===== ID table DDL
+
+* Use "Skipping ID table creation because a connection for isolated DDL is unavailable"
+  for 702103. For 702110 and 702112 use "Skipping drop of global temporary ID table [%s]
+  because a connection for isolated DDL is unavailable" and the corresponding
+  "persistent ID table" wording. For 702104 use "Unable to obtain a JDBC connection for ID table DDL".
+* Distinguish SQL exceptions within statement handling (702105 and 702113)
+  from general failures (702107 and 702114). Use "SQL exception during creation of temporary table [%s] with command [%s]"
+  and "SQL exception during drop of temporary table [%s] with command [%s]".
+  Statement close can fail after successful execution. Keep the general failures
+  as "Unable to create temporary table" and "Unable to drop temporary table".
+  Retain the agreed 702106 header and 702108 cleanup cause.
+
+===== Static SQL and loading
+
+* Use `entity` or `collection` and the operation followed by `Sql` for 711001-711011.
+  Route entity DELETE through `entityDeleteSql` (711006).
+* Use "Collection was not initialized from cache" for 721004 and
+  "Loading entity from datastore: %s" for 722008. Both paths allow cache bypass.
+* For draft 722011 (now 722004) use "JDBC exception loading entity while transaction is marked rollback-only".
+  Keep the ERROR cause, exception filters, null return and conversion of other exceptions.
+* Use "Starting ordered multi-load: %s" and "Starting unordered multi-load: %s"
+  for 724005 and 724006, shared by identifier and natural-id loading.
+
+===== Cache and locking
+
+* For 732001 and 732004 use "Evicting entity cache entry %s" and "Evicting collection cache entry %s".
+  For 732002, 732003 and 732005 use "Evicting entity cache region for role %s"
+  and the corresponding natural-id and collection wording. The role identifies
+  the access strategy. A region can be shared.
+* For 732006 use "Auto-evicting collection cache entry %s". For 732007 use
+  "Locking collection cache region for role %s for automatic eviction".
+  Preserve the configuration suffix on both. Leave locking and callbacks alone.
+* For 740001 use "Loaded values collected for locking:" followed by the existing
+  newline and summary. Keep a single DEBUG event shared by both actions. Build
+  the summary only when the destination logger enables DEBUG.
+
+[[method-naming-8]]
+==== Agreed schema, Spatial, statistics and notice names
+
+Use the link:ledger.adoc#names-8[8xxxxx rename table] across all four alternatives.
+References below use the agreed PR 2 allocations after final sorting.
+Keep levels, categories, causes, call locations and event counts.
+
+===== Schema operations and metadata
+
+* For 810001 use "Multiple schema creation settings specified. Specify at most one of 'jakarta.persistence.create-database-schemas', 'javax.persistence.create-database-schemas' and 'hibernate.hbm2ddl.create_namespaces'".
+  All three keys participate in the check. Preserve precedence.
+* Pair `runningSchemaExport`, `runningSchemaUpdate` and `runningSchemaValidation`
+  with `unableToRunSchemaExport`, `unableToRunSchemaUpdate` and `unableToRunSchemaValidation`.
+  Keep startup text. Use "Error running schema export" for 811004, including drop-only runs.
+* Keep the agreed 814001 startup and 814003 DEBUG cause. Use "Delayed schema drop command failed: %s"
+  for the 814002 ERROR carrying the SQL command.
+* For draft 815004 (compacted 815003) use "Unable to resolve column [%s] for index [%s]".
+  Leave both extraction paths and their handling of missing information unchanged.
+
+===== Script handling
+
+* For draft 816001 use `resolvingScriptSetting(String role, String setting)` with
+  "Resolving schema script %s setting: %s". Supply "source" or "target" at the two
+  call sites. The <<eligibility-eight,eligibility review>> removed
+  this shared TRACE ID from the proposal. For 816002 use "Locating schema script source"
+  for resource lookup, which tries more than URLs.
+* For 816004-816006 use "Creating schema script target file [%s]",
+  "Unable to create schema script target file" and "Opening schema script writer for URL [%s]".
+  Preserve the subsequent stream attempt after a file creation failure.
+* For 816007 use "Processing schema script [%s]" for extraction and database preparation.
+  For 816008 use "Unable to close schema script reader" for both file and URL sources.
+
+===== Spatial, statistics, metrics and notices
+
+Use active verbs for Spatial contributions. The integration flag can be false.
+Keep the boolean in the message. Use `statisticsSummary` for the statistics report
+and retain `queryExecuted` and `sessionMetrics`. Keep the statistics update independent
+of the log call. Use `assertionFailed` in both constructors with the existing
+text-only rendering. Keep `incubatingSetting`.
+
+Use `automaticDialectSelectionAvailable` for the redundant explicit dialect setting.
+Use `deprecatedEnvers` and remove the mechanical log prefix from the three
+remaining deprecation methods. Distinguish Ant and command-line arguments.
+Keep all four overload families and the agreed inheritance rules.
+
+Steve selected the link:ledger.adoc#sort-8[final alphabetical assignment].
+Use this order for PRs 1 and 2 and the relocated PR 4 block. Preserve PR 3
+by event. Update test expectations and migration data with the corresponding
+candidate. Do not reorder released IDs when adding diagnostics.
+
+== Four alternative pull requests
+
+[cols="1,2,4,4",options="header"]
+|===
+|PR |Project code |Allocation strategy |What the comparison shows
+|1 |ORM
+|Design a new hierarchy from scratch, independent of historical HHH numbers.
+|A separate namespace permits the same numeric suffixes. All full codes and prefix filters change.
+|2 |HHH
+|Use exactly the same numeric assignments as PR 1 with the original prefix.
+|Holding the numbers constant isolates the prefix change. The proposed blocks avoid known historical numbers.
+|3 |HHH
+|Build nested ranges around compatible existing blocks. Preserve the same code for the same meaning wherever feasible. Move conflicts and avoid reassigning retired codes.
+|Measures the continuity attainable with strict hierarchy and the cost in fragmentation and growth space.
+|4 |HHH
+|Lay out the complete hierarchy inside 200000-799999 inclusive, including all growth space and integration modules.
+|Maintains prefix filters and avoids known historical allocations. All existing numbered diagnostics change code.
+|===
+
+Steve agreed to identical numeric assignments for PRs 1 and 2. Generate both from
+one numeric layout. Verify equality by diagnostic, including new splits and direct
+ranges. Report historical HHH collisions in PR 2 without independently shifting its
+numbers. Agreement on the comparison does not settle whether those collisions
+are acceptable for release.
+
+PR 4 offers 600000 numeric positions. The link:ledger.adoc#historical-space[local history scan]
+found no prior allocation in that interval. Recheck the chosen blocks against maintained
+branches before release. The interval is a constraint for this alternative only.
+
+=== Review plan
+
+Develop the common routing change once after specification approval. Keep shared work
+in the history of each candidate so no fifth PR or prerequisite merge is required.
+Separate common refactoring from variant-specific annotations, reports, tests and
+migration tables where practical. Do not expose intermediate allocations as public
+contracts. Rebase the comparison as a unit if the target changes.
+
+Compare each candidate against the same baseline and the other three. Report retained
+full codes, changed codes by severity, historical meaning collisions, category-only
+moves, splits, prefix filter changes and remaining capacity per subtree. Check that
+every candidate emits the same events under the same category filters, with matching
+text, levels, arguments, causes and counts after stripping the message code.
+Test both presence and absence so a stale prefix cannot cause a false pass.
+Include the corresponding contributor tables and migration guidance in each
+candidate. No PR has been opened.
+
+[[hierarchy]]
+== Proposed hierarchy
+
+The four alternatives share this tree. It has 40 top-level categories under
+`org.hibernate.orm`. Session metrics keep their existing name outside that root.
+The tree also shows the three preserved SQL and HQL switches. See <<common-ranges>> for the draft allocations. These baseline counts precede the <<cleanup,obsolete-message proposals>>.
+
+Paths are relative to `org.hibernate.orm` unless fully qualified. Each indentation step appends a dot
+and the next segment. Counts in parentheses are direct source declarations, including
+unnumbered methods, overloads and declarations under review. A bare node groups its
+children. A plus sign marks an existing logging channel with no direct typed messages
+in this inventory, including proposed names for existing plain loggers. A zero marks a proposed provider path with no current
+provider-specific declarations. It needs no interface or direct range yet.
+
+The 954 declarations map to 126 possible direct owners. Of those, 123 have at least
+one apparent production caller. The restored binding and XML messages and retired UUID group have no original callers.
+The tree counts both sides of each of the eight consolidation pairs for traceability.
+It includes logErrorCodes once, under error, before the agreed split.
+Use the link:ledger.adoc#routing[method tables] to review which diagnostics move.
+
+----
+org.hibernate.orm
+    assertion (1)
+    beans (8)
+    beanvalidation (5)
+    boot
+        classloading (6)
+        config (7)
+        jaxb (21)
+        jpa (9)
+            transformer (5)
+            unit (18)
+        mapping (54)
+            binding (1)
+            categorization +
+            converter (5)
+            generator (9)
+            query (18)
+            xml (1)
+        scan (8)
+            archive (7)
+    bytecode
+        enhancement (20)
+            agent (5)
+        interceptor (11)
+    cache
+        access (18)
+        eviction (9)
+        query
+            results (9)
+            timestamps (3)
+        region (13)
+    cascade (9)
+    collection
+        queued (4)
+        session (4)
+        wrapper (3)
+    connections
+        access (8)
+        pooling (5)
+            agroal (0)
+            builtin (13)
+            c3p0 (1)
+            hikari (0)
+            ucp (0)
+        provider (5)
+    deprecation (36)
+    dialect (4)
+    dirtychecking (4)
+    encryption (2)
+    entitygraph
+        parsing +
+    event
+        listener (5)
+    factory (9)
+        registry (4)
+        serialization (8)
+    flush (13)
+        collection (8)
+        entity (4)
+        queue (11)
+            graph (4)
+                decomposition (3)
+                dependencies (4)
+                ordering (2)
+            legacy (4)
+                dependencies (8)
+    id (2)
+        generation
+            optimizer (7)
+            sequence (5)
+            table (8)
+            uuid (3)
+        natural (8)
+    incubating (1)
+    info (2)
+    jdbc (6)
+        batch (15)
+        bind +
+        error (1)
+        extract +
+        lob (10)
+        metadata (8)
+        resource
+            connection (14)
+            registry (15)
+        statement (6)
+        warn (3)
+    jndi (1)
+        factory (15)
+    lifecycle (4)
+        evict (2)
+        merge (7)
+            copy (6)
+        persist (1)
+        refresh (4)
+        remove (8)
+        unschedule-deletion +
+    loader +
+        collection (11)
+        entity (11)
+        lazy (6)
+        multi (14)
+    locking (7)
+    model
+        access (5)
+        fetch (3)
+        metamodel (7)
+            static (3)
+        runtime (3)
+            creation +
+    mutation (12)
+        collection (9)
+    procedure
+        output +
+    proxy (12)
+    query (5)
+        hql (4)
+        mutation (3)
+            table (14)
+        plan
+            cache (5)
+        sqm
+            ast +
+    results +
+        graph
+            ast +
+    schema (6)
+        drop (3)
+        export (4)
+        metadata (5)
+        script (8)
+        update (5)
+        validate (1)
+    service (14)
+        strategy (4)
+    session (14)
+        context (7)
+        current (7)
+        flushmode (4)
+        serialization (10)
+        transaction (4)
+    spatial (4)
+    sql
+        ast
+            create +
+            tree +
+        static (11)
+    statistics (7)
+        query (1)
+    transaction (10)
+        jta (6)
+            manager (8)
+            platform (8)
+            synchronization (10)
+            user (6)
+        local (16)
+        synchronization (5)
+    type (6)
+    versioning (7)
+
+org.hibernate.session.metrics (1)
+org.hibernate.SQL +
+org.hibernate.SQL_SLOW +
+org.hibernate.HQL_FUNCTIONS +
+----
+
+== Reviewing the hierarchy
+
+The link:ledger.adoc#by-category[category index] lists the messages and caller
+counts behind each filter. The link:ledger.adoc#routing[source index] traces
+each existing logger to its proposed destinations. Review topics below are
+organizational headings. Only the paths in the tree are category names.
+
+[cols="3,1,1,1,5",options="header"]
+|===
+|Review topic |Owners |Methods |With callers |Decision to review
+|link:ledger.adoc#group-1[Startup, providers and connections] |7 |38 |37 |Keep the version and database summary together. Provider configuration, pool operation and connection handling need separate filters.
+|link:ledger.adoc#group-2[Flush and change tracking] |15 |85 |85 |Include queue work between flushes. Keep general cascade traversal and persistent collection state independently selectable.
+|link:ledger.adoc#group-3[Events, loading and proxies] |13 |91 |89 |Use the operation that explains the message. Avoid hiding a shared persist decision behind a merge-only filter.
+|link:ledger.adoc#group-4[Queries and caching] |11 |90 |89 |Distinguish cached plans, cached rows and physical execution. Preserve separate SQL text logging.
+|link:ledger.adoc#group-5[JDBC and transactions] |21 |181 |176 |Separate resource handling, statement settings and mutations. Keep local and JTA transactions under one parent.
+|link:ledger.adoc#group-6[Boot, factory and services] |23 |237 |158 |Separate metadata inputs, factory lifecycle and service integration. Distinguish local registry lookups from JNDI.
+|link:ledger.adoc#group-7[Model, generation and enhancement] |16 |103 |96 |Distinguish mapping construction from runtime identifier resolution. Keep generation below id and natural ID resolution separate.
+|link:ledger.adoc#group-8[Session and observability] |9 |55 |53 |Separate session state, listener activation and factory statistics.
+|link:ledger.adoc#group-9[Schema and integrations] |8 |36 |36 |Group schema tooling by action, metadata and script handling. Route Spatial under the ORM root.
+|link:ledger.adoc#group-10[Cross-cutting notices] |3 |38 |20 |Make upgrades and internal failures easy to locate even when the emitting code spans packages.
+|Total |126 |954 |839 |Counts are for the current proposal before any splits or removals.
+|===
+
+=== Final naming decisions from the hierarchy review
+
+Move `graph.parsing` to `entitygraph.parsing`, normalize `results.graph.AST`
+to `results.graph.ast` and move `event.unschedule-deletion` to
+`lifecycle.unschedule-deletion`. Preserve `model.runtime.creation` as a
+separate filter for detailed runtime model construction.
+
+=== What should one filter capture?
+
+* A parent should select a useful investigation. A child should isolate a distinct
+  question or a noisy trace. A small message count alone neither requires nor
+  disqualifies a child. Use a typed interface where there are messages to declare.
+* Prefer the meaning shared by callers over the implementation class. A diagnostic
+  used from two operations belongs at a useful common parent or in the shared
+  capability. Split only when the operations represent meaningfully different events.
+* A child must work when only that child is enabled. For example, in
+  `Decomposer.decompose` one local trace flag currently guards both decomposition
+  and unresolved-dependency messages. Splitting their loggers also requires independent
+  guards. Check with just one sibling enabled, then with the parent enabled.
+* Keep the established `org.hibernate.SQL`, `org.hibernate.SQL_SLOW` and
+  `org.hibernate.HQL_FUNCTIONS` switches outside this typed logger reorganization.
+  The SQL text, slow SQL and function switches keep their established names.
+
+=== Startup and connections in detail
+
+The following are direct messages. Enabling a parent also includes its descendants
+unless the logging configuration overrides a child.
+
+[cols="2,1,4,3",options="header"]
+|===
+|Category |Direct |What it explains |What to enable separately
+|`info` |2 |Which ORM version and database configuration started |Detailed JDBC metadata probing
+|`dialect` |4 |Dialect resolution, selection, supported versions and legacy H2 warning |Deprecation notices about dialect settings
+|`connections` |0 |Provider selection, physical access and pooling through children |Logical connection handling under `jdbc.resource`
+|`connections.provider` |5 |Which provider was selected, ignored settings and login timeout handling |Pool startup and shutdown
+|`connections.access` |8 |Physical acquisition or release, DDL isolation and auto-commit handling when borrowing a connection |Commit and rollback of a session transaction
+|`connections.pooling` |5 |Common configuration, driver, creation, cleanup and destruction messages |Provider selection
+|`connections.pooling.builtin` |13 |Built-in priming, resizing, closing and leak detection |Common lifecycle messages
+|`connections.pooling.c3p0` |1 |Conflicting C3P0 settings |Common lifecycle messages
+|===
+
+Call the `connections.pooling` logger directly for the five shared messages.
+For example, C3P0 and HikariCP both log configuration through the parent.
+Only the C3P0 settings conflict goes through `connections.pooling.c3p0`.
+A child-only filter therefore excludes shared events. Enable the parent to
+capture shared events and provider-specific children. Emit each diagnostic once.
+No inheritance is needed for routing. Reserve the Agroal, HikariCP and UCP
+names for provider-specific content as it arises. See the link:ledger.adoc#pool-calls[call matrix].
+
+Keep `info` independent. Placing it under `boot` would also emit the startup summary
+when a user enables boot diagnostics. Keep `dialect` independent because a user may
+need dialect information without connection noise. When investigating how Hibernate
+discovered a database, add `jdbc.metadata` to cover the probe and its failures.
+
+=== Boundaries across categories
+
+Events, loading and proxies::
+See <<group-three-review,the lifecycle and loading decisions>>. The tree counts
+the original declarations. Seven pairs will share one numbered method per pair.
+
+Queries and caching::
+Keep plan reuse under `query.plan.cache`, result reuse under `cache.query.results`
+and timestamp diagnostics under `cache.query.timestamps`. Cache locking stays
+under `cache.access`. SQL locking has its own top-level `locking` category.
+
+Transactions and JDBC::
+See the <<jdbc-review,JDBC and transaction review>> for the boundary between
+resource handling, statement execution and transaction completion.
+
+Boot and services::
+See <<boot-review,the boot and service review>> for mapping stages,
+persistence unit selection, factory resolution and naming.
+
+Model and runtime::
+See <<model-review,the model review>> for runtime mapping, JPA metamodel,
+identifier resolution, generation and bytecode enhancement.
+
+Maintenance and compatibility::
+Check how many new messages an existing `org.hibernate.orm` root filter would admit,
+especially statistics and spatial output. Retain specialized filters
+for schema scripts, schema metadata, deprecations and incubation notices. Review small
+owners such as `assertion` by the usefulness of the filter, independently of ID policy.
+
+== Additional routing notes
+
+=== Connections and startup
+
+Keep `info` as the single switch for the version banner and database summary.
+Give it a dedicated interface for those two messages. BootInfoLogging currently borrows
+interfaces from core and pooling. Moving the summary into the pool category would
+break the existing startup suppression behavior.
+
+=== Flush, lifecycle events and JDBC writes
+
+Keep `dirtychecking` and `cascade` at the top level. The former covers dirty
+properties and collections, including the result logged by CollectionEntry.
+The latter follows cascade traversal and orphan deletion across operations.
+Use `flush` for decisions, phases and summaries, `flush.entity` for entity update
+decisions and `flush.collection` for collection reachability and scheduling.
+
+Call `flush.queue` directly for decisions shared by both implementations,
+including enqueue, early execution, query spaces and serialization. Include queue
+activity between flush calls so a parent filter can follow work from enqueue to
+execution. Keep selection of the implementation on the parent as well.
+Use `flush.queue.legacy` and `flush.queue.graph` for implementation-specific messages.
+The two dependency branches describe different resolution algorithms. Enable
+`flush.queue` to see both plus the common messages. A child filter alone deliberately
+excludes shared queue messages. Review the split in the link:ledger.adoc#group-2[method index].
+
+Keep listener registration on `event.listener` and dispatch-specific diagnostics under
+the corresponding event. Cascades also occur during persist, merge and remove, so
+`cascade` is independent. The existing unnumbered `event.unschedule-deletion` channel
+reports a persist event for a previously deleted entity. Move its dedicated
+switch to `lifecycle.unschedule-deletion`.
+The call precedes the cascade decision in DefaultPersistEventListener.
+
+A user investigating an unexpected update can enable `dirtychecking`, then `flush.queue`,
+then `mutation`. Static statement generation uses `sql.static`.
+Execution of bulk HQL mutations and their temporary tables belongs to `query.mutation`.
+
+=== Collection split
+
+Keep `collection` as a filter-only parent for persistent collection state.
+Steve accepted this grouping. Each of the original 19 methods appears once.
+
+[cols="2,1,5",options="header"]
+|===
+|Destination |Moved from collection |Question answered
+|`collection.session` |4 |Why was the collection detached, associated with another session or dereferenced while transient?
+|`collection.queued` |4 |What happened to delayed operations during attachment, detachment, rollback or merge?
+|`collection.wrapper` |3 |When did Hibernate wrap the collection or replace its stored snapshot?
+|`flush.collection` |6 |Which collections were reachable, dereferenced, skipped or forced to initialize during flush?
+|`dirtychecking` |1 |Was the collection dirty?
+|`loader.collection` |1 |Why did the temporary session used for lazy access fail to close?
+|===
+
+The six reachability messages join two phase messages on processing unreferenced
+collections and scheduling operations. This gives `flush.collection` eight messages.
+A snapshot reset describes the wrapper's baseline during merge. It does not itself
+report dirtiness. Likewise, operations waiting on an uninitialized collection are
+distinct from actions scheduled for database writes in `flush.queue`.
+
+The tradeoff is that `collection` alone cannot trace every stage of a collection
+change. Add `flush.collection` to trace scheduling, `loader.collection` for reads,
+or `mutation.collection` for writes. Putting all three below `collection`
+would lose those messages from the corresponding operation filters.
+
+[[group-three-review]]
+=== Events, loading and proxies
+
+Steve chose a separate `lifecycle` hierarchy. Keep registration and matching on
+`event.listener`. Give shared save decisions to `lifecycle`. Put operation-specific
+messages under evict, merge, persist, refresh and remove. Keep entity-copy observation
+under `lifecycle.merge.copy`. Keep `lifecycle.unschedule-deletion` independently selectable.
+
+Group entity lookup and session-cache eligibility checks in `loader.entity`.
+Keep `loader.multi` together across collections and entities. Preserve `loader.collection`
+for collection initialization, `loader.lazy` for lazy property loading and `proxy`
+as a top-level category. A merge decision involving a proxy stays with merge.
+
+Consolidate the link:ledger.adoc#event-evidence[seven matching pairs] into seven
+numbered methods. Both calling paths use the same code, level and template.
+The previously unnumbered path gains a code. This includes narrowingProxy from
+PersistenceContextLogging, bringing one additional original declaration into
+this review group. Including three calls reviewed with sessions, the group now has 91 source
+declarations and 84 methods after
+consolidation. The entire baseline goes from 954 to 947 by this change alone.
+No additional distinct IDs are needed for these pairs.
+
+[[queries-review]]
+=== Queries and caching
+
+The link:ledger.adoc#group-4[method inventory] covers 90 declarations. Only
+usingFollowOnLocking lacks an apparent caller. The H2 warning belongs to dialect.
+The link:ledger.adoc#query-evidence[caller review] separates the following filters.
+
+[cols="2,1,5",options="header"]
+|===
+|Category |Direct |Diagnostic purpose
+|`query` |5 |Named query errors, hints, pagination over a collection fetch, function argument counts and IN-list limits.
+|`query.hql` |4 |HQL translation and semantic warnings. Keep the SQM tree dump separately selectable under `query.sqm.ast`.
+|`query.plan.cache` |5 |Interpretation cache lifecycle and lookups for HQL, native parameters and select plans.
+|`query.mutation` |3 |Bulk mutation support, including immutable entity updates and multi-table inserts.
+|`query.mutation.table` |14 |Persistent and temporary ID-table preparation, JDBC access, cleanup and failures.
+|`cache.region` |13 |Provider start and stop, factory selection, region setup, access strategy creation and JCache integration.
+|`cache.access` |18 |Domain data reads, writes, read-only policy, expiration and soft locks.
+|`cache.eviction` |9 |Explicit and automatic eviction of entity, collection, natural ID and query result regions.
+|`cache.query.results` |9 |Whether to read cached results, affected query spaces, lookup, miss, stale data, return and storage.
+|`cache.query.timestamps` |3 |Pre-invalidation, invalidation and update timestamp checks by query space.
+|`locking` |7 |Follow-on locking and locking rows in collection tables.
+|===
+
+Plan versus result caching::
+Steve chose `query.plan.cache` for interpretation and execution plan reuse.
+The existing messages report resolution attempts without explicitly reporting
+each hit or miss. Use `cache.query.results` for result lookup, storage and the
+affected query spaces examined during lookup. Its sibling `cache.query.timestamps`
+explains invalidation. Enable `cache.query` for both. Explicit eviction of query
+regions remains under `cache.eviction`.
+
+Locking and SQL::
+Steve chose top-level `locking` for SQL locking and retained cache soft locks under
+`cache.access`. Move level checks with the calls. Document that existing filters
+on `org.hibernate.orm.sql.exec` will need the new categories for the moved messages.
+Preserve `org.hibernate.SQL`, `org.hibernate.SQL_SLOW`, `org.hibernate.HQL_FUNCTIONS`,
+SQL AST and SQM tree loggers.
+
+Mutation tables::
+Keep persistent and temporary ID-table management together. A single operation
+can involve creation, connection acquisition and cleanup. The general schema
+filter would mix these steps with schema tooling. Entity and collection writes
+during flush continue to use `mutation`.
+
+[[jdbc-review]]
+=== JDBC and transactions
+
+The link:ledger.adoc#group-5[method inventory] covers 181 source declarations. The
+link:ledger.adoc#jdbc-evidence[caller review] found apparent callers for 176.
+Steve chose separate codes for errors and warnings, top-level `encryption` and
+`mutation`, `sql.static`, the proposed transaction hierarchy and consolidation of
+isolated connection release failures under `connections.access`. Steve also chose `jdbc.resource.connection` and
+`jdbc.resource.registry` as siblings. Counts below precede the warning split. This review
+now includes the twelve logical connection messages and counts the JTA isolated
+release failure in the connections group.
+
+[cols="2,1,5",options="header"]
+|===
+|Category |Direct |Diagnostic purpose
+|`jdbc` |6 |Coordinator lifecycle, callbacks and retrieving the database timestamp.
+|`jdbc.batch` |15 |Batch setup, creation, adding statements, execution, row counts, retry, abort and release.
+|`jdbc.statement` |6 |Fetch sizes, low fetch-size warnings and query timeouts. Keep plain `jdbc.bind` and `jdbc.extract` independently selectable.
+|`jdbc.metadata` |8 |Driver and database metadata acquisition and failures. The startup summary stays on `info`.
+|`jdbc.lob` |10 |Contextual LOB support, fallback and stream cleanup.
+|`encryption` |2 |Checking database settings for @Encrypted, including Oracle bind logging.
+|`jdbc.error` |1 |SQLException vendor code and SQLState, alongside existing plain exception logging.
+|`jdbc.warn` |3 |Logging and clearing SQLWarning chains. Gains its own warning code and SQLState message.
+|`mutation` |12 |Mapping-driven writes, generated values, optional tables, upserts and per-table batching decisions.
+|`mutation.collection` |9 |Collection row insertion, update, deletion and removal.
+|`jdbc.resource.connection` |14 |Logical connection lifecycle and the coordinator's decisions on after-statement release.
+|`jdbc.resource.registry` |15 |Registration, release and cleanup of statements, result sets and LOBs.
+|`sql.static` |11 |SQL prepared by entity and collection persisters, including lazy and version selects.
+|`transaction` |10 |Shared transaction API lifecycle, compliance, inactive transactions and rollback-only handling.
+|`transaction.local` |16 |Local coordinator notifications, rollback-only handling, JDBC commit, rollback and auto-commit transitions.
+|`transaction.synchronization` |5 |The common registry of local synchronizations used by both coordinators.
+|`transaction.jta` |6 |Joining, suspension, resumption and isolation, including DDL.
+|`transaction.jta.manager` |8 |Calls to TransactionManager and skipped begin or commit operations.
+|`transaction.jta.user` |6 |Calls to UserTransaction.
+|`transaction.jta.platform` |8 |Platform selection, obtaining either JTA API and fallback between them.
+|`transaction.jta.synchronization` |10 |External JTA registration, observer notification, completion callbacks and background-thread completion.
+|===
+
+Resource ownership::
+The current `resource.jdbc` logger has 21 messages. Nine concern local JDBC
+transactions. The move to `transaction.local` leaves twelve about logical
+connection handling. The current `resource.registry` logger tracks only JDBC
+resources. Both explain why a connection stays open.
++
+Use `jdbc.resource` as a filter-only parent. Its `connection` child combines
+the twelve messages with two coordinator diagnostics that report release mode and
+skipped release. Its `registry` child combines fourteen current registry methods
+and a missing-registration diagnostic from ResultsetsTrackingContainer.
+Enable the parent to see the release decision alongside the resources involved.
+Enable only the connection child to avoid per-statement and per-result-set noise.
++
+Keeping the two existing names protects existing filters, but `jdbc` then misses
+both paths. Using `jdbc.resource` directly for connection handling with a registry
+child makes it harder to select just connection events. The siblings
+preserve both narrow filters. Existing `resource.jdbc` and `resource.registry`
+filters would need migration. `connections.access` continues to own physical
+access and isolation diagnostics.
+
+Static SQL versus writes::
+Prefer `sql.static` over `jdbc.mutation.sql`. The persister generates both selects
+and mutations. Enable `org.hibernate.SQL` to see executed SQL. A mapped statement
+may never run. A DELETE trace currently says Update, a separate diagnostic issue
+that should be resolved explicitly before treating its message as unused.
+
+Transaction filters::
+Select `transaction` to see either coordination path, `transaction.local` for
+resource-local coordination or `transaction.jta` for JTA. The manager and user
+children help distinguish which API is called. A single JTA logger would be
+simpler if tracing both APIs together is more useful. The common synchronization
+registry and the external JTA callbacks have different responsibilities. To trace
+both without other transaction diagnostics, enable both synchronization categories.
+
+[[boot-review]]
+=== Boot, factory and services
+
+The link:ledger.adoc#group-6[method index] covers 237 declarations. Of these, 158 have
+apparent callers. The link:ledger.adoc#boot-evidence[source review] found 78 unmatched in the original group. The
+<<schema-review,archive review>> adds one unmatched message factory. Keep those visible for review without
+assuming they need reinstatement or removal. Verify external use before deletion.
+Do not size future blocks simply from declaration counts.
+
+[cols="2,1,5",options="header"]
+|===
+|Category |Direct |Purpose
+|`boot.config` |7 |Configuration files, environment properties and system properties.
+|`boot.classloading` |6 |Resource and class lookup, linkage errors and temporary class loader selection.
+|`boot.scan` |8 |Scanner selection, configuration and missing scanner support.
+|`boot.scan.archive` |7 |Archive URL resolution and file checks, including the unmatched message factory for inventory only.
+|`boot.jpa` |9 |JPA bootstrap entry points, EntityManagerFactory creation and schema generation requests.
+|`boot.jpa.unit` |18 |Parsing persistence.xml, identifying units and selecting a provider.
+|`boot.jpa.transformer` |5 |Requesting and installing class transformers through the persistence unit.
+|`boot.jaxb` |21 |Reading XML sources, cached mappings, parsing, schemas and namespace resolution.
+|`boot.mapping.binding` |1 |Restored implicit discriminator trace alongside plain binding logs.
+|`boot.mapping.xml` |1 |Restored ignored XML inputs alongside plain XML logs.
+|`boot.mapping` |54 |Mapping input and registration, including imports, database namespaces and fetch profiles.
+|`boot.mapping.converter` |5 |Converter registration, replacement and auto-apply decisions.
+|`boot.mapping.generator` |9 |Identifier generator definitions and registration. Runtime generation stays under `id`.
+|`boot.mapping.query` |18 |Named queries, mutations, stored procedures and result-set mappings during bootstrap.
+|`factory` |9 |SessionFactory creation, initialization, current-session setup and closing.
+|`factory.serialization` |8 |Serialization and resolution of serialized factories or sessions.
+|`factory.registry` |4 |Local registration and in-memory lookup by name or UUID.
+|`jndi` |1 |Shared naming context handling, including existing plain traces from JndiServiceImpl.
+|`jndi.factory` |15 |Factory references, external bindings, listeners, rename and unbind events.
+|`service` |14 |Service registry suitability, service creation and shutdown, registry hierarchy, integrators and service loading.
+|`service.strategy` |4 |Registering, replacing and unregistering named strategies.
+|`beans` |8 |Managed bean construction, CDI selection, fallback and destruction.
+|`beanvalidation` |5 |Validation activation, constraints and DDL integration.
+|===
+
+Mapping phases::
+Keep general registration on `boot.mapping`. Expose existing unnumbered diagnostics
+under `boot.mapping.categorization` for identifying hierarchies and managed types,
+`boot.mapping.binding` for building mappings and `boot.mapping.xml` for applying
+XML overrides and defaults. The first two currently share `org.hibernate.models.orm`.
+The third moves from `org.hibernate.orm.boot.models.xml`. Update the test logging
+configuration with it. These existing plain channels require no assigned IDs.
+Keep `boot.jaxb` for reading and unmarshalling documents, distinct from applying
+them. Include converter, generator and named query registration under
+`boot.mapping`. Existing `boot.query` filters need to move to `boot.mapping.query`.
+
+Configuration and cleanup::
+Use `boot` as a filter only. Both registry diagnostics belong to `service`.
+Remove confirmed obsolete declarations in the common refactoring across all four
+alternatives. Check callers and external use, then assess whether a diagnostic
+still explains a decision or failure in the new mapping infrastructure. Where it
+does, identify the current emission point and review its wording and level.
+
+Persistence units::
+Use `boot.jpa.unit` when a requested unit cannot be found or the wrong provider
+is selected. Use `boot.jpa.transformer` to diagnose registration with the container.
+Actual enhancement belongs to `bytecode.enhancement`. Both remain visible under
+`boot.jpa`. The independent `info` switch retains the startup banner and summary.
+
+Factory lookup::
+Use `factory.registry` for the in-memory maps and `jndi.factory` for external naming.
+An application can look up a registered factory without using JNDI. One existing
+trace method serves both paths. Propose separate unnumbered calls with accurate
+wording for local lookups and keep the JNDI wording only on the naming path.
+This is a proposed text correction beyond rerouting. An alternative is to keep
+the original wording and document the distinction. A `factory.registry.jndi`
+child would keep all factory diagnostics under `factory` but separate them from
+the naming service's own binding and context traces.
+
+Services::
+StrategySelector is a service with registration and deregistration operations.
+Putting these on `service.strategy` keeps them visible with service binding and
+shutdown. Keep `beans` and `beanvalidation` independent. Resolving a managed bean
+and applying validation constraints answer different questions.
+
+[[model-review]]
+=== Model, generation and enhancement
+
+The link:ledger.adoc#group-7[method index] covers 103 declarations, 96 with
+apparent production callers. See the link:ledger.adoc#model-evidence[caller review].
+Counts include cleanup candidates pending review.
+
+[cols="2,1,5",options="header"]
+|===
+|Category |Direct |Purpose
+|`model.runtime` |3 |Composite identifier equality and hash code, abstract entity mapping.
+|`model.runtime.creation` |+ |Existing plain traces for building Hibernate's runtime mapping model.
+|`model.metamodel` |7 |JPA managed types, mapped superclasses and composite identifier construction.
+|`model.metamodel.static` |3 |Locating and injecting generated static metamodel fields.
+|`model.access` |5 |Property access, constructor availability and final persistent fields.
+|`model.fetch` |3 |Fetch profile conflicts and incompatible fetch options.
+|`type` |6 |Type registration, resolution, JSON and JDBC time support.
+|`id` |2 |Identifier unsaved-value decisions.
+|`id.natural` |8 |Natural ID snapshots, resolution and cache maintenance.
+|`id.generation.sequence` |5 |Sequence-style generator decisions, increment mismatch and sequence reads.
+|`id.generation.table` |8 |Table segments and high-value reads, initialization and updates. Includes one unused duplicate.
+|`id.generation.optimizer` |7 |Optimizer selection, creation, fallback and initial values.
+|`id.generation.uuid` |3 |Provisional inventory only. No caller found for any of the three methods.
+|`versioning` |7 |Version reads, unsaved values, seeding and increments.
+|`bytecode.enhancement` |20 |Transformation decisions, field access, associations and enhancement checks.
+|`bytecode.enhancement.agent` |5 |Agent arguments, declined enhancement and failure reporting.
+|`bytecode.interceptor` |11 |Runtime lazy loading, enhanced proxies and temporary sessions.
+|===
+
+Mapping and metamodel::
+Use `model.runtime` for Hibernate's runtime model and `model.metamodel` for the
+JPA metamodel. Move existing plain `model.mapping.creation` traces to
+`model.runtime.creation`. Keep the two RootClass composite ID warnings with
+the runtime model (304001 and 304002 in PR 2). Keep `type` independent and flat, and retain
+`versioning` for version decisions.
+
+Identifying and generating::
+Only IdentifierValue.isUnsaved logs directly to `id`. Its two TRACE messages
+report the strategy or configured unsaved value. VersionValue has a matching
+pair on `versioning`. Keep `id.natural` for resolution and cache maintenance.
+Use `id.generation` as a filter for all generators. A sequence-style generator
+choosing a table logs that choice on `id.generation.sequence`. Subsequent table
+access belongs to `id.generation.table`. Existing `id.table` filters need both
+children. Keep definition registration on `boot.mapping.generator`.
+
+Steve chose `id` with `id.natural` and `id.generation`.
+
+Enhancement and interception::
+Keep the transformer request on `boot.jpa.transformer`. Separate agent failures
+from transformation details, with both visible under `bytecode.enhancement`.
+Keep runtime interceptor decisions on the existing sibling `bytecode.interceptor`.
+Six of its eleven messages describe temporary session work. A `.session` child
+would allow filtering that sequence independently but adds another switch for
+one helper. Keep them together initially.
+
+[[session-review]]
+=== Sessions and observability
+
+The initial set of 58 declarations includes three better explained by existing
+capabilities. Route both AbstractFindByKeyOperation outcomes to `loader.entity`
+and the orphan removal timing trace to `lifecycle.remove`. Of the remaining
+link:ledger.adoc#group-8[55 declarations], 53 have apparent production callers.
+See the link:ledger.adoc#session-evidence[call sites and activation conditions].
+
+[cols="2,1,5",options="header"]
+|===
+|Category |Direct |Purpose
+|`session` |14 |Opening, options, property handling, graph clearing and closing, including shared and stateless sessions.
+|`session.context` |7 |Persistence context state, proxy reassociation and detached parent/child checks.
+|`session.current` |7 |Current session binding, invocation checks and cleanup in thread-local and JTA contexts.
+|`session.flushmode` |4 |Interpreting external flush modes and converting to JPA modes.
+|`session.transaction` |4 |Before/after completion and failures invoking session interceptors.
+|`session.serialization` |10 |Serializing and restoring sessions, persistence contexts and entity entries.
+|`org.hibernate.session.metrics` |1 |Per-session timing summary and activation of the timing listener.
+|`statistics` |7 |Factory statistics lifecycle and aggregate summary, including two unmatched historical methods in the count.
+|`statistics.query` |1 |Per-query text, elapsed milliseconds and row count for eligible statistics events.
+|===
+
+Session boundaries::
+Keep `session.context` distinct from `session.current`. The former describes
+managed state, the latter how a caller obtains a contextual session. Replace
+`persistenceContext` and `current_session` respectively. Keep `session.flushmode`
+for interpreting settings and `flush` for performing a flush. A single
+`session.serialization` filter follows a session through its nested state.
+`nonSerializableProperty` stays on `session` because it is emitted by setProperty.
+Keep session callbacks on `session.transaction`.
+
+Metrics and statistics::
+Retain the existing fully qualified metrics category as a system logger.
+Moving it to `org.hibernate.orm.session.metrics` would let inherited DEBUG on
+either `session` or the ORM root install a timing listener and print a multiline
+report for each instrumented session. Keeping the current name preserves the
+activation behavior and requires documenting one exception to the root.
+
+Move `org.hibernate.statistics` to `org.hibernate.orm.statistics`. Its child
+`statistics.query` lets users suppress query text and timings while tracing
+statistics lifecycle events. Existing ORM DEBUG filters can inherit query output
+when statistics collection is enabled. Document that exposure, the category
+renames and the existing collection prerequisites. Review the two unused
+summary fragments for removal. Preserve the aggregate report.
+
+[[schema-review]]
+=== Schema and integrations
+
+The link:ledger.adoc#group-9[36 schema and Spatial declarations] all have apparent
+production callers. The original group also included five URL methods now counted
+in link:ledger.adoc#group-6[boot scanning]. See the
+link:ledger.adoc#schema-evidence[call sites and compatibility notes].
+
+[cols="2,1,5",options="header"]
+|===
+|Category |Direct |Purpose
+|`schema` |6 |Action selection, conflicting settings, dialect resolution, generation target failures and cleanup.
+|`schema.export` |4 |SchemaExport startup, failure, missing targets and no action.
+|`schema.update` |5 |SchemaUpdate startup, failure, missing targets and unique constraint update strategy.
+|`schema.validate` |1 |Validator startup. The agreed failure message brings this to two after the split.
+|`schema.drop` |3 |Delayed drop at factory shutdown and failed commands.
+|`schema.metadata` |5 |Database schema, table and index discovery and release of database information.
+|`schema.script` |8 |Script resolution, reading, output, execution and cleanup.
+|`spatial` |4 |Integration status, Oracle connection finder, type and function contributions.
+|===
+
+Schema operations::
+Keep shared diagnostics directly on `schema` regardless of the operation.
+Enable the parent for the whole process. A child shows only diagnostics specific
+to that operation. Most export, update and validation notices come from the Ant
+module's command-line tools. Steve selected the operation-specific children
+alongside metadata and script handling. Keep the unnumbered temporary table
+failure in EncryptionKeyRotation with `encryption`.
+
+Correctness::
+Split the current update error so validation reports its own ERROR with the
+original cause. Map the old code to both outcomes with caller context. Correct
+the delayed drop startup text to describe dropping the schema at factory shutdown.
+Keep the failed command at ERROR and its additional detail at DEBUG. Both
+corrections apply to all alternatives. The source counts precede the split.
+
+Archive scanning::
+Move the four active `url` warnings to `boot.scan.archive` with the two archive
+URL diagnostics from BootLogging. The remaining URL method returns exception
+text. Check compatibility before removing it. If retained, keep it as a message
+factory outside the logging filter. Schema script URL handling stays on
+`schema.script`.
+
+Spatial::
+Use one shared `org.hibernate.orm.spatial` instance across contributors,
+SpatialService and H2GISWkb. Retain the three plain H2GIS warnings as plain
+calls. Update the Spatial test filter and document inherited ORM output.
+Organize integrations by capability across all modules. No common `integration`
+parent is needed.
+
+[[notices-review]]
+=== Cross-cutting notices
+
+The link:ledger.adoc#group-10[38 declarations] include 20 signatures with
+apparent production callers. See the link:ledger.adoc#notices-evidence[caller review].
+Keep three independent filters under `org.hibernate.orm`.
+
+[cols="2,1,5",options="header"]
+|===
+|Category |Direct |Purpose
+|`deprecation` |36 |Upgrade guidance across core, tooling and integrations. Eighteen signatures have apparent callers.
+|`incubating` |1 |INFO when an incubating setting is used.
+|`assertion` |1 |ERROR when an AssertionFailure is constructed.
+|===
+
+Deprecation::
+Keep the existing category flat. A child such as `deprecation.setting` would
+allow independent suppression but the same settings helper spans many systems.
+A single filter lets applications collect upgrade work across all of them.
+Keep Envers' existing guard. Route the array_contains warning through the shared
+logger instead of the AbstractArrayContainsFunction class category. Keep its
+current rendering condition. Keep the JDK final-field warning on `model.access`
+because it describes a reflection constraint. Review unused service warning
+10454 for removal or migration to `deprecation` if still needed.
+
+Overloaded methods::
+Use one ID for one logical condition when overloads have the same severity
+and differ only in optional detail. Count signatures separately in the tree.
+Apply this rule to `deprecatedDialect`, `deprecatedSetting` and `deprecatedHint`.
+For settings and hints preserve both original codes in the migration history.
+See link:ledger.adoc#ranges-8[the shared allocation] for proposed numbers. For each pair retained,
+declare one numeric ID on one form and explicitly set `id = Message.INHERIT`
+on the other. Either form can supply the number. Explicit inheritance on both
+forms without a numeric source compiles but silently removes the prefix and ID
+from both templates in 3.0.4.Final. Require a resolved ID on both forms.
+Give unrelated conditions
+distinct method names. The link:ledger.adoc#processor-check[processor experiment]
+shows why a repository-wide check should reject repeated explicit assignments
+even for matching names. Resolve inherited IDs within the owning logger and
+verify a single explicit owner, consistent severity and category. Review shared
+meaning manually. Treat `Message.NONE` separately.
+
+Warning accuracy::
+Correct the old and replacement argument order in Timeouts and
+SchemaManagementToolCoordinator. Both should recommend moving from javax to
+jakarta. In AbstractCommonQueryContract, use the same two-argument deprecatedHint
+method for the legacy query timeout as in Timeouts. This last change would
+move one call from the generic setting code to the hint code. Record that
+call-specific change in the migration mapping. Keep lookup precedence intact.
+
+Historical notices::
+The duplicate persistent attribute warning (HHH90000049) became a bootstrap
+rejection in 9.0. Remove the obsolete declaration in the common cleanup after
+compatibility review. Preserve the 8.x code in the internal mapping and its negative
+test. The implicit naming strategy warning (HHH90000048) still fires. Update its
+internal mapping and positive test if its code changes. Review the remaining
+unmatched declarations individually.
+
+Incubation and assertions::
+Retain `incubating` and add the missing `@SubSystemLogging` metadata. Keep the
+setting notice at INFO. Move assertion failure reporting from `core` to
+`assertion`. Keep both constructor paths and the existing formatted throwable
+argument. Use the agreed text without adding a stack trace.
+
+----
+Assertion failure (possible Hibernate bug or unsafe session usage): %s
+----
+
+=== JDBC error and warning routing
+
+SqlExceptionHelper uses `HHH000247` for both errors and warnings today. Give
+`jdbc.error` and `jdbc.warn` separate numbered methods for vendor code and SQLState.
+Preserve the existing logging levels and plain driver messages. No double emission.
+
+Consolidate JdbcLogging 100020 and JtaLogging 90007018 into one INFO method on
+`connections.access`, accepting a Throwable cause. Record both source IDs in the
+migration mapping. The connections.access group has eight original declarations
+and seven after consolidation. This merge and the JDBC warning split offset each
+other, leaving 947 methods. The agreed validator split brings the projection
+to 948 before obsolete removals.
+
+[[cleanup]]
+== Obsolete message review
+
+Review declarations and historical ID policy independently. Removing a method
+does not decide whether its number may be reused. Keep the old code, wording,
+version and reason for disappearance in migration data where applicable.
+The link:ledger.adoc#cleanup-inventory[disposition ledger] accounts for all
+115 declarations without apparent production callers in the baseline. These
+are common to all four alternatives. Steve agreed to the 73 removals, three
+restorations, two retained methods and the static DELETE caller correction.
+Steve also agreed to all <<remaining-twelve,twelve follow-up decisions>>.
+See the <<mapping-review,review of the remaining 24 binding declarations>>.
+
+[cols="2,1,5",options="header"]
+|===
+|Disposition |Count |Proposed treatment
+|Retire |73 |Remove declarations for retired paths, rejected inputs and superseded diagnostics after checking compatibility.
+|Replace |24 |Remove obsolete binding detail. Select a smaller set of meaningful diagnostics for the new mapping pipeline.
+|Restore |3 |Bring back specific diagnostics where current behavior still warrants them.
+|Keep |2 |Keep the numbered refresh method and the single-argument deprecated hint overload.
+|Correct |1 |Use the existing delete trace in the static delete loop.
+|Follow-up |12 |Nine removals, one restored trace, one H2 transfer and one retained overload.
+|===
+
+First cleanup pass::
+The 73 include 36 HBM binding and result mapping declarations, 11 legacy XML
+configuration and DTD notices, five legacy UUID/GUID messages and 21 other
+retired or superseded diagnostics. Removing the old UUIDLogger leaves no
+immediate need for an `id.generation.uuid` interface or block. Preserve the
+8.x duplicate attribute warning in the internal mapping. Keep the current
+error paths for invalid mappings. Avoid reintroducing an earlier warning
+alongside the rejection.
+
+Static DELETE correction::
+AbstractEntityPersister currently calls `updateOperationSql` while iterating
+static delete operations. Change only that call to `deleteOperationSql` under
+`sql.static`. Preserve the update loop, TRACE guard, operation indices and SQL.
+Test the labels and codes for distinct insert, update and delete statements.
+
+Binding diagnostics::
+Favor effective choices over step-by-step narration from the previous binders.
+The most useful replacements are the selected generator and scope, the final
+column or formula after overrides, and how a collection association is stored
+and which side owns it. Review whether filter, fetch profile and result mapping
+registration need more visibility. Use `boot.mapping.generator` for generator
+registration and `boot.mapping.binding` for binding decisions. Do not allocate
+one new message for every obsolete method.
+
+Three agreed restorations::
+* `160188` on `boot.mapping.xml` at DEBUG when explicitly supplied XML inputs
+  are ignored. Count only known inputs. Do not initiate discovery to log a count.
+* `160191` on `boot.mapping.binding` at TRACE when JOINED inheritance actually
+  infers a discriminator. Keep the existing DEBUG message for an explicitly
+  skipped discriminator, which supersedes `160190`.
+* `90000033` on `deprecation` at WARN for the legacy Jakarta Persistence
+  `@Temporal` annotation. Avoid confusing it with Hibernate's temporal mapping
+  annotation. Verify one warning per affected declaration.
+
+[[remaining-twelve]]
+=== Remaining twelve declarations
+
+Steve agreed to all twelve dispositions in the link:ledger.adoc#cleanup-review[follow-up review].
+All IDs below identify source declarations. The indexes now assign 393 to dialect.
+
+[cols="1,2,5",options="header"]
+|===
+|Original ID |Decision |Reason
+|160131 |Remove WARN |The old message claims that Hibernate infers key versus value. Current conversion selection has separate role, repeated and direct paths. It cannot accurately describe all three.
+|160245 |Remove WARN |Hibernate supports an explicit key column on an inverse one-to-many. A property-derived map key changes the mapping.
+|160246 |Remove WARN |A stored list index and ordering by a property have different semantics. Preserve the existing inverse non-nullable column rejection.
+|8193 |Remove WARN |An explicit transaction coordinator is a supported override. Its mere presence does not show a conflict.
+|8538 |Remove DEBUG |A JDBC coordinator default does not establish that Hibernate assigned RESOURCE_LOCAL to the persistence unit.
+|8516 |Remove WARN |Discovery failures propagate. The Byte Buddy exception includes the class name and cause.
+|90009010 |Restore TRACE |Log the resolved pair of fields under `bytecode.enhancement` when the association handler is installed. Include resolved inverse fields without claiming an explicit mappedBy annotation.
+|393 |Use typed WARN |Move the existing H2 legacy warning to `dialect`. Keep its declaration in the community module and replace the plain call. Preserve the existing version condition.
+|444 |Remove WARN |Explicit forcing, dialect policy and unsupported SQL rewriting can all select follow-on locking. The warning always attributes the choice to the dialect.
+|10000005 |Remove factory |This method returns exception text. No consumer was found. Preserve the four archive warnings.
+|90000030 |Keep as overload |Rename to `deprecatedSettingForRemoval(String)` and use one ID with the default-value variant. The two-argument form explicitly inherits the ID. Keep both historical codes in the mapping.
+|90060064 |Remove TRACE |The historical reassociation helper disappeared. The current detached delete path is distinct from transient deletion.
+|===
+
+Collection portability::
+The Jakarta Persistence 4.0.0-M8 API marks the two inverse column mappings
+as nonportable. Consider future portability notices alongside `JpaCompliance`.
+A portability notice can explain an accepted Hibernate extension without changing
+validation or enabling a new compliance mode. No new compliance setting or
+category is proposed here. If added, use narrowly targeted
+diagnostics for accepted inverse one-to-many mappings. Avoid advising users
+to replace stored keys or indexes with different mapping semantics. The
+`Convert` API prose and example 5 disagree on omitting attributeName. Do not
+change converter selection or validation as part of this logger work.
+
+Association trace::
+Emit one guarded TRACE on successful handler selection. Skip unresolved fields
+and unsupported many-to-many maps. Suggested wording is
+`Managing bidirectional association %s.%s <-> %s.%s`.
+
+H2 ownership::
+Keep the shared category and its single allocation registry entry. Give the
+community module ownership of this particular method without depending on the
+core internal DialectLogging interface. Record the change from the H2LegacyDialect
+class filter and the addition of a prefix to the currently unnumbered warning.
+Preserve the existing version comparison, including the zero-version constructor.
+Do not emit both forms.
+
+These decisions leave 866 declarations, counting the H2 transfer once.
+The 24 old binding declarations remain in this subtotal until the next review.
+
+[[level-policy]]
+== Which messages need IDs?
+
+ID eligibility is independent of the Java method, category and logging level.
+Keep typed templates, levels, guards and causes even when removing an ID. Use
+`Message.NONE` explicitly for an intentionally unnumbered typed message.
+Do not promote a message just to give it a code. Apply the same eligibility
+decisions to all four comparisons before allocating ranges.
+
+The link:ledger.adoc#level-audit[level audit] counts signatures. The 866 include
+24 binding declarations awaiting replacement (one DEBUG and 23 TRACE).
+The comparison below excludes these 24 from both sides. It covers 842 signatures.
+
+[cols="3,1,1,1",options="header"]
+|===
+|Alternative |Numbered signatures |Unnumbered signatures |Categories with IDs
+|Keep existing numbering eligibility after cleanup |781 |61 |125
+|Strict INFO and above |211 |631 |82
+|Selective DEBUG and TRACE exceptions |322 |520 |93
+|===
+
+Comparison baseline::
+Steve reopened numbering eligibility under the <<audience,stable external identity criterion>>. The figures above preserve the earlier comparison across all levels. Leave intentionally
+unnumbered methods unnumbered with explicit `id = Message.NONE`. Use explicit
+`Message.INHERIT` only for an overload with a numeric source. Preserve ordinary
+logger calls as ordinary calls. The stricter alternatives above are comparison
+data only. The agreed 866 signatures include 805 numbered and 61 unnumbered
+before replacing the 24 old binding methods. This decision does not select the
+actual numbers or project code.
+
+[[migration-recipes]]
+== Hibernate migration recipes (deferred)
+
+Steve deferred further design work on `hibernate-migration-recipes`.
+Retain the prior decisions and feasibility findings for later review.
+Category migration guidance and internal ID mappings remain in scope.
+
+Steve chose two independently selectable OpenRewrite recipes in
+`hibernate-migration-recipes` for ORM 8.0 to 9.0. Use `MigrateLoggingCategories`
+for configuration and `MigrateLoggingMessageIds` for code references. Include
+both in the future comprehensive migration. Report ambiguous cases through
+`SkippedMigrations` and leave the affected input unchanged. Publish only the mapping for the chosen alternative.
+Share category data with the guide. Keep ID conversion in the recipes.
+See link:ledger.adoc#recipe-audit[repository evidence and test cases].
+
+* Separate logger configuration from code references. Exact category renames
+  can be evaluated before numbering. Full-code conversions require final
+  source and target versions, project codes, categories and IDs.
+* Start with Log4j 2 properties, Log4j 2 XML and Logback XML. Edit only literal
+  logger names at recognized configuration locations. Preserve levels, filters,
+  appenders, formatting and comments. Skip conflicting targets, placeholders,
+  package-wide changes and splits requiring a policy choice.
+* Target exact message keys in known Java logging assertions, including
+  `@MessageKeyInspection` and known watcher calls. Convert a category and ID
+  together when both are required. Keep the trailing colon when present.
+  Skip dynamic or ambiguous inputs. Do not rewrite arbitrary strings, regular
+  expressions, documentation, recorded output or Jira references.
+* Record changed parents, splits, mergers, lost prefixes, removed diagnostics
+  and collisions in migration data. Use `SkippedMigrations` for unresolved
+  usages with source coordinates and a stable reason. An unnumbered replacement
+  cannot satisfy a message-key assertion. Do not silently weaken such a test.
+* Resolve against the original input once. If a target can also be interpreted
+  as an old code, require disambiguation or report it. Prove the second pass
+  makes no edits. Only deterministic conversions may edit files. Leave the required composite unchanged for now.
+
+[[mapping-review]]
+== Agreed mapping diagnostics
+
+Replace the link:ledger.adoc#cleanup-replace[24 unmatched binding
+declarations] with eight TRACE methods (three numbered and five unnumbered) under the existing categories.
+Keep the diagnostic level separate from whether a message has an ID. The
+eight would replace 23 TRACE declarations and one DEBUG declaration with no
+apparent current callers. No existing live call changes severity. See the
+link:ledger.adoc#mapping-evidence[phase and caller review].
+
+[cols="2,2,4",options="header"]
+|===
+|Category |Proposed method |What the trace establishes
+|`boot.mapping.generator` |`identifierGeneratorResolved` |Identifier attribute path and selected kind, with the registration name when available. Distinguish identity and unnamed generators.
+|`boot.mapping.binding` |`columnBound` |Attribute path, table and column name after naming is applied.
+|`boot.mapping.binding` |`formulaBound` |Attribute path and table for a formula-backed value. Never include the formula expression.
+|`boot.mapping.binding` |`columnOverrideApplied` |Attribute path and the selected override. Show the declared column name or indicate implicit naming.
+|`boot.mapping.binding` |`collectionBound` |Collection role, association kind, ownership, storage strategy and resolved table.
+|`boot.mapping` |`filterDefinitionRegistered` |Filter name and whether it is automatically enabled or applies to loads by key. Omit condition text.
+|`boot.mapping` |`fetchProfileSourceSelected` |Profile name and which source won when XML and annotations compete.
+|`boot.mapping.query` |`resultSetMappingRegistered` |Result-set mapping name and default or explicit registration after acceptance.
+|===
+
+Generator selection::
+Keep the existing sequence and table definition diagnostics. The proposed
+trace answers which generator a particular identifier actually uses. Report
+once per generated part of the hierarchy identifier, including composite IDs.
+Avoid treating assigned identifiers as generated. A global registration trace
+alone misses local and implicit choices. Report scope only when the resolver
+can establish it directly.
+
+Basic and collection mappings::
+Keep source override selection distinct from column naming. A naming strategy
+changing case does not imply an override. Cover ordinary and embedded basic
+values. Avoid repeating messages for copied values. For collections, emit once
+for the resolved role after deferred inverse work, excluding declaration-only
+models. A separate message for each association variant would make filtering
+by storage strategy easier but duplicate most fields.
+
+Registration::
+Log successful filter and result-set registrations without dumping SQL or
+conditions. Preserve duplicate errors. For fetch profiles, prefer a trace for
+a precedence decision to logging every creation. Keep the existing duplicate
+notice. Do not report a suppressed registration as successful.
+
+Other historical detail::
+Drop old progress messages for second passes, entity and embeddable entry,
+and failed annotation lookups. The current hierarchy completion trace and
+binding exceptions remain. With all eight traces and the <<jta-skip,agreed JTA split>>, the historical projection before the eligibility review was
+852 typed declarations (791 numbered signatures and 61 explicitly unnumbered).
+Overloads can share a code. No ID allocations are implied by these totals.
+
+[[common-ranges]]
+== Common numeric assignments for PRs 1 and 2
+
+[[root-growth]]
+=== Agreed top-level capacity and reservations
+
+Steve accepted all five decisions. Compact once within each direct block
+for PRs 1 and 2. Keep 1000-position children and 100-position direct blocks.
+Reserve 10000 positions for `boot`, `jdbc`, `session`, `lifecycle`, `flush`,
+`schema`, `model`, `loader` and `cache`. Reserve 5000 for each other root.
+Keep the starts in the original comparison. The last three large roots
+already have children at offset 4000. Keep `boot.mapping`, both dialect
+allocations and the larger `flush.queue` subtree intact.
+
+Prefer related first digits where space permits. Keep all 17 empty direct
+reservations including `sql.static`. The 38 roots use 47 units, leaving
+91 free in PRs 1 and 2 and 73 under the PR 4 relocations.
+See link:ledger.adoc#root-growth[capacity by alternative]. Treat PR 3
+separately because its historical intervals vary in size.
+
+[[block-design]]
+=== Agreed MessageIdBlock design
+
+Steve agreed to `@MessageIdBlock` for ownership of a category and its
+descendants alongside `@ValidIdRange` for direct validation. Steve accepted all six decisions, including package declarations for grouping categories.
+
+. Define the internal annotation next to `SubSystemLogging` with inclusive
+  required integer `min` and `max`, optional `String category() default ""`,
+  targets `TYPE` and `PACKAGE`, and `RUNTIME` retention matching the existing
+  metadata. The report uses the class index. No runtime scanning is needed.
+. On a logger, take the name from `@SubSystemLogging` and omit `category`.
+  On `package-info.java` require the full explicit category. Allow repeated
+  blocks for different grouping nodes on a package. No Java package name
+  implies a logging category. A plain-only channel without a reservation
+  needs no block.
+. Declare each reserved category once, including leaves. Use the nearest
+  declared dotted ancestor, with the ORM namespace and the independent
+  session metrics root as agreed. Check for missing intermediate allocations.
+  Explicit bounds work for variable PR 3 blocks and the larger queue subtree.
+  Inferring bounds from children would lose unassigned growth space.
+. Keep direct ranges on their declaring interfaces. A package declaration
+  reserves a subtree only. For `dialect` let core own 410000-414999.
+  Resolve core 410001-410099 and community 410101-410199 by category across
+  artifacts. Community declares no duplicate block and references no core
+  logger type.
+. Declare `@ValidIdRange` on all 17 exclusively unnumbered typed
+  interfaces. The link:ledger.adoc#range-probe[processor check] confirms
+  that `Message.NONE` remains unprefixed. This supersedes the earlier
+  proposal to omit direct ranges on these interfaces.
+. Generate the current allocation table for `design/` from the aggregated
+  metadata. Report allocation, direct owners, and distinct numbered events
+  separately. Exclude `Message.NONE` and count `Message.INHERIT` with its
+  defining event. Keep historical retirements and allocation policy separately.
+  Reject duplicate block owners, overlapping siblings or roots, escaping
+  children, intersecting direct ranges, and direct ranges crossing into
+  descendant space. Allow a direct range to equal its own leaf block.
+
+For PRs 1 and 2, `connections.pooling` owns 403000-403999, declares
+403001-403099 directly and contains `connections.pooling.builtin` at
+403100-403199. The `jdbc.resource` grouping owns 424000-424999 with no
+direct allocation. The `sql.static` subtree spans 711000-711999 with
+711001-711099 reserved directly and zero numbered events.
+
+[[compact-12]]
+=== Agreed compaction and earlier size comparisons
+
+Use the same six digits for `ORM` and `HHH`. Compact the initial assignment
+once, before publication, within each direct block. Read the agreed order
+from the original tables, skip unnumbered events and the absorbed setter
+detail, and assign consecutive offsets starting at 01. Count inherited
+forms once. Preserve the reviewed order even where a method has been renamed.
+After publication append new events and keep retired IDs out of circulation.
+
+The link:ledger.adoc#compact-12[assignment by direct block] moves 197 of 373
+draft IDs across 69 blocks. Keeping the draft numbers would avoid that
+review cost but leave 264 gaps below the last used offsets. Compaction
+puts those gaps at the end without increasing total capacity. Both options
+already change every historical full code in these two PRs. Keep the draft
+references for review only. Generate migration entries from historical
+keys to the selected final destinations by event.
+
+The following uniform alternatives predate both method reorderings and the mixed sizes above.
+Keep offsets 01-99 in each direct block for the common layout.
+
+[cols="2,2,1,1,2",options="header"]
+|===
+|Top / child / direct |Free top-level slots |Usable per block |Spare in busiest |Draft IDs moved
+|10000 / 1000 / 100 |31 |99 |82 |196
+|5000 / 500 / 50 |100 |49 |32 |326
+|2000 / 200 / 20 |307 |19 |2 |326
+|1000 / 100 / 10 |652 |9 |Does not fit |Three blocks overflow
+|===
+
+For comparison, keep each current top-level start, scale subordinate
+offsets proportionally and leave each block's first position unused.
+Smaller sizes allow more roots but change previously agreed child boundaries.
+Once two roots share a prefix the first two digits no longer identify
+the capability. Narrowing annotations alone frees no top-level prefixes.
+
+[[assign-2]]
+=== Agreed compacted 2xxxxx assignments
+
+Steve accepted all six decisions including JNDI operation ordering.
+
+See the link:ledger.adoc#assign-2[complete range and method tables].
+Keep the reviewed order for all 68 events. Use `package-info.java` for
+`boot` at 210000-219999. Preserve direct ranges on `boot.mapping.query`,
+`service.strategy`, `factory.registry` and `factory.serialization` even
+though every method uses `Message.NONE`.
+
+The three newly numbered mapping traces become 215002 for fetch profile
+selection, 215101 for the column override and 215301 for generator
+resolution. The CDI fallback moves from draft 230005 to 230002, shared
+by both overloads. Keep JNDI operations and listener notifications
+distinct in 261001-261010.
+
+[[assign-3]]
+=== Agreed compacted 3xxxxx assignments
+
+Steve accepted all six decisions. Assign 310003 to the missing registration
+keys warning and 310004-310005 to the noncompliant and unsupported direct
+Java time JDBC access warnings respectively.
+
+See the link:ledger.adoc#assign-3[complete range and method tables].
+Keep `model` at 300000-309999. Declare `model`, `id.generation` and
+`bytecode` blocks on packages. Keep direct reservations for the exclusively
+unnumbered `model.metamodel` and `id` interfaces. Leave `model.runtime.creation`
+as a plain channel without an allocation.
+
+Use 301003 for the combined setter ERROR and 301002 for the getter.
+Keep `type` flat. Use 321201 and 321202 for the sequence LOG and FIX
+outcomes and 330001 for the forced increment calculation. Keep the agent
+range intact. Use 342005 for opening a temporary session and 342006-342007
+for commit and close failures respectively.
+
+[[assign-4]]
+=== Agreed compacted 4xxxxx assignments
+
+Steve accepted all seven decisions. Require context for HHH000247,
+HHH90007003 and HHH90007006. Flag ambiguous migrations for review.
+
+See the link:ledger.adoc#assign-4[complete range and method tables].
+Keep all 86 assignments in compacted order. Declare `connections` and
+`jdbc.resource` on packages. Retain `jdbc` with its unnumbered methods
+and direct range. Core declares the shared `dialect` block. Community
+owns 410101-410199 with the H2 warning at 410101.
+
+Keep 426001 and 427001 for error and warning metadata respectively.
+Align JTA manager and user skip events at offsets 01 and 02. Retain the
+two local rollback traces at 432003 and 432004. Keep the encryption
+warnings at 440001 and 440002.
+
+[[assign-5]]
+=== Agreed compacted 5xxxxx assignments
+
+Steve accepted all seven decisions. Treat HHH000306 as a version-sensitive
+historical collision. Only the proxy constructor meaning maps to 550002.
+
+See the link:ledger.adoc#assign-5[complete range and method tables].
+Keep session close checks at 500002 and 500003. Preserve lifecycle
+order and all five unnumbered direct reservations. Declare `event` and
+`collection` blocks on packages. Keep `lifecycle.unschedule-deletion`
+as a plain channel. Apply the <<eligibility-five,agreed wording>> at
+512001 (draft 512007) and 542002. Preserve the collection ranges and
+the snapshot call location.
+
+Keep 530001 for to-one orphan deletion and 530002 for collection orphan
+deletion. Give the NO_PROXY override 550003 and proxy narrowing 550004.
+The session cache hit previously labeled 550003 uses `Message.NONE`.
+Resolve HHH000306 by version or meaning before mapping to 550002.
+
+[[assign-6]]
+=== Agreed compacted 6xxxxx assignments
+
+Steve accepted all seven decisions including B for mutation ordering.
+
+See the link:ledger.adoc#assign-6[range and method tables]. Keep the two
+flush summaries before the auto-flush decisions. Apply the agreed role
+wording at 601002 (draft 601007). Keep the common query space decision at
+605001 and three implementation warnings at 606001, 606101 and 607001.
+Preserve direct reservations for all three unnumbered graph children.
+Use 610001 for dirty collections and 610002 for the aggregate property list.
+
+Place
+`skippingTableMutationCreation` at 620002 before the two execution
+alternatives, `skippingNonBatchedTableMutation` at 620003 and
+`skippingTableMutationForBatch` at 620004. Keep 620001 and 621001 fixed.
+The compaction totals include this swap.
+
+[[mutation-scope]]
+==== Collection mutation filtering
+
+Steve chose A. Keep `mutation.collection` and 621001 for `removingEntireCollection`. Of 21 typed methods, `mutation` owns 12 and
+`mutation.collection` owns nine. The latter includes eight unnumbered
+traces and 621001. With ordinary category inheritance, enabling TRACE on
+`org.hibernate.orm.mutation` includes both. Enabling only the child
+isolates collection work in the coordinators and graph decomposers.
+Shared execution diagnostics still belong to the parent.
+
+Flattening would remove one interface and one category override. It would
+move all nine methods to the parent and assign `removingEntireCollection`
+620005 in PRs 1 and 2. The 621xxx interval would be available inside
+`mutation`. Neither choice affects top-level capacity. See
+link:ledger.adoc#mutation-scope[call sites and filtering tradeoff].
+
+[[assign-7]]
+=== Agreed compacted 7xxxxx assignments
+
+Steve accepted all seven decisions, including independent IDs 721002 and
+723001 for the temporary session cleanup warnings.
+
+See the link:ledger.adoc#assign-7[complete range and method tables].
+Keep 702101-702114 in operation order including one 702106 WARN header for
+CREATE and DROP. Keep the 703101 plan cache startup trace separate from
+733101-733103 for query results. Reserve direct ranges for `sql.static`
+and `cache.query.timestamps` with no numbered messages.
+
+Keep the two temporary session cleanup warnings at 721002 and 723001.
+Use 722004 for the rollback-only JDBC failure. Keep the four multi-load
+strategy assignments. Use 731003 for an unreadable item and 731004 for
+a rejected put from load. Keep the expired soft lock at 731005 and the
+transaction completion failure at 731006. Preserve the four reasons for
+733101 and the distinction between starting follow-on and collection
+locking at 740001 and 740002.
+
+[[assign-8]]
+=== Agreed compacted 8xxxxx assignments
+
+Steve accepted all seven decisions including context-sensitive migrations
+for HHH90090007 and HHH90000021.
+
+See the link:ledger.adoc#assign-8[complete range and method tables].
+Keep schema operation order. Separate 812004 for update failure from
+813002 for validation failure. Retain 814002 for the delayed drop command
+and leave its DEBUG cause unnumbered. Use 816001 for a missing script
+source file. The source and target setting method remains unnumbered.
+
+Keep 820001-820002 for Spatial and 830001-830004 for statistics.
+Retain 831001 for `queryExecuted` and 840001 on `org.hibernate.session.metrics`.
+Keep 850001-850017 alphabetical with four inherited overloads. Distinguish
+850006 for the timeout hint from 850015 for settings. Retain 860001 for
+incubation and 870001 for assertions.
+
+=== Original comparison baseline
+
+All numbers in the original assignment and method reviews identify draft
+events. The surviving counts reflect the agreed eligibility review.
+
+The original baseline used uniform 10000-position top-level allocations, functional
+grouping of the prefixes and leaving every number ending in `00` unused.
+Keep the same allocation even for `info`. Within 200000-899999, excluding
+`80xxxx`, the 38 proposed allocations leave 31 free top-level prefixes.
+PR 4 would leave 22. Steve agreed to the shared numeric assignments.
+For schema, use export (811xxx), update (812xxx), validation (813xxx),
+drop (814xxx), metadata (815xxx) and script (816xxx). Keep deprecations
+alphabetical and assign the number on the one-argument form of each pair.
+
+Keep `boot.mapping` at 215000-215999. Steve chose lifecycle order where
+a natural progression exists and alphabetical method order otherwise.
+Use this only for the initial assignment. Keep mutually exclusive outcomes
+near the operation that produces them. Numbers do not guarantee event order.
+
+Steve agreed to the 3xxxxx assignments and straightforward method naming
+corrections in the common refactoring. Rename `JavaSqlTypesMappedSameCodeMultipleTimes`
+to `javaSqlTypesMappedSameCodeMultipleTimes` and update JdbcTypeNameMapper.
+Keep the existing text. The event originally labeled 310001 now uses
+`Message.NONE`. The candidate assigns 310001 to the event labeled 310002.
+
+See link:ledger.adoc#ranges-2[the 2xxxxx review],
+link:ledger.adoc#ranges-3[the 3xxxxx review],
+link:ledger.adoc#ranges-4[the 4xxxxx review],
+link:ledger.adoc#ranges-5[the 5xxxxx review],
+link:ledger.adoc#ranges-6[the 6xxxxx review],
+link:ledger.adoc#ranges-7[the 7xxxxx review] and
+link:ledger.adoc#ranges-8[the 8xxxxx review] for current codes, levels
+and proposed numbers. Prefix the same six digits with `ORM` or `HHH`.
+For example, `version` is `ORM200001` in PR 1 and `HHH200001` in PR 2.
+The link:ledger.adoc#range-ledger[complete draft by category and method] is shared.
+Both alternatives change every existing numbered lookup. Only PR 2 preserves
+general HHH filters. Neither needs to reuse a known historical number.
+
+In this baseline the first two digits identify the top-level capability. The first digit loosely
+groups related capabilities for browsing. It has no routing semantics.
+Paths are relative to `org.hibernate.orm` except the fully qualified metrics name.
+Counts include all descendants and count shared IDs once.
+
+[cols="2,2,3,1,1",options="header"]
+|===
+|Original subtree |Agreed subtree |Category |Original IDs |Surviving IDs
+|200000-209999 |200000-204999 |`info` |2 |2
+|210000-219999 |210000-219999 |`boot` |102 |41
+|220000-229999 |220000-224999 |`service` |16 |5
+|230000-239999 |230000-234999 |`beans` |7 |3
+|240000-249999 |240000-244999 |`beanvalidation` |5 |5
+|250000-259999 |250000-254999 |`factory` |8 |1
+|260000-269999 |260000-264999 |`jndi` |14 |11
+|300000-309999 |300000-309999 |`model` |20 |12
+|310000-319999 |310000-314999 |`type` |6 |5
+|320000-329999 |320000-324999 |`id` |29 |12
+|330000-339999 |330000-334999 |`versioning` |7 |1
+|340000-349999 |340000-344999 |`bytecode` |35 |18
+|400000-409999 |400000-404999 |`connections` |31 |22
+|410000-419999 |410000-414999 |`dialect` |4 |4
+|420000-429999 |420000-429999 |`jdbc` |63 |31
+|430000-439999 |430000-434999 |`transaction` |71 |27
+|440000-449999 |440000-444999 |`encryption` |2 |2
+|500000-509999 |500000-509999 |`session` |19 |13
+|510000-519999 |510000-519999 |`lifecycle` |29 |4
+|520000-529999 |520000-524999 |`event` |5 |3
+|530000-539999 |530000-534999 |`cascade` |9 |2
+|540000-549999 |540000-544999 |`collection` |11 |8
+|550000-559999 |550000-554999 |`proxy` |7 |5
+|600000-609999 |600000-609999 |`flush` |57 |13
+|610000-619999 |610000-614999 |`dirtychecking` |4 |2
+|620000-629999 |620000-624999 |`mutation` |21 |5
+|700000-709999 |700000-704999 |`query` |31 |26
+|710000-719999 |710000-714999 |`sql` |11 |0
+|720000-729999 |720000-729999 |`loader` |37 |11
+|730000-739999 |730000-739999 |`cache` |52 |25
+|740000-749999 |740000-744999 |`locking` |6 |2
+|810000-819999 |810000-819999 |`schema` |33 |25
+|820000-829999 |820000-824999 |`spatial` |4 |2
+|830000-839999 |830000-834999 |`statistics` |6 |5
+|840000-849999 |840000-844999 |`org.hibernate.session.metrics` |1 |1
+|850000-859999 |850000-854999 |`deprecation` |17 |17
+|860000-869999 |860000-864999 |`incubating` |1 |1
+|870000-879999 |870000-874999 |`assertion` |1 |1
+|===
+
+Leave unused prefixes free. In particular, skip `80` to avoid partial matches
+with historical eight-digit spatial messages. The last seven envelopes fall
+outside PR 4's interval. See <<restricted>> for their proposed replacements.
+`entitygraph`, `procedure` and `results` have no numbered messages yet.
+
+=== Subdivision
+
+Normally give a child 1000 slots and its children 100 each. For a category
+with numbered messages use offsets 01 through 99 for its own declarations.
+Leave 00 unused at each block boundary. The largest direct allocation falls from 19 IDs to 17.
+The examples below show original counts. Leave further space available for extensions. An intermediate
+filter such as `jdbc.resource` gets an envelope with no direct allocation.
+The depth of a category does not impose a fixed digit count.
+
+[cols="3,2,2,1",options="header"]
+|===
+|Category |Subtree |Direct block |IDs used directly
+|`connections` |400000-409999 |None |0
+|`connections.access` |401000-401999 |401001-401099 |7
+|`connections.provider` |402000-402999 |402001-402099 |5
+|`connections.pooling` |403000-403999 |403001-403099 |5
+|`connections.pooling.builtin` |403100-403199 |403101-403199 |13
+|`connections.pooling.c3p0` |403200-403299 |403201-403299 |1
+|`jdbc.resource` |424000-424999 |None |0
+|`jdbc.resource.connection` |424100-424199 |424101-424199 |12
+|`jdbc.resource.registry` |424200-424299 |424201-424299 |15
+|`flush` |600000-609999 |600001-600099 |9
+|`flush.collection` |601000-601999 |601001-601099 |8
+|`flush.entity` |602000-602999 |602001-602099 |4
+|`flush.queue` |605000-609999 |605001-605099 |11
+|`flush.queue.legacy` |606000-606999 |606001-606099 |4
+|`flush.queue.legacy.dependencies` |606100-606199 |606101-606199 |8
+|`flush.queue.graph` |607000-607999 |607001-607099 |4
+|`flush.queue.graph.decomposition` |607100-607199 |607101-607199 |3
+|`flush.queue.graph.dependencies` |607200-607299 |607201-607299 |4
+|`flush.queue.graph.ordering` |607300-607399 |607301-607399 |2
+|`query.plan` |703000-703999 |None |0
+|`query.plan.cache` |703100-703199 |703101-703199 |5
+|===
+
+Shared pool and queue diagnostics use the parent logger directly. An additional
+pool can take 403301-403399 without moving any shared message. Reserve the
+upper half of `flush` for `flush.queue` so each implementation can have
+children of its own. Two further implementations could start at 608001 and 609001.
+
+Keep one `dialect` category. Give core 410001-410099 and community dialects
+410101-410199. Both blocks belong directly to the same category. The H2
+legacy warning takes 410101 in the community module.
+
+Record envelopes in the contributor registry. Apply `@ValidIdRange` only to
+each interface's direct block. Check sibling separation, containment, direct
+block disjointness and unique meanings across modules. Allocate new messages
+from free positions without reordering existing assignments. If space runs
+short, extend into an unused adjoining interval before considering another block.
+Coordinate allocations with maintained release lines.
+
+=== Lifecycle ordering and collection names
+
+Steve chose persist (511xxx), merge (512xxx), refresh (513xxx), evict
+(514xxx) and remove (515xxx). Keep the six agreed collection method renames
+in the link:ledger.adoc#ranges-5[5xxxxx review]. Apply the additional
+<<eligibility-five,agreed corrections>> to 512007 and 542002.
+
+[[legacy-insert-trace]]
+=== Agreed flush and mutation decisions
+
+Keep draft 607002 (`entityDeletionUnscheduled`, now unnumbered) on `flush.queue.graph` for successful removal from the queue.
+The separate lifecycle notice stays on `lifecycle.unschedule-deletion`.
+Keep `mutation` and `mutation.collection`. Use
+`executingInsertsBeforeEarlyInsertDependencyCheck` for 605004.
+
+Emit `registeringUnresolvedInsert` (draft 606101, now unnumbered) once
+per unresolved insert registration. Compacted 606101 is the unresolved
+dependency warning. Remove the
+duplicate trace and argument preparation from ActionQueueLegacy.addInsertAction.
+Keep the guarded call in UnresolvedEntityInsertActions.addUnresolvedEntityInsertAction
+so deserialization still emits one trace per restored registration. Keeping both
+calls would preserve current event counts but repeats the same information and
+formats the same dependencies twice.
+
+[[query-warning-review]]
+=== Agreed warning and naming corrections for 7xxxxx
+
+Steve chose option B for `query.mutation.table`. Use one `temporaryTableWarnings`
+method (702106) with a CREATE or DROP argument. Emit the numbered WARN header
+once per nonempty warning chain whenever WARN is enabled, independently of
+DEBUG. Leave individual warning details at DEBUG. This exposes the header
+at WARN and INFO where the old DEBUG guard suppressed it. Preserve warning
+clearing. Verify both operations with an empty chain and a multi-warning chain
+at ERROR, WARN and DEBUG.
+
+Use `resolvingEntity` for draft 722003 (unnumbered) and `Writability` in 731010 and 731011.
+
+AbstractPersistentCollection and AbstractLazyInitializer each catch failures
+from commit and close together. Name the method `unableToCleanUpTemporarySession` in
+each logger. Use "Unable to clean up temporary session after lazy collection
+loading" (721006) and "Unable to clean up temporary session after proxy
+initialization" (723006). Do not infer which operation failed. Keep the
+existing exception handling. EnhancementHelper has separate catch blocks
+and can identify each operation, but its callers include both enhanced proxies
+and lazy attributes. Use "Unable to commit JDBC transaction on temporary
+session used for lazy loading" (342009) and "Unable to close temporary session
+used for lazy loading" (342011). Retain all four WARN levels and IDs.
+
+[[jta-skip]]
+=== Agreed JTA skip messages
+
+Both adapters currently use TransactionManager text for skipped begin and commit.
+Keep the two existing TransactionManager diagnostics under `transaction.jta.manager`.
+Add two corresponding TRACE methods on `transaction.jta.user` that name
+UserTransaction. Keep existing guards and behavior. A shared API-neutral message
+on `transaction.jta` would avoid adding two codes but would make the skips
+invisible to either adapter-specific filter. Document both adapter filters in the guide. Preserve both possible
+destinations for each old ID in the internal mapping.
+
+Align 431101-431108 and 431401-431408 by operation. The new UserTransaction
+skip messages take 431403 and 431406. The link:ledger.adoc#ranges-4[detailed draft]
+includes both, bringing transaction to 71 and the full proposal to 784 distinct codes.
+Verify active begin, non-initiator commit and actual calls for both adapters.
+
+[[selective]]
+== Selective HHH numbering for PR 3
+
+Steve accepted all six PR 3 decisions. Keep HHH000001, strict nesting
+and at least three spare IDs per direct reservation. Adopt the factory,
+JTA synchronization and collection mutation changes and extend the flush
+entity block. Preserve 168 identities without exceptions. Coordinate the
+139 fresh IDs within historical reservations across maintained branches.
+
+Keep the agreed logger categories, method set, message corrections and project
+code HHH. Start with the existing IDs. The fixed starting prefixes and mixed
+5000/10000-position envelopes used for PRs 1 and 2 would defeat this alternative.
+Use variable contiguous intervals, one per subtree and one per declaring
+interface, with disjoint siblings and no overlap between direct blocks.
+Keep the two `dialect` declarations in separate module blocks. Skip every
+number ending in 00. Keep a code across a change of logger if the meaning
+survives and the code fits. Retire displaced values.
+
+=== Reconciliation after eligibility review
+
+Steve delegated the layout choice. Retain layout A's version message,
+strict containment and minimum of three spare IDs per interface. Use
+the link:ledger.adoc#pr3-final[revised assignment table].
+The link:ledger.adoc#pr3-study[original study] predates eligibility changes.
+The groups in the comparison below identify events by their PR 2 numbers.
+PR 3 ranges are independent of those numbers.
+
+Of 373 distinct events, 365 have an eligible predecessor and eight require
+new identities. Count a consolidated event once if it retains one eligible
+code. For a split only the original meaning can claim the old code.
+
+[cols="3,1,1,1,1",options="header"]
+|===
+|Layout |Exact out of 365 |Exact WARN/ERROR out of 154 |Fresh IDs |Fresh inside historical ranges
+|Original A filtered to survivors |165 |70 |208 |142
+|Revised A |168 |72 |205 |139
+|===
+
+Keep every existing match from filtered A. Recover HHH90020030 by placing
+the factory block after the serialization reservation. Give JTA background
+rollback deferral HHH90007020 by exchanging the direct synchronization
+and user blocks. Keep HHH90005125 for whole-collection removal by using
+some of the unused static SQL space for collection mutations. Leave the
+static SQL logger fully unnumbered with its own direct reservation.
+Expand the flush entity reservation slightly for growth. No optimum is
+claimed. Keeping all 17 deprecation families still leaves consolidated
+aliases to migrate.
+
+Keep HHH000001 for the version and use HHH000459 for connection information.
+Historical codes occupy 1 through 458. The info block through 479 has just
+three eligible spare IDs. A single broad range does not grant permission
+to reuse historical holes. Retain HHH90003004 for pagination, HHH10001002
+for the built-in pool and HHH90000025 for automatic dialect selection.
+
+=== Compatibility and coordination
+
+Of the 205 fresh IDs, 197 replace previous event identities and eight
+cover new or split meanings. Coordinate use of all 139 fresh IDs inside
+historical declarations with maintained branches before release. Recheck
+history and compare exact tokens including digit boundaries. HHH100050
+is already a prefix of eight-digit CDI codes. For source HHH000306
+distinguish the proxy warning from the earlier schema failure.
+
+Keep the common routing and explicit unnumbered methods. Update filters
+even for retained codes where the category changes. Preserve all 17
+empty direct reservations. Do not compact historical holes or assign
+exceptions outside the direct range. The benefit is continuity for
+46.0% of eligible events. The cost is irregular blocks, historical
+coordination and two forms of migration within one layout.
+
+[[restricted]]
+== Restricted HHH numbering for PR 4
+
+Steve accepted all six decisions, including enforcement of the restricted
+interval. PR 4 validation must reject any numbered event, direct range
+or category block outside 200000-799999 inclusive. Check both endpoints,
+including empty reservations. Apply this rule only to PR 4.
+
+Keep HHH and the seven agreed prefix substitutions. This reconciliation
+uses the accepted PR 2 assignment tables including the type and mutation
+reorderings. Keep 31 roots and 321 IDs in place. The other seven roots
+contain all 52 IDs outside 200000-799999. Moving just these reaches the
+minimum difference from PR 2. Preserve the four trailing digits of each
+compacted ID and both endpoints of every associated range.
+
+[cols="3,2,2,1",options="header"]
+|===
+|Category |PR 2 |PR 4 |IDs
+|`schema` |810000-819999 |450000-459999 |25
+|`spatial` |820000-824999 |350000-354999 |2
+|`statistics` |830000-834999 |560000-564999 |5
+|`org.hibernate.session.metrics` |840000-844999 |570000-574999 |1
+|`deprecation` |850000-854999 |670000-674999 |17
+|`incubating` |860000-864999 |680000-684999 |1
+|`assertion` |870000-874999 |690000-694999 |1
+|===
+

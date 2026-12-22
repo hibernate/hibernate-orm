@@ -12,8 +12,8 @@ import org.hibernate.event.spi.EventSource;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.type.CollectionType;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
+import static org.hibernate.event.internal.FlushCollectionLogging.FLUSH_COLLECTION_LOGGER;
 
 /**
  * Implements book-keeping for the collection persistence by reachability algorithm
@@ -48,8 +48,8 @@ public final class Collections {
 		final var entry = persistenceContext.getCollectionEntry( collection );
 		final var loadedPersister = entry.getLoadedPersister();
 
-		if ( loadedPersister != null && CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.collectionDereferenced(
+		if ( loadedPersister != null && FLUSH_COLLECTION_LOGGER.isTraceEnabled() ) {
+			FLUSH_COLLECTION_LOGGER.collectionDereferenced(
 					collectionInfoString( loadedPersister, collection, entry.getLoadedKey(), session ) );
 		}
 
@@ -118,8 +118,8 @@ public final class Collections {
 		final var loadedPersister = entry.getLoadedPersister();
 		final Object loadedKey = entry.getLoadedKey();
 
-		if ( CORE_LOGGER.isTraceEnabled() ) {
-			CORE_LOGGER.collectionWithUnloadedOwner(
+		if ( FLUSH_COLLECTION_LOGGER.isTraceEnabled() ) {
+			FLUSH_COLLECTION_LOGGER.collectionWithUnloadedOwnerFound(
 					collectionInfoString( loadedPersister, collection, loadedKey, session ) );
 		}
 
@@ -174,8 +174,8 @@ public final class Collections {
 		if ( isBytecodeEnhanced && !collection.wasInitialized() ) {
 			// the class of the collection owner is enhanced for lazy loading,
 			// and we found an un-initialized PersistentCollection, so skip it
-			if ( CORE_LOGGER.isTraceEnabled() ) {
-				CORE_LOGGER.skippingUninitializedBytecodeLazyCollection(
+			if ( FLUSH_COLLECTION_LOGGER.isTraceEnabled() ) {
+				FLUSH_COLLECTION_LOGGER.skippingUninitializedBytecodeLazyCollection(
 						collectionInfoString( persister, collection, collectionEntry.getCurrentKey(), session ) );
 			}
 			collectionEntry.markReachedDuringFlush();
@@ -199,9 +199,9 @@ public final class Collections {
 			SessionImplementor session,
 			CollectionPersister persister,
 			CollectionEntry collectionEntry) {
-		if ( CORE_LOGGER.isTraceEnabled() ) {
+		if ( FLUSH_COLLECTION_LOGGER.isTraceEnabled() ) {
 			if ( collection.wasInitialized() ) {
-				CORE_LOGGER.collectionFoundInitialized(
+				FLUSH_COLLECTION_LOGGER.initializedCollectionReached(
 						collectionInfoString(
 								persister,
 								collection,
@@ -217,7 +217,7 @@ public final class Collections {
 				);
 			}
 			else {
-				CORE_LOGGER.collectionFoundUninitialized(
+				FLUSH_COLLECTION_LOGGER.uninitializedCollectionReached(
 						collectionInfoString(
 								persister,
 								collection,
@@ -271,7 +271,7 @@ public final class Collections {
 							collectionEntry.isSnapshotEmpty( collection )
 					);
 					if ( currentPersister != null ) {
-						CORE_LOGGER.forcingCollectionInitialization();
+						FLUSH_COLLECTION_LOGGER.forcingCollectionInitialization( currentPersister.getRole() );
 						collection.forceInitialization();
 					}
 				}

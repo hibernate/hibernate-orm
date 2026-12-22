@@ -1,0 +1,1432 @@
+[
+ {
+  "iface": "QueryLogging",
+  "method": "namedQueryError",
+  "params": "String queryName, @Cause HibernateException e",
+  "const": "QUERY_LOGGER",
+  "type": "org.hibernate.query.internal.QueryLogging",
+  "newMethod": "namedQueryValidationFailed",
+  "newParams": "String queryName, @Cause HibernateException e",
+  "note": "`query` HHH90003001"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "ignoringUnrecognizedQueryHint",
+  "params": "String hintName",
+  "const": "QUERY_LOGGER",
+  "type": "org.hibernate.query.internal.QueryLogging",
+  "newMethod": "ignoringUnrecognizedQueryHint",
+  "newParams": "String hintName",
+  "note": "`query` HHH90003003"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "missingArguments",
+  "params": " int anticipatedNumberOfArguments, int numberOfArguments",
+  "const": "QUERY_LOGGER",
+  "type": "org.hibernate.query.internal.QueryLogging",
+  "newMethod": "tooFewFunctionArguments",
+  "newParams": " int anticipatedNumberOfArguments, int numberOfArguments",
+  "note": "`core` HHH000174"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "tooManyInExpressions",
+  "params": "String dialectName, int limit, String paramName, int size",
+  "const": "QUERY_LOGGER",
+  "type": "org.hibernate.query.internal.QueryLogging",
+  "newMethod": "inPredicateLimitExceeded",
+  "newParams": "String dialectName, int limit, String paramName, int size",
+  "note": "`core` HHH000443"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "firstOrMaxResultsSpecifiedWithCollectionFetch",
+  "params": "",
+  "const": "QUERY_LOGGER",
+  "type": "org.hibernate.query.internal.QueryLogging",
+  "newMethod": "applyingInMemoryPaginationWithCollectionFetch",
+  "newParams": "",
+  "note": "`query` HHH90003004"
+ },
+ {
+  "iface": "HqlLogging",
+  "method": "hql",
+  "params": "String query",
+  "const": "HQL_LOGGER",
+  "type": "org.hibernate.query.hql.internal.HqlLogging",
+  "newMethod": "translatingHql",
+  "newParams": "String query",
+  "note": "`query.hql` HHH90003501"
+ },
+ {
+  "iface": "HqlLogging",
+  "method": "misuseOfElementsOrIndices",
+  "params": "",
+  "const": "HQL_LOGGER",
+  "type": "org.hibernate.query.hql.internal.HqlLogging",
+  "newMethod": "misuseOfElementsOrIndices",
+  "newParams": "",
+  "note": "`query.hql` HHH90003504"
+ },
+ {
+  "iface": "HqlLogging",
+  "method": "rawPluralAttributeSelection",
+  "params": "String alias",
+  "const": "HQL_LOGGER",
+  "type": "org.hibernate.query.hql.internal.HqlLogging",
+  "newMethod": "rawPluralAttributeSelection",
+  "newParams": "String alias",
+  "note": "`query.hql` HHH90003502"
+ },
+ {
+  "iface": "HqlLogging",
+  "method": "sortingByConstant",
+  "params": "SqmExpression<?> expression",
+  "const": "HQL_LOGGER",
+  "type": "org.hibernate.query.hql.internal.HqlLogging",
+  "newMethod": "sortingByConstant",
+  "newParams": "SqmExpression<?> expression",
+  "note": "`query.hql` HHH90003503"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "multiTableInsertNotAvailable",
+  "params": "String entityName",
+  "const": "QUERY_MUTATION_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.QueryMutationLogging",
+  "newMethod": "multiTableInsertUnavailable",
+  "newParams": "String entityName",
+  "note": "`core` HHH000509"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "immutableEntityUpdateQuery",
+  "params": "String sourceQuery, String querySpaces",
+  "const": "QUERY_MUTATION_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.QueryMutationLogging",
+  "newMethod": "immutableEntityUpdateDetected",
+  "newParams": "String sourceQuery, String querySpaces",
+  "note": "`core` HHH000487"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "immutableEntityUpdateQueryAllowed",
+  "params": "String sourceQuery, String querySpaces",
+  "const": "QUERY_MUTATION_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.QueryMutationLogging",
+  "newMethod": "immutableEntityUpdateAllowed",
+  "newParams": "String sourceQuery, String querySpaces",
+  "note": "`core` HHH000488"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "creatingGlobalTemporaryIdTable",
+  "params": "String tableName",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "creatingGlobalTemporaryIdTable",
+  "newParams": "String tableName",
+  "note": "`query` HHH90003010"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "creatingPersistentIdTable",
+  "params": "String tableName",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "creatingPersistentIdTable",
+  "newParams": "String tableName",
+  "note": "`query` HHH90003012"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "idTableConnectionUnavailable",
+  "params": "",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "skippingIdTableCreation",
+  "newParams": "",
+  "note": "`query` HHH90003014"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "unableToObtainIdTableConnection",
+  "params": "@Cause SQLException exception",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "unableToObtainIdTableConnection",
+  "newParams": "@Cause SQLException exception",
+  "note": "`query` HHH90003015"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToCreateTempTable",
+  "params": "String qualifiedTableName, String creationCommand, @Cause SQLException e",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "sqlExceptionDuringTemporaryTableCreation",
+  "newParams": "String qualifiedTableName, String creationCommand, @Cause SQLException e",
+  "note": "`core` HHH006002"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "warningsCreatingTempTable",
+  "params": "SQLWarning warning",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "temporaryTableWarnings",
+  "newParams": "String operation, SQLWarning warning",
+  "note": "`core` HHH000413; one WARN header per nonempty chain for CREATE or DROP; operation argument agreed, exact text not recorded"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "errorCreatingTempTable",
+  "params": "@Cause Exception e",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "unableToCreateTemporaryTable",
+  "newParams": "@Cause Exception e",
+  "note": "`core` HHH006001"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToCleanupTemporaryIdTable",
+  "params": "Throwable t",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "unableToCleanUpTemporaryIdTable",
+  "newParams": "@Cause Throwable t",
+  "note": "`core` HHH000283; throwable passed as @Cause"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "droppingGlobalTemporaryIdTable",
+  "params": "String tableName",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "droppingGlobalTemporaryIdTable",
+  "newParams": "String tableName",
+  "note": "`query` HHH90003011"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "unableToDropGlobalTemporaryIdTable",
+  "params": "String tableName",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "skippingGlobalTemporaryIdTableDrop",
+  "newParams": "String tableName",
+  "note": "`query` HHH90003016"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "droppingPersistentIdTable",
+  "params": "String tableName",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "droppingPersistentIdTable",
+  "newParams": "String tableName",
+  "note": "`query` HHH90003013"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "unableToDropPersistentIdTable",
+  "params": "String tableName",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "skippingPersistentIdTableDrop",
+  "newParams": "String tableName",
+  "note": "`query` HHH90003017"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToDropTempTable",
+  "params": "String qualifiedTableName, String creationCommand, @Cause SQLException e",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "sqlExceptionDuringTemporaryTableDrop",
+  "newParams": "String qualifiedTableName, String creationCommand, @Cause SQLException e",
+  "note": "`core` HHH006004"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "errorDroppingTempTable",
+  "params": "@Cause Exception e",
+  "const": "MUTATION_TABLE_LOGGER",
+  "type": "org.hibernate.query.sqm.mutation.internal.MutationTableLogging",
+  "newMethod": "unableToDropTemporaryTable",
+  "newParams": "@Cause Exception e",
+  "note": "`core` HHH006003"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "startingQueryInterpretationCache",
+  "params": "int maxQueryPlanCount",
+  "const": "QUERY_PLAN_CACHE_LOGGER",
+  "type": "org.hibernate.query.internal.QueryPlanCacheLogging",
+  "newMethod": "startingQueryInterpretationCache",
+  "newParams": "int maxQueryPlanCount",
+  "note": "`query` HHH90003005"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "resolvingHqlInterpretation",
+  "params": "String queryString",
+  "const": "QUERY_PLAN_CACHE_LOGGER",
+  "type": "org.hibernate.query.internal.QueryPlanCacheLogging",
+  "newMethod": "resolvingHqlInterpretation",
+  "newParams": "String queryString",
+  "note": "`query` HHH90003007"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "resolvingNativeQueryParameters",
+  "params": "String queryString",
+  "const": "QUERY_PLAN_CACHE_LOGGER",
+  "type": "org.hibernate.query.internal.QueryPlanCacheLogging",
+  "newMethod": "resolvingNativeQueryParameters",
+  "newParams": "String queryString",
+  "note": "`query` HHH90003008"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "resolvingCachedQueryPlan",
+  "params": "Object key",
+  "const": "QUERY_PLAN_CACHE_LOGGER",
+  "type": "org.hibernate.query.internal.QueryPlanCacheLogging",
+  "newMethod": "resolvingQueryPlan",
+  "newParams": "Object key",
+  "note": "`query` HHH90003006"
+ },
+ {
+  "iface": "QueryLogging",
+  "method": "destroyingQueryInterpretationCache",
+  "params": "",
+  "const": "QUERY_PLAN_CACHE_LOGGER",
+  "type": "org.hibernate.query.internal.QueryPlanCacheLogging",
+  "newMethod": "destroyingQueryInterpretationCache",
+  "newParams": "",
+  "note": "`query` HHH90003009"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "staticSqlForEntity",
+  "params": "String entityName",
+  "const": "STATIC_SQL_LOGGER",
+  "type": "org.hibernate.persister.internal.StaticSqlLogging",
+  "newMethod": "entityStaticSql",
+  "newParams": "String entityName",
+  "note": "`jdbc.mutation` HHH90005101"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "lazySelect",
+  "params": "String fetchGroup, String sql",
+  "const": "STATIC_SQL_LOGGER",
+  "type": "org.hibernate.persister.internal.StaticSqlLogging",
+  "newMethod": "entityLazySelectSql",
+  "newParams": "String fetchGroup, String sql",
+  "note": "`jdbc.mutation` HHH90005102"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "versionSelect",
+  "params": "String sql",
+  "const": "STATIC_SQL_LOGGER",
+  "type": "org.hibernate.persister.internal.StaticSqlLogging",
+  "newMethod": "entityVersionSelectSql",
+  "newParams": "String sql",
+  "note": "`jdbc.mutation` HHH90005103"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "insertOperationSql",
+  "params": "int index, String sql",
+  "const": "STATIC_SQL_LOGGER",
+  "type": "org.hibernate.persister.internal.StaticSqlLogging",
+  "newMethod": "entityInsertSql",
+  "newParams": "int index, String sql",
+  "note": "`jdbc.mutation` HHH90005104"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "updateOperationSql",
+  "params": "int index, String sql",
+  "const": "STATIC_SQL_LOGGER",
+  "type": "org.hibernate.persister.internal.StaticSqlLogging",
+  "newMethod": "entityUpdateSql",
+  "newParams": "int index, String sql",
+  "note": "`jdbc.mutation` HHH90005105"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "deleteOperationSql",
+  "params": "int index, String sql",
+  "const": "STATIC_SQL_LOGGER",
+  "type": "org.hibernate.persister.internal.StaticSqlLogging",
+  "newMethod": "entityDeleteSql",
+  "newParams": "int index, String sql",
+  "note": "`jdbc.mutation` HHH90005106, HHH90005105; text unchanged; now called from the static DELETE loop"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "updateOperationSql",
+  "params": "int index, String sql",
+  "const": "STATIC_SQL_LOGGER",
+  "type": "org.hibernate.persister.internal.StaticSqlLogging",
+  "newMethod": "entityDeleteSql",
+  "newParams": "int index, String sql",
+  "note": "`jdbc.mutation` HHH90005106, HHH90005105; text unchanged; now called from the static DELETE loop"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "staticSqlForCollection",
+  "params": "String role",
+  "const": "STATIC_SQL_LOGGER",
+  "type": "org.hibernate.persister.internal.StaticSqlLogging",
+  "newMethod": "collectionStaticSql",
+  "newParams": "String role",
+  "note": "`jdbc.mutation` HHH90005107"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "collectionRowInsert",
+  "params": "String sql",
+  "const": "STATIC_SQL_LOGGER",
+  "type": "org.hibernate.persister.internal.StaticSqlLogging",
+  "newMethod": "collectionRowInsertSql",
+  "newParams": "String sql",
+  "note": "`jdbc.mutation` HHH90005108"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "collectionRowUpdate",
+  "params": "String sql",
+  "const": "STATIC_SQL_LOGGER",
+  "type": "org.hibernate.persister.internal.StaticSqlLogging",
+  "newMethod": "collectionRowUpdateSql",
+  "newParams": "String sql",
+  "note": "`jdbc.mutation` HHH90005109"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "collectionRowDelete",
+  "params": "String sql",
+  "const": "STATIC_SQL_LOGGER",
+  "type": "org.hibernate.persister.internal.StaticSqlLogging",
+  "newMethod": "collectionRowDeleteSql",
+  "newParams": "String sql",
+  "note": "`jdbc.mutation` HHH90005110"
+ },
+ {
+  "iface": "ModelMutationLogging",
+  "method": "collectionOneShotDelete",
+  "params": "String sql",
+  "const": "STATIC_SQL_LOGGER",
+  "type": "org.hibernate.persister.internal.StaticSqlLogging",
+  "newMethod": "collectionOneShotDeleteSql",
+  "newParams": "String sql",
+  "note": "`jdbc.mutation` HHH90005111"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "initializingCollection",
+  "params": "String infoString",
+  "const": "COLLECTION_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.CollectionLoadLogging",
+  "newMethod": "initializingCollection",
+  "newParams": "String collectionInfo",
+  "note": "`event`, `session` HHH90060033 and unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "initializingCollection",
+  "params": "String collectionInfo",
+  "const": "COLLECTION_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.CollectionLoadLogging",
+  "newMethod": "initializingCollection",
+  "newParams": "String collectionInfo",
+  "note": "`event`, `session` HHH90060033 and unnumbered"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "disregardingCachedVersionDueToEnabledFilters",
+  "params": "",
+  "const": "COLLECTION_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.CollectionLoadLogging",
+  "newMethod": "bypassingCollectionCacheDueToEnabledFilters",
+  "newParams": "",
+  "note": "`event` HHH90060037"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "collectionInitializedFromCache",
+  "params": "",
+  "const": "COLLECTION_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.CollectionLoadLogging",
+  "newMethod": "collectionInitializedFromCache",
+  "newParams": "",
+  "note": "`event`, `session` HHH90060034 and unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "collectionInitializedFromCache",
+  "params": "",
+  "const": "COLLECTION_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.CollectionLoadLogging",
+  "newMethod": "collectionInitializedFromCache",
+  "newParams": "",
+  "note": "`event`, `session` HHH90060034 and unnumbered"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "collectionNotCached",
+  "params": "",
+  "const": "COLLECTION_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.CollectionLoadLogging",
+  "newMethod": "collectionNotInitializedFromCache",
+  "newParams": "",
+  "note": "`event` HHH90060035"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "collectionInitialized",
+  "params": "",
+  "const": "COLLECTION_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.CollectionLoadLogging",
+  "newMethod": "collectionInitialized",
+  "newParams": "",
+  "note": "`event`, `session` HHH90060036 and unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "collectionInitialized",
+  "params": "",
+  "const": "COLLECTION_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.CollectionLoadLogging",
+  "newMethod": "collectionInitialized",
+  "newParams": "",
+  "note": "`event`, `session` HHH90060036 and unnumbered"
+ },
+ {
+  "iface": "CollectionLogger",
+  "method": "unableToCloseTemporarySession",
+  "params": "",
+  "const": "COLLECTION_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.CollectionLoadLogging",
+  "newMethod": "unableToCleanUpTemporarySession",
+  "newParams": "",
+  "note": "`collection` HHH90030001"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "collectionFetched",
+  "params": "",
+  "const": "COLLECTION_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.CollectionLoadLogging",
+  "newMethod": "collectionFetched",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "collectionFetchedFromCache",
+  "params": "",
+  "const": "COLLECTION_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.CollectionLoadLogging",
+  "newMethod": "collectionFetchedFromCache",
+  "newParams": "",
+  "note": "`session` unnumbered"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "resolvingUniqueKeyToIdentifier",
+  "params": "Object key, String entityName",
+  "const": "ENTITY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.EntityLoadLogging",
+  "newMethod": "resolvingUniqueKeyToIdentifier",
+  "newParams": "Object key, String entityName",
+  "note": "`core` HHH006568"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "loadingEntity",
+  "params": "String infoString",
+  "const": "ENTITY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.EntityLoadLogging",
+  "newMethod": "loadingEntity",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060008"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "resolving",
+  "params": "String infoString",
+  "const": "ENTITY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.EntityLoadLogging",
+  "newMethod": "resolvingEntity",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060051"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "entityResolvedInPersistenceContext",
+  "params": "",
+  "const": "ENTITY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.EntityLoadLogging",
+  "newMethod": "entityResolvedInPersistenceContext",
+  "newParams": "",
+  "note": "`event` HHH90060006"
+ },
+ {
+  "iface": "LoadingLogger",
+  "method": "foundEntityScheduledForRemoval",
+  "params": "",
+  "const": "ENTITY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.EntityLoadLogging",
+  "newMethod": "entityScheduledForRemoval",
+  "newParams": "",
+  "note": "`results.loading` HHH90005801"
+ },
+ {
+  "iface": "LoadingLogger",
+  "method": "foundEntityWrongType",
+  "params": "",
+  "const": "ENTITY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.EntityLoadLogging",
+  "newMethod": "entityTypeMismatch",
+  "newParams": "",
+  "note": "`results.loading` HHH90005802"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "entityResolvedInCache",
+  "params": "String infoString",
+  "const": "ENTITY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.EntityLoadLogging",
+  "newMethod": "entityResolvedInSecondLevelCache",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060052"
+ },
+ {
+  "iface": "EventListenerLogging",
+  "method": "entityNotResolvedInCache",
+  "params": "String infoString",
+  "const": "ENTITY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.EntityLoadLogging",
+  "newMethod": "loadingEntityFromDatastore",
+  "newParams": "String infoString",
+  "note": "`event` HHH90060053"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "fetchingEntity",
+  "params": "String info",
+  "const": "ENTITY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.EntityLoadLogging",
+  "newMethod": "fetchingEntity",
+  "newParams": "String info",
+  "note": "`core` HHH006570"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "ignoringEntityNotFound",
+  "params": "String entityName, Object id",
+  "const": "ENTITY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.EntityLoadLogging",
+  "newMethod": "ignoringEntityNotFound",
+  "newParams": "String entityName, Object id",
+  "note": "`session` HHH90010103"
+ },
+ {
+  "iface": "SessionLogging",
+  "method": "jdbcExceptionThrownWithTransactionRolledBack",
+  "params": "@Cause Exception e",
+  "const": "ENTITY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.EntityLoadLogging",
+  "newMethod": "jdbcExceptionWithTransactionMarkedRollbackOnly",
+  "newParams": "@Cause Exception e",
+  "note": "`session` HHH90010102"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "lazyPropertyFetchingAvailable",
+  "params": "String name",
+  "const": "LAZY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.LazyLoadLogging",
+  "newMethod": "lazyPropertyFetchingAvailable",
+  "newParams": "String name",
+  "note": "`core` HHH000157"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "initializingLazyPropertiesOf",
+  "params": "String info, String fieldName",
+  "const": "LAZY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.LazyLoadLogging",
+  "newMethod": "initializingLazyProperties",
+  "newParams": "String info, String fieldName",
+  "note": "`core` HHH006574"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "initializingLazyPropertiesFromSecondLevelCache",
+  "params": "",
+  "const": "LAZY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.LazyLoadLogging",
+  "newMethod": "initializingLazyPropertiesFromSecondLevelCache",
+  "newParams": "",
+  "note": "`core` HHH006566"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "initializingLazyPropertiesFromDatastore",
+  "params": "String fieldName",
+  "const": "LAZY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.LazyLoadLogging",
+  "newMethod": "initializingLazyPropertiesFromDatastore",
+  "newParams": "String fieldName",
+  "note": "`core` HHH006565"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "doneInitializingLazyProperties",
+  "params": "",
+  "const": "LAZY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.LazyLoadLogging",
+  "newMethod": "lazyPropertiesInitialized",
+  "newParams": "",
+  "note": "`core` HHH006567"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToCLoseTempSession",
+  "params": "",
+  "const": "LAZY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.internal.LazyLoadLogging",
+  "newMethod": "unableToCleanUpTemporarySession",
+  "newParams": "",
+  "note": "`core` HHH006064"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "enabledEntityArray",
+  "params": "String entityName, int domainBatchSize",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "entityArrayBatchFetchingEnabled",
+  "newParams": "String entityName, int domainBatchSize",
+  "note": "`loader.multi` HHH90006103"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "enabledEntityInPredicate",
+  "params": "String entityName, int sqlBatchSize, int domainBatchSize",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "entityInPredicateBatchFetchingEnabled",
+  "newParams": "String entityName, int sqlBatchSize, int domainBatchSize",
+  "note": "`loader.multi` HHH90006104"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "enabledCollectionArray",
+  "params": "String role, int domainBatchSize",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "collectionArrayBatchFetchingEnabled",
+  "newParams": "String role, int domainBatchSize",
+  "note": "`loader.multi` HHH90006101"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "enabledCollectionInPredicate",
+  "params": "String role, int sqlBatchSize, int domainBatchSize",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "collectionInPredicateBatchFetchingEnabled",
+  "newParams": "String role, int sqlBatchSize, int domainBatchSize",
+  "note": "`loader.multi` HHH90006102"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "orderedMultiLoadStarting",
+  "params": "String entityName",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "startingOrderedMultiLoad",
+  "newParams": "String entityName",
+  "note": "`loader.multi` HHH90006114"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "unorderedBatchLoadStarting",
+  "params": "String entityName",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "startingUnorderedMultiLoad",
+  "newParams": "String entityName",
+  "note": "`loader.multi` HHH90006113"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "batchFetchingEntity",
+  "params": "String entityInfoString",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "batchFetchingEntity",
+  "newParams": "String entityInfoString",
+  "note": "`loader.multi` HHH90006112"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "entityIdsToInitialize",
+  "params": "String entityInfoString, Object[] idsToInitialize",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "entityIdsToInitialize",
+  "newParams": "String entityInfoString, Object[] idsToInitialize",
+  "note": "`loader.multi` HHH90006121"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "processingEntityBatchFetchChunk",
+  "params": "String entityInfoString, int startIndex, int endIndex",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "processingEntityBatchFetchChunk",
+  "newParams": "String entityInfoString, int startIndex, int endIndex",
+  "note": "`loader.multi` HHH90006122"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "batchFetchingCollection",
+  "params": "String collectionInfoString",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "batchFetchingCollection",
+  "newParams": "String collectionInfoString",
+  "note": "`loader.multi` HHH90006110"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "collectionKeysToInitialize",
+  "params": "String collectionInfoString, Object[] keysToInitialize",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "collectionKeysToInitialize",
+  "newParams": "String collectionInfoString, Object[] keysToInitialize",
+  "note": "`loader.multi` HHH90006120"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "processingCollectionBatchFetchChunk",
+  "params": "String collectionInfoString, int startIndex, int endIndex",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "processingCollectionBatchFetchChunk",
+  "newParams": "String collectionInfoString, int startIndex, int endIndex",
+  "note": "`loader.multi` HHH90006123"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "finishingCollectionBatchFetchChunk",
+  "params": "String collectionInfoString, int startIndex, int endIndex, int nonNullElementCount",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "finishingCollectionBatchFetchChunk",
+  "newParams": "String collectionInfoString, int startIndex, int endIndex, int nonNullElementCount",
+  "note": "`loader.multi` HHH90006124"
+ },
+ {
+  "iface": "MultiKeyLoadLogging",
+  "method": "finishingInitializingBatchFetchedCollection",
+  "params": "String collectionInfoString",
+  "const": "MULTI_KEY_LOAD_LOGGER",
+  "type": "org.hibernate.loader.ast.internal.MultiKeyLoadLogging",
+  "newMethod": "finishingBatchFetchedCollectionInitialization",
+  "newParams": "String collectionInfoString",
+  "note": "`loader.multi` HHH90006111"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "readOnlyCachingMutableEntity",
+  "params": "String entity",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "readOnlyCachingRequestedForMutableEntity",
+  "newParams": "String entity",
+  "note": "`cache` HHH90001003"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "readOnlyCachingMutableNaturalId",
+  "params": "String entity",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "readOnlyCachingRequestedForMutableNaturalId",
+  "newParams": "String entity",
+  "note": "`cache` HHH90001004"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "gettingCachedData",
+  "params": "String regionName, AccessType accessType, Object key",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "gettingCachedData",
+  "newParams": "String regionName, AccessType accessType, Object key",
+  "note": "`cache` HHH90001037"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "cacheMiss",
+  "params": "String regionName, Object key",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "cacheMiss",
+  "newParams": "String regionName, Object key",
+  "note": "`cache` HHH90001038"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "checkingReadWriteItemReadability",
+  "params": "long timestamp, Object version, long txTimestamp",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "checkingReadWriteItemReadability",
+  "newParams": "long timestamp, Object version, long txTimestamp",
+  "note": "`cache` HHH90001047"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "cacheHit",
+  "params": "String regionName, Object key",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "cacheHit",
+  "newParams": "String regionName, Object key",
+  "note": "`cache` HHH90001039"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "cacheHitUnreadable",
+  "params": "String regionName, Object key",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "cachedItemUnreadable",
+  "newParams": "String regionName, Object key",
+  "note": "`cache` HHH90001040"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "cachingDataFromLoad",
+  "params": "String regionName, AccessType accessType, Object key, Object value",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "cachingDataFromLoad",
+  "newParams": "String regionName, AccessType accessType, Object key, Object value",
+  "note": "`cache` HHH90001041"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "cachePutFromLoadSkippedDueToMinimalPut",
+  "params": "String regionName, AccessType accessType, Object key",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "cachePutFromLoadSkippedDueToMinimalPut",
+  "newParams": "String regionName, AccessType accessType, Object key",
+  "note": "`cache` HHH90001042"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "checkingReadWriteItemWriteability",
+  "params": "long timestamp, Object version, long txTimestamp, Object newVersion",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "checkingReadWriteItemWritability",
+  "newParams": "long timestamp, Object version, long txTimestamp, Object newVersion",
+  "note": "`cache` HHH90001048"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "checkingReadWriteLockWriteability",
+  "params": " long timeout, long lockId, Object version, UUID sourceUuid, int multiplicity, long unlockTimestamp, long txTimestamp, Object newVersion",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "checkingReadWriteLockWritability",
+  "newParams": " long timeout, long lockId, Object version, UUID sourceUuid, int multiplicity, long unlockTimestamp, long txTimestamp, Object newVersion",
+  "note": "`cache` HHH90001049"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "cachePutFromLoadFailedNonWritable",
+  "params": "String regionName, AccessType accessType, Object key, Object value",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "cachePutFromLoadRejectedForNonWritableItem",
+  "newParams": "String regionName, AccessType accessType, Object key, Object value",
+  "note": "`cache` HHH90001043"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "lockingCacheItem",
+  "params": "String regionName, AccessType accessType, Object key, long timeout, Object version",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "lockingCacheItem",
+  "newParams": "String regionName, AccessType accessType, Object key, long timeout, Object version",
+  "note": "`cache` HHH90001044"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "unlockingCacheItem",
+  "params": "String regionName, AccessType accessType, Object key",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "unlockingCacheItem",
+  "newParams": "String regionName, AccessType accessType, Object key",
+  "note": "`cache` HHH90001045"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "softLockedCacheExpired",
+  "params": "String regionName, Object key",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "softLockedCacheEntryExpired",
+  "newParams": "String regionName, Object key",
+  "note": "`cache` HHH90001005"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "cachedEntryExpired",
+  "params": "Object key",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "cachedEntryExpired",
+  "newParams": "Object key",
+  "note": "`cache` HHH90001046"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToReleaseCacheLock",
+  "params": "CacheException ce",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "cacheFailureDuringTransactionCompletion",
+  "newParams": "@Cause CacheException ce",
+  "note": "`core` HHH000353; CacheException passed as @Cause"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "clearingCacheDataMap",
+  "params": "String regionName",
+  "const": "CACHE_ACCESS_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheAccessLogging",
+  "newMethod": "clearingCacheDataMap",
+  "newParams": "String regionName",
+  "note": "`cache` HHH90001036"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "evictingEntityCache",
+  "params": "String entityInfo",
+  "const": "CACHE_EVICTION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheEvictionLogging",
+  "newMethod": "evictingEntityCacheEntry",
+  "newParams": "String entityInfo",
+  "note": "`cache` HHH90001015"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "evictingEntityCacheByRole",
+  "params": "String role",
+  "const": "CACHE_EVICTION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheEvictionLogging",
+  "newMethod": "evictingEntityCacheRegionForRole",
+  "newParams": "String role",
+  "note": "`cache` HHH90001016"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "evictingNaturalIdCache",
+  "params": "String role",
+  "const": "CACHE_EVICTION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheEvictionLogging",
+  "newMethod": "evictingNaturalIdCacheRegionForRole",
+  "newParams": "String role",
+  "note": "`cache` HHH90001017"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "evictingCollectionCache",
+  "params": "String collectionInfo",
+  "const": "CACHE_EVICTION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheEvictionLogging",
+  "newMethod": "evictingCollectionCacheEntry",
+  "newParams": "String collectionInfo",
+  "note": "`cache` HHH90001018"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "evictingCollectionCacheByRole",
+  "params": "String role",
+  "const": "CACHE_EVICTION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheEvictionLogging",
+  "newMethod": "evictingCollectionCacheRegionForRole",
+  "newParams": "String role",
+  "note": "`cache` HHH90001019"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "autoEvictingCollectionCache",
+  "params": "String collectionInfo",
+  "const": "CACHE_EVICTION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheEvictionLogging",
+  "newMethod": "autoEvictingCollectionCacheEntry",
+  "newParams": "String collectionInfo",
+  "note": "`cache` HHH90001025; configuration suffix preserved"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "autoEvictingCollectionCacheByRole",
+  "params": "String collectionRole",
+  "const": "CACHE_EVICTION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheEvictionLogging",
+  "newMethod": "lockingCollectionCacheRegionForAutoEviction",
+  "newParams": "String collectionRole",
+  "note": "`cache` HHH90001026; configuration suffix preserved"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "evictingQueryCacheRegion",
+  "params": "String regionName",
+  "const": "CACHE_EVICTION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheEvictionLogging",
+  "newMethod": "evictingQueryCacheRegion",
+  "newParams": "String regionName",
+  "note": "`cache` HHH90001020"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "evictingAllQueryRegions",
+  "params": "",
+  "const": "CACHE_EVICTION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheEvictionLogging",
+  "newMethod": "evictingAllQueryCacheRegions",
+  "newParams": "",
+  "note": "`cache` HHH90001021"
+ },
+ {
+  "iface": "SqlExecLogger",
+  "method": "skippingReadingQueryResultCacheData",
+  "params": "String queryCacheStatus, String cacheModeName",
+  "const": "QUERY_RESULTS_CACHE_LOGGER",
+  "type": "org.hibernate.cache.internal.QueryResultsCacheLogging",
+  "newMethod": "skippingQueryResultsCacheRead",
+  "newParams": "String queryCacheStatus, String cacheModeName",
+  "note": "`sql.exec` HHH90004016; first argument is one of four agreed reasons"
+ },
+ {
+  "iface": "SqlExecLogger",
+  "method": "readingQueryResultCacheData",
+  "params": "String cacheModeName",
+  "const": "QUERY_RESULTS_CACHE_LOGGER",
+  "type": "org.hibernate.cache.internal.QueryResultsCacheLogging",
+  "newMethod": "readingQueryResultsCache",
+  "newParams": "String cacheModeName",
+  "note": "`sql.exec` HHH90004013"
+ },
+ {
+  "iface": "SqlExecLogger",
+  "method": "affectedQuerySpacesUnexpectedlyEmpty",
+  "params": "",
+  "const": "QUERY_RESULTS_CACHE_LOGGER",
+  "type": "org.hibernate.cache.internal.QueryResultsCacheLogging",
+  "newMethod": "affectedQuerySpacesUnexpectedlyEmpty",
+  "newParams": "",
+  "note": "`sql.exec` HHH90004014"
+ },
+ {
+  "iface": "SqlExecLogger",
+  "method": "affectedQuerySpaces",
+  "params": "Set<String> querySpaces",
+  "const": "QUERY_RESULTS_CACHE_LOGGER",
+  "type": "org.hibernate.cache.internal.QueryResultsCacheLogging",
+  "newMethod": "affectedQuerySpaces",
+  "newParams": "Set<String> querySpaces",
+  "note": "`sql.exec` HHH90004015"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "checkingCachedQueryResults",
+  "params": "String regionName",
+  "const": "QUERY_RESULTS_CACHE_LOGGER",
+  "type": "org.hibernate.cache.internal.QueryResultsCacheLogging",
+  "newMethod": "checkingCachedQueryResults",
+  "newParams": "String regionName",
+  "note": "`cache` HHH90001010"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "queryResultsNotFound",
+  "params": "",
+  "const": "QUERY_RESULTS_CACHE_LOGGER",
+  "type": "org.hibernate.cache.internal.QueryResultsCacheLogging",
+  "newMethod": "cachedQueryResultsNotFound",
+  "newParams": "",
+  "note": "`cache` HHH90001011"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "cachedQueryResultsStale",
+  "params": "",
+  "const": "QUERY_RESULTS_CACHE_LOGGER",
+  "type": "org.hibernate.cache.internal.QueryResultsCacheLogging",
+  "newMethod": "cachedQueryResultsStale",
+  "newParams": "",
+  "note": "`cache` HHH90001012"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "returningCachedQueryResults",
+  "params": "",
+  "const": "QUERY_RESULTS_CACHE_LOGGER",
+  "type": "org.hibernate.cache.internal.QueryResultsCacheLogging",
+  "newMethod": "returningCachedQueryResults",
+  "newParams": "",
+  "note": "`cache` HHH90001014"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "cachingQueryResults",
+  "params": "String regionName, long timestamp",
+  "const": "QUERY_RESULTS_CACHE_LOGGER",
+  "type": "org.hibernate.cache.internal.QueryResultsCacheLogging",
+  "newMethod": "cachingQueryResults",
+  "newParams": "String regionName, long timestamp",
+  "note": "`cache` HHH90001009"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "preInvalidatingSpace",
+  "params": "String space, Long timestamp",
+  "const": "TIMESTAMPS_CACHE_LOGGER",
+  "type": "org.hibernate.cache.internal.TimestampsCacheLogging",
+  "newMethod": "preInvalidatingQuerySpace",
+  "newParams": "String space, Long timestamp",
+  "note": "`cache` HHH90001022"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "invalidatingSpace",
+  "params": "String space, Long timestamp",
+  "const": "TIMESTAMPS_CACHE_LOGGER",
+  "type": "org.hibernate.cache.internal.TimestampsCacheLogging",
+  "newMethod": "invalidatingQuerySpace",
+  "newParams": "String space, Long timestamp",
+  "note": "`cache` HHH90001023"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "lastUpdateTimestampForSpace",
+  "params": "String space, Long lastUpdate, Long timestamp",
+  "const": "TIMESTAMPS_CACHE_LOGGER",
+  "type": "org.hibernate.cache.internal.TimestampsCacheLogging",
+  "newMethod": "querySpaceTimestamps",
+  "newParams": "String space, Long lastUpdate, Long timestamp",
+  "note": "`cache` HHH90001024"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "noDefaultRegionFactory",
+  "params": "",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "noRegionFactoryStrategiesRegistered",
+  "newParams": "",
+  "note": "`cache` HHH90001031"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "cannotDefaultRegionFactory",
+  "params": "int size",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "multipleRegionFactoryStrategiesRegistered",
+  "newParams": "int size",
+  "note": "`cache` HHH90001030"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "noRegionFactory",
+  "params": "",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "secondLevelCacheDisabled",
+  "newParams": "",
+  "note": "`cache` HHH90001029"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "regionFactory",
+  "params": "String name",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "secondLevelCacheRegionFactory",
+  "newParams": "String name",
+  "note": "`cache` HHH90001028"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "attemptToStartAlreadyStartedCacheProvider",
+  "params": "",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "regionFactoryAlreadyStarted",
+  "newParams": "",
+  "note": "`cache` HHH90001001"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "usingLegacyCacheName",
+  "params": "String currentName, String legacyName",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "usingLegacyCacheName",
+  "newParams": "String currentName, String legacyName",
+  "note": "`cache` HHH90001007"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "missingCacheCreated",
+  "params": "String regionName, String configurationPropertyToDisableKey, String configurationPropertyToDisableValue",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "missingCacheCreated",
+  "newParams": "String regionName, String configurationPropertyToDisableKey, String configurationPropertyToDisableValue",
+  "note": "`cache` HHH90001006"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "domainDataRegionCreated",
+  "params": "String regionName, CacheKeysFactory keyFactory",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "domainDataRegionCreated",
+  "newParams": "String regionName, CacheKeysFactory keyFactory",
+  "note": "`cache` HHH90001035"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "generatingEntityAccess",
+  "params": "String entityName, String accessType",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "generatingEntityCacheAccess",
+  "newParams": "String entityName, String accessType",
+  "note": "`cache` HHH90001032"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "generatingNaturalIdAccess",
+  "params": "String role, String accessType",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "generatingNaturalIdCacheAccess",
+  "newParams": "String role, String accessType",
+  "note": "`cache` HHH90001034"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "generatingCollectionAccess",
+  "params": "String role, String accessType",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "generatingCollectionCacheAccess",
+  "newParams": "String role, String accessType",
+  "note": "`cache` HHH90001033"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "nonStandardSupportForAccessType",
+  "params": "String regionName, String accessType, String regionFactoryClass",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "unsupportedCacheAccessType",
+  "newParams": "String regionName, String accessType, String regionFactoryClass",
+  "note": "`cache` HHH90001008"
+ },
+ {
+  "iface": "SecondLevelCacheLogger",
+  "method": "attemptToStopAlreadyStoppedCacheProvider",
+  "params": "",
+  "const": "CACHE_REGION_LOGGER",
+  "type": "org.hibernate.cache.internal.CacheRegionLogging",
+  "newMethod": "regionFactoryAlreadyStopped",
+  "newParams": "",
+  "note": "`cache` HHH90001002"
+ },
+ {
+  "iface": "SqlExecLogger",
+  "method": "followOnLockingCollectedLoadedValues",
+  "params": "String summary",
+  "const": "LOCKING_LOGGER",
+  "type": "org.hibernate.sql.exec.internal.lock.LockingLogging",
+  "newMethod": "loadedValuesCollectedForLocking",
+  "newParams": "String summary",
+  "note": "`sql.exec` HHH90004003"
+ },
+ {
+  "iface": "SqlExecLogger",
+  "method": "startingFollowOnLockingProcess",
+  "params": "String entityName",
+  "const": "LOCKING_LOGGER",
+  "type": "org.hibernate.sql.exec.internal.lock.LockingLogging",
+  "newMethod": "startingFollowOnLocking",
+  "newParams": "String entityName",
+  "note": "`sql.exec` HHH90004011"
+ },
+ {
+  "iface": "SqlExecLogger",
+  "method": "addingTableForFollowOnLocking",
+  "params": "String tableName, String entityName",
+  "const": "LOCKING_LOGGER",
+  "type": "org.hibernate.sql.exec.internal.lock.LockingLogging",
+  "newMethod": "addingTableForFollowOnLocking",
+  "newParams": "String tableName, String entityName",
+  "note": "`sql.exec` HHH90004012"
+ },
+ {
+  "iface": "SqlExecLogger",
+  "method": "followOnLockingForCollectionTable",
+  "params": "String keyTableName, String rootPathName",
+  "const": "LOCKING_LOGGER",
+  "type": "org.hibernate.sql.exec.internal.lock.LockingLogging",
+  "newMethod": "followOnLockingForCollectionTable",
+  "newParams": "String keyTableName, String rootPathName",
+  "note": "`sql.exec` HHH90004002"
+ },
+ {
+  "iface": "SqlExecLogger",
+  "method": "startingIncludeCollectionsLockingProcess",
+  "params": "String entityName",
+  "const": "LOCKING_LOGGER",
+  "type": "org.hibernate.sql.exec.internal.lock.LockingLogging",
+  "newMethod": "startingCollectionLocking",
+  "newParams": "String entityName",
+  "note": "`sql.exec` HHH90004010"
+ },
+ {
+  "iface": "SqlExecLogger",
+  "method": "collectionLockingForCollectionTable",
+  "params": "String keyTableName, String rootPathName",
+  "const": "LOCKING_LOGGER",
+  "type": "org.hibernate.sql.exec.internal.lock.LockingLogging",
+  "newMethod": "collectionLockingForCollectionTable",
+  "newParams": "String keyTableName, String rootPathName",
+  "note": "`sql.exec` HHH90004001"
+ }
+]

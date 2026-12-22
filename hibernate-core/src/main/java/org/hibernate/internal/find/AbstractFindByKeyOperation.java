@@ -46,9 +46,9 @@ import java.util.function.Supplier;
 import static org.hibernate.Timeouts.WAIT_FOREVER;
 import static org.hibernate.engine.spi.NaturalIdResolutions.INVALID_NATURAL_ID_REFERENCE;
 import static org.hibernate.internal.NaturalIdHelper.performAnyNeededCrossReferenceSynchronizations;
-import static org.hibernate.internal.SessionLogging.SESSION_LOGGER;
 import static org.hibernate.jpa.SpecHints.HINT_SPEC_LOCK_TIMEOUT;
 import static org.hibernate.metamodel.mapping.internal.CurrentState.loadByKey;
+import static org.hibernate.loader.internal.EntityLoadLogging.ENTITY_LOAD_LOGGER;
 
 /// Base support for loading a single entity by key
 /// (either [id][KeyType#IDENTIFIER] or [natural-id][KeyType#NATURAL]).
@@ -368,8 +368,8 @@ public abstract class AbstractFindByKeyOperation<T> implements FindByKeyOperatio
 	}
 
 	protected void logIgnoringEntityNotFound(Object key) {
-		if ( SESSION_LOGGER.isDebugEnabled() ) {
-			SESSION_LOGGER.ignoringEntityNotFound( getEntityDescriptor().getEntityName(), key );
+		if ( ENTITY_LOAD_LOGGER.isDebugEnabled() ) {
+			ENTITY_LOAD_LOGGER.ignoringEntityNotFound( getEntityDescriptor().getEntityName(), key );
 		}
 	}
 
@@ -427,7 +427,7 @@ public abstract class AbstractFindByKeyOperation<T> implements FindByKeyOperatio
 					// Assume situation HHH-12472 running on WildFly,
 					// but only if the exception is generic to avoid swallowing locking exceptions (HHH-20260)
 					// Just log the exception and return null
-					SESSION_LOGGER.jdbcExceptionThrownWithTransactionRolledBack( e );
+					ENTITY_LOAD_LOGGER.jdbcExceptionWithTransactionMarkedRollbackOnly( e );
 					return null;
 				}
 			}

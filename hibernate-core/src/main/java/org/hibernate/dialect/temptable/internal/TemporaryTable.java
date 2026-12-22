@@ -46,8 +46,8 @@ import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.StandardBasicTypes;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.isPartOfId;
+import static org.hibernate.query.sqm.mutation.internal.QueryMutationLogging.QUERY_MUTATION_LOGGER;
 
 
 /**
@@ -378,7 +378,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 													.getIdentityColumnString( integerBasicType.getJdbcType().getDdlTypeCode() );
 						}
 						else {
-							CORE_LOGGER.multiTableInsertNotAvailable( persistentClass.getEntityName() );
+							QUERY_MUTATION_LOGGER.multiTableInsertUnavailable( persistentClass.getEntityName() );
 							rowNumberType = typeConfiguration.getDdlTypeRegistry().getTypeName(
 									integerBasicType.getJdbcType().getDdlTypeCode(),
 									dialect.getSizeStrategy().resolveSize(

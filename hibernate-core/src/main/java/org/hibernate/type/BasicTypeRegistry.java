@@ -33,12 +33,12 @@ import org.hibernate.type.internal.PrimitiveBasicTypeImpl;
 import org.hibernate.type.spi.TypeConfiguration;
 import org.hibernate.usertype.UserType;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 import static org.hibernate.internal.util.type.PrimitiveWrappers.canonicalize;
 import static org.hibernate.SPI.Role.SUPPLY;
+import static org.hibernate.type.internal.TypeLogging.TYPE_LOGGER;
 
 /**
  * A registry of {@link BasicType} instances
@@ -417,7 +417,7 @@ public class BasicTypeRegistry implements Serializable {
 
 		// explicit registration keys
 		if ( isEmpty( keys ) ) {
-			CORE_LOGGER.typeDefinedNoRegistrationKeys( type );
+			TYPE_LOGGER.ignoringTypeWithoutRegistrationKeys( type );
 		}
 		else {
 			applyRegistrationKeys( type, keys );
@@ -476,7 +476,7 @@ public class BasicTypeRegistry implements Serializable {
 
 		// explicit registration keys
 		if ( registrationKeys == null || registrationKeys.length == 0 ) {
-			CORE_LOGGER.typeDefinedNoRegistrationKeys( type );
+			TYPE_LOGGER.ignoringTypeWithoutRegistrationKeys( type );
 		}
 		else {
 			applyRegistrationKeys( type, registrationKeys );
@@ -499,7 +499,7 @@ public class BasicTypeRegistry implements Serializable {
 
 		// explicit registration keys
 		if ( registrationKeys == null || registrationKeys.length == 0 ) {
-			CORE_LOGGER.typeDefinedNoRegistrationKeys( type );
+			TYPE_LOGGER.ignoringTypeWithoutRegistrationKeys( type );
 		}
 		else {
 			applyRegistrationKeys( type, registrationKeys );

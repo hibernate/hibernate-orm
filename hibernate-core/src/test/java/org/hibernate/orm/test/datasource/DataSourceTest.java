@@ -2,7 +2,7 @@ package org.hibernate.orm.test.datasource;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import org.hibernate.boot.internal.BootInfoLogging;
+import org.hibernate.internal.log.InfoLogging;
 import org.hibernate.cfg.Environment;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.community.dialect.AltibaseDialect;
@@ -30,9 +30,9 @@ public class DataSourceTest {
 	@Test
 	void test(EntityManagerFactoryScope scope) {
 		Listener listener = new Listener();
-		LogInspectionHelper.registerListener( listener, BootInfoLogging.CONNECTION_INFO_LOGGER );
+		LogInspectionHelper.registerListener( listener, InfoLogging.INFO_LOGGER );
 		scope.getEntityManagerFactory();
-		LogInspectionHelper.clearAllListeners( BootInfoLogging.CONNECTION_INFO_LOGGER );
+		LogInspectionHelper.clearAllListeners( InfoLogging.INFO_LOGGER );
 		Dialect dialect = scope.getDialect();
 		assertTrue( dialect instanceof OracleDialect
 					|| dialect instanceof DB2Dialect

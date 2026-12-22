@@ -1,6 +1,7 @@
 package org.hibernate.context.internal;
 
 import org.hibernate.Internal;
+import org.hibernate.internal.log.MessageIdBlock;
 import org.hibernate.internal.log.SubSystemLogging;
 
 import org.jboss.logging.BasicLogger;
@@ -17,47 +18,56 @@ import java.util.Locale;
 import static org.jboss.logging.Logger.Level.DEBUG;
 import static org.jboss.logging.Logger.Level.TRACE;
 import static org.jboss.logging.Logger.Level.WARN;
+import static org.jboss.logging.annotations.Message.NONE;
 
-/**
- * Sub-system logging related to CurrentSessionContext implementations
- */
+/// Resolution and lifecycle of the contextual current session.
+///
+/// @since 9.0
+///
+/// @author Steve Ebersole
+@MessageLogger(projectCode = SubSystemLogging.PROJECT_CODE)
+@MessageIdBlock(min = 502000, max = 502999)
+@ValidIdRange(min = 502001, max = 502099)
 @SubSystemLogging(
 		name = CurrentSessionLogging.NAME,
-		description = "Logging related to current session context"
+		description = "Resolution and lifecycle of the contextual current session"
 )
-@MessageLogger(projectCode = "HHH")
-@ValidIdRange(min = 90070001, max = 90080000)
 @Internal
 public interface CurrentSessionLogging extends BasicLogger {
-	String NAME = SubSystemLogging.BASE + ".current_session";
+	String NAME = SubSystemLogging.BASE + ".session.current";
 
-	CurrentSessionLogging CURRENT_SESSION_LOGGER = Logger.getMessageLogger( MethodHandles.lookup(), CurrentSessionLogging.class, NAME, Locale.ROOT );
+	CurrentSessionLogging CURRENT_SESSION_LOGGER = Logger.getMessageLogger(
+			MethodHandles.lookup(),
+			CurrentSessionLogging.class,
+			NAME,
+			Locale.ROOT
+	);
 
 	@LogMessage(level = WARN)
-	@Message(id = 90070001, value = "Session already bound on call to bind(); make sure you clean up your sessions")
-	void alreadySessionBound();
-
-	@LogMessage(level = TRACE)
-	@Message("Allowing invocation [%s] to proceed to real session")
-	void allowingInvocationToProceed(String methodName);
-
-	@LogMessage(level = TRACE)
-	@Message("Allowing invocation [%s] to proceed to real (closed) session")
-	void allowingInvocationToProceedToClosedSession(String methodName);
-
-	@LogMessage(level = TRACE)
-	@Message("Allowing invocation [%s] to proceed to real (non-transacted) session")
-	void allowingInvocationToProceedToNonTransactedSession(String methodName);
+	@Message(id = 502001, value = "Session already bound on call to bind(); make sure you clean up your sessions")
+	void sessionAlreadyBound();
 
 	@LogMessage(level = DEBUG)
-	@Message(id = 90070011, value = "Unable to rollback transaction for orphaned session")
-	void unableToRollbackTransactionForOrphanedSession(@Cause Throwable t);
+	@Message(id = 502002, value = "Unable to rollback transaction for orphaned session")
+	void unableToRollBackOrphanedSessionTransaction(@Cause Throwable t);
 
 	@LogMessage(level = DEBUG)
-	@Message(id = 90070012, value = "Unable to close orphaned session")
+	@Message(id = 502003, value = "Unable to close orphaned session")
 	void unableToCloseOrphanedSession(@Cause Throwable t);
 
 	@LogMessage(level = DEBUG)
-	@Message(id = 90070013, value = "Unable to release generated current session on failed synchronization registration")
-	void unableToReleaseGeneratedCurrentSessionOnFailedSynchronizationRegistration(@Cause Throwable t);
+	@Message(id = 502004, value = "Unable to release generated current session on failed synchronization registration")
+	void unableToCloseCurrentSessionAfterSynchronizationRegistrationFailure(@Cause Throwable t);
+
+	@LogMessage(level = TRACE)
+	@Message(id = NONE, value = "Allowing invocation [%s] to proceed to real session")
+	void allowingSessionInvocation(String methodName);
+
+	@LogMessage(level = TRACE)
+	@Message(id = NONE, value = "Allowing invocation [%s] to proceed to real (closed) session")
+	void allowingInvocationOnClosedSession(String methodName);
+
+	@LogMessage(level = TRACE)
+	@Message(id = NONE, value = "Allowing invocation [%s] to proceed to real (non-transacted) session")
+	void allowingInvocationWithoutActiveTransaction(String methodName);
 }

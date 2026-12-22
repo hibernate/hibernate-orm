@@ -14,7 +14,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.TableGenerator;
 
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.engine.jdbc.batch.internal.JdbcBatchLogging.JDBC_BATCH_LOGGER;
 
 /**
  * @author Andrea Boriero
@@ -25,11 +25,11 @@ public abstract class AbstractJtaBatchTest extends AbstractBatchingTest {
 
 
 	@RegisterExtension
-	public LoggerInspectionExtension logger = LoggerInspectionExtension.builder().setLogger( CORE_LOGGER ).build();
+	public LoggerInspectionExtension logger = LoggerInspectionExtension.builder().setLogger( JDBC_BATCH_LOGGER ).build();
 
 	@BeforeEach
 	public void setUp() {
-		triggerable = logger.watchForLogMessages( "HHH000352: Unable to release batch statement..." );
+		triggerable = logger.watchForLogMessages( "ORM421004:" );
 		triggerable.reset();
 	}
 

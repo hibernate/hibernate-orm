@@ -1,0 +1,922 @@
+[
+ {
+  "iface": "CoreMessageLogger",
+  "method": "finalPersistentFields",
+  "params": "Object fieldNames, String classKind, String className, String settingName",
+  "const": "PROPERTY_ACCESS_LOGGER",
+  "type": "org.hibernate.property.access.internal.PropertyAccessLogging",
+  "newMethod": "finalPersistentFields",
+  "newParams": "Object fieldNames, String classKind, String className, String settingName",
+  "note": "`core` HHH006597"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "illegalPropertyGetterArgument",
+  "params": "String name, String propertyName",
+  "const": "PROPERTY_ACCESS_LOGGER",
+  "type": "org.hibernate.property.access.internal.PropertyAccessLogging",
+  "newMethod": "illegalPropertyGetterArgument",
+  "newParams": "String name, String propertyName",
+  "note": "`core` HHH000122"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "illegalPropertySetterArgument",
+  "params": "String name, String propertyName",
+  "const": "PROPERTY_ACCESS_LOGGER",
+  "type": "org.hibernate.property.access.internal.PropertyAccessLogging",
+  "newMethod": "illegalPropertySetterArgument",
+  "newParams": "String className, String propertyName, String expectedType, String actualType",
+  "note": "`core` HHH000123; arguments: class, property, expected type, supplied type; absorbs the former expected-type detail"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "noDefaultConstructor",
+  "params": "String name",
+  "const": "PROPERTY_ACCESS_LOGGER",
+  "type": "org.hibernate.property.access.internal.PropertyAccessLogging",
+  "newMethod": "noDefaultConstructor",
+  "newParams": "String name",
+  "note": "`core` HHH000182"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "containsJoinFetchedCollection",
+  "params": "String role",
+  "const": "MODEL_FETCH_LOGGER",
+  "type": "org.hibernate.metamodel.internal.ModelFetchLogging",
+  "newMethod": "ignoringBagJoinFetchAfterCollectionJoinFetch",
+  "newParams": "String role",
+  "note": "`core` HHH000051"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "fetchModeJoinWithLazyWarning",
+  "params": "String role",
+  "const": "MODEL_FETCH_LOGGER",
+  "type": "org.hibernate.metamodel.internal.ModelFetchLogging",
+  "newMethod": "delayingJoinFetchForLazyAssociation",
+  "newParams": "String role",
+  "note": "`core` HHH000510"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unableToRemoveBagJoinFetch",
+  "params": "",
+  "const": "MODEL_FETCH_LOGGER",
+  "type": "org.hibernate.metamodel.internal.ModelFetchLogging",
+  "newMethod": "unableToRemoveBagJoinFetch",
+  "newParams": "",
+  "note": "`core` HHH000358"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unusedMappedSuperclass",
+  "params": "String name",
+  "const": "METAMODEL_LOGGER",
+  "type": "org.hibernate.metamodel.internal.MetamodelLogging",
+  "newMethod": "unusedMappedSuperclass",
+  "newParams": "String name",
+  "note": "`core` HHH000517"
+ },
+ {
+  "iface": "MappingModelCreationLogging",
+  "method": "wrappingUpMetadataContext",
+  "params": "",
+  "const": "METAMODEL_LOGGER",
+  "type": "org.hibernate.metamodel.internal.MetamodelLogging",
+  "newMethod": "wrappingUpMetadataContext",
+  "newParams": "",
+  "note": "`model.mapping.creation` HHH90005701"
+ },
+ {
+  "iface": "MappingModelCreationLogging",
+  "method": "startingMappedSuperclass",
+  "params": "String name",
+  "const": "METAMODEL_LOGGER",
+  "type": "org.hibernate.metamodel.internal.MetamodelLogging",
+  "newMethod": "processingMappedSuperclass",
+  "newParams": "String name",
+  "note": "`model.mapping.creation` HHH90005704"
+ },
+ {
+  "iface": "MappingModelCreationLogging",
+  "method": "completedMappedSuperclass",
+  "params": "String name",
+  "const": "METAMODEL_LOGGER",
+  "type": "org.hibernate.metamodel.internal.MetamodelLogging",
+  "newMethod": "mappedSuperclassProcessed",
+  "newParams": "String name",
+  "note": "`model.mapping.creation` HHH90005705"
+ },
+ {
+  "iface": "MappingModelCreationLogging",
+  "method": "startingEntity",
+  "params": "String entityName",
+  "const": "METAMODEL_LOGGER",
+  "type": "org.hibernate.metamodel.internal.MetamodelLogging",
+  "newMethod": "processingEntity",
+  "newParams": "String entityName",
+  "note": "`model.mapping.creation` HHH90005702"
+ },
+ {
+  "iface": "MappingModelCreationLogging",
+  "method": "buildingOldSchoolCompositeIdentifier",
+  "params": "String name",
+  "const": "METAMODEL_LOGGER",
+  "type": "org.hibernate.metamodel.internal.MetamodelLogging",
+  "newMethod": "buildingIdClassAttributes",
+  "newParams": "String name",
+  "note": "`model.mapping.creation` HHH90005706"
+ },
+ {
+  "iface": "MappingModelCreationLogging",
+  "method": "completedEntity",
+  "params": "String entityName",
+  "const": "METAMODEL_LOGGER",
+  "type": "org.hibernate.metamodel.internal.MetamodelLogging",
+  "newMethod": "entityProcessed",
+  "newParams": "String entityName",
+  "note": "`model.mapping.creation` HHH90005703"
+ },
+ {
+  "iface": "MappingModelCreationLogging",
+  "method": "unableToLocateStaticMetamodelField",
+  "params": "String className, String fieldName",
+  "const": "STATIC_METAMODEL_LOGGER",
+  "type": "org.hibernate.metamodel.internal.StaticMetamodelLogging",
+  "newMethod": "unableToLocateStaticMetamodelField",
+  "newParams": "String className, String fieldName",
+  "note": "`model.mapping.creation` HHH90005707"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "illegalArgumentOnStaticMetamodelFieldInjection",
+  "params": " String name, String name2, String name3, String name4",
+  "const": "STATIC_METAMODEL_LOGGER",
+  "type": "org.hibernate.metamodel.internal.StaticMetamodelLogging",
+  "newMethod": "staticMetamodelFieldTypeMismatch",
+  "newParams": " String name, String name2, String name3, String name4",
+  "note": "`core` HHH005001"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "compositeIdClassDoesNotOverrideEquals",
+  "params": "String name",
+  "const": "RUNTIME_MODEL_LOGGER",
+  "type": "org.hibernate.metamodel.internal.RuntimeModelLogging",
+  "newMethod": "compositeIdClassDoesNotOverrideEquals",
+  "newParams": "String name",
+  "note": "`core` HHH000038"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "compositeIdClassDoesNotOverrideHashCode",
+  "params": "String name",
+  "const": "RUNTIME_MODEL_LOGGER",
+  "type": "org.hibernate.metamodel.internal.RuntimeModelLogging",
+  "newMethod": "compositeIdClassDoesNotOverrideHashCode",
+  "newParams": "String name",
+  "note": "`core` HHH000039"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "entityMappedAsNonAbstract",
+  "params": "String name",
+  "const": "RUNTIME_MODEL_LOGGER",
+  "type": "org.hibernate.metamodel.internal.RuntimeModelLogging",
+  "newMethod": "abstractEntityMappedAsNonAbstract",
+  "newParams": "String name",
+  "note": "`core` HHH000084"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "JavaSqlTypesMappedSameCodeMultipleTimes",
+  "params": "int code, String old, String name",
+  "const": "TYPE_LOGGER",
+  "type": "org.hibernate.type.internal.TypeLogging",
+  "newMethod": "javaSqlTypesMappedSameCodeMultipleTimes",
+  "newParams": "int code, String old, String name",
+  "note": "`core` HHH000141; level lowered from INFO in review"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "couldNotResolveTypeName",
+  "params": "String typeName, @Cause ClassLoadingException exception",
+  "const": "TYPE_LOGGER",
+  "type": "org.hibernate.type.internal.TypeLogging",
+  "newMethod": "unableToResolveJavaTypeName",
+  "newParams": "String typeName, @Cause ClassLoadingException exception",
+  "note": "`core` HHH006062"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "invalidJSONColumnType",
+  "params": "String actual, String expected",
+  "const": "TYPE_LOGGER",
+  "type": "org.hibernate.type.internal.TypeLogging",
+  "newMethod": "invalidJsonColumnType",
+  "newParams": "String actual, String expected",
+  "note": "`core` HHH000519"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "nonCompliantDirectJavaTimeJdbcAccess",
+  "params": "String dialect, String javaTimeTypes, String javaSqlTypes",
+  "const": "TYPE_LOGGER",
+  "type": "org.hibernate.type.internal.TypeLogging",
+  "newMethod": "nonCompliantDirectJavaTimeJdbcAccess",
+  "newParams": "String dialect, String javaTimeTypes, String javaSqlTypes",
+  "note": "`core` HHH006595"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "typeDefinedNoRegistrationKeys",
+  "params": "Object type",
+  "const": "TYPE_LOGGER",
+  "type": "org.hibernate.type.internal.TypeLogging",
+  "newMethod": "ignoringTypeWithoutRegistrationKeys",
+  "newParams": "Object type",
+  "note": "`core` HHH000269"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "unsupportedDirectJavaTimeJdbcAccess",
+  "params": "String dialect, String javaTimeTypes, String fallback",
+  "const": "TYPE_LOGGER",
+  "type": "org.hibernate.type.internal.TypeLogging",
+  "newMethod": "unsupportedDirectJavaTimeJdbcAccess",
+  "newParams": "String dialect, String javaTimeTypes, String fallback",
+  "note": "`core` HHH006596"
+ },
+ {
+  "iface": "OptimizerLogger",
+  "method": "unableToLocateCustomOptimizerClass",
+  "params": "String type",
+  "const": "OPTIMIZER_LOGGER",
+  "type": "org.hibernate.id.enhanced.OptimizerLogging",
+  "newMethod": "unableToResolveOptimizerClass",
+  "newParams": "String type",
+  "note": "`id.optimizer` HHH090406"
+ },
+ {
+  "iface": "OptimizerLogger",
+  "method": "creatingHiLoOptimizer",
+  "params": "int incrementSize, String returnClassName",
+  "const": "OPTIMIZER_LOGGER",
+  "type": "org.hibernate.id.enhanced.OptimizerLogging",
+  "newMethod": "creatingHiLoOptimizer",
+  "newParams": "int incrementSize, String returnClassName",
+  "note": "`id.optimizer` HHH090401"
+ },
+ {
+  "iface": "OptimizerLogger",
+  "method": "creatingLegacyHiLoOptimizer",
+  "params": "int incrementSize, String returnClassName",
+  "const": "OPTIMIZER_LOGGER",
+  "type": "org.hibernate.id.enhanced.OptimizerLogging",
+  "newMethod": "creatingLegacyHiLoOptimizer",
+  "newParams": "int incrementSize, String returnClassName",
+  "note": "`id.optimizer` HHH090402"
+ },
+ {
+  "iface": "OptimizerLogger",
+  "method": "creatingPooledLoOptimizer",
+  "params": "int incrementSize, String returnClassName",
+  "const": "OPTIMIZER_LOGGER",
+  "type": "org.hibernate.id.enhanced.OptimizerLogging",
+  "newMethod": "creatingPooledLoOptimizer",
+  "newParams": "int incrementSize, String returnClassName",
+  "note": "`id.optimizer` HHH090404"
+ },
+ {
+  "iface": "OptimizerLogger",
+  "method": "creatingPooledOptimizer",
+  "params": "int incrementSize, String returnClassName",
+  "const": "OPTIMIZER_LOGGER",
+  "type": "org.hibernate.id.enhanced.OptimizerLogging",
+  "newMethod": "creatingPooledOptimizer",
+  "newParams": "int incrementSize, String returnClassName",
+  "note": "`id.optimizer` HHH090403"
+ },
+ {
+  "iface": "OptimizerLogger",
+  "method": "unableToInstantiateOptimizer",
+  "params": "String type",
+  "const": "OPTIMIZER_LOGGER",
+  "type": "org.hibernate.id.enhanced.OptimizerLogging",
+  "newMethod": "unableToInstantiateOptimizer",
+  "newParams": "String type",
+  "note": "`id.optimizer` HHH090407"
+ },
+ {
+  "iface": "OptimizerLogger",
+  "method": "pooledOptimizerReportedInitialValue",
+  "params": "long value",
+  "const": "OPTIMIZER_LOGGER",
+  "type": "org.hibernate.id.enhanced.OptimizerLogging",
+  "newMethod": "nonPositivePooledOptimizerInitialValue",
+  "newParams": "long value",
+  "note": "`id.optimizer` HHH090405"
+ },
+ {
+  "iface": "SequenceGeneratorLogger",
+  "method": "sequenceIncrementSizeMismatch",
+  "params": "String sequenceName, int incrementSize, int databaseIncrementSize",
+  "const": "SEQUENCE_GENERATOR_LOGGER",
+  "type": "org.hibernate.id.enhanced.SequenceGeneratorLogging",
+  "newMethod": "sequenceIncrementSizeMismatch",
+  "newParams": "String sequenceName, int incrementSize, int databaseIncrementSize",
+  "note": "`id.table` HHH090202"
+ },
+ {
+  "iface": "SequenceGeneratorLogger",
+  "method": "sequenceIncrementSizeMismatchFixed",
+  "params": "String sequenceName, int incrementSize, int databaseIncrementSize",
+  "const": "SEQUENCE_GENERATOR_LOGGER",
+  "type": "org.hibernate.id.enhanced.SequenceGeneratorLogging",
+  "newMethod": "sequenceIncrementSizeMismatchFixed",
+  "newParams": "String sequenceName, int incrementSize, int databaseIncrementSize",
+  "note": "`id.table` HHH090203"
+ },
+ {
+  "iface": "SequenceGeneratorLogger",
+  "method": "honoringOptimizerSetting",
+  "params": " String none, String incrementParam, int incrementSize, String positiveOrNegative, int defaultIncrementSize",
+  "const": "SEQUENCE_GENERATOR_LOGGER",
+  "type": "org.hibernate.id.enhanced.SequenceGeneratorLogging",
+  "newMethod": "adjustingIncrementSizeForNoopOptimizer",
+  "newParams": " String none, String incrementParam, int incrementSize, String positiveOrNegative, int defaultIncrementSize",
+  "note": "`id.table` HHH090205"
+ },
+ {
+  "iface": "SequenceGeneratorLogger",
+  "method": "forcingTableUse",
+  "params": "",
+  "const": "SEQUENCE_GENERATOR_LOGGER",
+  "type": "org.hibernate.id.enhanced.SequenceGeneratorLogging",
+  "newMethod": "usingTableForUnsupportedPooledSequence",
+  "newParams": "",
+  "note": "`id.table` HHH090201"
+ },
+ {
+  "iface": "JdbcLogging",
+  "method": "sequenceValueRetrievedFromDatabase",
+  "params": "Number sequenceValue",
+  "const": "SEQUENCE_GENERATOR_LOGGER",
+  "type": "org.hibernate.id.enhanced.SequenceGeneratorLogging",
+  "newMethod": "sequenceValueRetrievedFromDatabase",
+  "newParams": "Number sequenceValue",
+  "note": "`jdbc` HHH100032"
+ },
+ {
+  "iface": "TableGeneratorLogger",
+  "method": "usingDefaultIdGeneratorSegmentValue",
+  "params": "String tableName, String segmentColumnName, String defaultToUse",
+  "const": "TABLE_GENERATOR_LOGGER",
+  "type": "org.hibernate.id.enhanced.TableGeneratorLogging",
+  "newMethod": "usingDefaultTableGeneratorSegmentValue",
+  "newParams": "String tableName, String segmentColumnName, String defaultToUse",
+  "note": "`id.table` HHH090110"
+ },
+ {
+  "iface": "TableGeneratorLogger",
+  "method": "retrievingCurrentValueForSegment",
+  "params": "String segmentValue",
+  "const": "TABLE_GENERATOR_LOGGER",
+  "type": "org.hibernate.id.enhanced.TableGeneratorLogging",
+  "newMethod": "retrievingTableGeneratorSegmentValue",
+  "newParams": "String segmentValue",
+  "note": "`id.table` HHH090111"
+ },
+ {
+  "iface": "TableGeneratorLogger",
+  "method": "unableToReadHiValue",
+  "params": "String tableName, @Cause SQLException e",
+  "const": "TABLE_GENERATOR_LOGGER",
+  "type": "org.hibernate.id.enhanced.TableGeneratorLogging",
+  "newMethod": "unableToReadHiValue",
+  "newParams": "String tableName, @Cause SQLException e",
+  "note": "`id.table` HHH090101"
+ },
+ {
+  "iface": "TableGeneratorLogger",
+  "method": "insertingInitialValueForSegment",
+  "params": "Object value, String segmentValue",
+  "const": "TABLE_GENERATOR_LOGGER",
+  "type": "org.hibernate.id.enhanced.TableGeneratorLogging",
+  "newMethod": "insertingInitialTableGeneratorSegmentValue",
+  "newParams": "Object value, String segmentValue",
+  "note": "`id.table` HHH090112"
+ },
+ {
+  "iface": "TableGeneratorLogger",
+  "method": "unableToReadOrInitializeHiValue",
+  "params": "String tableName, @Cause SQLException e",
+  "const": "TABLE_GENERATOR_LOGGER",
+  "type": "org.hibernate.id.enhanced.TableGeneratorLogging",
+  "newMethod": "unableToReadOrInitializeHiValue",
+  "newParams": "String tableName, @Cause SQLException e",
+  "note": "`id.table` HHH090102"
+ },
+ {
+  "iface": "TableGeneratorLogger",
+  "method": "updatingCurrentValueForSegment",
+  "params": "Object updateValue, String segmentValue",
+  "const": "TABLE_GENERATOR_LOGGER",
+  "type": "org.hibernate.id.enhanced.TableGeneratorLogging",
+  "newMethod": "updatingTableGeneratorSegmentValue",
+  "newParams": "Object updateValue, String segmentValue",
+  "note": "`id.table` HHH090113"
+ },
+ {
+  "iface": "TableGeneratorLogger",
+  "method": "unableToUpdateHiValue",
+  "params": "String tableName, @Cause SQLException e",
+  "const": "TABLE_GENERATOR_LOGGER",
+  "type": "org.hibernate.id.enhanced.TableGeneratorLogging",
+  "newMethod": "unableToUpdateHiValue",
+  "newParams": "String tableName, @Cause SQLException e",
+  "note": "`id.table` HHH090103"
+ },
+ {
+  "iface": "NaturalIdLogging",
+  "method": "resolvedNaturalIdInSessionCache",
+  "params": "Object naturalId, Object pk, String entityName",
+  "const": "NATURAL_ID_LOGGER",
+  "type": "org.hibernate.engine.internal.NaturalIdLogging",
+  "newMethod": "naturalIdResolvedInSessionCache",
+  "newParams": "Object naturalId, Object pk, String entityName",
+  "note": "`mapping.natural_id` HHH090004"
+ },
+ {
+  "iface": "NaturalIdLogging",
+  "method": "cachedResolutionMissingInContext",
+  "params": "String info",
+  "const": "NATURAL_ID_LOGGER",
+  "type": "org.hibernate.engine.internal.NaturalIdLogging",
+  "newMethod": "missingEntityEntryForCachedNaturalId",
+  "newParams": "String info",
+  "note": "`mapping.natural_id` HHH090007"
+ },
+ {
+  "iface": "NaturalIdLogging",
+  "method": "foundNaturalIdInSecondLevelCache",
+  "params": "Object naturalId, Object pk, String entityName",
+  "const": "NATURAL_ID_LOGGER",
+  "type": "org.hibernate.engine.internal.NaturalIdLogging",
+  "newMethod": "naturalIdResolvedInSecondLevelCache",
+  "newParams": "Object naturalId, Object pk, String entityName",
+  "note": "`mapping.natural_id` HHH090005"
+ },
+ {
+  "iface": "NaturalIdLogging",
+  "method": "retrievingIdForNaturalId",
+  "params": "String entityName, Object naturalId",
+  "const": "NATURAL_ID_LOGGER",
+  "type": "org.hibernate.engine.internal.NaturalIdLogging",
+  "newMethod": "retrievingPrimaryKeyForNaturalId",
+  "newParams": "String entityName, Object naturalId",
+  "note": "`mapping.natural_id` HHH090006"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "gettingCurrentNaturalIdSnapshot",
+  "params": "String entityName, Object id",
+  "const": "NATURAL_ID_LOGGER",
+  "type": "org.hibernate.engine.internal.NaturalIdLogging",
+  "newMethod": "retrievingCurrentNaturalIdSnapshot",
+  "newParams": "String entityName, Object id",
+  "note": "`core` HHH006573"
+ },
+ {
+  "iface": "NaturalIdLogging",
+  "method": "cachingNaturalIdResolutionFromLoad",
+  "params": "String entityName, Object naturalId, Object id",
+  "const": "NATURAL_ID_LOGGER",
+  "type": "org.hibernate.engine.internal.NaturalIdLogging",
+  "newMethod": "cachingNaturalIdResolutionFromLoad",
+  "newParams": "String entityName, Object naturalId, Object id",
+  "note": "`mapping.natural_id` HHH090001"
+ },
+ {
+  "iface": "NaturalIdLogging",
+  "method": "locallyCachingNaturalIdResolution",
+  "params": "String entityName, Object naturalId, Object id",
+  "const": "NATURAL_ID_LOGGER",
+  "type": "org.hibernate.engine.internal.NaturalIdLogging",
+  "newMethod": "cachingNaturalIdResolutionLocally",
+  "newParams": "String entityName, Object naturalId, Object id",
+  "note": "`mapping.natural_id` HHH090002"
+ },
+ {
+  "iface": "NaturalIdLogging",
+  "method": "removingLocallyCachedNaturalIdResolution",
+  "params": "String entityName, Object naturalId, Object id",
+  "const": "NATURAL_ID_LOGGER",
+  "type": "org.hibernate.engine.internal.NaturalIdLogging",
+  "newMethod": "removingLocallyCachedNaturalIdResolution",
+  "newParams": "String entityName, Object naturalId, Object id",
+  "note": "`mapping.natural_id` HHH090003"
+ },
+ {
+  "iface": "VersionLogger",
+  "method": "initial",
+  "params": "Object initialVersion",
+  "const": "VERSION_LOGGER",
+  "type": "org.hibernate.engine.internal.VersionLogging",
+  "newMethod": "usingInitialVersion",
+  "newParams": "Object initialVersion",
+  "note": "`versioning` HHH160002"
+ },
+ {
+  "iface": "VersionLogger",
+  "method": "seed",
+  "params": "Object seededVersion",
+  "const": "VERSION_LOGGER",
+  "type": "org.hibernate.engine.internal.VersionLogging",
+  "newMethod": "versionSeeded",
+  "newParams": "Object seededVersion",
+  "note": "`versioning` HHH160001"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "readingEntityVersion",
+  "params": "String info",
+  "const": "VERSION_LOGGER",
+  "type": "org.hibernate.engine.internal.VersionLogging",
+  "newMethod": "readingEntityVersion",
+  "newParams": "String info",
+  "note": "`core` HHH006569"
+ },
+ {
+  "iface": "VersionLogger",
+  "method": "incrementing",
+  "params": "Object oldVersion, Object newVersion",
+  "const": "VERSION_LOGGER",
+  "type": "org.hibernate.engine.internal.VersionLogging",
+  "newMethod": "versionIncremented",
+  "newParams": "Object oldVersion, Object newVersion",
+  "note": "`versioning` HHH160003"
+ },
+ {
+  "iface": "CoreMessageLogger",
+  "method": "forcingVersionIncrement",
+  "params": "String info",
+  "const": "VERSION_LOGGER",
+  "type": "org.hibernate.engine.internal.VersionLogging",
+  "newMethod": "forcingVersionIncrement",
+  "newParams": "String info",
+  "note": "`core` HHH006572"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "skippingReEnhancementVersionCheck",
+  "params": "String className",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "skippingReEnhancementVersionCheck",
+  "newParams": "String className",
+  "note": "`bytecode.enhancement` HHH90009020"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "skippingAlreadyAnnotated",
+  "params": "String className",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "skippingEnhancementForManagedImplementor",
+  "newParams": "String className",
+  "note": "`bytecode.enhancement` HHH90009001"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "skippingInterface",
+  "params": "String className",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "skippingEnhancementForInterface",
+  "newParams": "String className",
+  "note": "`bytecode.enhancement` HHH90009002"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "skippingRecord",
+  "params": "String className",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "skippingEnhancementForRecord",
+  "newParams": "String className",
+  "note": "`bytecode.enhancement` HHH90009003"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "propertyAccessorNoFieldSkip",
+  "params": "String className, String fieldName, String methodName",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "skippingEnhancementForMissingBackingField",
+  "newParams": "String className, String fieldName, String methodName",
+  "note": "`bytecode.enhancement` HHH90009021"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "enhancingAsEntity",
+  "params": "String className",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "enhancingAsEntity",
+  "newParams": "String className",
+  "note": "`bytecode.enhancement` HHH90009004"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "enhancingAsComposite",
+  "params": "String className",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "enhancingAsComposite",
+  "newParams": "String className",
+  "note": "`bytecode.enhancement` HHH90009005"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "enhancingAsMappedSuperclass",
+  "params": "String className",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "enhancingAsMappedSuperclass",
+  "newParams": "String className",
+  "note": "`bytecode.enhancement` HHH90009006"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "extendedEnhancement",
+  "params": "String className",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "applyingExtendedEnhancement",
+  "newParams": "String className",
+  "note": "`bytecode.enhancement` HHH90009007"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "skippingNotEntityOrComposite",
+  "params": "String className",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "skippingEnhancementForNonPersistentClass",
+  "newParams": "String className",
+  "note": "`bytecode.enhancement` HHH90009008"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "foundMappedSuperclass",
+  "params": "String superClassName",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "mappedSuperclassFound",
+  "newParams": "String superClassName",
+  "note": "`bytecode.enhancement` HHH90009012"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "persistentFieldsForEntity",
+  "params": "String entityName, String orderedFields",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "persistentFieldsForEntity",
+  "newParams": "String entityName, String orderedFields",
+  "note": "`bytecode.enhancement` HHH90009011"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "weavingPersistentAttributeInterceptable",
+  "params": "String className",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "weavingPersistentAttributeInterceptable",
+  "newParams": "String className",
+  "note": "`bytecode.enhancement` HHH90009009"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "embeddedValueNotTracked",
+  "params": "String entityName, String attributeName",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "embeddedValueNotTracked",
+  "newParams": "String entityName, String attributeName",
+  "note": "`bytecode.enhancement` HHH90009022"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "bidirectionalNotManagedCouldNotFindTargetType",
+  "params": "String ownerName, String fieldName",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "unableToResolveAssociationTargetType",
+  "newParams": "String ownerName, String fieldName",
+  "note": "`bytecode.enhancement` HHH90009032"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "bidirectionalNotManagedCouldNotFindTargetField",
+  "params": "String ownerName, String fieldName, String targetEntityCanonicalName",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "unableToResolveAssociationTargetField",
+  "newParams": "String ownerName, String fieldName, String targetEntityCanonicalName",
+  "note": "`bytecode.enhancement` HHH90009030"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "manyToManyInMapNotSupported",
+  "params": "String ownerName, String fieldName",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "unsupportedManyToManyMap",
+  "newParams": "String ownerName, String fieldName",
+  "note": "`bytecode.enhancement` HHH90009031"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "mappedByAssociation",
+  "params": "String ownerName, String fieldName, String targetEntityName, String targetFieldName",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "mappedByAssociation",
+  "newParams": "String ownerName, String fieldName, String targetEntityName, String targetFieldName",
+  "note": "`bytecode.enhancement` HHH90009010; restored; emitted once when the association handler is installed"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "extendedTransformingFieldAccess",
+  "params": "String ownerType, String fieldName, String methodOwner, String methodName",
+  "const": "ENHANCEMENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging",
+  "newMethod": "transformingFieldAccess",
+  "newParams": "String ownerType, String fieldName, String methodOwner, String methodName",
+  "note": "`bytecode.enhancement` HHH90009013"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "agentArgumentUnknown",
+  "params": "String key",
+  "const": "ENHANCEMENT_AGENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.agent.EnhancementAgentLogging",
+  "newMethod": "ignoringUnknownAgentArgument",
+  "newParams": "String key",
+  "note": "`bytecode.enhancement` HHH90009044"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "agentEnhancementFailed",
+  "params": "String className, @Cause Throwable failure",
+  "const": "ENHANCEMENT_AGENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.agent.EnhancementAgentLogging",
+  "newMethod": "agentEnhancementFailed",
+  "newParams": "String className, @Cause Throwable failure",
+  "note": "`bytecode.enhancement` HHH90009040"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "agentDidNotEnhance",
+  "params": "String className",
+  "const": "ENHANCEMENT_AGENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.agent.EnhancementAgentLogging",
+  "newMethod": "noAgentEnhancementOutcome",
+  "newParams": "String className",
+  "note": "`bytecode.enhancement` HHH90009043"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "agentEnhancementDeclined",
+  "params": "String className",
+  "const": "ENHANCEMENT_AGENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.agent.EnhancementAgentLogging",
+  "newMethod": "agentEnhancementDeclined",
+  "newParams": "String className",
+  "note": "`bytecode.enhancement` HHH90009042"
+ },
+ {
+  "iface": "BytecodeEnhancementLogging",
+  "method": "agentEnhancementFailureIgnored",
+  "params": "String className, @Cause Throwable failure",
+  "const": "ENHANCEMENT_AGENT_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.agent.EnhancementAgentLogging",
+  "newMethod": "agentEnhancementFailureIgnored",
+  "newParams": "String className, @Cause Throwable failure",
+  "note": "`bytecode.enhancement` HHH90009041"
+ },
+ {
+  "iface": "BytecodeInterceptorLogging",
+  "method": "lazyGroupIgnoredForToOne",
+  "params": "String requestedLazyGroup, String ownerName, String attributeName",
+  "const": "BYTECODE_INTERCEPTOR_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeInterceptorLogging",
+  "newMethod": "lazyGroupIgnoredForToOne",
+  "newParams": "String requestedLazyGroup, String ownerName, String attributeName",
+  "note": "`bytecode.interceptor` HHH90005901"
+ },
+ {
+  "iface": "BytecodeInterceptorLogging",
+  "method": "lazyNoProxyButAssociatedHasSubclasses",
+  "params": "String ownerName, String attributeName, String associatedEntityName",
+  "const": "BYTECODE_INTERCEPTOR_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeInterceptorLogging",
+  "newMethod": "noProxyRequestedForTargetWithSubclasses",
+  "newParams": "String ownerName, String attributeName, String associatedEntityName",
+  "note": "`bytecode.interceptor` HHH90005906"
+ },
+ {
+  "iface": "BytecodeInterceptorLogging",
+  "method": "notFoundIgnoreWithNoProxySkippingFkSelection",
+  "params": "String ownerName, String attributeName",
+  "const": "BYTECODE_INTERCEPTOR_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeInterceptorLogging",
+  "newMethod": "skippingForeignKeySelectionForNoProxyWithNotFoundIgnore",
+  "newParams": "String ownerName, String attributeName",
+  "note": "`bytecode.interceptor` HHH90005907"
+ },
+ {
+  "iface": "BytecodeInterceptorLogging",
+  "method": "toOneLazyNoProxyButNotEnhanced",
+  "params": "String ownerName, String attributeName",
+  "const": "BYTECODE_INTERCEPTOR_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeInterceptorLogging",
+  "newMethod": "noProxyRequestedWithoutEnhancement",
+  "newParams": "String ownerName, String attributeName",
+  "note": "`bytecode.interceptor` HHH90005905"
+ },
+ {
+  "iface": "BytecodeInterceptorLogging",
+  "method": "enhancementAsProxyLazinessForceInitialize",
+  "params": "String entityName, Object identifier, String attributeName",
+  "const": "BYTECODE_INTERCEPTOR_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeInterceptorLogging",
+  "newMethod": "forcingEnhancedProxyInitialization",
+  "newParams": "String entityName, Object identifier, String attributeName",
+  "note": "`bytecode.interceptor` HHH90005902"
+ },
+ {
+  "iface": "BytecodeInterceptorLogging",
+  "method": "enhancementHelperStartedTemporarySession",
+  "params": "",
+  "const": "BYTECODE_INTERCEPTOR_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeInterceptorLogging",
+  "newMethod": "temporarySessionOpened",
+  "newParams": "",
+  "note": "`bytecode.interceptor` HHH90005908"
+ },
+ {
+  "iface": "BytecodeInterceptorLogging",
+  "method": "enhancementHelperStartingTransactionOnTemporarySession",
+  "params": "",
+  "const": "BYTECODE_INTERCEPTOR_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeInterceptorLogging",
+  "newMethod": "startingTemporarySessionTransaction",
+  "newParams": "",
+  "note": "`bytecode.interceptor` HHH90005909"
+ },
+ {
+  "iface": "BytecodeInterceptorLogging",
+  "method": "enhancementHelperCommittingTransactionOnTemporarySession",
+  "params": "",
+  "const": "BYTECODE_INTERCEPTOR_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeInterceptorLogging",
+  "newMethod": "committingTemporarySessionTransaction",
+  "newParams": "",
+  "note": "`bytecode.interceptor` HHH90005910"
+ },
+ {
+  "iface": "BytecodeInterceptorLogging",
+  "method": "unableToCommitTransactionOnTemporarySession",
+  "params": "",
+  "const": "BYTECODE_INTERCEPTOR_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeInterceptorLogging",
+  "newMethod": "unableToCommitTemporarySessionTransaction",
+  "newParams": "",
+  "note": "`bytecode.interceptor` HHH90005903"
+ },
+ {
+  "iface": "BytecodeInterceptorLogging",
+  "method": "enhancementHelperClosingTemporarySession",
+  "params": "",
+  "const": "BYTECODE_INTERCEPTOR_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeInterceptorLogging",
+  "newMethod": "closingTemporarySession",
+  "newParams": "",
+  "note": "`bytecode.interceptor` HHH90005911"
+ },
+ {
+  "iface": "BytecodeInterceptorLogging",
+  "method": "unableToCloseTemporarySession",
+  "params": "",
+  "const": "BYTECODE_INTERCEPTOR_LOGGER",
+  "type": "org.hibernate.bytecode.enhance.internal.BytecodeInterceptorLogging",
+  "newMethod": "unableToCloseTemporarySession",
+  "newParams": "",
+  "note": "`bytecode.interceptor` HHH90005904"
+ }
+]

@@ -7,7 +7,9 @@ import org.jboss.logging.Logger;
 
 @SubSystemLogging(
 		name = JdbcExtractingLogging.NAME,
-		description = "Logging of JDBC value extraction"
+		description = "Logging of JDBC value extraction",
+		usage = "Enable TRACE to see each value read from a JDBC result. Values can contain sensitive data, and the output is produced for every column of every row.",
+		related = "org.hibernate.SQL"
 )
 @Internal
 public interface JdbcExtractingLogging {

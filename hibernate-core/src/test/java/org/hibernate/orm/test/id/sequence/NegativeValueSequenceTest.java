@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 
-import static org.hibernate.id.enhanced.SequenceGeneratorLogger.SEQUENCE_GENERATOR_LOGGER;
+import static org.hibernate.id.enhanced.SequenceGeneratorLogging.SEQUENCE_GENERATOR_LOGGER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -55,7 +55,7 @@ public class NegativeValueSequenceTest {
 					.applySetting( AvailableSettings.HBM2DDL_AUTO, "create-drop" )
 					.build();
 
-			Triggerable triggerable = logInspection.watchForLogMessages( "HHH090205" );
+			Triggerable triggerable = logInspection.watchForLogMessages( "ORM321203" );
 
 			Metadata metadata = buildMetadata( serviceRegistry, NegativeOneIncrementSize.class );
 
@@ -101,7 +101,7 @@ public class NegativeValueSequenceTest {
 					.applySetting( AvailableSettings.HBM2DDL_AUTO, "create-drop" )
 					.build();
 
-			Triggerable triggerable = logInspection.watchForLogMessages( "HHH090205" );
+			Triggerable triggerable = logInspection.watchForLogMessages( "ORM321203" );
 
 			Metadata metadata = buildMetadata( serviceRegistry, NegativeTwoIncrementSize.class );
 
@@ -148,7 +148,7 @@ public class NegativeValueSequenceTest {
 					.applySetting( AvailableSettings.HBM2DDL_AUTO, "create-drop" )
 					.build();
 
-			Triggerable triggerable = logInspection.watchForLogMessages( "HHH090205" );
+			Triggerable triggerable = logInspection.watchForLogMessages( "ORM321203" );
 
 			Metadata metadata = buildMetadata( serviceRegistry, PositiveOneIncrementSize.class );
 
@@ -195,7 +195,7 @@ public class NegativeValueSequenceTest {
 					.applySetting( AvailableSettings.HBM2DDL_AUTO, "create-drop" )
 					.build();
 
-			Triggerable triggerable = logInspection.watchForLogMessages( "HHH090205" );
+			Triggerable triggerable = logInspection.watchForLogMessages( "ORM321203" );
 
 			Metadata metadata = buildMetadata( serviceRegistry, PositiveTwoIncrementSize.class );
 
@@ -243,7 +243,7 @@ public class NegativeValueSequenceTest {
 					.applySetting( AvailableSettings.HBM2DDL_AUTO, "create-drop" )
 					.build();
 
-			Triggerable triggerable = logInspection.watchForLogMessages( "HHH090205" );
+			Triggerable triggerable = logInspection.watchForLogMessages( "ORM321203" );
 
 			Metadata metadata = buildMetadata( serviceRegistry, PositiveTwoIncrementSize.class );
 
@@ -291,7 +291,7 @@ public class NegativeValueSequenceTest {
 					.applySetting( AvailableSettings.HBM2DDL_AUTO, "create-drop" )
 					.build();
 
-			Triggerable triggerable = logInspection.watchForLogMessages( "HHH090205" );
+			Triggerable triggerable = logInspection.watchForLogMessages( "ORM321203" );
 
 			Metadata metadata = buildMetadata( serviceRegistry, NegativeTwoIncrementSizePositiveInitialValue.class );
 

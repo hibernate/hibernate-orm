@@ -13,7 +13,8 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.tool.schema.ValidationConstraintDdlInfluence;
 
-import static org.hibernate.boot.beanvalidation.BeanValidationLogger.BEAN_VALIDATION_LOGGER;
+import static org.hibernate.boot.beanvalidation.BeanValidationLogging.BEAN_VALIDATION_LOGGER;
+
 
 /// Prepared Bean Validation integration split into its 2 separate activation phases -
 ///

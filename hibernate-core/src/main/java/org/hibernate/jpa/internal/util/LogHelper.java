@@ -8,7 +8,7 @@ import java.util.Properties;
 import org.hibernate.jpa.boot.spi.PersistenceUnitDescriptor;
 
 import static org.hibernate.internal.util.config.ConfigurationHelper.maskSensitiveSetting;
-import static org.hibernate.jpa.internal.JpaLogger.JPA_LOGGER;
+import static org.hibernate.jpa.internal.PersistenceUnitLogging.PERSISTENCE_UNIT_LOGGER;
 
 
 /**
@@ -21,7 +21,7 @@ public final class LogHelper {
 	}
 
 	public static void logPersistenceUnitInformation(PersistenceUnitDescriptor descriptor) {
-		if ( JPA_LOGGER.isDebugEnabled() ) {
+		if ( PERSISTENCE_UNIT_LOGGER.isDebugEnabled() ) {
 			final var builder = new StringBuilder();
 			builder.append( "PersistenceUnitInfo [\n\t" )
 					.append( "name: " )
@@ -94,10 +94,10 @@ public final class LogHelper {
 			}
 			builder.append( "]" );
 
-			JPA_LOGGER.processingPersistenceUnitInfoDetails( builder.toString() );
+			PERSISTENCE_UNIT_LOGGER.processingPersistenceUnitInfoDetails( builder.toString() );
 		}
 		else {
-			JPA_LOGGER.processingPersistenceUnitInfo( descriptor.getName() );
+			PERSISTENCE_UNIT_LOGGER.processingPersistenceUnitInfo( descriptor.getName() );
 		}
 	}
 }

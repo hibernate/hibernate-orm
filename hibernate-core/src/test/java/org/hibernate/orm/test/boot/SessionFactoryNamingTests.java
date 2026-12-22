@@ -3,7 +3,7 @@ package org.hibernate.orm.test.boot;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.PersistenceSettings;
 
-import org.hibernate.internal.SessionFactoryRegistryMessageLogger;
+import org.hibernate.internal.SessionFactoryJndiLogging;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Logger;
 import org.hibernate.testing.orm.junit.MessageKeyInspection;
@@ -20,8 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @author Steve Ebersole
  */
 @MessageKeyInspection(
-		messageKey = "HHH020277",
-		logger = @Logger( loggerName = SessionFactoryRegistryMessageLogger.LOGGER_NAME )
+		messageKey = "ORM261002",
+		logger = @Logger( loggerName = SessionFactoryJndiLogging.NAME )
 )
 public class SessionFactoryNamingTests {
 	@Test

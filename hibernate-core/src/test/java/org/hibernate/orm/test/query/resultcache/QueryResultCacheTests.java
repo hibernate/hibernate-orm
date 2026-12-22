@@ -4,9 +4,8 @@ import java.util.List;
 
 import org.hibernate.CacheMode;
 import org.hibernate.Hibernate;
-import org.hibernate.cache.spi.SecondLevelCacheLogger;
+import org.hibernate.cache.internal.CacheLogging;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.sql.exec.SqlExecLogger;
 import org.hibernate.sql.results.internal.ResultsLogger;
 import org.hibernate.stat.spi.StatisticsImplementor;
 
@@ -43,8 +42,7 @@ public class QueryResultCacheTests {
 	@Test
 	public void testScalarCaching(SessionFactoryScope scope) {
 		try (var l1 = withLevel( ResultsLogger.LOGGER_NAME, Logger.Level.TRACE );
-			var l2 = withLevel( SqlExecLogger.LOGGER_NAME, Logger.Level.TRACE );
-			var l3 = withLevel( SecondLevelCacheLogger.LOGGER_NAME, Logger.Level.TRACE );) {
+			var l2 = withLevel( CacheLogging.NAME, Logger.Level.TRACE )) {
 
 			final StatisticsImplementor statistics = scope.getSessionFactory().getStatistics();
 			statistics.clear();
@@ -100,8 +98,7 @@ public class QueryResultCacheTests {
 	@Test
 	public void testJoinFetchCaching(SessionFactoryScope scope) {
 		try (var l1 = withLevel( ResultsLogger.LOGGER_NAME, Logger.Level.TRACE );
-			var l2 = withLevel( SqlExecLogger.LOGGER_NAME, Logger.Level.TRACE );
-			var l3 = withLevel( SecondLevelCacheLogger.LOGGER_NAME, Logger.Level.TRACE );) {
+			var l2 = withLevel( CacheLogging.NAME, Logger.Level.TRACE )) {
 			final StatisticsImplementor statistics = scope.getSessionFactory().getStatistics();
 			statistics.clear();
 

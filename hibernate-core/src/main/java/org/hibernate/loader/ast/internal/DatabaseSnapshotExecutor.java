@@ -37,7 +37,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_OBJECT_ARRAY;
-import static org.hibernate.loader.LoaderLogging.LOADER_LOGGER;
+import static org.hibernate.loader.internal.LoaderLogging.LOADER_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static java.util.Collections.singletonMap;
 

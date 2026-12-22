@@ -2,17 +2,13 @@ package org.hibernate.orm.test.cache;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.Environment;
-import org.hibernate.internal.CoreMessageLogger;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 
-import org.hibernate.testing.logger.LogInspectionHelper;
-import org.hibernate.testing.logger.TriggerOnPrefixLogListener;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.cache.CachingRegionFactory;
 import org.hibernate.testing.util.ServiceRegistryUtil;
@@ -44,15 +40,10 @@ public class NonRootEntityWithCacheableAnnotationTest {
 				.applySettings( settings )
 				.build()) {
 
-			TriggerOnPrefixLogListener trigger = new TriggerOnPrefixLogListener( Set.of( "HHH000482" ) );
-			LogInspectionHelper.registerListener( trigger, CoreMessageLogger.CORE_LOGGER );
-
 			Metadata metadata = MetadataBuildingTestHelper.buildMetadata( serviceRegistry, ABase.class, AEntity.class );
 
 			assertFalse( metadata.getEntityBinding( ABase.class.getName() ).isCached() );
 			assertTrue( metadata.getEntityBinding( AEntity.class.getName() ).isCached() );
-
-			assertFalse( trigger.wasTriggered() );
 		}
 	}
 

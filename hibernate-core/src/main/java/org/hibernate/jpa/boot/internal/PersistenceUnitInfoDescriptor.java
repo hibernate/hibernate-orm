@@ -22,7 +22,7 @@ import jakarta.persistence.ValidationMode;
 import jakarta.persistence.spi.PersistenceUnitInfo;
 import jakarta.persistence.PersistenceUnitTransactionType;
 
-import static org.hibernate.jpa.internal.JpaLogger.JPA_LOGGER;
+import static org.hibernate.jpa.internal.ClassTransformerLogging.CLASS_TRANSFORMER_LOGGER;
 
 /// Wraps a JPA {@linkplain PersistenceUnitInfo} as Hibernate's {@linkplain PersistenceUnitDescriptor}
 ///
@@ -183,8 +183,8 @@ public class PersistenceUnitInfoDescriptor implements PersistenceUnitDescriptor 
 		if ( !TransformerTracker.canSupplyTransformer( transformerKey ) ) {
 			// transformer was already registered from `jakarta.persistence.spi.PersistenceProvider#getClassTransformer`
 			// just skip
-			if ( JPA_LOGGER.isTraceEnabled() ) {
-				JPA_LOGGER.duplicatedRequestForClassTransformer( transformerKey.puName(), transformerKey.loaderName() );
+			if ( CLASS_TRANSFORMER_LOGGER.isTraceEnabled() ) {
+				CLASS_TRANSFORMER_LOGGER.duplicateClassTransformerRequest( transformerKey.puName(), transformerKey.loaderName() );
 			}
 			// EARLY EXIT!!!
 			return null;
@@ -193,8 +193,8 @@ public class PersistenceUnitInfoDescriptor implements PersistenceUnitDescriptor 
 		// During testing, we will return a null temp class loader
 		// in cases where we don't care about enhancement
 		if ( persistenceUnitInfo.getNewTempClassLoader() != null ) {
-			if ( JPA_LOGGER.isTraceEnabled() ) {
-				JPA_LOGGER.pushingClassTransformers( getName(), String.valueOf( persistenceUnitInfo.getClassLoader() ) );
+			if ( CLASS_TRANSFORMER_LOGGER.isTraceEnabled() ) {
+				CLASS_TRANSFORMER_LOGGER.pushingClassTransformers( getName(), String.valueOf( persistenceUnitInfo.getClassLoader() ) );
 			}
 			final EnhancingClassTransformerImpl classTransformer =
 					new EnhancingClassTransformerImpl( model, options, provider );

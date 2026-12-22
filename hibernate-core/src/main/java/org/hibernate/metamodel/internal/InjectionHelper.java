@@ -12,8 +12,8 @@ import java.lang.reflect.Field;
 import static java.lang.Character.charCount;
 import static java.lang.Character.isJavaIdentifierPart;
 import static java.lang.reflect.Modifier.isPublic;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.ensureAccessibility;
+import static org.hibernate.metamodel.internal.StaticMetamodelLogging.STATIC_METAMODEL_LOGGER;
 
 public class InjectionHelper {
 
@@ -62,7 +62,7 @@ public class InjectionHelper {
 				// ignore
 			}
 			catch ( RuntimeException e ) {
-				CORE_LOGGER.debugf(
+				STATIC_METAMODEL_LOGGER.debugf(
 						e,
 						"Unable to inject result set mapping reference [%s] into static metamodel class [%s]",
 						definition.getRegistrationName(),
@@ -118,7 +118,7 @@ public class InjectionHelper {
 //								+ "; expected type :  " + attribute.getClass().getName()
 //								+ "; encountered type : " + field.getType().getName()
 //				);
-			CORE_LOGGER.illegalArgumentOnStaticMetamodelFieldInjection(
+			STATIC_METAMODEL_LOGGER.staticMetamodelFieldTypeMismatch(
 					metamodelClass.getName(),
 					name,
 					model.getClass().getName(),

@@ -42,8 +42,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static org.hibernate.action.internal.ActionLogging.ACTION_LOGGER;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.action.internal.ActionQueueLogging.ACTION_QUEUE_LOGGER;
+import static org.hibernate.action.queue.internal.GraphActionQueueLogging.GRAPH_ACTION_QUEUE_LOGGER;
 
 /// ActionQueue implementation using FlushCoordinator for graph-based flush scheduling.
 ///
@@ -182,7 +183,7 @@ public class GraphBasedActionQueue implements ActionQueue {
 	///
 	/// @param action The action representing the entity insertion
 	public void addAction(EntityInsertAction action) {
-		ACTION_LOGGER.addingEntityInsertAction(action.getEntityName());
+		ACTION_QUEUE_LOGGER.addingEntityInsertAction(action.getEntityName());
 		addInsertAction(action);
 	}
 
@@ -190,7 +191,7 @@ public class GraphBasedActionQueue implements ActionQueue {
 	///
 	/// @param action The action representing the entity insertion
 	public void addAction(EntityIdentityInsertAction action) {
-		ACTION_LOGGER.addingEntityIdentityInsertAction(action.getEntityName());
+		ACTION_QUEUE_LOGGER.addingEntityIdentityInsertAction(action.getEntityName());
 		addInsertAction(
 				deferIdentityInserts && action.isEarlyInsert()
 						? EntityIdentityInsertAction.delayedCopy( action )
@@ -216,7 +217,7 @@ public class GraphBasedActionQueue implements ActionQueue {
 	}
 
 	private void addImmediateIdentityInsertAction(AbstractEntityInsertAction insert) {
-		ACTION_LOGGER.executingInsertsBeforeFindingNonNullableTransientEntitiesForEarlyInsert( insert );
+		ACTION_QUEUE_LOGGER.executingInsertsBeforeEarlyInsertDependencyCheck( insert );
 		executePendingInserts();
 
 		final var nonNullableTransientDeps = insert.findNonNullableTransientEntities();
@@ -225,7 +226,7 @@ public class GraphBasedActionQueue implements ActionQueue {
 			return;
 		}
 
-		ACTION_LOGGER.executingIdentityInsertImmediately();
+		ACTION_QUEUE_LOGGER.executingIdentityInsertImmediately();
 		insert.execute();
 		if ( !insert.isVeto() ) {
 			insert.makeEntityManaged();
@@ -241,7 +242,7 @@ public class GraphBasedActionQueue implements ActionQueue {
 	}
 
 	private void addResolvedNonEarlyInsertAction(AbstractEntityInsertAction insert) {
-		ACTION_LOGGER.addingResolvedNonEarlyInsertAction();
+		ACTION_QUEUE_LOGGER.addingResolvedNonEarlyInsertAction();
 		// never queued twice; only checked with assertions on since contains() is O(n)
 		assert !insertions.contains( insert );
 		insertions.add( insert );
@@ -455,17 +456,17 @@ public class GraphBasedActionQueue implements ActionQueue {
 	///
 	/// @throws HibernateException error executing queued actions
 	public void executeActions() throws HibernateException {
-		if ( ACTION_LOGGER.isTraceEnabled() ) {
+		if ( GRAPH_ACTION_QUEUE_LOGGER.isTraceEnabled() ) {
 			int totalActions = orphanCollectionRemovals.size() + orphanRemovals.size() + insertions.size()
 					+ updates.size() + collectionQueuedOps.size() + collectionRemovals.size()
 					+ collectionUpdates.size() + collectionCreations.size() + deletions.size();
 
 			if ( totalActions == 0 ) {
-				ACTION_LOGGER.noPendingActions();
+				GRAPH_ACTION_QUEUE_LOGGER.noPendingActionsToExecute();
 				// EARLY EXIT!!
 			}
 
-			ACTION_LOGGER.executingActions( totalActions );
+			GRAPH_ACTION_QUEUE_LOGGER.executingQueuedActions( totalActions );
 		}
 
 		executeFlushAndPrepareForTransactionCompletion();
@@ -818,7 +819,7 @@ public class GraphBasedActionQueue implements ActionQueue {
 		for ( var input : inputs ) {
 			final var affectedSpace = input.findAffectedQuerySpace( tables );
 			if ( affectedSpace != null ) {
-				ACTION_LOGGER.changesMustBeFlushedToSpace( affectedSpace );
+				ACTION_QUEUE_LOGGER.querySpaceRequiresFlush( affectedSpace );
 				return true;
 			}
 		}
@@ -831,7 +832,7 @@ public class GraphBasedActionQueue implements ActionQueue {
 		for (Executable action : actions) {
 			for (Serializable space : action.getPropertySpaces()) {
 				if (tables.contains(space)) {
-					ACTION_LOGGER.changesMustBeFlushedToSpace(space);
+					ACTION_QUEUE_LOGGER.querySpaceRequiresFlush(space);
 					return true;
 				}
 			}
@@ -845,7 +846,7 @@ public class GraphBasedActionQueue implements ActionQueue {
 		for ( var mutation : mutations ) {
 			for ( var space : mutation.getPersister().getCollectionSpaces() ) {
 				if ( tables.contains( space ) ) {
-					ACTION_LOGGER.changesMustBeFlushedToSpace( space );
+					ACTION_QUEUE_LOGGER.querySpaceRequiresFlush( space );
 					return true;
 				}
 			}
@@ -942,8 +943,8 @@ public class GraphBasedActionQueue implements ActionQueue {
 			removed = orphanRemovals.removeIf(orphan -> orphan.getInstance() == entityToMatch);
 		}
 
-		if (removed && ACTION_LOGGER.isDebugEnabled()) {
-			ACTION_LOGGER.unschedulingDeletion( entityToMatch );
+		if (removed && GRAPH_ACTION_QUEUE_LOGGER.isDebugEnabled()) {
+			GRAPH_ACTION_QUEUE_LOGGER.entityDeletionUnscheduled( entityToMatch );
 		}
 	}
 
@@ -967,8 +968,8 @@ public class GraphBasedActionQueue implements ActionQueue {
 			return false;
 		});
 
-		if (removed && ACTION_LOGGER.isDebugEnabled()) {
-			ACTION_LOGGER.unschedulingDeletion( newEntity );
+		if (removed && GRAPH_ACTION_QUEUE_LOGGER.isDebugEnabled()) {
+			GRAPH_ACTION_QUEUE_LOGGER.entityDeletionUnscheduled( newEntity );
 		}
 	}
 
@@ -1116,7 +1117,7 @@ public class GraphBasedActionQueue implements ActionQueue {
 	/// @param oos the output stream
 	/// @throws IOException if serialization fails
 	public void serialize(ObjectOutputStream oos) throws IOException {
-		ACTION_LOGGER.serializingActionQueue();
+		ACTION_QUEUE_LOGGER.serializingActionQueue();
 		flushCoordinator.getDecomposer().serialize(oos);
 
 		serializeList(oos, orphanCollectionRemovals);
@@ -1141,9 +1142,9 @@ public class GraphBasedActionQueue implements ActionQueue {
 			ObjectInputStream ois,
 			GraphBasedActionQueueFactory actionQueueFactory,
 			SessionImplementor session) throws IOException, ClassNotFoundException {
-		final boolean traceEnabled = ACTION_LOGGER.isTraceEnabled();
+		final boolean traceEnabled = ACTION_QUEUE_LOGGER.isTraceEnabled();
 		if ( traceEnabled ) {
-			ACTION_LOGGER.deserializingActionQueue();
+			ACTION_QUEUE_LOGGER.deserializingActionQueue();
 		}
 
 		var flushCoordinator = FlushCoordinator.deserialize(ois, actionQueueFactory, session);

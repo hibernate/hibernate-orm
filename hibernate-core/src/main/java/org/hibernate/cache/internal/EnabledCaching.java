@@ -29,13 +29,13 @@ import org.hibernate.metamodel.model.domain.NavigableRole;
 import org.hibernate.metamodel.spi.MappingMetamodelImplementor;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
-import org.hibernate.cache.spi.SecondLevelCacheLogger;
 
 import static org.hibernate.cache.spi.RegionFactory.DEFAULT_QUERY_RESULTS_REGION_UNQUALIFIED_NAME;
 import static org.hibernate.cache.spi.RegionFactory.DEFAULT_UPDATE_TIMESTAMPS_REGION_UNQUALIFIED_NAME;
 import static org.hibernate.internal.util.StringHelper.qualifyConditionally;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
 import static org.hibernate.pretty.MessageHelper.infoString;
+import static org.hibernate.cache.internal.CacheEvictionLogging.CACHE_EVICTION_LOGGER;
 
 /**
  * A {@link CacheImplementor} service used when the second-level cache is enabled.
@@ -46,7 +46,6 @@ import static org.hibernate.pretty.MessageHelper.infoString;
  */
 public class EnabledCaching implements CacheImplementor, DomainDataRegionBuildingContext {
 
-	private static final SecondLevelCacheLogger LOG = SecondLevelCacheLogger.L2CACHE_LOGGER;
 
 	private final SessionFactoryImplementor sessionFactory;
 	private final RegionFactory regionFactory;
@@ -234,7 +233,7 @@ public class EnabledCaching implements CacheImplementor, DomainDataRegionBuildin
 		final var persister = getEntityDescriptor( entityName );
 		final var cacheAccess = persister.getCacheAccessStrategy();
 		if ( cacheAccess != null ) {
-			LOG.evictingEntityCache( infoString( persister, identifier, sessionFactory ) );
+			CACHE_EVICTION_LOGGER.evictingEntityCacheEntry( infoString( persister, identifier, sessionFactory ) );
 			final Object cacheKey =
 					cacheAccess.generateCacheKey( identifier, persister, sessionFactory, null );
 			cacheAccess.evict( cacheKey );
@@ -281,7 +280,7 @@ public class EnabledCaching implements CacheImplementor, DomainDataRegionBuildin
 
 	private void evictEntityData(NavigableRole navigableRole, EntityDataAccess cacheAccess) {
 		if ( cacheAccess != null ) {
-			LOG.evictingEntityCacheByRole( navigableRole.getFullPath() );
+			CACHE_EVICTION_LOGGER.evictingEntityCacheRegionForRole( navigableRole.getFullPath() );
 			cacheAccess.evictAll();
 		}
 	}
@@ -317,7 +316,7 @@ public class EnabledCaching implements CacheImplementor, DomainDataRegionBuildin
 
 	private void evictNaturalIdData(NavigableRole rootEntityRole, NaturalIdDataAccess cacheAccess) {
 		if ( cacheAccess != null ) {
-			LOG.evictingNaturalIdCache( rootEntityRole.getFullPath() );
+			CACHE_EVICTION_LOGGER.evictingNaturalIdCacheRegionForRole( rootEntityRole.getFullPath() );
 			cacheAccess.evictAll();
 		}
 	}
@@ -345,7 +344,7 @@ public class EnabledCaching implements CacheImplementor, DomainDataRegionBuildin
 		final var persister = getCollectionDescriptor( role );
 		final var cacheAccess = persister.getCacheAccessStrategy();
 		if ( cacheAccess != null ) {
-			LOG.evictingCollectionCache( collectionInfoString( persister, ownerIdentifier, sessionFactory ) );
+			CACHE_EVICTION_LOGGER.evictingCollectionCacheEntry( collectionInfoString( persister, ownerIdentifier, sessionFactory ) );
 			final Object cacheKey =
 					cacheAccess.generateCacheKey( ownerIdentifier, persister, sessionFactory, null );
 			cacheAccess.evict( cacheKey );
@@ -364,7 +363,7 @@ public class EnabledCaching implements CacheImplementor, DomainDataRegionBuildin
 
 	private void evictCollectionData(NavigableRole navigableRole, CollectionDataAccess cacheAccess) {
 		if ( cacheAccess != null ) {
-			LOG.evictingCollectionCacheByRole( navigableRole.getFullPath() );
+			CACHE_EVICTION_LOGGER.evictingCollectionCacheRegionForRole( navigableRole.getFullPath() );
 			cacheAccess.evictAll();
 		}
 	}
@@ -399,14 +398,14 @@ public class EnabledCaching implements CacheImplementor, DomainDataRegionBuildin
 
 	private void evictQueryResultRegion(QueryResultsCache cache) {
 		if ( cache != null ) {
-			LOG.evictingQueryCacheRegion( cache.getRegion().getName() );
+			CACHE_EVICTION_LOGGER.evictingQueryCacheRegion( cache.getRegion().getName() );
 			cache.clear();
 		}
 	}
 
 	@Override
 	public void evictQueryRegions() {
-		LOG.evictingAllQueryRegions();
+		CACHE_EVICTION_LOGGER.evictingAllQueryCacheRegions();
 		evictQueryResultRegion( defaultQueryResultsCache );
 		for ( var cache : namedQueryResultsCacheMap.values() ) {
 			evictQueryResultRegion( cache );

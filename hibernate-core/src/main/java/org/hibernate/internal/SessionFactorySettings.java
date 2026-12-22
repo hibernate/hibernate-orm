@@ -17,8 +17,8 @@ import static org.hibernate.cfg.PersistenceSettings.SESSION_FACTORY_NAME;
 import static org.hibernate.cfg.ValidationSettings.JAKARTA_VALIDATION_FACTORY;
 import static org.hibernate.cfg.ValidationSettings.JPA_VALIDATION_FACTORY;
 import static org.hibernate.engine.config.spi.StandardConverters.STRING;
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
 
 /**
  * Helper methods used to set up a {@link SessionFactoryImpl}.

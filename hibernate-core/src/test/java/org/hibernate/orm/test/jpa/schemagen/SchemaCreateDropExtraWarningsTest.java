@@ -3,7 +3,7 @@ package org.hibernate.orm.test.jpa.schemagen;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.dialect.PostgreSQLDialect;
-import org.hibernate.engine.jdbc.spi.SQLExceptionLogging;
+import org.hibernate.engine.jdbc.internal.JdbcWarningLogging;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryBasedFunctionalTest;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.Logger;
@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 @JiraKey("HHH-18296")
 @MessageKeyInspection(messageKey = "HHH",
-		logger = @Logger(loggerName = SQLExceptionLogging.WARN_NAME))
+		logger = @Logger(loggerName = JdbcWarningLogging.NAME))
 @RequiresDialect(value = PostgreSQLDialect.class,
 		comment = "Only the PostgreSQL driver is known to generate 'success' warnings on table drop")
 public class SchemaCreateDropExtraWarningsTest extends EntityManagerFactoryBasedFunctionalTest {

@@ -27,9 +27,9 @@ import java.util.Locale;
 
 import static org.hibernate.loader.ast.internal.LoaderHelper.loadByArrayParameter;
 import static org.hibernate.loader.ast.internal.MultiKeyLoadHelper.trimIdBatch;
-import static org.hibernate.loader.ast.internal.MultiKeyLoadLogging.MULTI_KEY_LOAD_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.sql.exec.spi.JdbcParameterBindings.NO_BINDINGS;
+import static org.hibernate.loader.ast.internal.MultiKeyLoadLogging.MULTI_KEY_LOAD_LOGGER;
 
 /**
  * {@link SingleIdEntityLoaderSupport} implementation based on using a single
@@ -68,7 +68,7 @@ public class EntityBatchLoaderArrayParam<T>
 		this.domainBatchSize = domainBatchSize;
 
 		if ( MULTI_KEY_LOAD_LOGGER.isTraceEnabled() ) {
-			MULTI_KEY_LOAD_LOGGER.enabledEntityArray(
+			MULTI_KEY_LOAD_LOGGER.entityArrayBatchFetchingEnabled(
 					entityDescriptor.getEntityName(),
 					domainBatchSize
 			);

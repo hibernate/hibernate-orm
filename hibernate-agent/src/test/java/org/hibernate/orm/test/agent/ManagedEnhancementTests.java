@@ -13,7 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 import org.hibernate.SessionFactory;
 import org.hibernate.bytecode.enhance.VersionMismatchException;
-import org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging;
+import org.hibernate.bytecode.enhance.internal.agent.EnhancementAgentLogging;
 import org.hibernate.bytecode.enhance.internal.agent.AgentEnhancement;
 import org.hibernate.bytecode.enhance.spi.EnhancementException;
 import org.hibernate.engine.spi.CompositeTracker;
@@ -46,22 +46,22 @@ import static org.hibernate.orm.test.agent.support.AgentTestSupport.run;
 /// @author Steve Ebersole
 @LoggingInspections(messages = {
 		@LoggingInspections.Message(
-				messageKey = "HHH90009042",
-				loggers = @Logger(loggerName = BytecodeEnhancementLogging.LOGGER_NAME)
+				messageKey = "ORM341104",
+				loggers = @Logger(loggerName = EnhancementAgentLogging.NAME)
 		),
 		@LoggingInspections.Message(
-				messageKey = "HHH90009043",
-				loggers = @Logger(loggerName = BytecodeEnhancementLogging.LOGGER_NAME)
+				messageKey = "ORM341103",
+				loggers = @Logger(loggerName = EnhancementAgentLogging.NAME)
 		),
 		@LoggingInspections.Message(
-				messageKey = "HHH90009044",
-				loggers = @Logger(loggerName = BytecodeEnhancementLogging.LOGGER_NAME)
+				messageKey = "ORM341101",
+				loggers = @Logger(loggerName = EnhancementAgentLogging.NAME)
 		)
 })
 public class ManagedEnhancementTests {
-	private static final String DECLINED = "HHH90009042";
-	private static final String NOT_ENHANCED = "HHH90009043";
-	private static final String UNKNOWN_ARGUMENT = "HHH90009044";
+	private static final String DECLINED = "ORM341104";
+	private static final String NOT_ENHANCED = "ORM341103";
+	private static final String UNKNOWN_ARGUMENT = "ORM341101";
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21453")
@@ -122,7 +122,7 @@ public class ManagedEnhancementTests {
 		// the owner compares the value with the loaded state (HHH-19344)
 		assertThat( run( loader, SiteScenario.class, Site.class ) )
 				.isEqualTo( "in place: changed; replaced: replaced" );
-		assertThat( logging.getWatcher( NOT_ENHANCED, BytecodeEnhancementLogging.LOGGER_NAME ).getTriggeredMessages() )
+		assertThat( logging.getWatcher( NOT_ENHANCED, EnhancementAgentLogging.NAME ).getTriggeredMessages() )
 				.anyMatch( message -> message.contains( Location.class.getName() ) );
 	}
 
@@ -138,7 +138,7 @@ public class ManagedEnhancementTests {
 
 		logging.resetWatchers();
 		assertThat( run( loader, OddScenario.class, OddOwner.class ) ).isEqualTo( "in place: changed" );
-		assertThat( logging.getWatcher( DECLINED, BytecodeEnhancementLogging.LOGGER_NAME ).getTriggeredMessages() )
+		assertThat( logging.getWatcher( DECLINED, EnhancementAgentLogging.NAME ).getTriggeredMessages() )
 				.anyMatch( message -> message.contains( OddPart.class.getName() ) );
 	}
 
@@ -153,9 +153,9 @@ public class ManagedEnhancementTests {
 
 		logging.resetWatchers();
 		assertThat( run( loader, PlainScenario.class, Plain.class ) ).isEqualTo( "name: changed" );
-		assertThat( logging.getWatcher( DECLINED, BytecodeEnhancementLogging.LOGGER_NAME ).getTriggeredMessages() )
+		assertThat( logging.getWatcher( DECLINED, EnhancementAgentLogging.NAME ).getTriggeredMessages() )
 				.noneMatch( message -> message.contains( Plain.class.getName() ) );
-		assertThat( logging.getWatcher( NOT_ENHANCED, BytecodeEnhancementLogging.LOGGER_NAME ).getTriggeredMessages() )
+		assertThat( logging.getWatcher( NOT_ENHANCED, EnhancementAgentLogging.NAME ).getTriggeredMessages() )
 				.noneMatch( message -> message.contains( Plain.class.getName() ) );
 	}
 
@@ -249,7 +249,7 @@ public class ManagedEnhancementTests {
 		logging.resetWatchers();
 		final var enhancement = AgentEnhancement.create( loader, Map.of( "fromTheFuture", "value" ) );
 
-		assertThat( logging.getWatcher( UNKNOWN_ARGUMENT, BytecodeEnhancementLogging.LOGGER_NAME ).getTriggeredMessages() )
+		assertThat( logging.getWatcher( UNKNOWN_ARGUMENT, EnhancementAgentLogging.NAME ).getTriggeredMessages() )
 				.singleElement()
 				.satisfies( message -> assertThat( message ).contains( "[fromTheFuture]" ) );
 		assertThat( enhancement.apply( Plain.class.getName().replace( '.', '/' ), bytesOf( Plain.class ) ) ).isNotNull();

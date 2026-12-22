@@ -14,8 +14,8 @@ import org.hibernate.exception.internal.SQLStateConversionDelegate;
 import org.hibernate.exception.internal.StandardSQLExceptionConverter;
 import org.hibernate.exception.spi.SQLExceptionConverter;
 
-import static org.hibernate.engine.jdbc.spi.SQLExceptionLogging.ERROR_LOG;
-import static org.hibernate.engine.jdbc.spi.SQLExceptionLogging.WARNING_LOG;
+import static org.hibernate.engine.jdbc.internal.JdbcErrorLogging.JDBC_ERROR_LOGGER;
+import static org.hibernate.engine.jdbc.internal.JdbcWarningLogging.JDBC_WARNING_LOGGER;
 import org.jboss.logging.Logger.Level;
 
 /**
@@ -142,18 +142,18 @@ public class SqlExceptionHelper {
 	 */
 	public void logExceptions(SQLException sqlException, String message) {
 		if ( logErrors) {
-			if ( ERROR_LOG.isEnabled( Level.WARN ) ) {
+			if ( JDBC_ERROR_LOGGER.isEnabled( Level.WARN ) ) {
 				SQLException currentException = sqlException;
 				while ( currentException != null ) {
 					if ( !isDuplicate( currentException, sqlException ) ) {
-						ERROR_LOG.logErrorCodes( currentException.getErrorCode(), currentException.getSQLState() );
-						ERROR_LOG.warn( currentException.getMessage() );
+						JDBC_ERROR_LOGGER.sqlErrorCodeAndState( currentException.getErrorCode(), currentException.getSQLState() );
+						JDBC_ERROR_LOGGER.warn( currentException.getMessage() );
 					}
 					currentException = currentException.getNextException();
 				}
 			}
-			if ( ERROR_LOG.isDebugEnabled() ) {
-				ERROR_LOG.debug( message, sqlException );
+			if ( JDBC_ERROR_LOGGER.isDebugEnabled() ) {
+				JDBC_ERROR_LOGGER.debug( message, sqlException );
 			}
 		}
 	}
@@ -243,24 +243,24 @@ public class SqlExceptionHelper {
 
 		@Override
 		public boolean doProcess() {
-			return WARNING_LOG.isEnabled( Level.WARN );
+			return JDBC_WARNING_LOGGER.isEnabled( Level.WARN );
 		}
 
 		@Override
 		public void prepare(@Nonnull SQLWarning warning) {
-			WARNING_LOG.debug( introMessage, warning );
+			JDBC_WARNING_LOGGER.debug( introMessage, warning );
 		}
 
 		@Override
 		public final void handleWarning(@Nonnull SQLWarning warning) {
-			WARNING_LOG.logErrorCodes( warning.getErrorCode(), warning.getSQLState() );
-			WARNING_LOG.warn( warning.getMessage() );
+			JDBC_WARNING_LOGGER.sqlWarningCodeAndState( warning.getErrorCode(), warning.getSQLState() );
+			JDBC_WARNING_LOGGER.warn( warning.getMessage() );
 		}
 
 		@Override
 		protected void logWarning(@Nonnull String description, @Nullable String message) {
-			WARNING_LOG.warn( description );
-			WARNING_LOG.warn( message );
+			JDBC_WARNING_LOGGER.warn( description );
+			JDBC_WARNING_LOGGER.warn( message );
 		}
 	}
 
@@ -317,14 +317,14 @@ public class SqlExceptionHelper {
 		}
 		catch (SQLException sqle) {
 			// workaround for WebLogic
-			WARNING_LOG.couldNotLogWarnings( sqle );
+			JDBC_WARNING_LOGGER.unableToHandleSqlWarnings( sqle );
 		}
 		try {
 			// Sybase fail if we don't do that, sigh...
 			connection.clearWarnings();
 		}
 		catch (SQLException sqle) {
-			WARNING_LOG.couldNotClearWarnings( sqle );
+			JDBC_WARNING_LOGGER.unableToClearSqlWarnings( sqle );
 		}
 	}
 
@@ -345,7 +345,7 @@ public class SqlExceptionHelper {
 			}
 			catch (SQLException sqlException) {
 				// workaround for WebLogic
-				WARNING_LOG.couldNotLogWarnings( sqlException );
+				JDBC_WARNING_LOGGER.unableToHandleSqlWarnings( sqlException );
 			}
 		}
 		try {
@@ -353,7 +353,7 @@ public class SqlExceptionHelper {
 			statement.clearWarnings();
 		}
 		catch (SQLException sqle) {
-			WARNING_LOG.couldNotClearWarnings( sqle );
+			JDBC_WARNING_LOGGER.unableToClearSqlWarnings( sqle );
 		}
 	}
 }

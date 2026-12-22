@@ -47,13 +47,13 @@ import org.hibernate.sql.results.spi.RowReader;
 import org.hibernate.type.Type;
 
 import static java.util.Collections.unmodifiableList;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.NaturalIdHelper.getNaturalIdPropertyNames;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.sql.spi.mutation.MutationType.INSERT;
 import static org.hibernate.sql.spi.mutation.MutationType.UPDATE;
 import static org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingOptions.NO_OPTIONS;
 import static org.hibernate.type.ForeignKeyDirection.FROM_PARENT;
+import static org.hibernate.sql.model.internal.MutationLogging.MUTATION_LOGGER;
 
 /**
  * Factory and helper methods for {@link GeneratedValuesMutationDelegate} framework.
@@ -124,8 +124,8 @@ public class GeneratedValuesHelper {
 		final var generatedValues = new GeneratedValuesImpl( generatedProperties );
 		final var results = readGeneratedValues( resultSet, statement, persister, mappingProducer, session, emptyResultHandler );
 
-		if ( CORE_LOGGER.isDebugEnabled() ) {
-			CORE_LOGGER.extractedGeneratedValues(
+		if ( MUTATION_LOGGER.isTraceEnabled() ) {
+			MUTATION_LOGGER.generatedValuesExtracted(
 					infoString( persister ),
 					ArrayHelper.toString( results )
 			);

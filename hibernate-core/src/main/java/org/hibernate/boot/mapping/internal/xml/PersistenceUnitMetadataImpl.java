@@ -8,7 +8,7 @@ import org.hibernate.boot.jaxb.mapping.spi.JaxbPersistenceUnitMetadataImpl;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.CascadeType;
 
-import static org.hibernate.boot.mapping.internal.xml.XmlProcessLogging.XML_PROCESS_LOGGER;
+import static org.hibernate.boot.mapping.internal.BootMappingXmlLogging.BOOT_MAPPING_XML_LOGGER;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.internal.util.StringHelper.splitTrimmingTokens;
 
@@ -84,7 +84,7 @@ public final class PersistenceUnitMetadataImpl implements PersistenceUnitMetadat
 
 		if ( isNotEmpty( defaults.getCatalog() ) ) {
 			if ( defaultCatalog != null ) {
-				XML_PROCESS_LOGGER.tracef(
+				BOOT_MAPPING_XML_LOGGER.tracef(
 						"Setting already set default catalog: %s, %s",
 						defaultCatalog,
 						defaults.getCatalog()
@@ -95,7 +95,7 @@ public final class PersistenceUnitMetadataImpl implements PersistenceUnitMetadat
 
 		if ( isNotEmpty( defaults.getSchema() ) ) {
 			if ( defaultSchema != null ) {
-				XML_PROCESS_LOGGER.tracef(
+				BOOT_MAPPING_XML_LOGGER.tracef(
 						"Setting already set default schema: %s, %s",
 						defaultSchema,
 						defaults.getSchema()
@@ -106,7 +106,7 @@ public final class PersistenceUnitMetadataImpl implements PersistenceUnitMetadat
 
 		if ( defaults.getAccess() != null ) {
 			if ( accessType != null ) {
-				XML_PROCESS_LOGGER.tracef(
+				BOOT_MAPPING_XML_LOGGER.tracef(
 						"Overriding already set default AccessType: %s, %s",
 						defaults.getAccess(),
 						accessType
@@ -117,7 +117,7 @@ public final class PersistenceUnitMetadataImpl implements PersistenceUnitMetadat
 
 		if ( isNotEmpty( defaults.getDefaultAccess() ) ) {
 			if ( defaultAccessStrategy != null ) {
-				XML_PROCESS_LOGGER.tracef(
+				BOOT_MAPPING_XML_LOGGER.tracef(
 						"Overriding already set default access strategy: %s, %s",
 						accessType,
 						defaultAccessStrategy
@@ -129,7 +129,7 @@ public final class PersistenceUnitMetadataImpl implements PersistenceUnitMetadat
 		if ( defaults.getCascadePersist() != null
 				|| isNotEmpty( defaults.getDefaultCascade() ) ) {
 			if ( !defaultCascadeTypes.isEmpty() ) {
-				XML_PROCESS_LOGGER.tracef( "Adding cascades to already defined set of default cascades" );
+				BOOT_MAPPING_XML_LOGGER.tracef( "Adding cascades to already defined set of default cascades" );
 			}
 
 			if ( defaults.getCascadePersist() != null ) {

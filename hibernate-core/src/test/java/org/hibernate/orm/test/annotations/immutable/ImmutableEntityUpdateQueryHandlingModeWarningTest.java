@@ -14,7 +14,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.hibernate.cfg.QuerySettings.IMMUTABLE_ENTITY_UPDATE_QUERY_HANDLING_MODE;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+import static org.hibernate.query.sqm.mutation.internal.QueryMutationLogging.QUERY_MUTATION_LOGGER;
 
 /**
  * @author Vlad Mihalcea
@@ -35,7 +35,7 @@ public class ImmutableEntityUpdateQueryHandlingModeWarningTest {
 
 	@RegisterExtension
 	public LoggerInspectionExtension logInspection =
-			LoggerInspectionExtension.builder().setLogger( CORE_LOGGER ).build();
+			LoggerInspectionExtension.builder().setLogger( QUERY_MUTATION_LOGGER ).build();
 
 	@Test
 	public void testBulkUpdate(SessionFactoryScope scope) {
@@ -46,7 +46,7 @@ public class ImmutableEntityUpdateQueryHandlingModeWarningTest {
 			return country;
 		} );
 
-		Triggerable triggerable = logInspection.watchForLogMessages( "HHH000487" );
+		Triggerable triggerable = logInspection.watchForLogMessages( "ORM702002" );
 		triggerable.reset();
 
 		scope.inTransaction( session -> {
@@ -59,7 +59,7 @@ public class ImmutableEntityUpdateQueryHandlingModeWarningTest {
 
 		assertThat( triggerable.triggerMessage() )
 				.isEqualTo(
-						"HHH000487: The query [update Country set name = :name] updates an immutable entity: [Country]" );
+						"ORM702002: Query [update Country set name = :name] targets an immutable entity (query spaces: [Country])" );
 
 		scope.inTransaction( session -> {
 			Country country = session.find( Country.class, _country.getId() );

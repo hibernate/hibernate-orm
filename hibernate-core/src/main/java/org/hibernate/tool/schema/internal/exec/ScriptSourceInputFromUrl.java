@@ -8,7 +8,8 @@ import java.net.URL;
 
 import org.hibernate.tool.schema.spi.SchemaManagementException;
 
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaScriptLogging.SCHEMA_SCRIPT_LOGGER;
+
 
 /**
  * ScriptSourceInput implementation for URL references.
@@ -73,7 +74,7 @@ public class ScriptSourceInputFromUrl extends AbstractScriptSourceInput {
 			reader.close();
 		}
 		catch (IOException e) {
-			SCHEMA_LOGGER.unableToCloseSchemaScriptReader( e );
+			SCHEMA_SCRIPT_LOGGER.unableToCloseScriptReader( e );
 		}
 	}
 

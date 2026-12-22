@@ -16,7 +16,7 @@ import org.hibernate.cache.spi.access.EntityDataAccess;
 import org.hibernate.cache.spi.access.NaturalIdDataAccess;
 
 
-import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
+import static org.hibernate.cache.internal.CacheRegionLogging.CACHE_REGION_LOGGER;
 
 /**
  * Abstract implementation of {@link  org.hibernate.cache.spi.DomainDataRegion} based
@@ -64,8 +64,8 @@ public class DomainDataRegionTemplate extends AbstractDomainDataRegion {
 	@Nonnull
 	public EntityDataAccess generateEntityAccess(@Nonnull EntityDataCachingConfig entityAccessConfig) {
 		final var accessType = entityAccessConfig.getAccessType();
-		if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-			L2CACHE_LOGGER.generatingEntityAccess(
+		if ( CACHE_REGION_LOGGER.isTraceEnabled() ) {
+			CACHE_REGION_LOGGER.generatingEntityCacheAccess(
 					entityAccessConfig.getNavigableRole().toString(),
 					accessType.getExternalName()
 			);
@@ -122,8 +122,8 @@ public class DomainDataRegionTemplate extends AbstractDomainDataRegion {
 	@Nonnull
 	public NaturalIdDataAccess generateNaturalIdAccess(@Nonnull NaturalIdDataCachingConfig accessConfig) {
 		final var accessType = accessConfig.getAccessType();
-		if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-			L2CACHE_LOGGER.generatingNaturalIdAccess(
+		if ( CACHE_REGION_LOGGER.isTraceEnabled() ) {
+			CACHE_REGION_LOGGER.generatingNaturalIdCacheAccess(
 					accessConfig.getNavigableRole().toString(),
 					accessType.getExternalName()
 			);
@@ -175,8 +175,8 @@ public class DomainDataRegionTemplate extends AbstractDomainDataRegion {
 	@Nonnull
 	public CollectionDataAccess generateCollectionAccess(@Nonnull CollectionDataCachingConfig accessConfig) {
 		final var accessType = accessConfig.getAccessType();
-		if ( L2CACHE_LOGGER.isTraceEnabled() ) {
-			L2CACHE_LOGGER.generatingCollectionAccess(
+		if ( CACHE_REGION_LOGGER.isTraceEnabled() ) {
+			CACHE_REGION_LOGGER.generatingCollectionCacheAccess(
 					accessConfig.getNavigableRole().toString(),
 					accessType.getExternalName()
 			);

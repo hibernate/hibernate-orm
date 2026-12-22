@@ -240,7 +240,6 @@ import static org.hibernate.dialect.array.spi.ArraySupport.Capability.STANDARD_A
 import static org.hibernate.cfg.AvailableSettings.NON_CONTEXTUAL_LOB_CREATION;
 import static org.hibernate.cfg.AvailableSettings.STATEMENT_BATCH_SIZE;
 import static org.hibernate.cfg.AvailableSettings.USE_GET_GENERATED_KEYS;
-import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.MathHelper.ceilingPowerOfTwo;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.dialect.sql.ast.spi.PredicateSupport.Capability.EXPRESSION_PLACEMENT;
@@ -290,6 +289,7 @@ import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering
 import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering.appendAsTime;
 import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering.appendAsTimestampWithMillis;
 import static org.hibernate.dialect.literal.spi.StandardDateTimeLiteralRendering.appendAsTimestampWithNanos;
+import static org.hibernate.dialect.DialectLogging.DIALECT_LOGGER;
 
 /**
  * Represents a dialect of SQL implemented by a particular RDBMS. Every
@@ -369,7 +369,7 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 		if ( version != null ) {
 			final var minimumVersion = getMinimumSupportedVersion();
 			if ( version.isBefore( minimumVersion.getMajor(), minimumVersion.getMinor(), minimumVersion.getMicro() ) ) {
-				CORE_LOGGER.unsupportedDatabaseVersion(
+				DIALECT_LOGGER.unsupportedDatabaseVersion(
 						getClass().getName(),
 						version.getMajor() + "." + version.getMinor() + "." + version.getMicro(),
 						minimumVersion.getMajor() + "." + minimumVersion.getMinor() + "." + minimumVersion.getMicro()

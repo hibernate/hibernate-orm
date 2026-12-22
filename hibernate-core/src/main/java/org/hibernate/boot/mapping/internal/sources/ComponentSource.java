@@ -42,6 +42,7 @@ import jakarta.persistence.Transient;
 
 import static org.hibernate.boot.model.internal.TimeZoneStorageHelper.useColumnForTimeZoneStorage;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
+import static org.hibernate.boot.mapping.internal.BootMappingBindingLogging.BOOT_MAPPING_BINDING_LOGGER;
 
 /// Source-model facts for an [org.hibernate.mapping.Component].
 ///
@@ -763,7 +764,7 @@ public record ComponentSource(
 	public ColumnSource columnSource(String path, MemberDetails member, MetadataBuildingContext buildingContext) {
 		final var override = locateAttributeOverride( path );
 		if ( override != null ) {
-			return ColumnSource.from( override.column() );
+			return overriddenColumnSource( path, override );
 		}
 		final var timeZoneStorageColumn = timeZoneStorageColumnSource( path, buildingContext );
 		if ( timeZoneStorageColumn != null ) {
@@ -912,7 +913,7 @@ public record ComponentSource(
 				: "";
 		final var override = locateAttributeOverride( path );
 		if ( override != null ) {
-			return ColumnSource.from( override.column() );
+			return overriddenColumnSource( path, override );
 		}
 		return kind == Kind.MAP_KEY && !isNested()
 				? ColumnSource.from( sourceMember.getDirectAnnotationUsage( jakarta.persistence.MapKeyColumn.class ) )
@@ -921,7 +922,7 @@ public record ComponentSource(
 
 	public ColumnSource discriminatorColumnSource() {
 		final var override = locateAttributeOverride( "{discriminator}" );
-		return override == null ? null : ColumnSource.from( override.column() );
+		return override == null ? null : overriddenColumnSource( "{discriminator}", override );
 	}
 
 	/// Resolves the converter source for a component member path.
@@ -944,6 +945,19 @@ public record ComponentSource(
 	/// Resolves an association override for a component member path.
 	public AssociationOverride associationOverride(String path) {
 		return locateAssociationOverride( path );
+	}
+
+	private ColumnSource overriddenColumnSource(String path, jakarta.persistence.AttributeOverride override) {
+		if ( BOOT_MAPPING_BINDING_LOGGER.isTraceEnabled() ) {
+			final String columnName = override.column() == null ? null : override.column().name();
+			BOOT_MAPPING_BINDING_LOGGER.columnOverrideApplied(
+					sourceMember == null
+							? path
+							: sourceMember.getDeclaringType().getName() + "." + sourceMember.getName() + "." + path,
+					columnName == null || columnName.isEmpty() ? "implicit column name" : "column " + columnName
+			);
+		}
+		return ColumnSource.from( override.column() );
 	}
 
 	private jakarta.persistence.AttributeOverride locateAttributeOverride(String path) {

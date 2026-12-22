@@ -6,7 +6,7 @@ import jakarta.annotation.Nullable;
 import org.hibernate.Internal;
 import org.hibernate.type.BindableType;
 
-import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
+import static org.hibernate.query.internal.QueryLogging.QUERY_LOGGER;
 
 /**
  * Base implementation of {@link org.hibernate.query.QueryParameter}.
@@ -40,7 +40,7 @@ public abstract class AbstractQueryParameter<T> implements QueryParameterImpleme
 
 	@Override
 	public void disallowMultiValuedBinding() {
-		QUERY_MESSAGE_LOGGER.debugf( "QueryParameter#disallowMultiValuedBinding() called: %s", this );
+		QUERY_LOGGER.debugf( "QueryParameter#disallowMultiValuedBinding() called: %s", this );
 		this.allowMultiValuedBinding = false;
 	}
 

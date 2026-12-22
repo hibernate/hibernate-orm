@@ -1,0 +1,61 @@
+# Configuration of the 7xxxxx group for gen.py.
+GROUP = '7'
+ROOTS = ('query', 'sql', 'loader', 'cache', 'locking')
+QUERY = 'org.hibernate.query.internal'
+SQM = 'org.hibernate.query.sqm.mutation.internal'
+LOADER = 'org.hibernate.loader.internal'
+CACHE = 'org.hibernate.cache.internal'
+CATEGORIES = {
+	'query': dict(pkg=QUERY, type='QueryLogging', const='QUERY_LOGGER',
+		desc='Query handling, covering HQL interpretation, bulk mutation queries and query plans'),
+	'query.hql': dict(pkg='org.hibernate.query.hql.internal', type='HqlLogging', const='HQL_LOGGER',
+		desc='Interpretation of HQL and JPQL queries'),
+	'query.mutation': dict(pkg=SQM, type='QueryMutationLogging', const='QUERY_MUTATION_LOGGER',
+		desc='Execution of bulk insert, update and delete queries'),
+	'query.mutation.table': dict(pkg=SQM, type='MutationTableLogging', const='MUTATION_TABLE_LOGGER',
+		desc='Creation, use and removal of the temporary and persistent tables which support bulk mutation queries'),
+	'query.plan': dict(pkg=QUERY, type='QueryPlanLogging', const=None,
+		desc='Query plans, covering the query plan cache'),
+	'query.plan.cache': dict(pkg=QUERY, type='QueryPlanCacheLogging', const='QUERY_PLAN_CACHE_LOGGER',
+		desc='The cache of query interpretations and query plans'),
+	'sql': dict(pkg='org.hibernate.sql', type='SqlLogging', const=None,
+		desc='Generated SQL, covering the static SQL of entities and collections'),
+	'sql.static': dict(pkg='org.hibernate.persister.internal', type='StaticSqlLogging', const='STATIC_SQL_LOGGER',
+		desc='The static SQL statements generated for each entity and collection at startup'),
+	'loader': dict(pkg=LOADER, type='LoaderLogging', const='LOADER_LOGGER',
+		desc='Loading of entities and collections, covering entity, collection, lazy and multi-key loading'),
+	'loader.collection': dict(pkg=LOADER, type='CollectionLoadLogging', const='COLLECTION_LOAD_LOGGER',
+		desc='Initialization of collections, from the cache or from the database'),
+	'loader.entity': dict(pkg=LOADER, type='EntityLoadLogging', const='ENTITY_LOAD_LOGGER',
+		desc='Loading of entities by identifier or natural id, including resolution from the session and the cache'),
+	'loader.lazy': dict(pkg=LOADER, type='LazyLoadLogging', const='LAZY_LOAD_LOGGER',
+		desc='Lazy initialization of attributes and proxies'),
+	'loader.multi': dict(pkg='org.hibernate.loader.ast.internal', type='MultiKeyLoadLogging', const='MULTI_KEY_LOAD_LOGGER',
+		desc='Loading by multiple keys, covering batch loading, subselect loading and multi-id loading'),
+	'cache': dict(pkg=CACHE, type='CacheLogging', const=None,
+		desc='The second-level cache, covering cache access, eviction, regions and the query caches'),
+	'cache.access': dict(pkg=CACHE, type='CacheAccessLogging', const='CACHE_ACCESS_LOGGER',
+		imports=['org.hibernate.cache.CacheException'],
+		desc='Reads from and writes to the entity, collection and natural id caches, including locking of cache items'),
+	'cache.eviction': dict(pkg=CACHE, type='CacheEvictionLogging', const='CACHE_EVICTION_LOGGER',
+		desc='Eviction of cached data, whether requested or automatic'),
+	'cache.query': dict(pkg=CACHE, type='QueryCacheLogging', const=None,
+		desc='The query caches, covering cached query results and the update timestamps cache'),
+	'cache.query.results': dict(pkg=CACHE, type='QueryResultsCacheLogging', const='QUERY_RESULTS_CACHE_LOGGER',
+		desc='Reads from and writes to the query results cache, including the reason a read was skipped'),
+	'cache.query.timestamps': dict(pkg=CACHE, type='TimestampsCacheLogging', const='TIMESTAMPS_CACHE_LOGGER',
+		desc='The update timestamps cache used to decide whether cached query results are stale'),
+	'cache.region': dict(pkg=CACHE, type='CacheRegionLogging', const='CACHE_REGION_LOGGER',
+		desc='Cache region factories and regions, including their configuration and startup'),
+	'locking': dict(pkg='org.hibernate.sql.exec.internal.lock', type='LockingLogging', const='LOCKING_LOGGER',
+		desc='Pessimistic locking, including follow-on locking'),
+}
+PARAMS = {
+	('query.mutation.table', 'temporaryTableWarnings'): [('String operation, SQLWarning warning', ['java.sql.SQLWarning'])],
+	('query.mutation.table', 'unableToCleanUpTemporaryIdTable'): [('@Cause Throwable t', [])],
+	('cache.access', 'cacheFailureDuringTransactionCompletion'): [('@Cause CacheException ce', ['org.hibernate.cache.CacheException'])],
+	('sql.static', 'entityDeleteSql'): [('int index, String sql', [])],
+	('loader.collection', 'initializingCollection'): [('String collectionInfo', [])],
+	('loader.collection', 'collectionInitializedFromCache'): [('', [])],
+	('loader.collection', 'collectionInitialized'): [('', [])],
+}

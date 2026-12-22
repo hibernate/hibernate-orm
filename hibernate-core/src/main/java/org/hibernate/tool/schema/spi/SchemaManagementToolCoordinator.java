@@ -39,13 +39,13 @@ import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_SCRIPTS_AC
 import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_SCRIPTS_CREATE_TARGET;
 import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_SCRIPTS_DROP_TARGET;
 import static org.hibernate.engine.config.spi.StandardConverters.BOOLEAN;
-import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.tool.schema.Action.interpretHbm2ddlSetting;
 import static org.hibernate.tool.schema.Action.interpretJpaSetting;
 import static org.hibernate.tool.schema.internal.Helper.interpretNamespaceHandling;
 import static org.hibernate.tool.schema.internal.Helper.interpretScriptSourceSetting;
 import static org.hibernate.tool.schema.internal.Helper.interpretScriptTargetSetting;
-import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
+import static org.hibernate.internal.log.DeprecationLogging.DEPRECATION_LOGGER;
+import static org.hibernate.tool.schema.internal.SchemaLogging.SCHEMA_LOGGER;
 
 /**
  * Responsible for coordinating {@link SchemaManagementTool} execution

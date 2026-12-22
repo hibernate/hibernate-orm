@@ -30,7 +30,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hibernate.id.enhanced.SequenceGeneratorLogger.SEQUENCE_GENERATOR_LOGGER;
+import static org.hibernate.id.enhanced.SequenceGeneratorLogging.SEQUENCE_GENERATOR_LOGGER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -45,7 +45,7 @@ public class PostgreSQLSequenceGeneratorWithSerialTest extends EntityManagerFact
 	public LoggerInspectionExtension logInspection =
 			LoggerInspectionExtension.builder().setLogger( SEQUENCE_GENERATOR_LOGGER ).build();
 
-	public final Triggerable triggerable = logInspection.watchForLogMessages( "HHH090203:" );
+	public final Triggerable triggerable = logInspection.watchForLogMessages( "ORM321202:" );
 
 	@Override
 	protected Class<?>[] getAnnotatedClasses() {

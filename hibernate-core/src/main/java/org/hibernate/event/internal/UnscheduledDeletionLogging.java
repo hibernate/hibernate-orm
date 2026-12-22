@@ -1,6 +1,7 @@
 package org.hibernate.event.internal;
 
 import jakarta.annotation.Nullable;
+import org.hibernate.Internal;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.log.SubSystemLogging;
 import org.hibernate.persister.entity.EntityPersister;
@@ -13,8 +14,15 @@ import static org.hibernate.pretty.MessageHelper.infoString;
 ///
 /// @since 8.0
 /// @author Steve Ebersole
+@SubSystemLogging(
+		name = UnscheduledDeletionLogging.NAME,
+		description = "Re-persisting, through cascade, an entity which was scheduled for deletion"
+)
+@Internal
 public class UnscheduledDeletionLogging {
-	private static final Logger UNSCHEDULED_DELETION_LOGGER = Logger.getLogger( UnscheduledDeletionLogging.class, SubSystemLogging.BASE + ".event.unschedule-deletion" );
+	public static final String NAME = SubSystemLogging.BASE + ".lifecycle.unschedule-deletion";
+
+	private static final Logger UNSCHEDULED_DELETION_LOGGER = Logger.getLogger( NAME );
 
 	public static void unschedulingEntityDeletion(
 			@Nullable EntityPersister persister,

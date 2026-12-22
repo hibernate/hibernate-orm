@@ -277,7 +277,7 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 			cascadeDeletes.add( key.isCascadeDeleteEnabled() && dialect.getForeignKeySupport().supportsOnDeleteAction( org.hibernate.annotations.OnDeleteAction.CASCADE ) );
 		}
 
-		hasDuplicateTables = new HashSet<>( tableNames ).size() == tableNames.size();
+		hasDuplicateTables = new HashSet<>( tableNames ).size() != tableNames.size();
 		naturalOrderTableNames = toStringArray( tableNames );
 		naturalOrderTableKeyColumns = to2DStringArray( keyColumns );
 		naturalOrderCascadeDeleteEnabled = toBooleanArray( cascadeDeletes );

@@ -74,15 +74,16 @@ import org.hibernate.type.BasicType;
 import org.jboss.logging.Logger;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 
 import static java.util.Collections.singletonList;
 import static org.hibernate.generator.EventType.INSERT;
-import static org.hibernate.internal.util.collections.ArrayHelper.indexOf;
 import static org.hibernate.internal.util.collections.CollectionHelper.mapOfSize;
 import static org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter.omittingLockingAndPaging;
 import static org.hibernate.query.sqm.mutation.internal.SqmInsertStrategyHelper.createRowNumberingExpression;
@@ -398,19 +399,11 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 		);
 
 		final ArrayList<JdbcOperationQueryMutation> nonRootTableInserts = new ArrayList<>( tableSpan );
-		if ( entityDescriptor.hasDuplicateTables() ) {
-			final var insertedTables = new String[tableSpan];
-			insertedTables[0] = entityDescriptor.getTableName( 0 );
-			for ( int i = 1; i < tableSpan; i++ ) {
-				if ( entityDescriptor.isInverseTable( i ) ) {
-					continue;
-				}
-				final String tableName = entityDescriptor.getTableName( i );
-				insertedTables[i] = tableName;
-				if ( indexOf( insertedTables, i, tableName ) != -1 ) {
-					// Since secondary tables could appear multiple times, we have to skip duplicates
-					continue;
-				}
+		final Set<String> insertedTables = new HashSet<>();
+		insertedTables.add( entityDescriptor.getTableName( 0 ) );
+		for ( int i = 1; i < tableSpan; i++ ) {
+			final String tableName = entityDescriptor.getTableName( i );
+			if ( !entityDescriptor.isInverseTable( i ) && !insertedTables.contains( tableName ) ) {
 				final var insert = createTableInsert(
 						insertStatement,
 						insertingTableGroup,
@@ -421,22 +414,8 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 						executionContext
 				);
 				if ( insert != null ) {
-					nonRootTableInserts.add( insert );
-				}
-			}
-		}
-		else {
-			for ( int i = 1; i < tableSpan; i++ ) {
-				final var insert = createTableInsert(
-						insertStatement,
-						insertingTableGroup,
-						entityDescriptor.getTableName( i ),
-						entityDescriptor.getKeyColumns( i ),
-						entityDescriptor.isNullableTable( i ),
-						assignmentsByTable,
-						executionContext
-				);
-				if ( insert != null ) {
+					// A shared table may be optional for the parent but required for the child.
+					insertedTables.add( tableName );
 					nonRootTableInserts.add( insert );
 				}
 			}

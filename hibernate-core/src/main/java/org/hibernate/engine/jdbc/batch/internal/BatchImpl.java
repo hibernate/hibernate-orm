@@ -9,7 +9,9 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 
 import org.hibernate.HibernateException;
 import org.hibernate.StaleStateException;
@@ -53,6 +55,7 @@ public class BatchImpl implements GroupedBatch {
 
 	private final LinkedHashSet<BatchObserver> observers = new LinkedHashSet<>();
 	private final @Nullable Binding[] valueBindings;
+	private @Nullable Map<PreparedStatementDetails, MultiRowStatement> multiRowStatements;
 
 	private int batchPosition;
 	private boolean batchExecuted;
@@ -141,6 +144,15 @@ public class BatchImpl implements GroupedBatch {
 						);
 					}
 				}
+				else if ( statementDetails.getBatchSqlRenderer() != null ) {
+					if ( multiRowStatements == null ) {
+						multiRowStatements = new IdentityHashMap<>();
+					}
+					multiRowStatements.computeIfAbsent(
+							statementDetails,
+							details -> new MultiRowStatement( details, jdbcCoordinator )
+					).add( jdbcValueBindings );
+				}
 				else {
 					MODEL_MUTATION_LOGGER.addBatchForTable(
 							statementDetails.getMutatingTableDetails().getTableName(),
@@ -191,6 +203,10 @@ public class BatchImpl implements GroupedBatch {
 	}
 
 	protected void releaseStatements() {
+		if ( multiRowStatements != null ) {
+			multiRowStatements.values().forEach( MultiRowStatement::release );
+			multiRowStatements.clear();
+		}
 		statementGroup.release();
 	}
 
@@ -275,6 +291,17 @@ public class BatchImpl implements GroupedBatch {
 		final var eventHandler = jdbcSessionOwner.getJdbcSessionContext().getEventHandler();
 		try {
 			getStatementGroup().forEachStatement( (tableName, statementDetails) -> {
+				final var combined = multiRowStatements == null ? null : multiRowStatements.get( statementDetails );
+				if ( combined != null ) {
+					try {
+						combined.execute();
+					}
+					catch (RuntimeException failure) {
+						abortBatch( failure );
+						throw failure;
+					}
+					return;
+				}
 				final String sql = statementDetails.getSqlString();
 				final var statement = statementDetails.getStatement();
 				if ( statement != null ) {

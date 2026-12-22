@@ -1,5 +1,11 @@
 package org.hibernate.engine.jdbc.mutation.spi;
 
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+
+import org.hibernate.Internal;
+import org.hibernate.action.queue.spi.bind.DelayedValueAccess;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.sql.spi.mutation.jdbc.JdbcValueDescriptor;
 import org.hibernate.type.descriptor.ValueBinder;
 
@@ -55,6 +61,31 @@ public class Binding {
 	 */
 	public int getPosition() {
 		return getValueDescriptor().getJdbcPosition();
+	}
+
+	/**
+	 * Bind this value at its position in a row after the given parameter offset.
+	 */
+	@Internal
+	public void bind(PreparedStatement statement, int offset, SharedSessionContractImplementor session) {
+		final int position = offset + getPosition();
+		try {
+			// Cycle breaking and generated identifiers can delay a value until execution.
+			final Object value = getValue();
+			getValueBinder().bind(
+					statement,
+					value instanceof DelayedValueAccess handle ? handle.get() : value,
+					position,
+					session,
+					getValueDescriptor().getParameterContext()
+			);
+		}
+		catch (SQLException e) {
+			throw session.getJdbcServices().getSqlExceptionHelper().convert(
+					e,
+					"Unable to bind parameter #" + position + " - " + getValue()
+			);
+		}
 	}
 
 	@Override

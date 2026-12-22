@@ -1,6 +1,5 @@
 package org.hibernate.engine.jdbc.mutation.internal;
 
-import org.hibernate.action.queue.spi.bind.DelayedValueAccess;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.jdbc.mutation.group.PreparedStatementDetails;
 import org.hibernate.engine.jdbc.mutation.group.UnknownParameterException;
@@ -14,9 +13,7 @@ import org.hibernate.sql.spi.mutation.MutationTarget;
 import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping;
 
-import java.sql.SQLException;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -83,44 +80,17 @@ public class JdbcValueBindingsImpl implements JdbcValueBindingsImplementor {
 
 	@Override
 	public void beforeStatement(PreparedStatementDetails statementDetails) {
-		final String normalizedTableName = (
-				statementDetails.getMutatingTableDetails().getTableName() );
-		final var bindingGroup = bindingGroupMap.get( normalizedTableName );
-		if ( bindingGroup == null ) {
-			statementDetails.resolveStatement();
+		final var statement = statementDetails.resolveStatement();
+		final var group = getBindingGroup( statementDetails.getMutatingTableDetails().getTableName() );
+		if ( group != null ) {
+			group.forEachBinding( binding -> binding.bind( statement, 0, session ) );
 		}
-		else {
-			bindingGroup.forEachBinding( (binding) -> {
-				try {
-					// Unwrap delayed value accessors used by cycle breaking and generated identifiers
-					Object valueToBindObject = binding.getValue();
-					if ( valueToBindObject instanceof DelayedValueAccess handle ) {
-						valueToBindObject = handle.get();
-					}
-
-					binding.getValueBinder().bind(
-							statementDetails.resolveStatement(),
-							valueToBindObject,
-							binding.getPosition(),
-							session,
-							binding.getValueDescriptor().getParameterContext()
-					);
-				}
-				catch (SQLException e) {
-					throw session.getJdbcServices().getSqlExceptionHelper().convert(
-							e,
-							String.format(
-									Locale.ROOT,
-									"Unable to bind parameter #%s - %s",
-									binding.getPosition(),
-									binding.getValue()
-							)
-					);
-				}
-			} );
-		}
-		JdbcParameterBinder.bindSessionValues( statementDetails.resolveStatement(),
-				statementDetails.getParameterBinders(), statementDetails.getExpectation().getNumberOfParametersUsed(), session );
+		JdbcParameterBinder.bindSessionValues(
+				statement,
+				statementDetails.getParameterBinders(),
+				statementDetails.getExpectation().getNumberOfParametersUsed(),
+				session
+		);
 	}
 
 	@Override

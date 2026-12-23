@@ -1,5 +1,6 @@
 package org.hibernate.persister.entity.mutation;
 
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.HashSet;
@@ -59,6 +60,7 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 	private final TemporalMapping temporalMapping;
 	private final EntityTableMapping currentTableMapping;
 	private final EntityTableMapping historyTableMapping;
+	private final List<HistoryRevisionWriter> joinedTables;
 	private final BasicBatchKey endBatchKey;
 	private final BasicBatchKey copyBatchKey;
 	private final MutationOperationGroup endGroup;
@@ -76,11 +78,33 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 	}
 
 	public HistoryRevisionWriter(@Nonnull EntityPersister entityPersister, @Nonnull SessionFactoryImplementor factory) {
+		this( entityPersister, factory, entityPersister.getIdentifierTableMapping() );
+	}
+
+	private HistoryRevisionWriter(
+			EntityPersister entityPersister,
+			SessionFactoryImplementor factory,
+			EntityTableMapping currentTableMapping
+	) {
 		super( entityPersister, factory );
 		temporalMapping = castNonNull( entityPersister.getTemporalMapping() );
-		currentTableMapping = entityPersister.getIdentifierTableMapping();
-		historyTableMapping = createAuxiliaryTableMapping( currentTableMapping, temporalMapping.getTableName() );
-		final String entityName = entityPersister.getEntityName();
+		this.currentTableMapping = currentTableMapping;
+		historyTableMapping = createAuxiliaryTableMapping(
+				currentTableMapping,
+				temporalMapping.resolveTableName( currentTableMapping.getTableName() )
+		);
+		if ( currentTableMapping.isIdentifierTable() && entityPersister.getTableSpan() > 1 ) {
+			joinedTables = new ArrayList<>();
+			for ( var table : entityPersister.getTableMappings() ) {
+				if ( !table.isIdentifierTable() && !temporalMapping.getCopiedColumns( table.getTableName() ).isEmpty() ) {
+					joinedTables.add( new HistoryRevisionWriter( entityPersister, factory, table ) );
+				}
+			}
+		}
+		else {
+			joinedTables = List.of();
+		}
+		final String entityName = entityPersister.getEntityName() + "#" + currentTableMapping.getTableName();
 		endBatchKey = new BasicBatchKey( entityName + "#HISTORY_END" );
 		copyBatchKey = new BasicBatchKey( entityName + "#HISTORY_COPY" );
 
@@ -106,6 +130,11 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 
 	/// Whether a revision holds a copy of any of the given columns of the current row.
 	public boolean copiesAny(@Nonnull List<String> columnNames) {
+		for ( var table : joinedTables ) {
+			if ( table.copiesAny( columnNames ) ) {
+				return true;
+			}
+		}
 		for ( String columnName : columnNames ) {
 			if ( copiedColumns.contains( columnName ) ) {
 				return true;
@@ -121,6 +150,9 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 			@Nonnull Object id,
 			@Nonnull RowLocation rowLocation,
 			@Nonnull SharedSessionContractImplementor session) {
+		for ( var table : joinedTables ) {
+			table.endRevision( id, rowLocation, session );
+		}
 		// a null or unknown key column cannot be bound to the static statement
 		final boolean dynamic = rowLocation.needsDynamicRestriction();
 		final var group = dynamic ? buildEndGroup( rowLocation ) : endGroup;
@@ -151,6 +183,9 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 			}
 			bindKey( id, bindings, historyTableMapping, session );
 		} );
+		for ( var table : joinedTables ) {
+			table.copyRevision( id, session );
+		}
 	}
 
 	/// Copies the columns of the given attributes, and the given columns, from the
@@ -166,6 +201,9 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 			@Nonnull Collection<SelectableMapping> columns,
 			@Nonnull RowLocation rowLocation,
 			@Nonnull SharedSessionContractImplementor session) {
+		for ( var table : joinedTables ) {
+			table.refreshRevision( id, attributes, columns, rowLocation, session );
+		}
 		final var copied = (BitSet) attributes.clone();
 		copied.or( generatedOnUpdate );
 		final MutationOperationGroup group;
@@ -256,6 +294,7 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 	private void refreshColumn(
 			SelectableMapping column, Set<String> columns, TableUpdateBuilderStandard<MutationOperation> builder) {
 		if ( !column.isFormula()
+				&& currentTableMapping.getTableName().equals( entityPersister().physicalTableNameForMutation( column ) )
 				&& refreshableColumns.contains( column.getSelectionExpression() )
 				&& columns.add( column.getSelectionExpression() ) ) {
 			builder.addValueColumn( currentValueBinding( builder.getMutatingTable(), column ) );

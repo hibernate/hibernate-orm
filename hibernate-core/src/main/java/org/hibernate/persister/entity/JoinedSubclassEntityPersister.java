@@ -19,6 +19,7 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Table;
+import org.hibernate.metamodel.mapping.CollectionPart;
 import org.hibernate.metamodel.mapping.DiscriminatorValue;
 import org.hibernate.metamodel.mapping.EntityDiscriminatorMapping;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
@@ -1244,11 +1245,7 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 			if ( innerJoinOptimization ) {
 				optimizeInnerJoins( tableGroup, useKind, persister, tablesToInnerJoin, retainedTableReferences );
 			}
-			final String tableName = persister.getTableName();
-			final var mainTableReference = tableGroup.getTableReference( null, tableName, false );
-			if ( mainTableReference != null ) {
-				retainedTableReferences.add( mainTableReference );
-			}
+			retainTableReference( tableGroup, persister.getTableName(), retainedTableReferences );
 			final String sqlWhereStringTableExpression = persister.getSqlWhereStringTableExpression();
 			if ( sqlWhereStringTableExpression != null ) {
 				final var tableReference = tableGroup.getTableReference( sqlWhereStringTableExpression );
@@ -1301,13 +1298,24 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 				}
 			}
 		}
+		// A collection foreign key or map key may use a superclass table without an explicit attribute path.
+		if ( isInherited() && tableGroup.getModelPart() instanceof CollectionPart part
+				&& part.getNature() == CollectionPart.Nature.ELEMENT ) {
+			final var collection = part.getCollectionAttribute();
+			if ( collection.getCollectionDescriptor().isOneToMany() ) {
+				retainTableReference( tableGroup, collection.getKeyDescriptor().getKeyTable(), retainedTableReferences );
+			}
+			final var index = collection.getIndexMetadata();
+			if ( index != null && index.getIndexPropertyName() != null ) {
+				final var attribute = findAttributeMapping( index.getIndexPropertyName() );
+				if ( attribute != null ) {
+					retainTableReference( tableGroup, attribute.getContainingTableExpression(), retainedTableReferences );
+				}
+			}
+		}
 		// Retain resolved secondary-table joins, including those mapped to auxiliary audit tables.
 		for ( int i = subclassCoreTableSpan; i < subclassTableNameClosure.length; i++ ) {
-			final var tableReference =
-					tableGroup.getTableReference( null, subclassTableNameClosure[i], false );
-			if ( tableReference != null ) {
-				retainedTableReferences.add( tableReference );
-			}
+			retainTableReference( tableGroup, subclassTableNameClosure[i], retainedTableReferences );
 		}
 		if ( !tableReferenceJoins.isEmpty() ) {
 			// The optimization is to remove all table reference joins that are not contained in the retainedTableReferences
@@ -1330,6 +1338,17 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 			else {
 				tableReferenceJoins.removeIf( join -> !retainedTableReferences.contains( join.getJoinedTableReference() ) );
 			}
+		}
+	}
+
+	private static void retainTableReference(
+			TableGroup tableGroup,
+			String tableName,
+			Set<TableReference> retainedTableReferences
+	) {
+		final var reference = tableGroup.getTableReference( null, tableName, false );
+		if ( reference != null ) {
+			retainedTableReferences.add( reference );
 		}
 	}
 

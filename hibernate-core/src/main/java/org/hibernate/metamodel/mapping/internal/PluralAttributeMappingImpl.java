@@ -47,6 +47,7 @@ import org.hibernate.models.spi.FieldDetails;
 import org.hibernate.models.spi.MemberDetails;
 import org.hibernate.models.spi.MethodDetails;
 import org.hibernate.persister.collection.CollectionPersister;
+import org.hibernate.persister.entity.EntityNameUse;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
 import org.hibernate.property.access.spi.PropertyAccess;
 import org.hibernate.metamodel.mapping.internal.CurrentState.TargetRead;
@@ -728,6 +729,7 @@ public class PluralAttributeMappingImpl
 			if ( keyEntity != null ) {
 				// Map keys follow load-by-key filter semantics even in an HQL fetch join.
 				final var keyGroup = pluralGroup.getIndexTableGroup();
+				registerTemporalRoot( keyEntity, keyGroup, ownerRevision, state );
 				final var keyRestrictions = allowNullKey( nullKey, restrictions );
 				keyEntity.applyBaseRestrictions( keyRestrictions, keyGroup, true, filters, true, null, state );
 				if ( nullKey != null ) {
@@ -737,6 +739,8 @@ public class PluralAttributeMappingImpl
 					keyRestrictions.accept( new NullnessPredicate( new ColumnReference( keyTable, id ), true ) );
 				}
 			}
+			final var elementEntity = associatedEntity( elementDescriptor );
+			registerTemporalRoot( elementEntity, pluralGroup.getElementTableGroup(), ownerRevision, state );
 			applyAuxiliaryRestrictions( pluralGroup, auxiliaryRestrictions, influencers,
 					aliases, ownerRevision, ownerRestrictions, nullKey );
 			if ( preserveCollection && ownerRevision != null ) {
@@ -749,6 +753,28 @@ public class PluralAttributeMappingImpl
 				}
 			}
 		} );
+	}
+
+	private static void registerTemporalRoot(
+			@Nullable EntityMappingType entity,
+			@Nullable TableGroup group,
+			@Nullable Expression ownerRevision,
+			SqlAstCreationState state
+	) {
+		// The period restriction needs the root join even when only subclass attributes are selected.
+		if ( entity != null && entity.getAuxiliaryMapping() instanceof TemporalMapping temporal
+				&& entity.getMappedTableDetails() != entity.getIdentifierTableDetails()
+				&& state.supportsEntityNameUsage() ) {
+			final var influencers = state.getLoadQueryInfluencers();
+			if ( temporal.hasRowRestriction( influencers )
+					|| ownerRevision != null && temporal.readsHistoryAtOwnerRevision( influencers ) ) {
+				state.registerEntityNameUsage(
+						castNonNull( group ),
+						EntityNameUse.EXPRESSION,
+						entity.getRootEntityDescriptor().getEntityName()
+				);
+			}
+		}
 	}
 
 	/** Returns a common revision to test if two or more versioned tables are joined. */
@@ -1302,6 +1328,7 @@ public class PluralAttributeMappingImpl
 		final var elementRestrictionCollector = new PredicateCollector();
 		final Consumer<Predicate> elementRestrictions = elementRestrictionCollector::applyPredicate;
 		applyBaseManyToManyRestrictions( elementRestrictions, tableGroup, true, filters, null, creationState );
+		registerTemporalRoot( associatedEntity( elementDescriptor ), elementTableGroup, null, creationState );
 		applyPartRestriction( elementDescriptor, elementTableGroup, null,
 				elementRestrictions, elementRestrictions, aliases, influencers );
 		final var restrictions = elementRestrictionCollector.getPredicate();

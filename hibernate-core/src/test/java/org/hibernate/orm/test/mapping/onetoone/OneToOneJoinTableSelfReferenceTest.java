@@ -40,6 +40,23 @@ public class OneToOneJoinTableSelfReferenceTest {
 			final Person parent = session.find( Person.class, 2L );
 			assertThat( parent.getChild() ).isNotNull().extracting( Person::getId ).isEqualTo( 1L );
 		} );
+		scope.inTransaction( session -> {
+			final Person child = session.find( Person.class, 1L );
+			assertThat( child.getParent() ).isNotNull().extracting( Person::getId ).isEqualTo( 2L );
+		} );
+		scope.inTransaction( session -> {
+			final Person parent = session.find( Person.class, 2L );
+			assertThat( parent.getParent() ).isNull();
+		} );
+		scope.inTransaction( session -> {
+			final var rows = session.createQuery(
+					"select p.id, c.id, a.id from Person p left join p.child c left join p.parent a order by p.id",
+					Object[].class
+			).getResultList();
+			assertThat( rows ).hasSize( 2 );
+			assertThat( rows.get( 0 ) ).containsExactly( 1L, null, 2L );
+			assertThat( rows.get( 1 ) ).containsExactly( 2L, 1L, null );
+		} );
 	}
 
 	@AfterAll

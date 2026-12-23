@@ -473,7 +473,10 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 	}
 
 	private boolean needsDiscriminatorForDelete() {
-		return discriminatorValue != null && needsDiscriminator() && getDiscriminatorMapping().hasPhysicalColumn();
+		return discriminatorValue != null
+			&& discriminatorValue != DiscriminatorValue.Special.NOT_NULL
+			&& needsDiscriminator()
+			&& getDiscriminatorMapping().hasPhysicalColumn();
 	}
 
 	@Override

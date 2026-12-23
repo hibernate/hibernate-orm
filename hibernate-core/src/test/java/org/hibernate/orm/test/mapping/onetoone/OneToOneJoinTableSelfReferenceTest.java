@@ -37,6 +37,12 @@ public class OneToOneJoinTableSelfReferenceTest {
 			session.persist( parent );
 		} );
 		scope.inTransaction( session -> {
+			assertThat( session.createNativeQuery(
+					"select count(*) from Parent_Child where parent_id = 2 and child_id = 1",
+					Long.class
+			).getSingleResult() ).isEqualTo( 1L );
+		} );
+		scope.inTransaction( session -> {
 			final Person parent = session.find( Person.class, 2L );
 			assertThat( parent.getChild() ).isNotNull().extracting( Person::getId ).isEqualTo( 1L );
 		} );
@@ -56,6 +62,17 @@ public class OneToOneJoinTableSelfReferenceTest {
 			assertThat( rows ).hasSize( 2 );
 			assertThat( rows.get( 0 ) ).containsExactly( 1L, null, 2L );
 			assertThat( rows.get( 1 ) ).containsExactly( 2L, 1L, null );
+		} );
+		scope.inTransaction( session -> {
+			final var people = session.createQuery(
+					"select p from Person p left join fetch p.child left join fetch p.parent order by p.id",
+					Person.class
+			).getResultList();
+			assertThat( people ).hasSize( 2 );
+			assertThat( people.get( 0 ).getChild() ).isNull();
+			assertThat( people.get( 0 ).getParent() ).isSameAs( people.get( 1 ) );
+			assertThat( people.get( 1 ).getChild() ).isSameAs( people.get( 0 ) );
+			assertThat( people.get( 1 ).getParent() ).isNull();
 		} );
 	}
 

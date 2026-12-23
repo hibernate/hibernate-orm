@@ -87,6 +87,8 @@ class CascadeRefreshCachedElementCollectionTest {
 			assertThat( folder.documents.get( 0 ) ).isSameAs( document );
 			assertThat( document.commits ).containsExactlyInAnyOrder( "first", "second" );
 		} );
+		scope.inTransaction( session -> assertThat( session.find( Document.class, 1L ).commits )
+				.containsExactlyInAnyOrder( "first", "second" ) );
 	}
 
 	@Entity(name = "CachedRefreshFolder")

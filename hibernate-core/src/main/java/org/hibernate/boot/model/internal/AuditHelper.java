@@ -25,6 +25,7 @@ import org.hibernate.mapping.Backref;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Component;
 import org.hibernate.mapping.DependantBasicValue;
 import org.hibernate.mapping.IndexedCollection;
 import org.hibernate.mapping.PersistentClass;
@@ -1059,6 +1060,21 @@ public final class AuditHelper {
 	}
 
 	private static void collectColumns(@Nonnull Value value, @Nonnull Set<String> auditedColumns) {
+		if ( value instanceof Component component ) {
+			// An aggregate occupies a single column, even when nested in a flat embeddable.
+			if ( component.getAggregateColumn() != null ) {
+				auditedColumns.add( component.getAggregateColumn().getCanonicalName() );
+			}
+			else {
+				for ( var property : component.getProperties() ) {
+					collectColumns( property.getValue(), auditedColumns );
+				}
+				if ( component.getDiscriminator() != null ) {
+					collectColumns( component.getDiscriminator(), auditedColumns );
+				}
+			}
+			return;
+		}
 		// Formulas are evaluated against the audit row and have no column of their own.
 		for ( var selectable : value.getSelectables() ) {
 			if ( selectable instanceof Column column ) {

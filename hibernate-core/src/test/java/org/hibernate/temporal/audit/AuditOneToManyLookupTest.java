@@ -5,8 +5,10 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapKey;
 import jakarta.persistence.OneToMany;
@@ -17,11 +19,13 @@ import org.hibernate.annotations.Audited;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.hibernate.cfg.StateManagementSettings.CHANGESET_ID_SUPPLIER;
@@ -45,6 +49,36 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ServiceRegistry(settings = @Setting(name = CHANGESET_ID_SUPPLIER,
 		value = "org.hibernate.temporal.audit.AuditOneToManyLookupTest$ChangesetIds"))
 class AuditOneToManyLookupTest {
+
+	@AfterEach
+	void cleanUp(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void readOnlyJoinColumns(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new Owner() ) );
+		var changeset = scope.fromTransaction( session -> {
+			var child = new Child();
+			child.owner = session.find( Owner.class, 1 );
+			child.sponsorId = 1;
+			session.persist( child );
+			return session.getCurrentChangesetIdentifier();
+		} );
+		scope.inTransaction( session -> {
+			var child = session.find( Child.class, 1 );
+			child.owner = null;
+			child.sponsorId = null;
+		} );
+
+		try ( var session = scope.getSessionFactory().withOptions().atChangeset( changeset ).openSession() ) {
+			var owner = session.find( Owner.class, 1 );
+			var child = session.find( Child.class, 1 );
+			assertEquals( Set.of( child ), owner.dependents );
+			assertEquals( Set.of( child ), owner.sponsored );
+		}
+	}
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
@@ -89,6 +123,12 @@ class AuditOneToManyLookupTest {
 		int id = 1;
 		@OneToMany(mappedBy = "owner")
 		Set<Child> children = new HashSet<>();
+		@OneToMany
+		@JoinColumn(name = "owner_id", insertable = false, updatable = false)
+		Set<Child> dependents = new HashSet<>();
+		@OneToMany
+		@JoinColumn(name = "sponsor_id", insertable = false, updatable = false)
+		Set<Child> sponsored = new HashSet<>();
 		@OneToMany(mappedBy = "owner")
 		@MapKey(name = "code")
 		Map<String, Entry> entries = new HashMap<>();
@@ -101,6 +141,8 @@ class AuditOneToManyLookupTest {
 		int id = 1;
 		@ManyToOne
 		Owner owner;
+		@Column(name = "sponsor_id")
+		Integer sponsorId;
 	}
 
 	@Audited

@@ -14,6 +14,7 @@ import org.hibernate.audit.internal.AuditEntityLoaderImpl;
 import org.hibernate.audit.spi.AuditEntityLoader;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Property;
 import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
@@ -82,12 +83,46 @@ public class AuditMappingImpl implements AuditMapping {
 			SelectableMapping changesetIdMapping,
 			@Nullable SelectableMapping modificationTypeMapping,
 			@Nullable SelectableMapping invalidatingChangesetMapping,
-			List<String> copiedColumns
+			List<String> copiedColumns,
+			@Nullable InverseTableInfo inverseTableInfo
 	) {
 		public TableAuditInfo(String auditTableName, SelectableMapping changesetIdMapping,
 				@Nullable SelectableMapping modificationTypeMapping, @Nullable SelectableMapping invalidatingChangesetMapping) {
-			this( auditTableName, changesetIdMapping, modificationTypeMapping, invalidatingChangesetMapping, List.of() );
+			this( auditTableName, changesetIdMapping, modificationTypeMapping, invalidatingChangesetMapping, List.of(), null );
 		}
+
+		public TableAuditInfo withInverseTableInfo(InverseTableInfo inverseTableInfo) {
+			return new TableAuditInfo( auditTableName, changesetIdMapping, modificationTypeMapping,
+					invalidatingChangesetMapping, copiedColumns, inverseTableInfo );
+		}
+	}
+
+	/**
+	 * Info about the join table of a one-to-one association, when it is joined by the
+	 * unowned side. Its audit rows are written by the changesets which modify the owning
+	 * side, and not by those which modify this entity.
+	 *
+	 * @param owner the audit rows of the owning side, or {@code null} if either side excludes
+	 *              the association from auditing, in which case the current rows are read
+	 * @param owned whether the owning side belongs to the same hierarchy, so that this
+	 *              info applies only to entities on the unowned side
+	 */
+	public record InverseTableInfo(@Nullable OwnerAuditInfo owner, boolean owned) {
+	}
+
+	/**
+	 * The audit rows of the owning side of an association with a join table.
+	 *
+	 * @param joinTableKey the columns of the join table which refer to the owning side
+	 * @param key the corresponding key columns of the audit table
+	 */
+	public record OwnerAuditInfo(
+			String auditTableName,
+			List<SelectableMapping> joinTableKey,
+			List<SelectableMapping> key,
+			SelectableMapping changesetIdMapping,
+			SelectableMapping modificationTypeMapping
+	) {
 	}
 
 	private final Map<String, TableAuditInfo> tableAuditInfoMap;
@@ -100,6 +135,8 @@ public class AuditMappingImpl implements AuditMapping {
 
 	@Nullable private final EntityMappingType entityMappingType;
 	@Nullable private final PluralAttributeMapping collectionMapping;
+	/** Whether the collection table is the join table of a to-one association of the element. */
+	private final boolean mappedByToOne;
 	private final SessionFactoryImplementor sessionFactory;
 	@Nullable private AuditEntityLoader entityLoader;
 
@@ -132,6 +169,7 @@ public class AuditMappingImpl implements AuditMapping {
 		this.tableAuditInfoMap = Map.copyOf( tableAuditInfoMap );
 		this.entityMappingType = entityMappingType;
 		this.collectionMapping = collectionMapping;
+		this.mappedByToOne = false;
 
 		final var creationContext = creationProcess.getCreationContext();
 		this.sessionFactory = creationContext.getSessionFactory();
@@ -154,6 +192,43 @@ public class AuditMappingImpl implements AuditMapping {
 						: null;
 
 		maxFunctionDescriptor = resolveMaxFunction( sessionFactory );
+	}
+
+	/**
+	 * The audit mapping of a collection mapped by a to-one association which has a join
+	 * table, given the audit mapping of the entity which declares the association.
+	 */
+	private AuditMappingImpl(AuditMappingImpl elementMapping, PluralAttributeMapping collectionMapping) {
+		this.tableAuditInfoMap = elementMapping.tableAuditInfoMap;
+		this.entityMappingType = null;
+		this.collectionMapping = collectionMapping;
+		this.mappedByToOne = true;
+		this.sessionFactory = elementMapping.sessionFactory;
+		this.auditStrategy = elementMapping.auditStrategy;
+		this.jdbcMapping = elementMapping.jdbcMapping;
+		this.changesetIdBasicType = elementMapping.changesetIdBasicType;
+		this.currentTimestampFunctionName = elementMapping.currentTimestampFunctionName;
+		this.maxFunctionDescriptor = elementMapping.maxFunctionDescriptor;
+	}
+
+	@Nullable
+	@Override
+	public AuditMapping forInverseJoinTable(
+			@Nonnull Property inverseProperty,
+			@Nonnull Collection inverseCollection,
+			@Nonnull PluralAttributeMapping inverseAttribute) {
+		final var info = tableAuditInfoMap.get( inverseAttribute.getCollectionDescriptor().getTableName() );
+		if ( info == null || inverseProperty.isAuditedExcluded() ) {
+			return null;
+		}
+		final var dialect = sessionFactory.getJdbcServices().getDialect();
+		for ( var column : inverseCollection.getKey().getColumns() ) {
+			if ( !info.copiedColumns().contains( column.getQuotedName( dialect ) ) ) {
+				// the to-one association is excluded from auditing
+				return null;
+			}
+		}
+		return new AuditMappingImpl( this, inverseAttribute );
 	}
 
 	@Nullable
@@ -413,6 +488,14 @@ public class AuditMappingImpl implements AuditMapping {
 		// through the persister since the mapping may be wrapped during model creation.
 		final var collectionDescriptor = castNonNull( collectionMapping ).getCollectionDescriptor().getAttributeMapping();
 		final var keySelectables = new ArrayList<SelectableMapping>();
+		if ( mappedByToOne ) {
+			// An element has one row in the join table, which refers to at most one owner.
+			// A row which refers to another owner supersedes a row which refers to this one.
+			collectionDescriptor.getElementDescriptor().forEachSelectable(
+					(selectionIndex, selectableMapping) -> keySelectables.add( selectableMapping )
+			);
+			return keySelectables;
+		}
 		final var identifierDescriptor = collectionDescriptor.getIdentifierDescriptor();
 		if ( identifierDescriptor != null ) {
 			identifierDescriptor.forEachSelectable(
@@ -616,6 +699,16 @@ public class AuditMappingImpl implements AuditMapping {
 			final String primaryTable = entityMappingType.getMappedTableDetails().getTableName();
 			final var primaryInfo = resolveInfo( primaryTable );
 			final var joinedInfo = resolveInfo( originalTableName );
+			final var inverseTableInfo = joinedInfo.inverseTableInfo();
+			if ( inverseTableInfo != null
+					&& ( !inverseTableInfo.owned() || isInverseTable( entityMappingType, originalTableName ) ) ) {
+				applyInverseTablePredicate( tableReferenceJoin, joinedInfo, inverseTableInfo.owner(),
+						hasTemporalPredicate( influencers )
+								? resolveDefaultUpperBound( joinedInfo )
+								: new ColumnReference( primaryTableReference, primaryInfo.changesetIdMapping() ),
+						entityMappingType, sqlAliasBaseGenerator );
+				return;
+			}
 			tableReferenceJoin.applyPredicate( new ComparisonPredicate(
 					new ColumnReference( primaryTableReference, primaryInfo.changesetIdMapping() ),
 					EQUAL,
@@ -629,6 +722,78 @@ public class AuditMappingImpl implements AuditMapping {
 						new JdbcLiteral<>( ModificationType.DEL, joinedInfo.modificationTypeMapping().getJdbcMapping() )
 				) );
 			}
+		}
+	}
+
+	private static boolean isInverseTable(EntityMappingType entityMappingType, String tableName) {
+		for ( var table : entityMappingType.getEntityPersister().getTableMappings() ) {
+			if ( table.getTableName().equals( tableName ) ) {
+				return table.isInverse();
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Restricts the rows of a join table joined by the unowned side of a one-to-one
+	 * association to the latest row of each owning entity, as of the given revision,
+	 * and leaves out the row which records the removal of the owning entity, since it
+	 * still refers to the unowned side.
+	 * <p>
+	 * In an all-revisions query, the given revision is that of the unowned side itself,
+	 * even if the unowned side is reached by an association from a later revision of
+	 * another entity. The revision of that entity cannot be used here, since it is out of
+	 * scope when the table group of the unowned side is rendered as a nested join, as it
+	 * is when it is outer joined, or joined through a collection table.
+	 */
+	private void applyInverseTablePredicate(
+			TableReferenceJoin tableReferenceJoin,
+			TableAuditInfo info,
+			@Nullable OwnerAuditInfo owner,
+			Expression upperBound,
+			EntityMappingType entityMappingType,
+			SqlAliasBaseGenerator sqlAliasBaseGenerator) {
+		if ( owner != null ) {
+			final var persister = entityMappingType.getEntityPersister();
+			final var joinTable = tableReferenceJoin.getJoinedTableReference();
+			tableReferenceJoin.applyPredicate( createMaxRevisionRestriction(
+					persister, joinTable, owner.joinTableKey(), sqlAliasBaseGenerator, info, upperBound ) );
+
+			final var ownerTable = new NamedTableReference(
+					owner.auditTableName(),
+					sqlAliasBaseGenerator.createSqlAliasBase( SUBQUERY_ALIAS_STEM ).generateNewAlias()
+			);
+			final var modificationTypeQuery = new QuerySpec( false, 1 );
+			modificationTypeQuery.getFromClause().addRoot( new StandardTableGroup(
+					true,
+					new NavigablePath( "owner#audit" ),
+					persister,
+					ownerTable.getIdentificationVariable(),
+					ownerTable,
+					null,
+					null
+			) );
+			modificationTypeQuery.getSelectClause().addSqlSelection( new SqlSelectionImpl(
+					new ColumnReference( ownerTable, owner.modificationTypeMapping() ) ) );
+			final var ownerRestriction = new Junction( Junction.Nature.CONJUNCTION );
+			for ( int i = 0; i < owner.key().size(); i++ ) {
+				ownerRestriction.add( new ComparisonPredicate(
+						new ColumnReference( ownerTable, owner.key().get( i ) ),
+						EQUAL,
+						new ColumnReference( joinTable, owner.joinTableKey().get( i ) )
+				) );
+			}
+			ownerRestriction.add( new ComparisonPredicate(
+					new ColumnReference( ownerTable, owner.changesetIdMapping() ),
+					EQUAL,
+					new ColumnReference( joinTable, info.changesetIdMapping() )
+			) );
+			modificationTypeQuery.applyPredicate( ownerRestriction );
+			tableReferenceJoin.applyPredicate( new ComparisonPredicate(
+					new SelectStatement( modificationTypeQuery ),
+					NOT_EQUAL,
+					new JdbcLiteral<>( ModificationType.DEL, owner.modificationTypeMapping().getJdbcMapping() )
+			) );
 		}
 	}
 

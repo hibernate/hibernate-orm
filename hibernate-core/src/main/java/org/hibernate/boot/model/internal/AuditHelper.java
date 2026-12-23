@@ -27,6 +27,7 @@ import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.DependantBasicValue;
 import org.hibernate.mapping.IndexedCollection;
+import org.hibernate.mapping.Join;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.PrimaryKey;
 import org.hibernate.mapping.Property;
@@ -206,6 +207,10 @@ public final class AuditHelper {
 				auditTable == null ? DEFAULT_CHANGESET_ID_COLUMN_NAME : auditTable.changesetIdColumn();
 		context.getMetadataCollector().addSecondPass( (OptionalDeterminationSecondPass) ignored -> {
 			for ( var join : rootClass.getSubclassJoinClosure() ) {
+				if ( findOwningJoin( join, context.getMetadataCollector().getEntityBindingMap().values() ) != null ) {
+					// The audit table belongs to the owning side of the association
+					continue;
+				}
 				final var owner = join.getPersistentClass();
 				final var tableOwner = tableOwner( owner );
 				final var ownerAuditTable = entityAuditTable( tableOwner, auditTable, context );
@@ -229,11 +234,47 @@ public final class AuditHelper {
 						tableOwner.getEntityName(),
 						tableOwner.getAuxiliaryTable()
 				);
+				if ( join.isOptional() ) {
+					makeNonKeyColumnsNullable( secondaryAuditTable );
+				}
 				// Secondary tables only get tx-id (no mod type, no REVEND)
 				join.setAuxiliaryTable( secondaryAuditTable );
 				join.addAuxiliaryColumn( CHANGESET_ID, secondaryAuditTable.getPrimaryKey().getColumn( 0 ) );
 			}
 		} );
+	}
+
+	/**
+	 * For the join table of a one-to-one association joined by the unowned side, the join
+	 * by which the owning side writes the table, or {@code null} for any other join.
+	 */
+	public static @Nullable Join findOwningJoin(
+			@Nonnull Join join, @Nonnull java.util.Collection<PersistentClass> entityBindings) {
+		if ( join.isInverse() ) {
+			for ( var entityBinding : entityBindings ) {
+				for ( var candidate : entityBinding.getJoins() ) {
+					if ( !candidate.isInverse() && candidate.getTable() == join.getTable() ) {
+						return candidate;
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Every changeset which modifies an entity writes a row to the audit table of each of
+	 * its secondary tables and to-one join tables. When the current row is absent, the
+	 * audit row records its absence by holding only nulls, whether or not the columns of
+	 * the current table are nullable.
+	 */
+	private static void makeNonKeyColumnsNullable(@Nonnull Table auditTable) {
+		final var primaryKey = auditTable.getPrimaryKey();
+		for ( var column : auditTable.getColumns() ) {
+			if ( !primaryKey.containsColumn( column ) ) {
+				column.setNullable( true );
+			}
+		}
 	}
 
 	private static @Nullable String secondaryAuditTableName(

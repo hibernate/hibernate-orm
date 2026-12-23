@@ -16,9 +16,12 @@ import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.AuxiliaryTableHolder;
 import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Join;
+import org.hibernate.mapping.Property;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.mapping.Table;
+import org.hibernate.mapping.UnionSubclass;
 import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
@@ -60,6 +63,7 @@ import jakarta.annotation.Nullable;
 import static org.hibernate.boot.model.internal.AuditHelper.MODIFICATION_TYPE;
 import static org.hibernate.boot.model.internal.AuditHelper.INVALIDATING_CHANGESET_ID;
 import static org.hibernate.boot.model.internal.AuditHelper.CHANGESET_ID;
+import static org.hibernate.boot.model.internal.AuditHelper.findOwningJoin;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getTableIdentifierExpression;
 import static org.hibernate.persister.state.internal.AbstractStateManagement.resolveMutationTarget;
@@ -289,6 +293,28 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 			}
 		}
 
+		// Join tables of one-to-one associations joined by the unowned side
+		for ( var join : rootClass.getSubclassJoinClosure() ) {
+			final var owningJoin = findOwningJoin( join, creationContext.getMetadata().getEntityBindings() );
+			if ( owningJoin != null ) {
+				// the owning side might belong to the same hierarchy
+				final String tableName = persister.determineTableName( join.getTable() );
+				map.put(
+						tableName,
+						createInverseTableAuditInfo(
+								map.get( tableName ),
+								join,
+								owningJoin,
+								rootClass,
+								persister,
+								csIdJdbcMapping,
+								modTypeJdbcMapping,
+								creationProcess
+						)
+				);
+			}
+		}
+
 		// Subclass table entries (JOINED / TABLE_PER_CLASS)
 		for ( var subclass : rootClass.getSubclasses() ) {
 			if ( subclass.getAuxiliaryTable() != null ) {
@@ -370,6 +396,124 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 		);
 	}
 
+	/**
+	 * The audit info of the join table of a one-to-one association, for the unowned side.
+	 * Its history is recorded in the audit table of the owning side, if there is one, and
+	 * is read from there unless the unowned side is excluded from auditing.
+	 *
+	 * @param owningInfo the audit info for the owning side, if it belongs to the same hierarchy,
+	 *        in which case both sides read the audit table, even if the unowned side is excluded
+	 */
+	@Nonnull
+	private static AuditMappingImpl.TableAuditInfo createInverseTableAuditInfo(
+			@Nullable AuditMappingImpl.TableAuditInfo owningInfo,
+			@Nonnull Join join,
+			@Nonnull Join owningJoin,
+			@Nonnull RootClass rootClass,
+			@Nonnull AbstractEntityPersister persister,
+			@Nonnull JdbcMapping csIdJdbcMapping,
+			@Nonnull JdbcMapping modTypeJdbcMapping,
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
+		final var auditTable = owningJoin.getAuxiliaryTable();
+		final boolean audited = auditTable != null
+				&& join.getKey().getColumns().stream().allMatch( column -> auditTable.getColumn( column ) != null );
+		if ( owningInfo != null ) {
+			return !audited ? owningInfo
+					: owningInfo.withInverseTableInfo( new AuditMappingImpl.InverseTableInfo(
+							createOwnerAuditInfo(
+									owningJoin,
+									owningInfo.auditTableName(),
+									persister,
+									csIdJdbcMapping,
+									modTypeJdbcMapping,
+									creationProcess
+							),
+							true
+					) );
+		}
+		else if ( audited && join.getProperties().stream().noneMatch( Property::isAuditedExcluded ) ) {
+			final String tableName = persister.determineTableName( auditTable );
+			return inverseTableAuditInfo(
+					tableName,
+					owningJoin,
+					createOwnerAuditInfo( owningJoin, tableName, persister, csIdJdbcMapping, modTypeJdbcMapping, creationProcess ),
+					csIdJdbcMapping,
+					creationProcess
+			);
+		}
+		else {
+			return inverseTableAuditInfo(
+					persister.determineTableName( join.getTable() ), rootClass, null, csIdJdbcMapping, creationProcess );
+		}
+	}
+
+	@Nonnull
+	private static AuditMappingImpl.TableAuditInfo inverseTableAuditInfo(
+			@Nonnull String tableName,
+			@Nonnull AuxiliaryTableHolder holder,
+			@Nullable AuditMappingImpl.OwnerAuditInfo owner,
+			@Nonnull JdbcMapping csIdJdbcMapping,
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
+		return new AuditMappingImpl.TableAuditInfo(
+				tableName,
+				castNonNull( toSelectableMapping(
+						tableName,
+						holder.getAuxiliaryColumn( CHANGESET_ID ),
+						csIdJdbcMapping,
+						creationProcess
+				) ),
+				null,
+				null,
+				List.of(),
+				new AuditMappingImpl.InverseTableInfo( owner, false )
+		);
+	}
+
+	@Nonnull
+	private static AuditMappingImpl.OwnerAuditInfo createOwnerAuditInfo(
+			@Nonnull Join owningJoin,
+			@Nonnull String joinTableName,
+			@Nonnull AbstractEntityPersister persister,
+			@Nonnull JdbcMapping csIdJdbcMapping,
+			@Nonnull JdbcMapping modTypeJdbcMapping,
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
+		final var owner = owningJoin.getPersistentClass();
+		// the modification type is recorded in the audit table of the root class,
+		// except that each concrete table of a union hierarchy records its own
+		final var holder = owner instanceof UnionSubclass ? owner : owner.getRootClass();
+		final String ownerTableName = persister.determineTableName( holder.getAuxiliaryTable() );
+		return new AuditMappingImpl.OwnerAuditInfo(
+				ownerTableName,
+				keyMappings( joinTableName, owningJoin.getKey().getColumns(), creationProcess ),
+				keyMappings( ownerTableName, holder.getIdentifier().getColumns(), creationProcess ),
+				castNonNull( toSelectableMapping(
+						ownerTableName,
+						holder.getAuxiliaryColumn( CHANGESET_ID ),
+						csIdJdbcMapping,
+						creationProcess
+				) ),
+				castNonNull( toSelectableMapping(
+						ownerTableName,
+						holder.getAuxiliaryColumn( MODIFICATION_TYPE ),
+						modTypeJdbcMapping,
+						creationProcess
+				) )
+		);
+	}
+
+	@Nonnull
+	private static List<SelectableMapping> keyMappings(
+			@Nonnull String tableName,
+			@Nonnull List<Column> columns,
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
+		final List<SelectableMapping> mappings = new ArrayList<>( columns.size() );
+		for ( var column : columns ) {
+			mappings.add( castNonNull(
+					toSelectableMapping( tableName, column, column.getType(), creationProcess ) ) );
+		}
+		return List.copyOf( mappings );
+	}
+
 	@Nonnull
 	private static AuditMappingImpl.TableAuditInfo createTableAuditInfo(
 			@Nonnull String auditTableName,
@@ -398,7 +542,8 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 						csIdJdbcMapping,
 						creationProcess
 				),
-				List.copyOf( copiedColumns )
+				List.copyOf( copiedColumns ),
+				null
 		);
 	}
 

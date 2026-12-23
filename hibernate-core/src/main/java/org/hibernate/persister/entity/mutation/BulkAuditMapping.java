@@ -202,11 +202,18 @@ final class BulkAuditMapping {
 		root.getFactory().getMappingMetamodel().forEachCollectionDescriptor( collection -> {
 			final var attribute = collection.getAttributeMapping();
 			final var audit = attribute.getAuditMapping();
-			if ( audit != null && collection.getOwnerEntityPersister().getRootEntityName().equals( root.getEntityName() ) ) {
+			if ( audit != null
+					// the rows of the join table of a to-one association are audited along with the element
+					&& audit.getModificationTypeMapping( collectionTableName( collection ) ) != null
+					&& collection.getOwnerEntityPersister().getRootEntityName().equals( root.getEntityName() ) ) {
 				result.add( auditedCollection( collection, attribute, audit ) );
 			}
 		} );
 		return List.copyOf( result );
+	}
+
+	private static String collectionTableName(CollectionPersister collection) {
+		return ( (CollectionMutationTarget) collection ).getCollectionTableMapping().getTableName();
 	}
 
 	private AuditedCollection auditedCollection(
@@ -214,7 +221,7 @@ final class BulkAuditMapping {
 			PluralAttributeMapping attribute,
 			AuditMapping audit
 	) {
-		final String tableName = ( (CollectionMutationTarget) collection ).getCollectionTableMapping().getTableName();
+		final String tableName = collectionTableName( collection );
 		final var key = attribute.getKeyDescriptor();
 		final List<Column> columns = new ArrayList<>();
 		key.getKeyPart().forEachSelectable( (index, selectable) -> columns.add( new Column( selectable ) ) );

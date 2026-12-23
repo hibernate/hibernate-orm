@@ -1,22 +1,31 @@
 package org.hibernate.temporal.audit;
 
+import java.util.Arrays;
 import java.util.List;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 
 import org.hibernate.annotations.Audited;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.audit.AuditStrategy;
 import org.hibernate.audit.ModificationType;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.testing.orm.junit.AuditedTest;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -43,7 +52,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 @DomainModel(annotatedClasses = {
 		AuditRowCopyTest.Thing.class,
 		AuditRowCopyTest.Defaulted.class,
-		AuditRowCopyTest.Detailed.class
+		AuditRowCopyTest.Detailed.class,
+		AuditRowCopyTest.Owner.class,
+		AuditRowCopyTest.Owned.class,
+		AuditRowCopyTest.Located.class
 })
 @ServiceRegistry(settings = @Setting(name = StateManagementSettings.CHANGESET_ID_SUPPLIER,
 		value = "org.hibernate.temporal.TemporalInsertUpdateOrderingTest$Changesets"))
@@ -85,6 +97,48 @@ class AuditRowCopyTest {
 		@Id int id = 1;
 		String name;
 		@Column(table = "copied_details") String note;
+	}
+
+	@Entity(name = "CopiedOwner")
+	@Table(name = "copied_owner")
+	@Audited
+	static class Owner {
+		@Id int id;
+
+		Owner() {
+		}
+
+		Owner(int id) {
+			this.id = id;
+		}
+	}
+
+	@Entity(name = "CopiedOwned")
+	@Table(name = "copied_owned")
+	@Audited
+	static class Owned {
+		@Id int id = 1;
+		String name;
+		// the association columns of the join table are not nullable
+		@ManyToOne
+		@JoinTable(name = "copied_ownership",
+				joinColumns = @JoinColumn(name = "owned_id"),
+				inverseJoinColumns = @JoinColumn(name = "owner_id"))
+		Owner owner;
+	}
+
+	@Entity(name = "CopiedLocated")
+	@Table(name = "copied_located")
+	@SecondaryTable(name = "copied_location")
+	@Audited
+	static class Located {
+		@Id int id = 1;
+		@Embedded Location location;
+	}
+
+	@Embeddable
+	static class Location {
+		@Column(table = "copied_location", nullable = false) String city;
 	}
 
 	private record Row(String name, String code, ModificationType type) {
@@ -295,6 +349,88 @@ class AuditRowCopyTest {
 			assertEquals( "noted", notes.get( 0 ) );
 			assertNull( notes.get( 1 ) );
 		} );
+	}
+
+	@Test
+	@JiraKey("HHH-21531")
+	void absentJoinTableRowIsRecordedAsNull(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var owner = new Owner( 1 );
+			session.persist( owner );
+			final var owned = new Owned();
+			owned.owner = owner;
+			session.persist( owned );
+		} );
+		// the row of the join table is deleted
+		scope.inTransaction( session -> session.find( Owned.class, 1 ).owner = null );
+		scope.inTransaction( session -> session.remove( session.find( Owned.class, 1 ) ) );
+		scope.inSession( session -> assertEquals( Arrays.asList( 1, null, null ), session.createNativeQuery(
+				"select owner_id from copied_ownership_AUD order by REV", Integer.class ).getResultList() ) );
+	}
+
+	@Test
+	@JiraKey("HHH-21531")
+	void entityWithNoJoinTableRowIsRecorded(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new Owned() ) );
+		scope.inSession( session -> assertEquals( Arrays.asList( (Integer) null ), session.createNativeQuery(
+				"select owner_id from copied_ownership_AUD order by REV", Integer.class ).getResultList() ) );
+	}
+
+	@Test
+	@JiraKey("HHH-21531")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	void associationMappedToJoinTableAtEachChangeset(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var owner = new Owner( 1 );
+			session.persist( owner );
+			session.persist( new Owner( 2 ) );
+			final var owned = new Owned();
+			owned.owner = owner;
+			session.persist( owned );
+		} );
+		scope.inTransaction( session -> session.find( Owned.class, 1 ).owner = session.find( Owner.class, 2 ) );
+		scope.inTransaction( session -> session.find( Owned.class, 1 ).owner = null );
+		scope.inTransaction( session -> session.find( Owned.class, 1 ).name = "renamed" );
+		scope.inTransaction( session -> session.find( Owned.class, 1 ).owner = session.find( Owner.class, 1 ) );
+		try ( var auditLog = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			assertEquals(
+					Arrays.asList( 1, 2, null, null, 1 ),
+					auditLog.getChangesets( Owned.class, 1 ).stream()
+							.map( changeset -> ownerAt( changeset, scope ) )
+							.toList()
+			);
+			assertEquals(
+					Arrays.asList( 1, 2, null, null, 1 ),
+					auditLog.getHistory( Owned.class, 1 ).stream()
+							.map( entry -> ownerId( entry.entity() ) )
+							.toList()
+			);
+		}
+	}
+
+	private static Integer ownerAt(Object changeset, SessionFactoryScope scope) {
+		try ( var session = scope.getSessionFactory().withOptions().atChangeset( changeset ).openSession() ) {
+			return ownerId( session.find( Owned.class, 1 ) );
+		}
+	}
+
+	private static Integer ownerId(Owned owned) {
+		return owned.owner == null ? null : owned.owner.id;
+	}
+
+	@Test
+	@JiraKey("HHH-21531")
+	void absentSecondaryRowWithNotNullColumnIsRecordedAsNull(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var located = new Located();
+			located.location = new Location();
+			located.location.city = "Barcelona";
+			session.persist( located );
+		} );
+		// the row of the secondary table is deleted
+		scope.inTransaction( session -> session.find( Located.class, 1 ).location = null );
+		scope.inSession( session -> assertEquals( Arrays.asList( "Barcelona", null ), session.createNativeQuery(
+				"select city from copied_location_AUD order by REV", String.class ).getResultList() ) );
 	}
 
 	private static List<Row> auditRows(SessionFactoryScope scope) {

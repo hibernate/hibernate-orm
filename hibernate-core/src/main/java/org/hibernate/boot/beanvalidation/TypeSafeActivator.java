@@ -6,10 +6,14 @@ import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import jakarta.validation.NoProviderFoundException;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -55,6 +59,7 @@ import jakarta.validation.metadata.ConstraintDescriptor;
 import jakarta.validation.metadata.PropertyDescriptor;
 
 import static java.util.Collections.disjoint;
+import static java.util.Collections.newSetFromMap;
 import static org.hibernate.cfg.SchemaToolingSettings.APPLY_VALIDATION_CONSTRAINTS;
 import static org.hibernate.tool.schema.ValidationConstraintDdlInfluence.DISABLED;
 import static org.hibernate.boot.beanvalidation.BeanValidationLogger.BEAN_VALIDATION_LOGGER;
@@ -233,6 +238,11 @@ class TypeSafeActivator {
 			ClassLoaderAccess classLoaderAccess) {
 		final var groups = Set.of( buildGroupsForOperation( Operation.DDL, settings, classLoaderAccess ) );
 		final Map<Class<? extends Annotation>, Boolean> constraintCompositionTypeCache = new HashMap<>();
+		// collected before any constraint is applied, since the column of a property may be
+		// constrained while processing a subclass of the entity which declares it
+		final var nullableAuxiliaryColumns = nullableAuxiliaryColumns( persistentClasses );
+		// columns of different tables may be equal
+		final Set<Column> notNullColumns = newSetFromMap( new IdentityHashMap<>() );
 		for ( var persistentClass : persistentClasses ) {
 			final String className = persistentClass.getClassName();
 			if ( isNotEmpty( className ) ) {
@@ -246,9 +256,10 @@ class TypeSafeActivator {
 							groups,
 							true,
 							dialect,
-							constraintCompositionTypeCache
+							constraintCompositionTypeCache,
+							notNullColumns
 					);
-					synchronizeAuxiliaryTables( persistentClass );
+					synchronizeAuxiliaryTables( persistentClass, nullableAuxiliaryColumns, notNullColumns );
 				}
 				catch (Exception e) {
 					BEAN_VALIDATION_LOGGER.unableToApplyConstraints( className, e );
@@ -257,19 +268,57 @@ class TypeSafeActivator {
 		}
 	}
 
-	private static void synchronizeAuxiliaryTables(PersistentClass persistentClass) {
-		synchronizeTable( persistentClass.getAuxiliaryTable(), persistentClass.getTable() );
+	/**
+	 * The columns of auxiliary tables which were mapped as nullable even though the columns
+	 * they copy are not, because an audit row may record the absence of the current row.
+	 */
+	@Nonnull
+	private static Set<Column> nullableAuxiliaryColumns(@Nonnull Collection<PersistentClass> persistentClasses) {
+		// columns of different tables may be equal
+		final Set<Column> nullableColumns = newSetFromMap( new IdentityHashMap<>() );
+		for ( var persistentClass : persistentClasses ) {
+			forEachAuxiliaryColumn( persistentClass, (auxiliaryColumn, sourceColumn) -> {
+				if ( auxiliaryColumn.isNullable() && !sourceColumn.isNullable() ) {
+					nullableColumns.add( auxiliaryColumn );
+				}
+			} );
+		}
+		return nullableColumns;
+	}
+
+	/**
+	 * @param nullableAuxiliaryColumns the auxiliary columns which are mapped as nullable
+	 *        even though the columns they copy are not
+	 * @param notNullColumns the columns with an explicit not-null constraint, which the
+	 *        auxiliary columns inherit
+	 */
+	private static void synchronizeAuxiliaryTables(
+			@Nonnull PersistentClass persistentClass,
+			@Nonnull Set<Column> nullableAuxiliaryColumns,
+			@Nonnull Set<Column> notNullColumns) {
+		forEachAuxiliaryColumn( persistentClass, (auxiliaryColumn, sourceColumn) -> {
+			auxiliaryColumn.copy( sourceColumn );
+			if ( nullableAuxiliaryColumns.contains( auxiliaryColumn ) && !notNullColumns.contains( sourceColumn ) ) {
+				auxiliaryColumn.setNullable( true );
+			}
+		} );
+	}
+
+	private static void forEachAuxiliaryColumn(
+			@Nonnull PersistentClass persistentClass, @Nonnull BiConsumer<Column, Column> consumer) {
+		forEachAuxiliaryColumn( persistentClass.getAuxiliaryTable(), persistentClass.getTable(), consumer );
 		for ( var join : persistentClass.getJoins() ) {
-			synchronizeTable( join.getAuxiliaryTable(), join.getTable() );
+			forEachAuxiliaryColumn( join.getAuxiliaryTable(), join.getTable(), consumer );
 		}
 	}
 
-	private static void synchronizeTable(Table auxiliaryTable, Table sourceTable) {
+	private static void forEachAuxiliaryColumn(
+			@Nullable Table auxiliaryTable, @Nonnull Table sourceTable, @Nonnull BiConsumer<Column, Column> consumer) {
 		if ( auxiliaryTable != null && auxiliaryTable != sourceTable ) {
 			for ( var sourceColumn : sourceTable.getColumns() ) {
-				final var targetColumn = auxiliaryTable.getColumn( sourceColumn );
-				if ( targetColumn != null ) {
-					targetColumn.copy( sourceColumn );
+				final var auxiliaryColumn = auxiliaryTable.getColumn( sourceColumn );
+				if ( auxiliaryColumn != null ) {
+					consumer.accept( auxiliaryColumn, sourceColumn );
 				}
 			}
 		}
@@ -292,7 +341,8 @@ class TypeSafeActivator {
 			Set<Class<?>> groups,
 			boolean activateNotNull,
 			Dialect dialect,
-			Map<Class<? extends Annotation>, Boolean> constraintCompositionTypeCache
+			Map<Class<? extends Annotation>, Boolean> constraintCompositionTypeCache,
+			Set<Column> notNullColumns
 	) {
 		final var beanDescriptor = factory.getValidator().getConstraintsForClass( clazz );
 		//cno bean level constraints can be applied, go to the properties
@@ -313,6 +363,14 @@ class TypeSafeActivator {
 						constraintCompositionTypeCache,
 						bounds
 				);
+				if ( hasNotNull && isNotNullApplicable( property ) ) {
+					for ( var selectable : property.getSelectables() ) {
+						if ( selectable instanceof Column column ) {
+							// properties sharing a column each have their own instance of it
+							notNullColumns.add( property.getValue().getTable().getColumn( column ) );
+						}
+					}
+				}
 				bounds.apply( property, dialect );
 				bounds.applyLength( property );
 				if ( property.isComposite() && propertyDescriptor.isCascaded() ) {
@@ -328,7 +386,8 @@ class TypeSafeActivator {
 							// Otherwise, all sub columns should be left nullable
 							activateNotNull && hasNotNull,
 							dialect,
-							constraintCompositionTypeCache
+							constraintCompositionTypeCache,
+							notNullColumns
 					);
 				}
 			}
@@ -640,11 +699,15 @@ class TypeSafeActivator {
 			|| NotBlank.class.equals(annotationType);
 	}
 
-	private static void markNotNull(Property property) {
+	private static boolean isNotNullApplicable(Property property) {
 		// single table inheritance should not be forced to null due to shared state
-		if ( !( property.getPersistentClass() instanceof SingleTableSubclass )
-				// composite should not add not-null on all columns
-				&& !property.isComposite() ) {
+		return !( property.getPersistentClass() instanceof SingleTableSubclass )
+			// composite should not add not-null on all columns
+			&& !property.isComposite();
+	}
+
+	private static void markNotNull(Property property) {
+		if ( isNotNullApplicable( property ) ) {
 			property.setOptional( false );
 			for ( var selectable : property.getSelectables() ) {
 				if ( selectable instanceof Column column ) {

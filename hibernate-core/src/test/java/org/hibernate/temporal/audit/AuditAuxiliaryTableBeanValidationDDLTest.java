@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SecondaryTable;
 import jakarta.validation.constraints.NotNull;
@@ -19,6 +20,7 @@ import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Table;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -56,6 +58,46 @@ class AuditAuxiliaryTableBeanValidationDDLTest {
 		assertAuxiliaryColumnIsAbsent( entityBinding, entityBinding.getAuxiliaryTable(), "excluded" );
 	}
 
+	@Test
+	@JiraKey("HHH-21531")
+	void columnsRecordingAnAbsentRowRemainNullable(SessionFactoryScope scope) {
+		scope.getSessionFactory();
+
+		final PersistentClass entityBinding =
+				scope.getMetadataImplementor().getEntityBinding( AuditedEntity.class.getName() );
+
+		assertAuxiliaryColumnIsNullable( entityBinding, secondaryAuditTable( entityBinding, "joinedParent" ),
+				"joinedParent" );
+		assertAuxiliaryColumnIsNullable( entityBinding, secondaryAuditTable( entityBinding, "mandatoryIfPresent" ),
+				"mandatoryIfPresent" );
+	}
+
+	@Test
+	@JiraKey("HHH-21531")
+	void explicitNotNullConstraintPropagatesFromColumnMappedNotNull(SessionFactoryScope scope) {
+		scope.getSessionFactory();
+
+		final PersistentClass entityBinding =
+				scope.getMetadataImplementor().getEntityBinding( AuditedEntity.class.getName() );
+
+		assertAuxiliaryColumnIsNotNull( entityBinding, secondaryAuditTable( entityBinding, "requiredJoinedParent" ),
+				"requiredJoinedParent" );
+		assertAuxiliaryColumnIsNotNull( entityBinding, secondaryAuditTable( entityBinding, "alwaysMandatory" ),
+				"alwaysMandatory" );
+	}
+
+	@Test
+	@JiraKey("HHH-21531")
+	void explicitNotNullConstraintPropagatesFromSharedColumn(SessionFactoryScope scope) {
+		scope.getSessionFactory();
+
+		final PersistentClass entityBinding =
+				scope.getMetadataImplementor().getEntityBinding( AuditedEntity.class.getName() );
+
+		assertAuxiliaryColumnIsNotNull( entityBinding, secondaryAuditTable( entityBinding, "sharedParent" ),
+				"sharedParent" );
+	}
+
 	private static Table secondaryAuditTable(PersistentClass entityBinding, String propertyName) {
 		final var sourceColumn = entityBinding.getProperty( propertyName ).getColumns().get( 0 );
 		for ( var join : entityBinding.getJoins() ) {
@@ -76,6 +118,18 @@ class AuditAuxiliaryTableBeanValidationDDLTest {
 		assertThat( sourceColumn.isNullable() ).isFalse();
 		assertThat( auxiliaryColumn ).isNotNull();
 		assertThat( auxiliaryColumn.isNullable() ).isFalse();
+	}
+
+	private static void assertAuxiliaryColumnIsNullable(
+			PersistentClass entityBinding,
+			Table auxiliaryTable,
+			String propertyName) {
+		final var sourceColumn = entityBinding.getProperty( propertyName ).getColumns().get( 0 );
+		final var auxiliaryColumn = auxiliaryTable.getColumn( sourceColumn );
+
+		assertThat( sourceColumn.isNullable() ).isFalse();
+		assertThat( auxiliaryColumn ).isNotNull();
+		assertThat( auxiliaryColumn.isNullable() ).isTrue();
 	}
 
 	private static void assertAuxiliaryColumnIsAbsent(
@@ -131,6 +185,31 @@ class AuditAuxiliaryTableBeanValidationDDLTest {
 		@ManyToOne
 		@JoinColumn(table = "audit_validation_details")
 		Parent secondaryParent;
+
+		@ManyToOne
+		@JoinTable(name = "audit_validation_joined")
+		Parent joinedParent;
+
+		@Column(table = "audit_validation_details", nullable = false)
+		String mandatoryIfPresent;
+
+		@NotNull
+		@ManyToOne
+		@JoinTable(name = "audit_validation_required")
+		Parent requiredJoinedParent;
+
+		@NotNull
+		@Column(table = "audit_validation_details", nullable = false)
+		String alwaysMandatory;
+
+		@NotNull
+		@ManyToOne
+		@JoinColumn(name = "shared_parent_id", table = "audit_validation_details", nullable = false)
+		Parent sharedParent;
+
+		@Column(name = "shared_parent_id", table = "audit_validation_details", nullable = false,
+				insertable = false, updatable = false)
+		Long sharedParentId;
 
 		@Audited.Excluded
 		@NotNull

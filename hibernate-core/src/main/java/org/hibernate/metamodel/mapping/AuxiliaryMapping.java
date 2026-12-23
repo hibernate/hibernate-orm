@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 
 import org.hibernate.Incubating;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
+import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.persister.entity.EntityPersister;
@@ -47,6 +48,19 @@ public interface AuxiliaryMapping {
 	/// @since 8.0
 	@Nullable
 	default AuxiliaryMapping forInverseCollection(@Nonnull Property inverseProperty) {
+		return null;
+	}
+
+	/// Called during mapping initialization for a collection mapped by a to-one association
+	/// which has a join table. This is the auxiliary mapping of the entity which declares
+	/// the to-one association. Returns the auxiliary mapping to use for reads of the rows of
+	/// the join table by the collection, or null if none applies.
+	/// @since 8.1
+	@Nullable
+	default AuxiliaryMapping forInverseJoinTable(
+			@Nonnull Property inverseProperty,
+			@Nonnull Collection inverseCollection,
+			@Nonnull PluralAttributeMapping inverseAttribute) {
 		return null;
 	}
 

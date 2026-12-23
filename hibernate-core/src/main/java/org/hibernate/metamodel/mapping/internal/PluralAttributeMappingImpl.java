@@ -447,7 +447,7 @@ public class PluralAttributeMappingImpl
 			@SuppressWarnings("unused")
 			MappingModelCreationProcess creationProcess) {
 		if ( auxiliaryMapping == null && bootDescriptor.isInverse() && collectionDescriptor.isManyToMany() ) {
-			auxiliaryMapping = inverseAuxiliaryMapping( bootProperty, bootDescriptor.getMappedByProperty() );
+			auxiliaryMapping = inverseAuxiliaryMapping( bootProperty, bootDescriptor );
 		}
 		final boolean hasOrder = bootDescriptor.getOrderBy() != null;
 		final boolean hasManyToManyOrder = bootDescriptor.getManyToManyOrdering() != null;
@@ -630,10 +630,11 @@ public class PluralAttributeMappingImpl
 	}
 
 	/**
-	 * The auxiliary mapping of the inverse side of a many-to-many association, which
-	 * reads the rows belonging to the owning side, with the given name.
+	 * The auxiliary mapping of the inverse side of an association with a collection
+	 * table or join table, which reads the rows belonging to the owning side.
 	 */
-	private @Nullable AuxiliaryMapping inverseAuxiliaryMapping(Property bootProperty, @Nullable String mappedBy) {
+	private @Nullable AuxiliaryMapping inverseAuxiliaryMapping(Property bootProperty, Collection bootDescriptor) {
+		final String mappedBy = bootDescriptor.getMappedByProperty();
 		final var elementEntity = associatedEntity( elementDescriptor );
 		if ( elementEntity == null || mappedBy == null || mappedBy.isEmpty() ) {
 			return null;
@@ -641,8 +642,17 @@ public class PluralAttributeMappingImpl
 		final var owningAttribute =
 				ManyToManyCollectionPart.resolveNamedTargetPart( mappedBy, elementEntity, collectionDescriptor )
 						.asAttributeMapping();
-		final var owningCollection = owningAttribute == null ? null : owningAttribute.asPluralAttributeMapping();
-		final var owningMapping = owningCollection == null ? null : owningCollection.getAuxiliaryMapping();
+		if ( owningAttribute == null ) {
+			return null;
+		}
+		final var owningCollection = owningAttribute.asPluralAttributeMapping();
+		if ( owningCollection == null ) {
+			// mapped by a to-one association, whose join table belongs to the element
+			final var elementMapping = elementEntity.getAuxiliaryMapping();
+			return elementMapping == null ? null
+					: elementMapping.forInverseJoinTable( bootProperty, bootDescriptor, this );
+		}
+		final var owningMapping = owningCollection.getAuxiliaryMapping();
 		return owningMapping == null ? null : owningMapping.forInverseCollection( bootProperty );
 	}
 

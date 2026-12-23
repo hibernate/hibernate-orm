@@ -1,0 +1,566 @@
+package org.hibernate.temporal.audit;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.MapKey;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.OrderBy;
+
+import org.hibernate.Session;
+import org.hibernate.annotations.Audited;
+import org.hibernate.audit.AuditLog;
+import org.hibernate.audit.AuditLogFactory;
+import org.hibernate.testing.orm.junit.AuditedTest;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
+import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.SessionFactory;
+import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Setting;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import static org.hibernate.cfg.StateManagementSettings.CHANGESET_ID_SUPPLIER;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/// The history of an association with a join table is recorded in the audit
+/// table of the join table, by the changesets which modify the owning side.
+/// The unowned side reads it there, even though it was not itself modified.
+@JiraKey("HHH-21531")
+@AuditedTest
+@SessionFactory
+@DomainModel(annotatedClasses = {
+		AuditInverseJoinTableTest.Team.class,
+		AuditInverseJoinTableTest.Player.class,
+		AuditInverseJoinTableTest.Desk.class,
+		AuditInverseJoinTableTest.Clerk.class,
+		AuditInverseJoinTableTest.Room.class,
+		AuditInverseJoinTableTest.Badge.class,
+		AuditInverseJoinTableTest.Locker.class,
+		AuditInverseJoinTableTest.Holder.class,
+		AuditInverseJoinTableTest.Part.class,
+		AuditInverseJoinTableTest.Plug.class,
+		AuditInverseJoinTableTest.Socket.class,
+		AuditInverseJoinTableTest.Link.class
+})
+@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+@ServiceRegistry(settings = @Setting(name = CHANGESET_ID_SUPPLIER,
+		value = "org.hibernate.temporal.TemporalInsertUpdateOrderingTest$Changesets"))
+class AuditInverseJoinTableTest {
+
+	@AfterEach
+	void cleanUp(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	void membershipAtEachChangeset(SessionFactoryScope scope) {
+		final var changesets = playerHistory( scope );
+
+		final var first = List.of( List.of( 11, 12 ), List.of( 11 ), List.of( 11 ), List.of( 11 ),
+				List.of( 11, 12 ), List.of( 11 ) );
+		final var second = List.of( List.of(), List.of( 12 ), List.of(), List.of(), List.of(), List.of() );
+		for ( int i = 0; i < changesets.size(); i++ ) {
+			final int changeset = i;
+			at( scope, changesets.get( i ), session -> {
+				assertEquals( first.get( changeset ), ids( session.find( Team.class, 1 ).players ) );
+				assertEquals( second.get( changeset ), ids( session.find( Team.class, 2 ).players ) );
+				assertEquals( first.get( changeset ),
+						session.find( Team.class, 1 ).ordered.stream().map( player -> player.id ).toList() );
+				assertEquals( new HashSet<>( first.get( changeset ) ),
+						session.find( Team.class, 1 ).byId.keySet() );
+			} );
+			at( scope, changesets.get( i ), session -> {
+				final var teams = session.createSelectionQuery(
+						"from Team t left join fetch t.players order by t.id", Team.class ).getResultList();
+				assertEquals( first.get( changeset ), ids( teams.get( 0 ).players ) );
+				assertEquals( second.get( changeset ), ids( teams.get( 1 ).players ) );
+			} );
+			at( scope, changesets.get( i ), session -> assertEquals(
+					List.of( first.get( changeset ).size(), second.get( changeset ).size() ),
+					session.createSelectionQuery( "select size(t.players) from Team t order by t.id", Integer.class )
+							.getResultList()
+			) );
+		}
+	}
+
+	@Test
+	void currentMembership(SessionFactoryScope scope) {
+		playerHistory( scope );
+		scope.inTransaction( session -> {
+			assertEquals( List.of( 11 ), ids( session.find( Team.class, 1 ).players ) );
+			assertEquals( List.of(), ids( session.find( Team.class, 2 ).players ) );
+		} );
+	}
+
+	@Test
+	void membershipInAllChangesets(SessionFactoryScope scope) {
+		final var changesets = playerHistory( scope );
+		final var renamed = scope.fromTransaction( session -> {
+			session.find( Team.class, 1 ).name = "renamed";
+			session.find( Team.class, 2 ).name = "renamed";
+			return session.getCurrentChangesetIdentifier();
+		} );
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			// each revision of a team has the players it had as of that changeset
+			assertEquals(
+					List.of( row( changesets.get( 0 ), 1, 11 ), row( changesets.get( 0 ), 1, 12 ),
+							row( changesets.get( 0 ), 2, null ), row( renamed, 1, 11 ), row( renamed, 2, null ) ),
+					rows( session, "select changesetId(t), t.id, p.id from Team t left join t.players p"
+							+ " order by changesetId(t), t.id, p.id" )
+			);
+			assertEquals(
+					List.of( row( changesets.get( 0 ), 1, 2 ), row( changesets.get( 0 ), 2, 0 ),
+							row( renamed, 1, 1 ), row( renamed, 2, 0 ) ),
+					rows( session, "select changesetId(t), t.id, size(t.players) from Team t"
+							+ " order by changesetId(t), t.id" )
+			);
+			// a team reached from a revision of a player is the team as of that revision
+			assertEquals(
+					List.of( row( changesets.get( 0 ), 1, 2 ), row( changesets.get( 1 ), 2, 1 ),
+							row( changesets.get( 4 ), 1, 2 ) ),
+					rows( session, "select changesetId(p), t.id, size(t.players) from Player p join p.team t"
+							+ " where p.id = 12 and modificationType(p) <> org.hibernate.audit.ModificationType.DEL"
+							+ " order by changesetId(p)" )
+			);
+		} );
+	}
+
+	@Test
+	void bulkRemovalOfUnownedSide(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new Team( 3 ) ) );
+		scope.inTransaction( session ->
+				session.createMutationQuery( "delete from Team where id = 3" ).executeUpdate() );
+		try ( var auditLog = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			assertEquals( 2, auditLog.getChangesets( Team.class, 3 ).size() );
+		}
+	}
+
+	/// Moves player 12 from team 1 to team 2, to no team, and back to team 1,
+	/// and then removes it.
+	private static List<Object> playerHistory(SessionFactoryScope scope) {
+		final List<Object> changesets = new ArrayList<>();
+		changesets.add( change( scope, session -> {
+			final var team = new Team( 1 );
+			session.persist( team );
+			session.persist( new Team( 2 ) );
+			session.persist( new Player( 11, team ) );
+			session.persist( new Player( 12, team ) );
+		} ) );
+		changesets.add( change( scope,
+				session -> session.find( Player.class, 12 ).team = session.find( Team.class, 2 ) ) );
+		changesets.add( change( scope, session -> session.find( Player.class, 12 ).team = null ) );
+		changesets.add( change( scope, session -> session.find( Player.class, 12 ).name = "renamed" ) );
+		changesets.add( change( scope,
+				session -> session.find( Player.class, 12 ).team = session.find( Team.class, 1 ) ) );
+		changesets.add( change( scope, session -> session.remove( session.find( Player.class, 12 ) ) ) );
+		return changesets;
+	}
+
+	@Test
+	void unownedOneToOneAtEachChangeset(SessionFactoryScope scope) {
+		final List<Object> changesets = new ArrayList<>();
+		changesets.add( change( scope, session -> {
+			final var desk = new Desk( 1 );
+			session.persist( desk );
+			session.persist( new Desk( 2 ) );
+			session.persist( new Clerk( 11, desk ) );
+		} ) );
+		// a changeset which does not modify the association, or the unowned side
+		changesets.add( change( scope, session -> session.find( Clerk.class, 11 ).name = "renamed" ) );
+		changesets.add( change( scope,
+				session -> session.find( Clerk.class, 11 ).desk = session.find( Desk.class, 2 ) ) );
+		changesets.add( change( scope, session -> session.find( Clerk.class, 11 ).desk = null ) );
+		changesets.add( change( scope,
+				session -> session.find( Clerk.class, 11 ).desk = session.find( Desk.class, 1 ) ) );
+		changesets.add( change( scope, session -> {
+			// this modifies the desk too
+			final var clerk = session.find( Clerk.class, 11 );
+			clerk.desk.clerk = null;
+			session.remove( clerk );
+		} ) );
+		// the removed clerk still refers to the desk in its last audit row
+		changesets.add( change( scope,
+				session -> session.persist( new Clerk( 12, session.find( Desk.class, 1 ) ) ) ) );
+
+		final var first = Arrays.asList( 11, 11, null, null, 11, null, 12 );
+		final var second = Arrays.asList( null, null, 11, null, null, null, null );
+		for ( int i = 0; i < changesets.size(); i++ ) {
+			final int changeset = i;
+			at( scope, changesets.get( i ), session -> {
+				assertEquals( first.get( changeset ), clerkId( session.find( Desk.class, 1 ) ) );
+				assertEquals( second.get( changeset ), clerkId( session.find( Desk.class, 2 ) ) );
+			} );
+			at( scope, changesets.get( i ), session -> assertEquals(
+					Arrays.asList( first.get( changeset ), second.get( changeset ) ),
+					session.createSelectionQuery( "from Desk d left join fetch d.clerk order by d.id", Desk.class )
+							.getResultList().stream().map( AuditInverseJoinTableTest::clerkId ).toList()
+			) );
+		}
+		scope.inTransaction( session -> {
+			assertEquals( 12, clerkId( session.find( Desk.class, 1 ) ) );
+			assertEquals( null, clerkId( session.find( Desk.class, 2 ) ) );
+		} );
+
+		final var renamed = change( scope, session -> session.find( Desk.class, 1 ).name = "renamed" );
+		at( scope, AuditLog.ALL_CHANGESETS, session -> assertEquals(
+				List.of( row( changesets.get( 0 ), 1, 11 ), row( changesets.get( 0 ), 2, null ),
+						row( changesets.get( 5 ), 1, null ), row( renamed, 1, 12 ) ),
+				rows( session, "select changesetId(d), d.id, c.id from Desk d left join d.clerk c"
+						+ " order by changesetId(d), d.id" )
+		) );
+		try ( var auditLog = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			assertEquals( Arrays.asList( 11, null, 12 ),
+					auditLog.getHistory( Desk.class, 1 ).stream().map( entry -> clerkId( entry.entity() ) ).toList() );
+		}
+	}
+
+	@Test
+	void associationExcludedFromAuditing(SessionFactoryScope scope) {
+		final var created = change( scope, session -> {
+			final var room = new Room( 1 );
+			session.persist( room );
+			session.persist( new Badge( 11, room ) );
+		} );
+		change( scope, session -> session.find( Badge.class, 11 ).name = "renamed" );
+		// there is no history of the association, so its current state is read
+		at( scope, created, session -> {
+			final var room = session.find( Room.class, 1 );
+			assertEquals( List.of( 11 ), room.badges.stream().map( badge -> badge.id ).toList() );
+			assertEquals( 11, room.mainBadge.id );
+		} );
+	}
+
+	@Test
+	void unownedSideExcludedFromAuditing(SessionFactoryScope scope) {
+		final var created = change( scope, session -> {
+			final var locker = new Locker( 1 );
+			session.persist( locker );
+			session.persist( new Locker( 2 ) );
+			session.persist( new Holder( 11, locker ) );
+		} );
+		change( scope, session -> {
+			final var holder = session.find( Holder.class, 11 );
+			holder.locker = session.find( Locker.class, 2 );
+			holder.mainLocker = holder.locker;
+		} );
+		// the owning side has a history
+		at( scope, created, session -> {
+			assertEquals( 1, session.find( Holder.class, 11 ).locker.id );
+			assertEquals( 1, session.find( Holder.class, 11 ).mainLocker.id );
+		} );
+		// an excluded attribute is absent from an entity read at a changeset
+		at( scope, created, session -> {
+			assertEquals( null, session.find( Locker.class, 1 ).holders );
+			assertEquals( null, session.find( Locker.class, 1 ).mainHolder );
+		} );
+		// a query which joins the excluded side reads the current association
+		at( scope, created, session -> {
+			assertEquals( List.of( row( 2, 11 ) ),
+					rows( session, "select l.id, h.id from Locker l join l.holders h" ) );
+			assertEquals( List.of( row( 2, 11 ) ),
+					rows( session, "select l.id, h.id from Locker l join l.mainHolder h" ) );
+		} );
+	}
+
+	@Test
+	void bothSidesInOneHierarchy(SessionFactoryScope scope) {
+		final List<Object> changesets = new ArrayList<>();
+		changesets.add( change( scope, session -> {
+			final var socket = new Socket();
+			socket.id = 1;
+			session.persist( socket );
+			final var other = new Socket();
+			other.id = 2;
+			session.persist( other );
+			final var plug = new Plug();
+			plug.id = 11;
+			plug.socket = socket;
+			session.persist( plug );
+		} ) );
+		changesets.add( change( scope,
+				session -> session.find( Plug.class, 11 ).socket = session.find( Socket.class, 2 ) ) );
+		changesets.add( change( scope, session -> session.find( Plug.class, 11 ).socket = null ) );
+
+		final var sockets = Arrays.asList( 1, 2, null );
+		for ( int i = 0; i < changesets.size(); i++ ) {
+			final Integer expected = sockets.get( i );
+			at( scope, changesets.get( i ), session -> {
+				final var socket = session.find( Plug.class, 11 ).socket;
+				assertEquals( expected, socket == null ? null : socket.id );
+			} );
+			at( scope, changesets.get( i ), session -> {
+				for ( int id = 1; id <= 2; id++ ) {
+					final var plug = session.find( Socket.class, id ).plug;
+					assertEquals( expected != null && expected == id ? 11 : null, plug == null ? null : plug.id );
+				}
+			} );
+		}
+	}
+
+	@Test
+	void selfReferencingOneToOneIsRecorded(SessionFactoryScope scope) {
+		final var created = change( scope, session -> {
+			final var first = new Link();
+			first.id = 1;
+			session.persist( first );
+			final var second = new Link();
+			second.id = 2;
+			second.next = first;
+			session.persist( second );
+		} );
+		at( scope, created, session -> {
+			assertEquals( null, session.find( Link.class, 1 ).next );
+			assertEquals( 1, session.find( Link.class, 2 ).next.id );
+		} );
+	}
+
+	private static Object change(SessionFactoryScope scope, Consumer<Session> action) {
+		return scope.fromTransaction( session -> {
+			action.accept( session );
+			session.flush();
+			return session.getCurrentChangesetIdentifier();
+		} );
+	}
+
+	private static void at(SessionFactoryScope scope, Object changeset, Consumer<Session> action) {
+		try ( var session = scope.getSessionFactory().withOptions().atChangeset( changeset ).openSession() ) {
+			action.accept( session );
+		}
+	}
+
+	private static List<Object> row(Object... values) {
+		return Arrays.asList( values );
+	}
+
+	private static List<List<Object>> rows(Session session, String hql) {
+		return session.createSelectionQuery( hql, Object[].class ).getResultList().stream()
+				.map( (Function<Object[], List<Object>>) Arrays::asList ).toList();
+	}
+
+	private static List<Integer> ids(Set<Player> players) {
+		return players.stream().map( player -> player.id ).sorted().toList();
+	}
+
+	private static Integer clerkId(Desk desk) {
+		return desk.clerk == null ? null : desk.clerk.id;
+	}
+
+	@Entity(name = "Team")
+	@Audited
+	static class Team {
+		@Id int id;
+		String name;
+		@OneToMany(mappedBy = "team")
+		Set<Player> players = new HashSet<>();
+		@OneToMany(mappedBy = "team")
+		@OrderBy("id")
+		List<Player> ordered = new ArrayList<>();
+		@OneToMany(mappedBy = "team")
+		@MapKey(name = "id")
+		Map<Integer, Player> byId = new HashMap<>();
+
+		Team() {
+		}
+
+		Team(int id) {
+			this.id = id;
+		}
+	}
+
+	@Entity(name = "Player")
+	@Audited
+	static class Player {
+		@Id int id;
+		String name;
+		@ManyToOne
+		@JoinTable(name = "team_player",
+				joinColumns = @JoinColumn(name = "player_id"),
+				inverseJoinColumns = @JoinColumn(name = "team_id"))
+		Team team;
+
+		Player() {
+		}
+
+		Player(int id, Team team) {
+			this.id = id;
+			this.team = team;
+		}
+	}
+
+	@Entity(name = "Desk")
+	@Audited
+	static class Desk {
+		@Id int id;
+		String name;
+		@OneToOne(mappedBy = "desk")
+		Clerk clerk;
+
+		Desk() {
+		}
+
+		Desk(int id) {
+			this.id = id;
+		}
+	}
+
+	@Entity(name = "Clerk")
+	@Audited
+	static class Clerk {
+		@Id int id;
+		String name;
+		@OneToOne
+		@JoinTable(name = "desk_clerk",
+				joinColumns = @JoinColumn(name = "clerk_id"),
+				inverseJoinColumns = @JoinColumn(name = "desk_id"))
+		Desk desk;
+
+		Clerk() {
+		}
+
+		Clerk(int id, Desk desk) {
+			this.id = id;
+			this.desk = desk;
+		}
+	}
+
+	@Entity(name = "Room")
+	@Audited
+	static class Room {
+		@Id int id;
+		@OneToMany(mappedBy = "room")
+		Set<Badge> badges = new HashSet<>();
+		@OneToOne(mappedBy = "mainRoom")
+		Badge mainBadge;
+
+		Room() {
+		}
+
+		Room(int id) {
+			this.id = id;
+		}
+	}
+
+	@Entity(name = "Badge")
+	@Audited
+	static class Badge {
+		@Id int id;
+		String name;
+		@Audited.Excluded
+		@ManyToOne
+		@JoinTable(name = "room_badge",
+				joinColumns = @JoinColumn(name = "badge_id"),
+				inverseJoinColumns = @JoinColumn(name = "room_id"))
+		Room room;
+		@Audited.Excluded
+		@OneToOne
+		@JoinTable(name = "room_main_badge",
+				joinColumns = @JoinColumn(name = "main_badge_id"),
+				inverseJoinColumns = @JoinColumn(name = "main_room_id"))
+		Room mainRoom;
+
+		Badge() {
+		}
+
+		Badge(int id, Room room) {
+			this.id = id;
+			this.room = room;
+			this.mainRoom = room;
+		}
+	}
+
+	@Entity(name = "Locker")
+	@Audited
+	static class Locker {
+		@Id int id;
+		@Audited.Excluded
+		@OneToMany(mappedBy = "locker")
+		Set<Holder> holders = new HashSet<>();
+		@Audited.Excluded
+		@OneToOne(mappedBy = "mainLocker")
+		Holder mainHolder;
+
+		Locker() {
+		}
+
+		Locker(int id) {
+			this.id = id;
+		}
+	}
+
+	@Entity(name = "Holder")
+	@Audited
+	static class Holder {
+		@Id int id;
+		@ManyToOne
+		@JoinTable(name = "locker_holder",
+				joinColumns = @JoinColumn(name = "holder_id"),
+				inverseJoinColumns = @JoinColumn(name = "locker_id"))
+		Locker locker;
+		@OneToOne
+		@JoinTable(name = "locker_main_holder",
+				joinColumns = @JoinColumn(name = "main_holder_id"),
+				inverseJoinColumns = @JoinColumn(name = "main_locker_id"))
+		Locker mainLocker;
+
+		Holder() {
+		}
+
+		Holder(int id, Locker locker) {
+			this.id = id;
+			this.locker = locker;
+			this.mainLocker = locker;
+		}
+	}
+
+	@Entity(name = "Part")
+	@Audited
+	static class Part {
+		@Id int id;
+	}
+
+	@Entity(name = "Plug")
+	static class Plug extends Part {
+		@OneToOne
+		@JoinTable(name = "plug_socket",
+				joinColumns = @JoinColumn(name = "plug_id"),
+				inverseJoinColumns = @JoinColumn(name = "socket_id"))
+		Socket socket;
+	}
+
+	@Entity(name = "Socket")
+	static class Socket extends Part {
+		@OneToOne(mappedBy = "socket")
+		Plug plug;
+	}
+
+	@Entity(name = "Link")
+	@Audited
+	static class Link {
+		@Id int id;
+		@OneToOne
+		@JoinTable(name = "link_next",
+				joinColumns = @JoinColumn(name = "link_id"),
+				inverseJoinColumns = @JoinColumn(name = "next_id"))
+		Link next;
+		@OneToOne(mappedBy = "next")
+		Link previous;
+	}
+}

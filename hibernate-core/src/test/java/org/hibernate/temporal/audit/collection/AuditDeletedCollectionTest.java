@@ -1,6 +1,7 @@
 package org.hibernate.temporal.audit.collection;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -87,6 +88,10 @@ class AuditDeletedCollectionTest {
 								+ "where i.id = 1 and changesetId(i) = :revision", Item.class )
 						.setParameter( "revision", deletion ).getSingleResult();
 				assertCollections( fetched );
+				assertEquals( List.of( "kept" ), session.createSelectionQuery(
+						"select label from DeletedCollectionItem i right join i.labels label "
+								+ "where i.id = 1 and changesetId(i) = :revision", String.class )
+						.setParameter( "revision", deletion ).getResultList() );
 			}
 		}
 	}

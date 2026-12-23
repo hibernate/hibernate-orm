@@ -34,6 +34,12 @@ repository-wide activation. No scheduler or mandatory tracing framework is intro
 The purpose is to avoid repeating unrelated checks and expensive fixture failures
 while preserving meaningful regression coverage.
 
+Prefer smaller, more frequent integrations while the 9.0 architecture diverges from
+main. Assess the accumulated semantic changes when choosing the next integration;
+commit count alone does not predict adaptation cost. Each integration still freezes
+its own target and follows the applicable SDD/authorization requirements. This is a
+cadence recommendation, not authorization for automatic rebases or a fixed schedule.
+
 == Required assessment for each integration
 
 Before an authorized history rewrite, identify the following in the task's compact
@@ -78,9 +84,18 @@ actual 9.0 consumers; restoring a removed legacy path is not an integration shor
 
 A code-bearing integration requires `formatChecks` and one full `hibernate-core` H2
 verification on its final relevant inputs. Run focused compilation/regressions first
-and launch the broad gate after the implementation stabilizes. A subsequently
+and launch the broad gate after the portable implementation stabilizes. A subsequently
 invalidated H2 result must be replaced; "one" is not a limit on necessary repairs.
 Steve must explicitly approve a deviation from this default.
+
+For integrations with a long native verification sequence, plan the first full H2
+run after portable compilation and focused regressions stabilize, before beginning
+that sequence. This exposes interactions omitted by focused selectors while repairs
+are still inexpensive to schedule. Prefer this broad checkpoint over continually
+expanding manual selector lists to approximate the whole portable suite. Define its
+placement in the approved scope. If subsequent fixes invalidate it, rerun full H2 on
+the final relevant inputs; otherwise reuse it as the final gate. Two runs can be
+appropriate, but an unchanged successful result needs no repeat merely for ordering.
 
 Code-bearing includes production, executable test, dependency or build/runtime
 changes. A genuinely documentation-only integration has no such effective changes
@@ -134,6 +149,14 @@ not their appearance in an earlier rebase's checklist.
 that an area is unaffected. Explain the reason rather than disguising uncertainty as precision.
 |===
 
+For shared settings or policy changes, cover the actual 9.0 construction paths which
+resolve and consume them. Verify default and explicit choices at boot and runtime,
+including persistence-configuration construction and archive restoration where
+affected. A passing metadata/archive check alone does not establish that runtime
+factory options received the setting. Inspect branch-specific fixtures for assumptions
+about changed defaults; an intentional legacy representation may require a local
+setting while retaining the default-policy negative cases.
+
 Consider incoming regressions explicitly. Adapt unsupported fixture APIs while
 preserving assertions; do not delete a case to make the branch compile. Required
 native assertions must execute on their target platform. Waivers and known version
@@ -147,6 +170,18 @@ worker/schema access, required extensions and application connection settings.
 Perform the smallest useful startup/behavior check when it can reveal prerequisites
 cheaply. For encryption, that includes the actual factory startup guard. Merely
 finding a running container or named role is insufficient.
+
+Inspect the integrated launcher/database cleaner before promising fixture
+preservation. Establish which schemas, tables, sequences or catalogs it resets at
+startup as well as teardown. Inventory alone does not preserve existing objects or
+their data. Confirm that ownership and authorization cover the actual cleanup reach;
+resolve any required preservation before launching tests. Distinguish disposable
+worker contents from service/global state which must be retained or restored.
+
+Reuse repository provisioning scripts and known compatible environment recipes.
+Record the actual VM provider/connection along with engine and image identities so
+later commands address the same environment. Revalidate mutable readiness and
+ownership assumptions, without repeatedly rediscovering unchanged configuration.
 
 Check positive and negative conditions: safe application settings for normal IO,
 controlled unsafe settings for rejection tests, and actual lack of access for
@@ -190,13 +225,22 @@ is blocked, report the remaining state rather than claiming cleanup is complete.
   differences. Record meaningful adaptations, not every routine Git operation.
 . Compile affected code and run focused regressions after coherent changes. Confirm
   shared-resource ownership and fixture preflight before native/test cleanup activity.
-. When focused checks pass and inputs stabilize, run final H2/format and selected extras.
+. Run the planned broad H2 checkpoint when portable inputs stabilize, before a long
+  native sequence. Complete selected native/runtime extras, then reconcile final
+  H2/format evidence against subsequent changes and replace invalidated results.
 . Inspect failures before scheduling more expensive work depending on the same
   prerequisite. Classify implementation, fixture, interference or legitimate exclusion;
   preserve the first useful diagnostic. Continue independent unaffected work if useful.
 . Fix within the approved contract, assess invalidated evidence and rerun affected checks.
   Material contract/scope changes require amendment and explicit approval before proceeding.
 . Reconcile required outcomes and restore temporary fixtures before requesting acceptance.
+
+Before compiling a coherent adaptation batch, finish the relevant consumer search
+and reconcile changed signatures, imports, typed names and generated schema/API
+contracts together. Use narrow production compilation before expensive downstream
+test compilation when it can expose shared API errors. Keep batches bounded enough
+to diagnose failures and use compiler feedback to validate complete adaptations.
+Avoid repeated full consumer compilation for preventable incomplete edits.
 
 A failed gate remains failed/blocked until its required coverage has valid evidence;
 calling a problem environmental does not make it pass. A renamed selector or corrected
@@ -211,6 +255,25 @@ outcome, meaningful test execution/skips, fixtures and remaining work. Ordinary
 Gradle reports and concise notes are the default. Add leaf invocation tracing,
 runtime JAR hashes or detailed manifests only when ambiguity makes them necessary.
 No generic instrumentation framework or permanent verification record is required.
+
+Keep the working ledger centered on current state: a compact gate table with the
+latest valid result, brief decisions, unresolved work and references to ordinary
+reports. Summarize superseded attempts at useful boundaries rather than appending
+every command and retry indefinitely. Retain the first useful failure evidence and
+the reason a result was replaced or reused, without copying report contents.
+
+If a task-local result helper is needed, count only reports from the selected task
+which actually executed in that invocation; stale XML after a compilation failure
+is not execution evidence. Reconcile nested/parameterized test identities with the
+requested selectors and distinguish container-level skips from executed cases.
+Use existing reporting facilities where sufficient rather than building a general
+verification runner during the integration.
+
+Use ordinary command timings and concise phase start/end notes to distinguish
+adaptation/diagnosis, compilation, test execution, fixture setup and approval/resource
+waits when elapsed time is material. Label estimates and missing timing evidence;
+do not infer that a long integration was dominated by the broad suite. This needs
+no tracing framework or permanent timing dossier.
 
 Distinguish newly executed results, valid reuse within this task, historical baseline
 results, approved exclusions and unresolved required coverage. Unselected checks are

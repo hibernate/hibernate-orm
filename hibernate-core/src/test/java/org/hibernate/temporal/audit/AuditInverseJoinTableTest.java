@@ -331,6 +331,76 @@ class AuditInverseJoinTableTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
+	void correlatedLeftJoinPreservesVacantDesk(SessionFactoryScope scope) {
+		teamDeskHistory( scope );
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			final var query = """
+					select t.name, d.id from Team t left join t.desks d
+					on exists (select 1 from Clerk x left join d.clerk a %s)
+					order by changesetId(t)
+					""";
+			assertEquals(
+					List.of( row( "first", 2 ), row( "moved", 1 ) ),
+					rows( session, query.formatted( "where a.id is null" ) )
+			);
+			assertEquals(
+					List.of( row( "first", 1 ), row( "moved", 2 ) ),
+					rows( session, query.formatted( "on a.id = x.id where a.id is not null" ) )
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	void inverseAssociationInUnionOperands(SessionFactoryScope scope) {
+		teamDeskHistory( scope );
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			final var query = """
+					select t.name, d.id from Team t left join t.desks d
+					on 11 in (%s union all select b.id from d.clerk b)
+					order by changesetId(t), d.id
+					""";
+			for ( var firstOperand : List.of(
+					"select a.id from Clerk a where a.id = 12",
+					"select a.id from d.clerk a where a.id = 12"
+			) ) {
+				assertEquals(
+						List.of( row( "first", 1 ), row( "moved", 2 ) ),
+						rows( session, query.formatted( firstOperand ) ),
+						firstOperand
+				);
+			}
+			// The second operand's correlation must not restrict the first operand.
+			assertEquals(
+					List.of( row( "first", 1 ), row( "first", 2 ), row( "moved", 1 ), row( "moved", 2 ) ),
+					rows( session, query.formatted( "select a.id from Clerk a" ) )
+			);
+		} );
+	}
+
+	private static void teamDeskHistory(SessionFactoryScope scope) {
+		change( scope, session -> {
+			final var team = new Team( 1 );
+			team.name = "first";
+			final var first = new Desk( 1 );
+			final var second = new Desk( 2 );
+			session.persist( first );
+			session.persist( second );
+			team.desks.add( first );
+			team.desks.add( second );
+			session.persist( team );
+			session.persist( new Clerk( 11, first ) );
+		} );
+		change( scope, session -> {
+			session.find( Clerk.class, 11 ).desk = session.find( Desk.class, 2 );
+			session.find( Team.class, 1 ).name = "moved";
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
 	void compositeInverseAssociationInCorrelatedJoinPredicate(SessionFactoryScope scope) {
 		change( scope, session -> {
 			final var desk = new CompositeDesk();

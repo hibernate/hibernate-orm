@@ -28,6 +28,7 @@ public class CorrelatedTableGroup extends AbstractTableGroup {
 	private final Consumer<Predicate> joinPredicateConsumer;
 	private final @Nullable Function<String, TableGroupJoin> localJoinCreator;
 	private final Map<String, TableReference> localTableReferences;
+	private final @Nullable TableGroup joinParent;
 
 	public CorrelatedTableGroup(
 			TableGroup correlatedTableGroup,
@@ -46,6 +47,26 @@ public class CorrelatedTableGroup extends AbstractTableGroup {
 			SessionFactoryImplementor sessionFactory,
 			@Nullable Function<String, TableGroupJoin> localJoinCreator
 	) {
+		this(
+				correlatedTableGroup,
+				sqlAliasBase,
+				querySpec,
+				joinPredicateConsumer,
+				sessionFactory,
+				localJoinCreator,
+				null
+		);
+	}
+
+	private CorrelatedTableGroup(
+			TableGroup correlatedTableGroup,
+			SqlAliasBase sqlAliasBase,
+			QuerySpec querySpec,
+			Consumer<Predicate> joinPredicateConsumer,
+			SessionFactoryImplementor sessionFactory,
+			@Nullable Function<String, TableGroupJoin> localJoinCreator,
+			@Nullable TableGroup joinParent
+	) {
 		super(
 				true,
 				correlatedTableGroup.getNavigablePath(),
@@ -59,6 +80,23 @@ public class CorrelatedTableGroup extends AbstractTableGroup {
 		this.joinPredicateConsumer = joinPredicateConsumer;
 		this.localJoinCreator = localJoinCreator;
 		this.localTableReferences = localJoinCreator == null ? Collections.emptyMap() : new HashMap<>();
+		this.joinParent = joinParent;
+	}
+
+	/**
+	 * A correlated path joined to another root must resolve its secondary
+	 * tables in that root's join chain, before the join that uses them.
+	 */
+	public CorrelatedTableGroup forJoin(TableGroup parent) {
+		return localJoinCreator == null ? this : new CorrelatedTableGroup(
+				correlatedTableGroup,
+				getSqlAliasBase(),
+				querySpec,
+				joinPredicateConsumer,
+				getSessionFactory(),
+				localJoinCreator,
+				parent
+		);
 	}
 
 	public TableGroup getCorrelatedTableGroup() {
@@ -125,7 +163,14 @@ public class CorrelatedTableGroup extends AbstractTableGroup {
 		if ( join == null ) {
 			return null;
 		}
-		addRoot( join );
+		if ( joinParent == null ) {
+			addRoot( join );
+		}
+		else {
+			// Let the association join decide whether a missing row eliminates the parent.
+			join.setJoinType( SqlAstJoinType.LEFT );
+			joinParent.addTableGroupJoin( join );
+		}
 		return join.getJoinedGroup().getPrimaryTableReference();
 	}
 

@@ -4105,11 +4105,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			treatPredicates = null;
 			hasPredicate = joinPredicate != null;
 		}
+		final boolean correlatedPathJoin = sqmJoin.getLhs().isCorrelated() && !sqmJoin.findRoot().isCorrelated();
+		final boolean crossJoin = correlatedPathJoin && sqmJoinType == SqmJoinType.INNER
+				&& canMoveCorrelationToWhere( sqmJoin );
+		final var joinOwner = correlatedPathJoin && !crossJoin && ownerTableGroup instanceof CorrelatedTableGroup correlated
+				? correlated.forJoin( lhsTableGroup )
+				: ownerTableGroup;
 		final var joinedTableGroupJoin =
 				((TableGroupJoinProducer) modelPart)
 						.createTableGroupJoin(
 								sqmJoinNavigablePath,
-								ownerTableGroup,
+								joinOwner,
 								sqmJoin.getExplicitAlias(),
 								null,
 								sqmJoinType.getCorrespondingSqlJoinType(),
@@ -4140,9 +4146,6 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 		}
 
-		final boolean correlatedPathJoin = sqmJoin.getLhs().isCorrelated() && !sqmJoin.findRoot().isCorrelated();
-		final boolean crossJoin = correlatedPathJoin && sqmJoinType == SqmJoinType.INNER
-				&& canMoveCorrelationToWhere( sqmJoin );
 		if ( crossJoin ) {
 			lhsTableGroup.addTableGroupJoin( new TableGroupJoin( sqmJoinNavigablePath, SqlAstJoinType.CROSS, joinedTableGroup ) );
 		}

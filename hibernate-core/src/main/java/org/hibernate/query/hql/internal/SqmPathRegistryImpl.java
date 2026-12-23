@@ -16,13 +16,14 @@ import org.hibernate.query.hql.spi.SqmPathRegistry;
 import org.hibernate.query.sqm.AliasCollisionException;
 import org.hibernate.query.sqm.ParsingException;
 import org.hibernate.query.sqm.spi.SqmPathSource;
+import org.hibernate.query.sqm.tree.spi.domain.AbstractSqmFrom;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 import org.hibernate.query.sqm.tree.spi.from.SqmEntityJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
 import org.hibernate.query.sqm.tree.spi.from.SqmJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmRoot;
 import org.hibernate.query.sqm.tree.spi.select.SqmAliasedNode;
-import org.hibernate.query.sqm.tree.spi.select.SqmSubQuery;
+import org.hibernate.query.sqm.tree.spi.select.SqmSelectQuery;
 import org.hibernate.spi.NavigablePath;
 
 /**
@@ -211,9 +212,11 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 			}
 			while (parentProcessingState != null && parentRegistered == null);
 			if ( parentRegistered != null ) {
-				// If a parent query contains the alias, we need to create a correlation on the subquery
-				final var subquery = (SqmSubQuery<?>) associatedProcessingState.getProcessingQuery();
-				final var correlated = subquery.correlate( parentRegistered );
+				// A correlation belongs to the operand being parsed. In a query group,
+				// getQuerySpec() would attach it to the first operand instead.
+				final var query = (SqmSelectQuery<?>) associatedProcessingState.getProcessingQuery();
+				final var correlated = ( (AbstractSqmFrom<?, ?>) parentRegistered ).createCorrelation();
+				query.getQueryPart().getLastQuerySpec().addRoot( correlated.getCorrelatedRoot() );
 				register( correlated );
 				//noinspection unchecked
 				return (X) correlated;

@@ -20,6 +20,7 @@ import org.hibernate.metamodel.mapping.SelectableMappings;
 import org.hibernate.persister.entity.EntityPersister;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -344,6 +345,21 @@ public class StandardGraphBuilder implements GraphBuilder {
 		}
 
 		final boolean isSelfReferencing = childTable.equals(parentTable);
+		// Table-level dependencies are sufficient outside cycles. Within a cycle only
+		// omit an edge when both sets of inserted/reference values are known and disjoint.
+		final boolean matchRows = session != null && !isSelfReferencing && constraintModel.isOnCycle( foreignKey )
+				&& foreignKey.isAssociation() && foreignKey.targetType() == ForeignKey.TargetType.PRIMARY_KEY;
+		final Map<GroupNode, Set<List<Object>>> parentKeys = matchRows ? new HashMap<>() : Map.of();
+		final Map<GroupNode, Set<List<Object>>> childKeys = matchRows ? new HashMap<>() : Map.of();
+		if ( matchRows ) {
+			final var extractor = new ForeignKeyValueExtractor( session );
+			for ( GroupNode parent : parentInserts ) {
+				parentKeys.put( parent, extractor.extractInsertedTargetValues( foreignKey, parent.group().operations() ) );
+			}
+			for ( GroupNode child : childInserts ) {
+				childKeys.put( child, extractor.extractInsertedKeyValues( foreignKey, child.group().operations() ) );
+			}
+		}
 		for ( GroupNode parentInsert : parentInserts ) {
 			for ( GroupNode childInsert : childInserts ) {
 				// For self-referencing FKs, only create edges where parent ordinal < child ordinal
@@ -351,6 +367,13 @@ public class StandardGraphBuilder implements GraphBuilder {
 				// Skip edges where parent ordinal >= child ordinal as these are false dependencies
 				if (isSelfReferencing && parentInsert.group().ordinal() >= childInsert.group().ordinal()) {
 					continue;
+				}
+				if ( matchRows ) {
+					final var targets = parentKeys.get( parentInsert );
+					final var references = childKeys.get( childInsert );
+					if ( targets != null && references != null && Collections.disjoint( targets, references ) ) {
+						continue;
+					}
 				}
 				// Edge direction for ordering: parent -> child
 				// Self-referencing FKs must be breakable (otherwise first INSERT is impossible)

@@ -20,7 +20,8 @@ class OracleFormulaTemplateTest {
 	@Test
 	void preservesColumnQualificationAndFunctionCalls() {
 		assertTemplate( "my_timestamp", "{@}.my_timestamp" );
-		assertTemplate( ""SYSTIMESTAMP"", "{@}."SYSTIMESTAMP"" );
+		final String quoted = new OracleDialect().quote( "`SYSTIMESTAMP`" );
+		assertTemplate( quoted, "{@}." + quoted );
 		assertTemplate( "t.systimestamp", "t.systimestamp" );
 		assertTemplate( "SYSTIMESTAMP(6)", "SYSTIMESTAMP(6)" );
 		assertTemplate( "upper(name)", "upper({@}.name)" );

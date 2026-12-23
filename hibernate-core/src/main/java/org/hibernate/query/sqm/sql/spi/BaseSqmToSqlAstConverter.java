@@ -5574,9 +5574,18 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 		final var toOneMapping = (ToOneAttributeMapping) subPart;
 		final var fkDescriptor = toOneMapping.getForeignKeyDescriptor();
-		final var tableReference = tableGroup.resolveTableReference( toOneMapping.getContainingTableExpression() );
-
 		final var fkKeyPart = fkDescriptor.getPart( toOneMapping.getSideNature() );
+		if ( currentlyProcessingJoin != null
+				&& toOneMapping.hasJoinTable()
+				&& getLoadQueryInfluencers().isAllRevisions()
+				&& currentlyProcessingJoin.getNavigablePath().isParentOrEqual( lhs.getNavigablePath() ) ) {
+			final var key = inverseJoinTableKey( toOnePath, tableGroup, toOneMapping, fkKeyPart );
+			if ( key != null ) {
+				return key;
+			}
+		}
+
+		final var tableReference = tableGroup.resolveTableReference( toOneMapping.getContainingTableExpression() );
 		final var basicFkPart = fkKeyPart.asBasicValuedModelPart();
 		if ( basicFkPart != null ) {
 			return getSqlExpressionResolver().resolveSqlExpression(
@@ -5599,6 +5608,40 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 			return new SqlTuple( tupleElements, compositeFkPart );
 		}
+	}
+
+	/// An inverse join table that needs the owner's revision may be joined after this
+	/// ON clause. Read its key in a correlated subquery using the same join predicate.
+	private @Nullable Expression inverseJoinTableKey(
+			SqmPath<?> path,
+			TableGroup tableGroup,
+			ToOneAttributeMapping association,
+			ValuedModelPart key
+	) {
+		final var entity = association.findContainingEntityMapping();
+		if ( entity == null ) {
+			return null;
+		}
+		final var join = entity.createTableReferenceJoin(
+				association.getContainingTableExpression(),
+				sqlAliasBaseManager.createSqlAliasBase( entity.getSqlAliasStem() ),
+				getActualTableGroup( tableGroup, path ).getPrimaryTableReference(),
+				this
+		);
+		if ( join == null || !join.hasExternalReferences() ) {
+			return null;
+		}
+		final var table = join.getJoinedTableReference();
+		final var target = new StandardTableGroup(
+				true,
+				path.getNavigablePath(),
+				entity,
+				table.getIdentificationVariable(),
+				table,
+				null,
+				getSessionFactory()
+		);
+		return selectKey( key, target, join.getPredicate() );
 	}
 
 	@Override

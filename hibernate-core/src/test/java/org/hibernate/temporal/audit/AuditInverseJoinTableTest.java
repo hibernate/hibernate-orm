@@ -214,6 +214,61 @@ class AuditInverseJoinTableTest {
 							"""
 					)
 			);
+			assertEquals(
+					List.of( row( first, 1, 11 ), row( moved, 2, 11 ), row( unassigned, null, null ) ),
+					rows(
+							session,
+							"""
+							select changesetId(c), d.id, a.id
+							from Clerk c left join c.desk d on fk(d.clerk) = c.id
+							left join d.clerk a
+							order by changesetId(c)
+							"""
+					)
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void inverseForeignKeyInJoinPredicate(SessionFactoryScope scope) {
+		final var first = change( scope, session -> {
+			final var desk = new Desk( 1 );
+			final var other = new Desk( 2 );
+			session.persist( desk );
+			session.persist( other );
+			session.persist( new Desk( 3 ) );
+			session.persist( new Clerk( 11, desk ) );
+			session.persist( new Clerk( 12, other ) );
+		} );
+		final var moved = change(
+				scope,
+				session -> session.find( Clerk.class, 11 ).desk = session.find( Desk.class, 3 )
+		);
+
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			assertEquals(
+					List.of( row( first, 11, 1 ), row( first, 12, null ), row( moved, 11, 3 ) ),
+					rows(
+							session,
+							"""
+							select changesetId(c), c.id, d.id
+							from Clerk c left join c.desk d on fk(d.clerk) = 11
+							order by changesetId(c), c.id
+							"""
+					)
+			);
+			assertEquals(
+					List.of( row( first, 11, 1 ), row( moved, 11, 3 ) ),
+					rows(
+							session,
+							"""
+							select changesetId(c), c.id, d.id
+							from Clerk c join c.desk d on fk(d.clerk) = 11
+							order by changesetId(c)
+							"""
+					)
+			);
 		} );
 	}
 
@@ -252,6 +307,28 @@ class AuditInverseJoinTableTest {
 							"""
 							select changesetId(t), d.id, c.id
 							from Team t left join t.desks d join d.clerk c
+							"""
+					)
+			);
+			assertEquals(
+					List.of( row( first, 1 ), row( vacant, null ) ),
+					rows(
+							session,
+							"""
+							select changesetId(t), d.id
+							from Team t left join t.desks d on fk(d.clerk) = 11
+							order by changesetId(t)
+							"""
+					)
+			);
+			assertEquals(
+					List.of( row( first, null ), row( vacant, 1 ) ),
+					rows(
+							session,
+							"""
+							select changesetId(t), d.id
+							from Team t left join t.desks d on fk(d.clerk) is null
+							order by changesetId(t)
 							"""
 					)
 			);

@@ -161,9 +161,6 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 			}
 		}
 
-		constraintOrderedTables = ConstraintOrderedTables.from( qualifiedTableNames, keyColumnNames );
-		hasDuplicateTables = constraintOrderedTables.names().length != joinSpan;
-
 		spaces = join( qualifiedTableNames, toStringArray( persistentClass.getSynchronizedTables() ) );
 
 		final ArrayList<String> subclassTables = new ArrayList<>();
@@ -193,6 +190,8 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 
 		subclassTableNameClosure = toStringArray( subclassTables );
 		subclassTableKeyColumnClosure = to2DStringArray( joinKeyColumns );
+		constraintOrderedTables = ConstraintOrderedTables.from( subclassTableNameClosure, subclassTableKeyColumnClosure );
+		hasDuplicateTables = constraintOrderedTables.names().length != subclassTableNameClosure.length;
 		isClassOrSuperclassTable = toBooleanArray( isConcretes );
 		isClassOrSuperclassJoin = toBooleanArray( isClassOrSuperclassJoins );
 		isNullableSubclassTable = toBooleanArray( isNullables );

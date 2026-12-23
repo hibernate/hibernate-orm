@@ -95,6 +95,31 @@ public class ParentChildWithSameSecondaryTableTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21512")
+	void deleteFromRoot(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var parent = new EntityA();
+			parent.setId( 1L );
+			session.persist( parent );
+			for ( long id = 2; id <= 3; id++ ) {
+				var child = new EntityC();
+				child.setId( id );
+				child.setAttrB( "B" );
+				child.setAttrC( "C" );
+				session.persist( child );
+			}
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.createMutationQuery( "delete from EntityA where id = 2" ).executeUpdate(), is( 1 ) );
+			assertThat( session.find( EntityC.class, 3L ).getAttrC(), is( "C" ) );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.createMutationQuery( "delete from EntityA" ).executeUpdate(), is( 2 ) );
+			assertThat( session.createNativeQuery( "select count(*) from TABLE_B", Long.class ).getSingleResult(), is( 0L ) );
+		} );
+	}
+
+	@Test
 	public void testDelete(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {

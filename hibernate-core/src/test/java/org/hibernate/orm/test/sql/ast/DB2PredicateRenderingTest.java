@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.sql.ast;
 
+import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.dialect.DB2Dialect;
 import org.hibernate.dialect.DB2iDialect;
 import org.hibernate.dialect.DB2zDialect;
@@ -21,11 +22,13 @@ import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
 import org.hibernate.sql.ast.spi.query.predicate.BooleanExpressionPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.ThruthnessPredicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.exec.internal.JdbcSelectWithActions;
 import org.hibernate.sql.exec.spi.JdbcSelect;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.spi.TypeConfiguration;
 
@@ -95,6 +98,40 @@ class DB2PredicateRenderingTest {
 				.endsWith( "wherew.id>0" );
 	}
 
+	@Test
+	void legacyTruthnessIncludesNullInNegatedCase() {
+		final var z = new DB2zDialect();
+		final var i = new DB2iDialect( DatabaseVersion.make( 7, 4 ) );
+		final var modern = new DB2iDialect( DatabaseVersion.make( 7, 5 ) );
+		assertThat( sql( new DB2zSqlAstTranslator<>( request( z, false, true ), z.getVersion() ) ) )
+				.endsWith( "where(casew.activewhen1then1when0then0else0end=1)" );
+		assertThat( sql( new DB2zSqlAstTranslator<>( request( z, true, true ), z.getVersion() ) ) )
+				.endsWith( "where(casew.activewhen1then0when0then1else1end=1)" );
+		assertThat( sql( new DB2iSqlAstTranslator<>( request( i, true, false ), i.getVersion() ) ) )
+				.endsWith( "where(casew.activewhen0then0when1then1else1end=1)" );
+		assertThat( sql( new DB2iSqlAstTranslator<>( request( modern, true, true ), modern.getVersion() ) ) )
+				.endsWith( "wherew.activeisnottrue" );
+	}
+
+	@Test
+	void booleanTypesMatchNativeSupport() {
+		assertBooleanTypes( new DB2zDialect(), SqlTypes.SMALLINT, "smallint" );
+		assertBooleanTypes( new DB2iDialect( DatabaseVersion.make( 7, 4 ) ), SqlTypes.SMALLINT, "smallint" );
+		assertBooleanTypes( new DB2iDialect( DatabaseVersion.make( 7, 5 ) ), SqlTypes.BOOLEAN, "boolean" );
+		assertBooleanTypes( new DB2Dialect(), SqlTypes.BOOLEAN, "boolean" );
+	}
+
+	private static void assertBooleanTypes(Dialect dialect, int jdbcType, String ddlType) {
+		final var types = new TypeConfiguration();
+		final var contributions = mock( TypeContributions.class );
+		when( contributions.getTypeConfiguration() ).thenReturn( types );
+		dialect.contributeTypes( contributions, null );
+		assertThat( types.getJdbcTypeRegistry().getDescriptor( SqlTypes.BOOLEAN ).getJdbcTypeCode() )
+				.isEqualTo( jdbcType );
+		assertThat( types.getDdlTypeRegistry().getDescriptor( SqlTypes.BOOLEAN ).getRawTypeNames() )
+				.contains( ddlType );
+	}
+
 	private static void assertEmulated(DB2SqlAstTranslator<JdbcSelect> translator) {
 		assertThat( sql( translator ) ).startsWith( "selectcasewhencount(*)>0then1else0endfrom" )
 				.endsWith( "wherew.id>0" );
@@ -109,6 +146,10 @@ class DB2PredicateRenderingTest {
 	}
 
 	private static SqlAstTranslationRequest.Select request(Dialect dialect, Boolean negated) {
+		return request( dialect, negated, null );
+	}
+
+	private static SqlAstTranslationRequest.Select request(Dialect dialect, Boolean negated, Boolean truthness) {
 		final var factory = mock( SessionFactoryImplementor.class, RETURNS_DEEP_STUBS );
 		final var types = new TypeConfiguration();
 		when( factory.getTypeConfiguration() ).thenReturn( types );
@@ -128,6 +169,10 @@ class DB2PredicateRenderingTest {
 		if ( negated == null ) {
 			query.applyPredicate( new ComparisonPredicate( new SelfRenderingSqlFragmentExpression( "w.id", longType ),
 					ComparisonOperator.GREATER_THAN, zero, booleanType ) );
+		}
+		else if ( truthness != null ) {
+			query.applyPredicate( new ThruthnessPredicate(
+					new SelfRenderingSqlFragmentExpression( "w.active", booleanType ), truthness, negated, booleanType ) );
 		}
 		else {
 			query.applyPredicate( new BooleanExpressionPredicate(

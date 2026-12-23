@@ -74,6 +74,37 @@ public class OneToOneJoinTableSelfReferenceTest {
 			assertThat( people.get( 1 ).getChild() ).isSameAs( people.get( 0 ) );
 			assertThat( people.get( 1 ).getParent() ).isNull();
 		} );
+		scope.inTransaction( session -> {
+			final var grandparent = new Person();
+			grandparent.setId( 3L );
+			grandparent.setChild( session.find( Person.class, 2L ) );
+			session.persist( grandparent );
+		} );
+		scope.inTransaction( session -> {
+			final var middle = session.find( Person.class, 2L );
+			assertThat( middle.getChild() ).isNotNull().extracting( Person::getId ).isEqualTo( 1L );
+			assertThat( middle.getParent() ).isNotNull().extracting( Person::getId ).isEqualTo( 3L );
+			middle.setChild( null );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.find( Person.class, 1L ).getParent() ).isNull();
+			assertThat( session.find( Person.class, 2L ).getChild() ).isNull();
+			assertThat( session.find( Person.class, 2L ).getParent() ).isNotNull()
+					.extracting( Person::getId ).isEqualTo( 3L );
+			session.find( Person.class, 3L ).setChild( session.find( Person.class, 1L ) );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.find( Person.class, 2L ).getParent() ).isNull();
+			assertThat( session.find( Person.class, 1L ).getParent() ).isNotNull()
+					.extracting( Person::getId ).isEqualTo( 3L );
+			assertThat( session.createNativeQuery(
+					"select count(*) from Parent_Child where parent_id = 3 and child_id = 1",
+					Long.class
+			).getSingleResult() ).isEqualTo( 1L );
+			assertThat( session.createNativeQuery(
+					"select count(*) from Parent_Child", Long.class
+			).getSingleResult() ).isEqualTo( 1L );
+		} );
 	}
 
 	@AfterAll

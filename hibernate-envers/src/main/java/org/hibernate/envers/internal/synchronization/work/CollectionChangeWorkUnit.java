@@ -17,6 +17,8 @@ public class CollectionChangeWorkUnit extends AbstractAuditWorkUnit implements A
 	private Object entity;
 	private final String collectionPropertyName;
 	private final Map<String, Object> data = new HashMap<>();
+	// Keep accumulated collection flags separate from the generated entity data.
+	private Map<String, Object> mergedCollectionModifiedFlags;
 
 	public CollectionChangeWorkUnit(
 			SharedSessionContractImplementor session,
@@ -46,17 +48,31 @@ public class CollectionChangeWorkUnit extends AbstractAuditWorkUnit implements A
 		// HHH-7681 - Use entity as 'oldObj' so fake bidirectional non-insertable fields are tracked properly.
 		propertyMapper.mapToMapFromEntity( sessionImplementor, data, entity, entity );
 		propertyMapper.mapModifiedFlagsToMapFromEntity( sessionImplementor, data, entity, entity );
-		propertyMapper.mapModifiedFlagsToMapForCollectionChange( collectionPropertyName, data );
+		mergeCollectionModifiedData( data );
 
 		data.putAll( preGenerateData );
 		return data;
 	}
 
 	public void mergeCollectionModifiedData(Map<String, Object> data) {
+		final Map<String, Object> flags = new HashMap<>();
 		enversService.getEntitiesConfigurations().get( getEntityName() ).getPropertyMapper().mapModifiedFlagsToMapForCollectionChange(
 				collectionPropertyName,
-				data
+				flags
 		);
+		if ( mergedCollectionModifiedFlags != null ) {
+			mergedCollectionModifiedFlags.forEach( (name, value) -> mergeModifiedFlag( flags, name, value ) );
+		}
+		flags.forEach( (name, value) -> mergeModifiedFlag( data, name, value ) );
+	}
+
+	private static void mergeModifiedFlag(Map<String, Object> flags, String name, Object value) {
+		if ( Boolean.TRUE.equals( value ) ) {
+			flags.put( name, true );
+		}
+		else {
+			flags.putIfAbsent( name, value );
+		}
 	}
 
 	@Override
@@ -76,7 +92,10 @@ public class CollectionChangeWorkUnit extends AbstractAuditWorkUnit implements A
 
 	@Override
 	public AuditWorkUnit merge(CollectionChangeWorkUnit second) {
-		second.mergeCollectionModifiedData( data );
+		if ( mergedCollectionModifiedFlags == null ) {
+			mergedCollectionModifiedFlags = new HashMap<>();
+		}
+		second.mergeCollectionModifiedData( mergedCollectionModifiedFlags );
 		return this;
 	}
 

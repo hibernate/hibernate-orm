@@ -383,7 +383,7 @@ public class AuditMappingImpl implements AuditMapping {
 	 */
 	private Predicate collectionDeletionRestriction(
 			PluralAttributeMapping collectionDescriptor, TableReference collectionReference,
-			TableAuditInfo info, Expression ownerRevision, SqlAliasBaseGenerator aliases) {
+			TableAuditInfo info, @Nullable Expression ownerRevision, SqlAliasBaseGenerator aliases) {
 		final var ordinaryRows = excludeDeletions( collectionReference, info.modificationTypeMapping );
 		final var owner = collectionDescriptor.getCollectionDescriptor().getOwnerEntityPersister()
 				.getRootEntityDescriptor();
@@ -435,7 +435,9 @@ public class AuditMappingImpl implements AuditMapping {
 					new ColumnReference( collectionReference, keyColumns.get( i ) )
 			) );
 		}
-		query.applyPredicate( new ComparisonPredicate( revision, EQUAL, ownerRevision ) );
+		if ( ownerRevision != null ) {
+			query.applyPredicate( new ComparisonPredicate( revision, EQUAL, ownerRevision ) );
+		}
 		query.applyPredicate( new ComparisonPredicate( revision, EQUAL,
 				new ColumnReference( collectionReference, info.changesetIdMapping ) ) );
 		query.applyPredicate( new ComparisonPredicate( new ColumnReference( ownerRef, ownerType ), EQUAL,
@@ -580,8 +582,14 @@ public class AuditMappingImpl implements AuditMapping {
 			ownerRestrictions.accept( createRestriction( collectionDescriptor, reference,
 					collectCollectionRowKeySelectables(), aliases, info, ownerRevision, true ) );
 			if ( info.modificationTypeMapping != null ) {
-				// This restriction also references the owner revision, so it belongs
-				// outside a preserved collection operand.
+				// A preserved collection operand must exclude ordinary deleted rows
+				// even when there is no matching owner row. Do not reference the owner
+				// revision inside that operand.
+				if ( rowRestrictions != ownerRestrictions ) {
+					rowRestrictions.accept( collectionDeletionRestriction( collectionDescriptor, reference,
+							info, null, aliases ) );
+				}
+				// This restriction depends on the outer owner revision.
 				ownerRestrictions.accept( collectionDeletionRestriction( collectionDescriptor, reference,
 						info, ownerRevision, aliases ) );
 			}

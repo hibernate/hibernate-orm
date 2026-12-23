@@ -35,6 +35,7 @@ import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilderStandard;
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.hasValueGenerationOnExecution;
 import static org.hibernate.generator.EventType.INSERT;
 import static org.hibernate.generator.values.internal.GeneratedValuesHelper.copyGeneratedValue;
+import static org.hibernate.persister.entity.mutation.TemporalMutationHelper.isTemporalTable;
 import static org.hibernate.temporal.TemporalTableStrategy.SINGLE_TABLE;
 
 /// Shared planner for graph entity insert mutation operations.
@@ -426,25 +427,16 @@ class EntityInsertMutationPlanner {
 			return;
 		}
 
-		final String tableName = entityPersister.physicalTableNameForMutation(
-				temporalMapping.getStartingColumnMapping()
-		);
-		final TableInsertBuilder insertBuilder = builders.get( tableName );
-		if ( insertBuilder == null ) {
-			return;
+		for ( var entry : builders.entrySet() ) {
+			if ( isTemporalTable( entityPersister, entry.getKey() ) ) {
+				final var builder = entry.getValue();
+				final var table = builder.getMutatingTable();
+				final var start = new ColumnReference( table, temporalMapping.getStartingColumnMapping() );
+				builder.addColumnAssignment( temporalMapping.createStartingValueBinding( start ) );
+				final var end = new ColumnReference( table, temporalMapping.getEndingColumnMapping() );
+				builder.addColumnAssignment( temporalMapping.createNullEndingValueBinding( end ) );
+			}
 		}
-
-		final var startingColumn = new ColumnReference(
-				insertBuilder.getMutatingTable(),
-				temporalMapping.getStartingColumnMapping()
-		);
-		insertBuilder.addColumnAssignment( temporalMapping.createStartingValueBinding( startingColumn ) );
-
-		final var endingColumn = new ColumnReference(
-				insertBuilder.getMutatingTable(),
-				temporalMapping.getEndingColumnMapping()
-		);
-		insertBuilder.addColumnAssignment( temporalMapping.createNullEndingValueBinding( endingColumn ) );
 	}
 
 	private Map<String, TableInsert> generateDynamicInsertOperations(

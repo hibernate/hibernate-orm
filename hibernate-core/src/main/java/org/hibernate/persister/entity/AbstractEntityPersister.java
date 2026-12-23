@@ -1643,8 +1643,8 @@ public abstract class AbstractEntityPersister
 						creationState
 				)
 		);
-		if ( auxiliaryTableName != null && lhs instanceof NamedTableReference primaryTableReference ) {
-			castNonNull( auxiliaryMapping ).applyPredicate(
+		if ( auxiliaryMapping != null && lhs instanceof NamedTableReference primaryTableReference ) {
+			auxiliaryMapping.applyPredicate(
 					tableReferenceJoin,
 					primaryTableReference,
 					joinTableExpression,
@@ -3516,8 +3516,8 @@ public abstract class AbstractEntityPersister
 													creationState
 											)
 							);
-							if ( auxiliaryTableName != null ) {
-								castNonNull( auxiliaryMapping ).applyPredicate(
+							if ( auxiliaryMapping != null ) {
+								auxiliaryMapping.applyPredicate(
 										tableReferenceJoin,
 										rootTableReference,
 										tableExpression,

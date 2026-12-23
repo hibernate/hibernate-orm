@@ -76,6 +76,7 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 	/// The history table expression for each table expression, when each class has its own history table.
 	private final Map<String, String> historyTables;
 	private final Map<String, List<String>> currentTableColumns;
+	private final Map<String, SelectableMapping> joinedTableEndings;
 	private final SelectableMapping startingColumnMapping;
 	private final SelectableMapping endingColumnMapping;
 	private final JdbcMapping jdbcMapping;
@@ -135,35 +136,36 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 		endingColumnMapping = endingColumnMapping( tableName, endingColumn, creationContext );
 
 		final var dialect = creationContext.getDialect();
-		if ( currentTable != null && historyTable != null && currentTable != historyTable ) {
-			final var sql = creationContext.getSessionFactory().getSqlStringGenerationContext();
-			final var currentName = sql.format( currentTable.getQualifiedTableName() );
-			if ( bootMapping instanceof RootClass root && root.hasSubclasses()
-					&& root.getDirectSubclasses().get( 0 ) instanceof JoinedSubclass ) {
-				final var columns = new HashMap<String, List<String>>();
-				final var names = new HashMap<String, String>();
-				columns.put( currentName, copiedColumns( currentTable, dialect ) );
-				names.put( currentName, tableName );
-				for ( var subclass : root.getSubclasses() ) {
-					final var table = subclass.getTable();
-					final var name = sql.format( table.getQualifiedTableName() );
-					names.put( name, sql.format( subclass.getAuxiliaryTable().getQualifiedTableName() ) );
+		final var sql = creationContext.getSessionFactory().getSqlStringGenerationContext();
+		if ( bootMapping instanceof RootClass root && root.hasSubclasses()
+				&& root.getDirectSubclasses().get( 0 ) instanceof JoinedSubclass ) {
+			final var names = new HashMap<String, String>();
+			final var columns = new HashMap<String, List<String>>();
+			final var endings = new HashMap<String, SelectableMapping>();
+			restrictionTableName = sql.format( root.getTable().getQualifiedTableName() );
+			for ( var entity : root.getSubclassClosure() ) {
+				final var table = entity.getTable();
+				final var name = sql.format( table.getQualifiedTableName() );
+				if ( temporalTableStrategy == TemporalTableStrategy.SINGLE_TABLE ) {
+					endings.put( name, entity == root ? endingColumnMapping
+							: endingColumnMapping( name, endingColumn, creationContext ) );
+				}
+				else if ( temporalTableStrategy == TemporalTableStrategy.HISTORY_TABLE ) {
+					names.put( name, sql.format( entity.getAuxiliaryTable().getQualifiedTableName() ) );
 					columns.put( name, copiedColumns( table, dialect ) );
 				}
-				restrictionTableName = currentName;
-				this.historyTables = Map.copyOf( names );
-				currentTableColumns = Map.copyOf( columns );
 			}
-			else {
-				restrictionTableName = tableName;
-				this.historyTables = historyTables;
-				currentTableColumns = Map.of( currentName, copiedColumns( currentTable, dialect ) );
-			}
+			this.historyTables = Map.copyOf( names );
+			currentTableColumns = Map.copyOf( columns );
+			joinedTableEndings = Map.copyOf( endings );
 		}
 		else {
 			restrictionTableName = tableName;
 			this.historyTables = historyTables;
-			currentTableColumns = Map.of();
+			currentTableColumns = currentTable != null && historyTable != null && currentTable != historyTable
+					? Map.of( sql.format( currentTable.getQualifiedTableName() ), copiedColumns( currentTable, dialect ) )
+					: Map.of();
+			joinedTableEndings = Map.of();
 		}
 		if ( creationContext.getSessionFactory()
 				.getChangesetCoordinator()
@@ -274,7 +276,8 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 			@Nonnull SqlAliasBaseGenerator aliases,
 			@Nonnull LoadQueryInfluencers influencers
 	) {
-		if ( historyTables.containsKey( originalTableName ) ) {
+		if ( joinedTableEndings.containsKey( originalTableName )
+				|| useAuxiliaryTable( influencers ) && historyTables.containsKey( originalTableName ) ) {
 			// Every table of a joined entity contributes one row to the same revision.
 			join.applyPredicate( new ComparisonPredicate(
 					new ColumnReference( primaryTable, startingColumnMapping ),
@@ -301,6 +304,10 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 	@Override
 	public SelectableMapping getEndingColumnMapping() {
 		return endingColumnMapping;
+	}
+
+	public Map<String, SelectableMapping> getJoinedTableEndings() {
+		return joinedTableEndings;
 	}
 
 	@Nonnull
@@ -415,15 +422,17 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 	@Override
 	public void addToInsertGroup(@Nonnull MutationGroupBuilder insertGroupBuilder, @Nonnull EntityPersister persister) {
 		if ( temporalTableStrategy == TemporalTableStrategy.SINGLE_TABLE ) {
-			final TableInsertBuilder insertBuilder =
-					insertGroupBuilder.getTableDetailsBuilder( persister.getIdentifierTableName() );
-			final var mutatingTable = insertBuilder.getMutatingTable();
-
-			final var startingColumn = new ColumnReference( mutatingTable, getStartingColumnMapping() );
-			insertBuilder.addValueColumn( createStartingValueBinding( startingColumn ) );
-
-			final var endingColumn = new ColumnReference( mutatingTable, getEndingColumnMapping() );
-			insertBuilder.addValueColumn( createNullEndingValueBinding( endingColumn ) );
+			for ( var table : persister.getTableMappings() ) {
+				if ( table.isIdentifierTable() || joinedTableEndings.containsKey( table.getTableName() ) ) {
+					final TableInsertBuilder insertBuilder =
+							insertGroupBuilder.getTableDetailsBuilder( table.getTableName() );
+					final var mutatingTable = insertBuilder.getMutatingTable();
+					final var startingColumn = new ColumnReference( mutatingTable, startingColumnMapping );
+					insertBuilder.addValueColumn( createStartingValueBinding( startingColumn ) );
+					final var endingColumn = new ColumnReference( mutatingTable, endingColumnMapping );
+					insertBuilder.addValueColumn( createNullEndingValueBinding( endingColumn ) );
+				}
+			}
 		}
 	}
 
@@ -601,7 +610,7 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 
 	private boolean useTemporalRestriction(LoadQueryInfluencers influencers, boolean temporalIdentifierPresent) {
 		final var sessionFactory = influencers.getSessionFactory();
-		return restrictUnionByPeriod
+		return restrictUnionByPeriod || !joinedTableEndings.isEmpty()
 				|| sessionFactory.getJdbcServices().getDialect().getTemporalTableSupport()
 						.useTemporalRestriction( new TemporalRestrictionRequest(
 								temporalTableStrategy,

@@ -2,6 +2,7 @@ package org.hibernate.temporal;
 
 import java.time.Instant;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
@@ -32,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 @DomainModel(annotatedClasses = {
 		JoinedInheritanceHistoryTest.Vehicle.class,
 		JoinedInheritanceHistoryTest.Car.class,
+		JoinedInheritanceHistoryTest.Truck.class,
 		JoinedInheritanceHistoryTest.Garage.class
 })
 class JoinedInheritanceHistoryTest {
@@ -104,6 +106,119 @@ class JoinedInheritanceHistoryTest {
 			assertEquals( 6, report.pages );
 			assertEquals( 1, report.version );
 		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21511")
+	@SessionFactory
+	@ServiceRegistry(settings = {
+			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
+			@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "SINGLE_TABLE")
+	})
+	void singleTable(SessionFactoryScope scope) {
+		checkRevisions( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21511")
+	@SessionFactory
+	@ServiceRegistry(settings = {
+			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
+			@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "SINGLE_TABLE"),
+			@Setting(name = FLUSH_QUEUE_TYPE, value = "legacy")
+	})
+	void singleTableLegacy(SessionFactoryScope scope) {
+		checkRevisions( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21511")
+	@SessionFactory
+	@ServiceRegistry(settings = {
+			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
+			@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "SINGLE_TABLE")
+	})
+	void singleTableBulkMutations(SessionFactoryScope scope) {
+		final var inserted = scope.fromTransaction( session -> {
+			final var hql = "insert into Car (id, name, wheels) values (1, 'first', 4)";
+			assertEquals( 1, session.createMutationQuery( hql ).executeUpdate() );
+			return (Instant) session.getCurrentChangesetIdentifier();
+		} );
+		final var changedSubclass = scope.fromTransaction( session -> {
+			assertEquals( 1, session.createMutationQuery( "update Car set wheels = 6" ).executeUpdate() );
+			return (Instant) session.getCurrentChangesetIdentifier();
+		} );
+		final var changedRoot = scope.fromTransaction( session -> {
+			assertEquals( 1, session.createMutationQuery( "update Vehicle set name = 'second'" ).executeUpdate() );
+			return (Instant) session.getCurrentChangesetIdentifier();
+		} );
+		scope.inTransaction( session ->
+				assertEquals( 1, session.createMutationQuery( "delete from Vehicle" ).executeUpdate() ) );
+
+		assertRevision( scope, inserted, "first", 4 );
+		assertRevision( scope, changedSubclass, "first", 6 );
+		assertRevision( scope, changedRoot, "second", 6 );
+		scope.inSession( session -> assertNull( session.find( Car.class, 1 ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21511")
+	@SessionFactory
+	@ServiceRegistry(settings = {
+			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
+			@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "SINGLE_TABLE")
+	})
+	void singleTableAssociation(SessionFactoryScope scope) {
+		checkAssociationJoins( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21511")
+	@SessionFactory
+	@ServiceRegistry(settings = {
+			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
+			@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "SINGLE_TABLE")
+	})
+	void bulkUpdateSameColumnInRootAndSubclass(SessionFactoryScope scope) {
+		final var inserted = scope.fromTransaction( session -> {
+			persistCar( session ).model = "sedan";
+			return (Instant) session.getCurrentChangesetIdentifier();
+		} );
+		scope.inTransaction( session -> {
+			final var hql = "update Car set name = 'second', model = 'coupe'";
+			assertEquals( 1, session.createMutationQuery( hql ).executeUpdate() );
+		} );
+		scope.inSession( session -> {
+			final var car = session.find( Car.class, 1 );
+			assertEquals( "second", car.name );
+			assertEquals( "coupe", car.model );
+		} );
+		try ( var session = scope.getSessionFactory().withOptions().asOf( inserted ).open() ) {
+			final var car = session.find( Car.class, 1 );
+			assertEquals( "first", car.name );
+			assertEquals( "sedan", car.model );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21511")
+	@SessionFactory
+	@ServiceRegistry(settings = {
+			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
+			@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "SINGLE_TABLE")
+	})
+	void bulkUpdateSameColumnWithDifferentTypes(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var truck = new Truck();
+			truck.id = 1;
+			truck.size = "small";
+			session.persist( truck );
+		} );
+		scope.inTransaction( session -> {
+			final var hql = "update Truck set size = 'large'";
+			assertEquals( 1, session.createMutationQuery( hql ).executeUpdate() );
+		} );
+		scope.inSession( session -> assertEquals( "large", session.find( Truck.class, 1 ).size ) );
 	}
 
 	private Car persistCar(Session session) {
@@ -200,6 +315,13 @@ class JoinedInheritanceHistoryTest {
 	@Temporal.HistoryTable(name = "car_versions")
 	static class Car extends Vehicle {
 		int wheels;
+		@Column(name = "name") String model;
+		@Column(name = "sz") Integer size;
+	}
+
+	@Entity(name = "Truck")
+	static class Truck extends Vehicle {
+		@Column(name = "sz") String size;
 	}
 
 	@Entity(name = "Garage")

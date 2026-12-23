@@ -163,6 +163,7 @@ import static org.hibernate.jpa.boot.internal.CallbackDefinitionResolver.resolve
 import static org.hibernate.models.spi.TypeDetailsHelper.resolveRelativeType;
 import static org.hibernate.property.access.spi.BuiltInPropertyAccessStrategies.EMBEDDED;
 import static org.hibernate.temporal.TemporalTableStrategy.HISTORY_TABLE;
+import static org.hibernate.temporal.TemporalTableStrategy.NATIVE;
 
 
 /**
@@ -353,10 +354,11 @@ public class EntityBinder {
 					classDetails.getDirectAnnotationUsage( Temporal.HistoryPartitioning.class ),
 					context
 			);
-			if ( ( inheritanceType == InheritanceType.TABLE_PER_CLASS || inheritanceType == InheritanceType.JOINED )
-					&& context.getTemporalTableStrategy() == HISTORY_TABLE ) {
+			final var strategy = context.getTemporalTableStrategy();
+			if ( inheritanceType == InheritanceType.TABLE_PER_CLASS && strategy == HISTORY_TABLE
+					|| inheritanceType == InheritanceType.JOINED && strategy != NATIVE ) {
 				context.getMetadataCollector().addSecondPass( (OptionalDeterminationSecondPass) ignored ->
-						TemporalHelper.bindSubclassHistoryTables( rootClass, context ) );
+						TemporalHelper.bindSubclassTemporalTables( rootClass, context ) );
 			}
 		}
 	}

@@ -26,6 +26,7 @@ import static org.hibernate.action.queue.internal.decompose.entity.Decomposition
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.revisionInsertability;
 import static org.hibernate.generator.EventType.UPDATE;
 import static org.hibernate.persister.entity.mutation.TemporalMutationHelper.createRevisionEndBuilder;
+import static org.hibernate.persister.entity.mutation.TemporalMutationHelper.isTemporalTable;
 
 /// Graph mutation plan contributor for single-table temporal entity mutations.
 ///
@@ -35,7 +36,7 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 	private final SessionFactoryImplementor sessionFactory;
 	private final TemporalMapping temporalMapping;
 	private final EntityInsertMutationPlanner insertMutationPlanner;
-	private final MutationOperation staticEndOperation;
+	private final MutationOperation[] staticEndOperations;
 	private final MutationOperation unversionedStaticEndOperation;
 	private final IdentityInsertCommands identityInsertCommands;
 
@@ -52,10 +53,30 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 		this.insertMutationPlanner = new EntityInsertMutationPlanner( entityPersister, sessionFactory );
 		final var staticLockStyle = entityPersister.optimisticLockStyle().isVersion()
 				&& entityPersister.getVersionMapping() != null ? OptimisticLockStyle.VERSION : OptimisticLockStyle.NONE;
-		this.staticEndOperation = buildEndOperation( MutationType.UPDATE, null, null, staticLockStyle, null );
-		this.unversionedStaticEndOperation = staticLockStyle.isVersion()
-				? buildEndOperation( MutationType.UPDATE, null, null, OptimisticLockStyle.NONE, null )
-				: staticEndOperation;
+		final var tables = entityPersister.getTableDescriptors();
+		staticEndOperations = new MutationOperation[tables.length];
+		for ( int i = 0; i < tables.length; i++ ) {
+			if ( isTemporalTable( entityPersister, tables[i].name() ) ) {
+				staticEndOperations[i] = buildEndOperation(
+						tables[i],
+						MutationType.UPDATE,
+						null,
+						null,
+						staticLockStyle,
+						null
+				);
+			}
+		}
+		unversionedStaticEndOperation = staticLockStyle.isVersion()
+				? buildEndOperation(
+						entityPersister.getIdentifierTableDescriptor(),
+						MutationType.UPDATE,
+						null,
+						null,
+						OptimisticLockStyle.NONE,
+						null
+				)
+				: staticEndOperations[0];
 	}
 
 	@Override
@@ -76,28 +97,17 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 
 		initializeStateForRevisionInsert( context, entityPersister.getIdentifierTableDescriptor() );
 
-		final OptimisticLockStyle effectiveOptLockStyle = effectiveOptimisticLockStyle(
-				context.previousVersion(),
-				context.previousState()
-		);
-		final MutationOperation endOperation = resolveEndOperation(
-				context.rowId(),
-				context.previousState(),
-				effectiveOptLockStyle,
-				context.session()
-		);
-
-		final var end = createEndOperation(
+		final var end = contributeEndOperations(
 				context.ordinalBase(),
 				"EntityUpdateAction(" + entityPersister.getEntityName() + ")",
 				context.identifier(),
 				context.rowId(),
 				context.previousVersion(),
 				context.previousState(),
-				effectiveOptLockStyle,
-				endOperation
+				context.session(),
+				null,
+				operationConsumer
 		);
-		operationConsumer.accept( end );
 		contributeReplacementInsert( context, insert -> {
 			// Inserts may be batched with a different entity's insert from the same flush.
 			insert.addExecutionPrerequisite( end );
@@ -113,43 +123,94 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 		final var entityEntry = context.session().getPersistenceContextInternal().getEntry( context.action().getInstance() );
 		final Object[] loadedState = entityEntry == null ? context.state() : entityEntry.getLoadedState();
 		final Object rowId = entityEntry == null ? null : entityEntry.getRowId();
-		final OptimisticLockStyle effectiveOptLockStyle = effectiveOptimisticLockStyle( context.version(), loadedState );
-
-		final MutationOperation operation = context.removesRevisionFromCurrentTransaction()
-				? buildEndOperation( MutationType.DELETE, rowId, loadedState, effectiveOptLockStyle, context.session() )
-				: resolveEndOperation( rowId, loadedState, effectiveOptLockStyle, context.session() );
-
-		final FlushOperation flushOperation = createEndOperation(
+		contributeEndOperations(
 				context.ordinalBase(),
 				"EntityDeleteAction(" + entityPersister.getEntityName() + ")",
 				context.identifier(),
 				rowId,
 				context.version(),
 				loadedState,
-				effectiveOptLockStyle,
-				operation
+				context.session(),
+				context,
+				operationConsumer
 		);
-		flushOperation.setPreExecutionCallback( context.postDeleteHandling().getPreDeleteHandling() );
-		flushOperation.setPostExecutionCallback( context.postDeleteHandling() );
-		operationConsumer.accept( flushOperation );
 		return true;
 	}
 
-	private FlushOperation createEndOperation(
+	private FlushOperation contributeEndOperations(
 			int ordinalBase,
 			String description,
 			Object identifier,
 			Object rowId,
 			Object version,
 			Object[] loadedState,
+			SharedSessionContractImplementor session,
+			DeleteContext delete,
+			Consumer<FlushOperation> consumer
+	) {
+		final var lockStyle = effectiveOptimisticLockStyle( version, loadedState );
+		final var type = delete != null && delete.removesRevisionFromCurrentTransaction()
+				? MutationType.DELETE
+				: MutationType.UPDATE;
+		final boolean dynamic = type == MutationType.DELETE || rowId != null || lockStyle.isAllOrDirty()
+				|| entityPersister.getRowLocator().hasKeyRestrictions() && loadedState != null;
+		final var tables = entityPersister.getTableDescriptors();
+		FlushOperation previous = null;
+		int ordinal = ordinalBase * 1_000;
+		// End the subclass rows first, so even a physical delete ends with the root row.
+		for ( int i = tables.length - 1; i >= 0; i-- ) {
+			final var table = tables[i];
+			if ( staticEndOperations[i] != null ) {
+				final var operation = dynamic
+						? buildEndOperation( table, type, rowId, loadedState, lockStyle, session )
+						: table.isIdentifierTable() && !lockStyle.isVersion()
+								? unversionedStaticEndOperation
+								: staticEndOperations[i];
+				final var end = createEndOperation(
+						table,
+						ordinal++,
+						description,
+						identifier,
+						rowId,
+						version,
+						loadedState,
+						lockStyle,
+						operation
+				);
+				if ( previous != null ) {
+					end.addExecutionPrerequisite( previous );
+				}
+				else if ( delete != null ) {
+					end.setPreExecutionCallback( delete.postDeleteHandling().getPreDeleteHandling() );
+				}
+				if ( delete != null && table.isIdentifierTable() ) {
+					end.setPostExecutionCallback( delete.postDeleteHandling() );
+				}
+				consumer.accept( end );
+				previous = end;
+			}
+		}
+		assert previous != null;
+		return previous;
+	}
+
+	private FlushOperation createEndOperation(
+			EntityTableDescriptor table,
+			int ordinal,
+			String description,
+			Object identifier,
+			Object rowId,
+			Object version,
+			Object[] loadedState,
 			OptimisticLockStyle effectiveOptLockStyle,
-			MutationOperation operation) {
+			MutationOperation operation
+	) {
 		final var flushOperation = new FlushOperation(
-				entityPersister.getIdentifierTableDescriptor(),
+				table,
 				operation.getMutationType() == MutationType.DELETE ? MutationKind.DELETE : MutationKind.UPDATE,
 				operation,
 				new EntityTemporalEndBindPlan(
-						entityPersister.getIdentifierTableDescriptor(),
+						table,
 						entityPersister,
 						temporalMapping,
 						identifier,
@@ -159,7 +220,7 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 						effectiveOptLockStyle,
 						operation.getMutationType()
 				),
-				ordinalBase * 1_000,
+				ordinal,
 				description
 		);
 		// An ending update does not collect values generated by the mapped update delegate.
@@ -197,7 +258,7 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 				context.entityEntry()
 		);
 
-		int localOrd = 1;
+		int localOrd = entityPersister.getTableDescriptors().length;
 		FlushOperation previousOperation = null;
 		for ( var tableDescriptor : entityPersister.getTableDescriptors() ) {
 			if ( !tableDescriptor.isInverse() && insertValuesAnalysis.include( tableDescriptor ) ) {
@@ -273,18 +334,6 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 		}
 	}
 
-	private MutationOperation resolveEndOperation(
-			Object rowId,
-			Object[] loadedState,
-			OptimisticLockStyle effectiveOptLockStyle,
-			SharedSessionContractImplementor session) {
-		if ( rowId != null || effectiveOptLockStyle.isAllOrDirty()
-				|| entityPersister.getRowLocator().hasKeyRestrictions() && loadedState != null ) {
-			return buildEndOperation( MutationType.UPDATE, rowId, loadedState, effectiveOptLockStyle, session );
-		}
-		return effectiveOptLockStyle.isVersion() ? staticEndOperation : unversionedStaticEndOperation;
-	}
-
 	private OptimisticLockStyle effectiveOptimisticLockStyle(Object version, Object[] loadedState) {
 		final var optimisticLockStyle = entityPersister.optimisticLockStyle();
 		if ( optimisticLockStyle.isVersion() ) {
@@ -298,16 +347,17 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 	}
 
 	private MutationOperation buildEndOperation(
+			EntityTableDescriptor tableDescriptor,
 			MutationType type,
 			Object rowId,
 			Object[] loadedState,
 			OptimisticLockStyle effectiveOptLockStyle,
-			SharedSessionContractImplementor session) {
-		final var tableDescriptor = entityPersister.getIdentifierTableDescriptor();
+			SharedSessionContractImplementor session
+	) {
 		final var tableMapping = new TableDescriptorAsTableMapping(
 				tableDescriptor,
 				tableDescriptor.getRelativePosition(),
-				true,
+				tableDescriptor.isIdentifierTable(),
 				false
 		);
 		final var builder = createRevisionEndBuilder( entityPersister, tableMapping, type );
@@ -333,7 +383,7 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 			RestrictedTableMutationBuilder<?, ?> builder,
 			EntityTableDescriptor tableDescriptor,
 			Object rowId) {
-		if ( rowId != null && entityPersister.getRowIdMapping() != null ) {
+		if ( rowId != null && tableDescriptor.isIdentifierTable() && entityPersister.getRowIdMapping() != null ) {
 			builder.addKeyRestrictionLeniently( entityPersister.getRowIdMapping() );
 		}
 		else {

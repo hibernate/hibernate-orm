@@ -90,7 +90,13 @@ public final class TemporalStateManagement extends AbstractStateManagement {
 			@Nonnull EntityPersister persister,
 			@Nonnull RowRestrictionCollector restrictions) {
 		// the current row of an instance is the row whose period of validity has not ended
-		restrictions.addNullRestriction( castNonNull( persister.getTemporalMapping() ).getEndingColumnMapping() );
+		final var temporal = castNonNull( persister.getTemporalMapping() );
+		if ( temporal instanceof TemporalMappingImpl mapping && !mapping.getJoinedTableEndings().isEmpty() ) {
+			mapping.getJoinedTableEndings().values().forEach( restrictions::addNullRestriction );
+		}
+		else {
+			restrictions.addNullRestriction( temporal.getEndingColumnMapping() );
+		}
 	}
 
 

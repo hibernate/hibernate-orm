@@ -40,7 +40,7 @@ public class MergeCoordinatorTemporal extends AbstractTemporalUpdateCoordinator 
 	public MergeCoordinatorTemporal(@Nonnull EntityPersister entityPersister, @Nonnull SessionFactoryImplementor factory) {
 		super( entityPersister, factory );
 		this.temporalMapping = castNonNull( entityPersister.getTemporalMapping() );
-		this.endingUpdateGroup = buildEndingUpdateGroup( entityPersister.getIdentifierTableMapping(), temporalMapping );
+		this.endingUpdateGroup = buildEndingUpdateGroup( null );
 		this.versionUpdateDelegate = new MergeCoordinatorStandard( entityPersister, factory );
 		this.currentRowSelectSql = buildCurrentRowSelect();
 	}

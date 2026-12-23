@@ -16,12 +16,13 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.PersistentClass;
+import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
+import org.hibernate.metamodel.mapping.TableDetails;
 import org.hibernate.metamodel.mapping.internal.TemporalMappingImpl;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.entity.AbstractEntityPersister;
 import org.hibernate.persister.entity.EntityPersister;
-import org.hibernate.persister.entity.UnionSubclassEntityPersister;
 import org.hibernate.persister.state.spi.StatementMutationSupport;
 import org.hibernate.persister.state.spi.MatchingIdTable;
 import org.hibernate.spi.NavigablePath;
@@ -74,8 +75,13 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 	private final TemporalMappingImpl temporalMapping;
 	private final SessionFactoryImplementor factory;
 	private final Map<String, List<String>> copiedColumns;
+	private final Map<TableColumn, String> stagedColumnNames;
 	private final String originalRevision;
+	private final boolean joinedHierarchy;
 	private volatile @Nullable ColumnTypes columnTypes;
+
+	private record TableColumn(String table, String column) {
+	}
 
 	public EntityBulkTemporalSupport(
 			@Nonnull EntityPersister rootPersister,
@@ -83,6 +89,7 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 		this.rootPersister = rootPersister;
 		this.factory = creationContext.getSessionFactory();
 		temporalMapping = (TemporalMappingImpl) castNonNull( rootPersister.getTemporalMapping() );
+		joinedHierarchy = !temporalMapping.getJoinedTableEndings().isEmpty();
 		final var dialect = creationContext.getDialect();
 		final var rootClass =
 				creationContext.getBootModel().getEntityBinding( rootPersister.getEntityName() )
@@ -90,25 +97,37 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 		final var bootStartingColumn = rootClass.getAuxiliaryColumn( ROW_START );
 		final var bootEndingColumn = rootClass.getAuxiliaryColumn( ROW_END );
 		final Map<String, List<String>> columns = new HashMap<>();
-		final var tables = rootPersister instanceof UnionSubclassEntityPersister
-				? rootClass.getSubclassTableClosure()
-				: List.of( rootClass.getRootTable() );
-		for ( var table : tables ) {
+		final var staged = new HashMap<TableColumn, String>();
+		for ( var table : rootClass.getSubclassTableClosure() ) {
 			if ( !table.isAbstractUnionTable() ) {
 				final var name = ( (AbstractEntityPersister) rootPersister ).determineTableName( table );
-				columns.put( name, table.getColumns().stream()
+				final var copied = table.getColumns().stream()
 						.filter( column -> !column.equals( bootStartingColumn ) && !column.equals( bootEndingColumn )
 								&& column.getGeneratedAs() == null )
 						.map( column -> column.getQuotedName( dialect ) )
-						.toList() );
+						.toList();
+				columns.put( name, copied );
+				if ( joinedHierarchy ) {
+					// Joined tables may use the same column name for different values and SQL types.
+					for ( var column : copied ) {
+						staged.computeIfAbsent(
+								new TableColumn( name, column ),
+								key -> availableName( rootClass, "hib_col_" + staged.size() )
+						);
+					}
+				}
 			}
 		}
 		copiedColumns = Map.copyOf( columns );
-		String revision = "hib_revision";
-		while ( containsColumn( rootClass, new Column( revision ) ) ) {
-			revision += "_";
+		stagedColumnNames = Map.copyOf( staged );
+		originalRevision = availableName( rootClass, "hib_revision" );
+	}
+
+	private static String availableName(PersistentClass rootClass, String name) {
+		while ( containsColumn( rootClass, new Column( name ) ) ) {
+			name += "_";
 		}
-		originalRevision = revision;
+		return name;
 	}
 
 	private static boolean containsColumn(PersistentClass rootClass, Column column) {
@@ -122,6 +141,9 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 
 	@Override
 	public void applyInsertValues(@Nonnull InsertSelectStatement insert) {
+		if ( !copiedColumns.containsKey( insert.getTargetTable().getTableExpression() ) ) {
+			return;
+		}
 		insert.addTargetColumnReference( column( insert.getTargetTable(), temporalMapping.getStartingColumnMapping() ) );
 		final var changeset = temporalMapping.createCurrentChangesetExpression();
 		final var source = insert.getSourceSelectStatement();
@@ -147,22 +169,36 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 
 	@Override
 	public @Nonnull Map<String, Column> getUpdateColumns(@Nonnull PersistentClass rootClass) {
-		final var dialect = factory.getJdbcServices().getDialect();
 		final Map<String, Column> columns = new LinkedHashMap<>();
-		columns.put( originalRevision, rootClass.isVersioned()
+		columns.put( originalRevision, rootClass.isVersioned() && !joinedHierarchy
 				? rootClass.getVersion().getColumns().get( 0 )
 				: rootClass.getAuxiliaryColumn( ROW_START ) );
 		for ( var property : rootClass.getSubclassPropertyClosure() ) {
 			if ( !property.isSynthetic() ) {
 				for ( var selectable : property.getSelectables() ) {
-					if ( selectable instanceof Column column && column.getGeneratedAs() == null
-							&& !rootClass.getKey().getColumns().contains( column ) ) {
-						columns.putIfAbsent( column.getQuotedName( dialect ), column );
+					if ( selectable instanceof Column column && column.getGeneratedAs() == null ) {
+						final var name = stagingColumnName( rootClass, property.getValue().getTable(), column );
+						if ( name != null ) {
+							columns.putIfAbsent( name, column );
+						}
 					}
 				}
 			}
 		}
 		return columns;
+	}
+
+	private @Nullable String stagingColumnName(PersistentClass rootClass, Table table, Column column) {
+		if ( ( !joinedHierarchy || table == rootClass.getTable() )
+				&& rootClass.getKey().getColumns().contains( column ) ) {
+			return null;
+		}
+		final var name = column.getQuotedName( factory.getJdbcServices().getDialect() );
+		if ( joinedHierarchy ) {
+			final var tableName = ( (AbstractEntityPersister) rootPersister ).determineTableName( table );
+			return stagedColumnNames.get( new TableColumn( tableName, name ) );
+		}
+		return name;
 	}
 
 	@Override
@@ -184,7 +220,8 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 		final var end = column( table, temporalMapping.getEndingColumnMapping() );
 		final var changeset = castChangeset( statement );
 		final var version = entityDescriptor.getVersionMapping();
-		final var revision = version == null ? start : column( table, version );
+		// The period start identifies the same revision in every joined table.
+		final var revision = version == null || joinedHierarchy ? start : column( table, version );
 		final var saved = (NamedTableReference) savedIds.getFromClause().getRoots().get( 0 ).getPrimaryTableReference();
 		final var match = matchRevision( table, saved, revision, savedIds );
 		final boolean joined = statement.supportsUpdateFrom();
@@ -194,10 +231,14 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 		final boolean capture = saveIds.getTargetColumns().stream()
 				.noneMatch( column -> originalRevision.equals( column.getColumnExpression() ) );
 		if ( capture ) {
+			// A subclass table might have no row for a matching identifier. Read
+			// the original period start from the driving table of the query.
+			final var source = saveIds.getSourceSelectStatement().getFirstQuerySpec();
+			final var drivingTable = source.getFromClause().getRoots().get( 0 ).getPrimaryTableReference();
 			addInsertSelection(
 					saveIds,
 					column( saveIds.getTargetTable(), originalRevision, revision.getJdbcMapping() ),
-					revision
+					joinedHierarchy ? new ColumnReference( drivingTable, temporalMapping.getStartingColumnMapping() ) : revision
 			);
 		}
 		final var current = equal( start, changeset );
@@ -215,8 +256,10 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 			final var tuple = getSqlTuple( value );
 			for ( int i = 0; i < targets.size(); i++ ) {
 				final var target = targets.get( i );
-				final var name = target.getColumnExpression();
-				if ( capture ) {
+				final var name = joinedHierarchy
+						? stagedColumnNames.get( new TableColumn( table.getTableExpression(), target.getColumnExpression() ) )
+						: target.getColumnExpression();
+				if ( capture || joinedHierarchy ) {
 					final var staged = new ColumnReference(
 							saveIds.getTargetTable(),
 							name,
@@ -263,12 +306,24 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 		return new TableUpdate( insert, mixed, close );
 	}
 
+	private List<? extends TableDetails.KeyColumn> keyColumns(NamedTableReference table) {
+		if ( joinedHierarchy ) {
+			for ( var subtype : rootPersister.getSubMappingTypes() ) {
+				final var details = subtype.getMappedTableDetails();
+				if ( details.getTableName().equals( table.getTableExpression() ) ) {
+					return details.getKeyDetails().getKeyColumns();
+				}
+			}
+		}
+		return rootPersister.getIdentifierTableMapping().getKeyMapping().getKeyColumns();
+	}
+
 	private Predicate matchRevision(
 			NamedTableReference table,
 			NamedTableReference saved,
 			ColumnReference revision,
 			QuerySpec savedIds) {
-		final var key = rootPersister.getIdentifierTableMapping().getKeyMapping().getKeyColumns();
+		final var key = keyColumns( table );
 		final var match = new Junction( Junction.Nature.CONJUNCTION );
 		for ( int i = 0; i < key.size(); i++ ) {
 			final var id = savedIds.getSelectClause().getSqlSelections().get( i ).getExpression();
@@ -309,7 +364,9 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 		for ( var table : ( (AbstractEntityPersister) entityDescriptor ).getConstraintOrderedTableNameClosure() ) {
 			if ( copiedColumns.containsKey( table ) ) {
 				final int closed = endCurrentRows( table, ids, session );
-				remaining = closed < 0 ? -1 : remaining - closed;
+				if ( !joinedHierarchy || table.equals( rootPersister.getIdentifierTableName() ) ) {
+					remaining = closed < 0 ? -1 : remaining - closed;
+				}
 			}
 		}
 		// Only revisions opened in this changeset still need physical deletion.
@@ -501,7 +558,7 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 			select.applyPredicate( equal( column( idTable, idTableUidColumn, uidMapping ), parameter ) );
 		}
 		final var idColumns = ids.getIdColumnNames();
-		final var keyColumns = rootPersister.getIdentifierTableMapping().getKeyMapping().getKeyColumns();
+		final var keyColumns = keyColumns( table );
 		final List<Expression> key = new ArrayList<>( keyColumns.size() );
 		for ( int i = 0; i < keyColumns.size(); i++ ) {
 			final var keyColumn = keyColumns.get( i );

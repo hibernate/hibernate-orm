@@ -1,5 +1,7 @@
 package org.hibernate.mapping;
 
+import java.util.function.Consumer;
+
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
@@ -145,6 +147,10 @@ public final class ColumnNameLifecycle {
 	public void restore(PhysicalName.Factory factory) {
 		columns.forEach( column -> column.reattachPhysicalName( factory ) );
 		validate();
+	}
+
+	public void visitColumns(Consumer<Column> consumer) {
+		columns.forEach( consumer );
 	}
 
 	public void validate() {

@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.Driver;
@@ -7,7 +8,8 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.TimeZone;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.cfg.MappingSettings;
@@ -60,8 +62,7 @@ final class TemporalPreservationJdbcSupport {
 			builder.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true );
 			builder.applySetting( "hibernate.hbm2ddl.auto", "none" );
 			try ( var registry = builder.build();
-					var factory = (SessionFactoryImplementor) new MetadataSources( registry )
-							.buildMetadata().buildSessionFactory();
+					var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources() ) );
 					var connection = openConnection( registry, builder.getSettings() );
 					var session = factory.withOptions()
 							.connection( connection )

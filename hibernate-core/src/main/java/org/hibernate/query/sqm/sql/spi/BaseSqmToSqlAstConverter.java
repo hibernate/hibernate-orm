@@ -9010,7 +9010,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				final var actual = SqmExpressionHelper.getActualExpression( operand );
 				if ( operand.getJavaTypeDescriptor() != null
 						&& operand.getJavaTypeDescriptor().getJavaTypeClass() == OffsetTime.class
-						&& creationContext.getSessionFactory().getSessionFactoryOptions().isTemporalPreservationEnabled() ) {
+						&& creationContext.getWrapperOptions().isTemporalPreservationEnabled() ) {
 					// its first column holds a time of day at UTC, in a column type which
 					// differs by database and which need not compare as a time with an offset
 					throw new SemanticException(
@@ -9036,7 +9036,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				&& instantPath.getJavaTypeDescriptor() != null
 				&& instantPath.getJavaTypeDescriptor().getJavaTypeClass() == Instant.class
 				&& instantPath.getExpressible() != null
-				&& creationContext.getSessionFactory().getSessionFactoryOptions().isTemporalPreservationEnabled() ) {
+				&& creationContext.getWrapperOptions().isTemporalPreservationEnabled() ) {
 			final Instant instant = TemporalPreservationGuard
 					.instantOf( literal.getLiteralValue() );
 			if ( instant != null ) {
@@ -9730,7 +9730,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	/// value as if it were at UTC wherever the column holds the date and
 	/// time at UTC.
 	private Expression[] asCurrentInstants(Expression... operands) {
-		if ( !creationContext.getSessionFactory().getSessionFactoryOptions().isTemporalPreservationEnabled() ) {
+		if ( !creationContext.getWrapperOptions().isTemporalPreservationEnabled() ) {
 			return operands;
 		}
 		JdbcMapping instant = null;
@@ -9837,7 +9837,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	/// Whether the function is one which the Dialect registered under any of
 	/// the given names, which it may have done under a name of its own.
 	private boolean isFunctionRegisteredAs(SelfRenderingFunctionSqlAstExpression<?> function, String... registeredAs) {
-		final var registry = creationContext.getSessionFactory().getQueryEngine().getSqmFunctionRegistry();
+		final var registry = creationContext.getSqmFunctionRegistry();
 		for ( String key : registeredAs ) {
 			final var descriptor = registry.findFunctionDescriptor( key );
 			final String name = descriptor instanceof AbstractSqmFunctionDescriptor named
@@ -9900,7 +9900,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	/// The elements of tuples, and what a subquery selects, are checked in
 	/// pairs.
 	private void checkInstantsAreComparable(Expression... operands) {
-		if ( !creationContext.getSessionFactory().getSessionFactoryOptions().isTemporalPreservationEnabled() ) {
+		if ( !creationContext.getWrapperOptions().isTemporalPreservationEnabled() ) {
 			return;
 		}
 		checkInstantBases( List.of( operands ) );

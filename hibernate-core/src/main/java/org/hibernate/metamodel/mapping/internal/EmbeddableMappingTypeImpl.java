@@ -236,7 +236,8 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 			final var aggregateSupport = creationContext.getDialect().getAggregateSupport();
 			final var descriptor = AggregateColumnDescriptorAdapter.aggregate(
 					aggregateColumn,
-					creationContext.getMetadata().getDatabase().getDefaultNamespace()
+					creationContext.getMetadata().getDatabase().getDefaultNamespace(),
+					creationContext.getMetadata()
 			);
 			this.aggregateWriteTemplate = aggregateSupport.aggregateCustomWriteExpression(
 					new AggregateCustomWriteRequest(
@@ -584,7 +585,7 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 						insertability[columnPosition],
 						updateability[columnPosition],
 						representationStrategy.resolvePropertyAccess( bootPropertyDescriptor ),
-						creationContext.getSessionFactory()
+						creationContext.getSessionFactoryAccess().getSessionFactory()
 				);
 
 				columnPosition++;
@@ -842,7 +843,7 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 				isFormula,
 				!isFormula,
 				!isFormula,
-				selectable.getValueTransformer( creationContext.getSessionFactory() ),
+				selectable.getValueTransformer( creationContext.getSessionFactoryAccess().getSessionFactory() ),
 				length,
 				arrayLength,
 				precision,

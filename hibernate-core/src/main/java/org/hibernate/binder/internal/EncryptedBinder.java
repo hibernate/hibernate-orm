@@ -10,6 +10,7 @@ import org.hibernate.annotations.JdbcType;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.boot.mapping.spi.MappingRole;
 import org.hibernate.boot.mapping.internal.context.BindingState;
+import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionBuilder;
 import org.hibernate.boot.model.naming.internal.ConstraintNamingHelper;
 import org.hibernate.boot.model.naming.internal.ImplicitNamingContextImpl;
 import org.hibernate.boot.model.naming.internal.PhysicalNamingStrategyHelper;
@@ -29,10 +30,8 @@ import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.PhysicalTable;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.Table;
-import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.models.spi.MemberDetails;
 
-import static org.hibernate.boot.model.process.internal.InferredBasicValueResolver.resolveSqlTypeIndicators;
 import static org.hibernate.type.SqlTypes.VARBINARY;
 
 /// Binds an attribute annotated [Encrypted].
@@ -113,8 +112,11 @@ public class EncryptedBinder {
 			column.setLength( Math.min( Length.LONG32, Ciphertext.length( binary ? length : 4 * length ) ) );
 		}
 		// Ciphertext is stored just like any other binary data of its length.
-		final var binaryType = types.getBasicTypeRegistry().resolve( StandardBasicTypes.BINARY );
-		final var storage = resolveSqlTypeIndicators( value, binaryType, binaryType.getJavaTypeDescriptor() );
+		final var storage = BasicValueResolutionBuilder.resolveBinaryStorage(
+				details,
+				context.getServiceComponents(),
+				bindingState.getMappingResolutionState()
+		);
 		final int typeCode = storage.getJdbcType().getDdlTypeCode();
 		column.setSqlTypeCode( typeCode );
 		if ( sized ) {

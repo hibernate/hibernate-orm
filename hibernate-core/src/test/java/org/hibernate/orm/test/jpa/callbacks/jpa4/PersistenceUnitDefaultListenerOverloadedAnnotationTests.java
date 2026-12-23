@@ -7,7 +7,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PostPersist;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.models.ModelsException;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
@@ -53,10 +54,9 @@ public class PersistenceUnitDefaultListenerOverloadedAnnotationTests {
 
 	@Test
 	void defaultListenerRejectsAnnotatedCallbacksForSameEventAndParameterType(ServiceRegistryScope registryScope) {
-		assertThatThrownBy( () -> new MetadataSources( registryScope.getRegistry() )
-				.addAnnotatedClass( Book.class )
-				.addResource( "org/hibernate/orm/test/jpa/callbacks/jpa4/persistence-unit-duplicate-annotated-listener.orm.xml" )
-				.buildMetadata() )
+		assertThatThrownBy( () -> MetadataBuildingHelper.buildMetadata( registryScope.getRegistry(), new MappingSources()
+				.addManagedClass( Book.class )
+				.addMappingResource( "org/hibernate/orm/test/jpa/callbacks/jpa4/persistence-unit-duplicate-annotated-listener.orm.xml" ) ) )
 				.isInstanceOf( ModelsException.class )
 				.hasMessageContaining( "PostPersist" )
 				.hasMessageContaining( DuplicateObserver.class.getSimpleName() );

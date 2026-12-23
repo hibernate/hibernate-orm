@@ -372,6 +372,7 @@ public class Property implements Serializable, MetaAttributable, AppliedMappingP
 		return mappingContext instanceof MetadataImplementor metadata
 			&& metadata.getMappingResolutionOptions().getWrapperArrayHandling() == WrapperArrayHandling.DISALLOW
 			&& !basicValue.isLob()
+			&& !basicValue.hasExplicitJavaType()
 			&& isWrapperByteOrCharacterArray( basicValue );
 	}
 

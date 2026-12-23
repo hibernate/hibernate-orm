@@ -55,6 +55,22 @@ public final class SqlColumnTransformer implements SqlColumnValueTransformer {
 		this( null, readTemplate, writeTemplate );
 	}
 
+	public @Nullable String columnName() {
+		return columnName;
+	}
+
+	public @Nullable String readTemplate() {
+		return readTemplate;
+	}
+
+	public @Nullable String writeTemplate() {
+		return writeTemplate;
+	}
+
+	public boolean identifier() {
+		return equality != null;
+	}
+
 	public static @Nullable SqlColumnTransformer forRead(@Nullable String readTemplate) {
 		return readTemplate == null ? null : new SqlColumnTransformer( readTemplate, null );
 	}

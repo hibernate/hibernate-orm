@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
@@ -25,7 +26,8 @@ import org.hibernate.Session;
 import org.hibernate.TemporalPreservationException;
 import org.hibernate.annotations.TimeZoneColumn;
 import org.hibernate.annotations.TimeZoneRepresentation;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.cfg.QuerySettings;
 import org.hibernate.dialect.DB2Dialect;
@@ -561,9 +563,9 @@ class TemporalPreservationOffsetTests {
 				registryBuilder.applySetting( MappingSettings.TEMPORAL_PRESERVATION_POLICY, policy );
 				registryBuilder.applySetting( QuerySettings.CRITERIA_VALUE_HANDLING_MODE, "inline" );
 				try ( var registry = registryBuilder.build() ) {
-					final var sources = new MetadataSources( registry );
-					entityClasses.forEach( sources::addAnnotatedClass );
-					try ( var factory = (SessionFactoryImplementor) sources.buildMetadata().buildSessionFactory() ) {
+					final var sources = new MappingSources();
+					entityClasses.forEach( sources::addManagedClass );
+					try ( var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, sources ) ) ) {
 						offsetDateTimeJdbcType = factory.getTypeConfiguration()
 								.getBasicTypeForJavaType( OffsetDateTime.class )
 								.getJdbcType();

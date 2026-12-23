@@ -3,12 +3,15 @@ package org.hibernate.mapping;
 import java.util.function.Supplier;
 
 import org.hibernate.boot.spi.MetadataBuildingContext;
+import org.hibernate.Internal;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.transform.internal.ListIndexTransformer;
 import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformerFactory;
 import org.hibernate.resource.beans.spi.ManagedBean;
 import org.hibernate.type.CollectionType;
 import org.hibernate.type.ListType;
+import org.hibernate.type.BasicType;
+import org.hibernate.MappingException;
 import org.hibernate.usertype.UserCollectionType;
 
 /**
@@ -87,10 +90,34 @@ public non-sealed class List extends IndexedCollection {
 		}
 	}
 
-	private record IndexTransformerFactory(int base) implements ColumnValueTransformerFactory {
+	@Internal
+	public record IndexTransformerFactory(
+			int base,
+			String basicTypeName,
+			Integer sqlTypeCode
+	) implements ColumnValueTransformerFactory {
+		public IndexTransformerFactory(int base) {
+			this( base, null, null );
+		}
+
 		@Override
 		public ListIndexTransformer forSessionFactory(SessionFactoryImplementor factory) {
-			final var type = factory.getTypeConfiguration().getBasicTypeForJavaType( Integer.class );
+			final var types = factory.getTypeConfiguration();
+			final BasicType<Integer> type;
+			if ( basicTypeName != null ) {
+				final var registered = types.getBasicTypeRegistry().getRegisteredType( basicTypeName );
+				if ( registered == null || registered.getJavaType() != Integer.class
+						|| registered.getJdbcType().getDefaultSqlTypeCode() != sqlTypeCode ) {
+					throw new MappingException( "Incompatible archived list-index type '" + basicTypeName + "'; rebuild the archive" );
+				}
+				@SuppressWarnings("unchecked")
+				final var compatible = (BasicType<Integer>) registered;
+				type = compatible;
+			}
+			else {
+				type = sqlTypeCode == null ? types.getBasicTypeForJavaType( Integer.class )
+						: types.getBasicTypeRegistry().resolve( Integer.class, sqlTypeCode );
+			}
 			return new ListIndexTransformer( base, type );
 		}
 	}

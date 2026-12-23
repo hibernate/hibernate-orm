@@ -54,38 +54,51 @@ the Hibernate build changes. Service-loaded function contributors
 are replayed during restoration, while instance-only customizations without a
 declarative representation make the mapping ineligible for serialization.
 
-Metadata archives now use format 3, retaining resolved foreign-key column
-correspondences and explicit shared-JSON factory requirements. Rebuild format-1
-and format-2 archives from mapping sources; the reader rejects both versions.
-Format-2 products may contain an incorrectly resolved joined-hierarchy FK target.
-Mapped identifier values retain their existing formats. See the experimental
-PostgreSQL encryption compatibility note below for its changed data encoding.
+Metadata archives now use format 4, retaining declarative column transformations,
+resolved temporal choices, foreign-key correspondences, and shared-JSON factory
+requirements. Rebuild format-1, format-2, and format-3 archives from mapping sources;
+the reader rejects these versions before reading their payload. The format number
+does not guarantee compatibility between different snapshot builds.
+
+SQL templates, stored list-index bases, and encryption declarations are restored
+with consumer-owned types and runtime transformers. Unknown stateful transformer
+factories need a supported declarative representation; archiving a class name alone
+does not preserve their state. Aggregate-container resolution is not yet generally
+restorable, so this experimental facility does not cover every mapping.
+
+Temporal archives retain the producer's effective preservation policy, storage
+layout, and time-zone adjustment. Omitting a consumer override restores those
+choices. A materially conflicting explicit override requires rebuilding the archive;
+an override shadowed by an unchanged mapping annotation is permitted. Restoration
+does not change settings shared by other factories using the consumer registry.
 
 
 [[encrypted-metadata-archives]]
 === Encrypted metadata archives
 
-An archive retains the encryption execution mode resolved when its mappings were
-built (`database` or `jvm`). Restoration uses that mode when the consumer does not
-explicitly configure `hibernate.encryption.execution`. A conflicting explicit mode
-is rejected; rebuild mappings to change the mode. Consumer factories supply their
-own encryption keys or `KeyManager`. Archives do not retain provider instances,
-keys or initialized cipher state. Restore an implicit JVM-mode archive before the
-consumer registry initializes its encryption key service for database execution;
-use a separate registry if it has already initialized that service.
+Attribute encryption now runs in Java. The experimental database execution modes
+and `hibernate.encryption.execution` setting have been removed. An old property does
+not enable database encryption. Rebuild earlier encrypted metadata archives.
+
+An archive retains encryption roles, contexts, storage choices, and blind-index
+column references. Each consumer supplies its own encryption keys or `KeyManager`
+and creates independent runtime state. Archives do not retain provider instances,
+keys, initialized ciphers, or key-rotation plans. Native SQL sees stored ciphertext.
 
 [[experimental-postgresql-ciphertext]]
-=== Experimental PostgreSQL ciphertext compatibility
+=== Experimental ciphertext compatibility
 
 Earlier experimental 9.0 snapshots stored PostgreSQL encrypted values in
 an OpenPGP representation. The current implementation uses AES-256-CBC with
-HMAC-SHA256 authentication, also used by JVM encryption. Both representations use
+HMAC-SHA256 authentication and UTF-8 text. Both representations use
 a format-version byte of 1; that header does not establish compatibility.
 
 Before moving existing experimental PostgreSQL data to this build, decrypt it
-using the earlier build and reencrypt it using this build. The new reader and
-key-rotation operations do not migrate the earlier representation. Native/JVM
-interoperability applies to the current representation.
+using the earlier build and reencrypt it using this build. Earlier SQL Server
+database encryption and UTF-16 text representations need the same migration.
+The reader and key-rotation operations do not migrate those representations.
+Prior standard Java ciphertext is compatible only when its format, UTF-8 encoding,
+keys, and context agree; this is not a promise of cross-snapshot data compatibility.
 
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -94,6 +107,16 @@ interoperability applies to the current representation.
 
 [[api-changes]]
 == Changes to API
+
+=== Column transformation SPIs
+
+`ColumnValueTransformerFactory` creates a column transformer for the consuming
+`SessionFactory`. `SqlColumnValueTransformer` applies SQL expressions to reads and
+writes, while `OpaqueColumnValueTransformer` represents storage such as encrypted
+attributes whose values are transformed outside SQL. Runtime selectable mappings
+expose `getValueTransformer()` in place of the old custom read/write accessors;
+`ColumnWriteFragment` has been removed. Custom integrations using those contracts
+must be recompiled and adapted to the new SPIs.
 
 This section describes changes to contracts (classes, interfaces, methods, etc.) which are considered https://hibernate.org/community/compatibility-policy/#api[API].
 
@@ -178,10 +201,9 @@ into objects to obtain the corrected fallback behavior.
 ==== Encryption archive and settings integration
 
 Encryption mappings in metadata archives retain declarative mapping state and
-recreate their runtime SQL and keys using the restoring consumer's configuration.
-Rebuild archives produced before this encryption handoff was introduced. Archive
-format remains 3; the format number does not guarantee payload compatibility across
-arbitrary ORM builds.
+recreate their runtime transformations and keys using the restoring consumer's
+configuration. Rebuild earlier archives for format 4 and the Java-only encryption
+handoff. The format number does not guarantee payload compatibility across ORM builds.
 
 `ResolvedSessionFactorySettings` now also carries `preferLocaleLanguageTagEnabled`,
 following `preferJavaTimeJdbcTypesEnabled` in its constructor. Recompile custom code
@@ -355,6 +377,20 @@ Consequently, `Metadata#getIdentifierGenerator(String)` was replaced by:
 == Changes to SPI
 
 This section describes changes to contracts (classes, interfaces, methods, etc.) which are considered https://hibernate.org/community/compatibility-policy/#spi[SPI].
+
+=== Bulk mutation table-lock hints
+
+`TableLockHintRequest#mutationKind()` exposes the operation of a marked bulk
+matching-ID selection. Its default implementation returns `null`, preserving
+compatibility with existing request implementations and ordinary locking calls.
+Stock translators supply `UPDATE` or `DELETE` for the marked table references,
+including each concrete member of a table-per-class union.
+
+SQL Server's built-in renderer adds `INDEX(0)` to those mutation lock hints so that
+the base rows remain protected through transaction completion when a nonclustered
+index covers the identifier selection. This can replace an index seek with a heap
+or clustered-index scan and can increase contention. Ordinary pessimistic SELECT
+hints and other dialect renderers retain their existing behavior.
 
 [[binding-extension-spi]]
 === `AttributeBinder` and `TypeBinder`
@@ -961,6 +997,30 @@ in validation and schema generation.
 [[behavior-changes]]
 == Changes in Behavior
 
+=== Persistent Java serialization requires an explicit choice
+
+`hibernate.type.java_serialization` defaults to `disallow`. Mappings which store
+persistent values through Java serialization, including affected converters,
+aggregate contents, arrays, and generic basic declarations, are rejected unless
+the application selects `warn` or `allow`. Prefer a converter, embeddable, or explicit
+JSON mapping when that representation fits the data. `warn` reports affected
+mappings; `allow` explicitly permits their serialized representation.
+
+An archive produced with `warn` or `allow` does not grant that permission to its
+consumer. Restoration applies the consumer's current policy, including the omitted
+setting's `disallow` default. This policy is independent of metadata archiving,
+cache payloads, and copying values in memory.
+
+=== Temporal preservation and direct Java Time access
+
+`hibernate.type.temporal_preservation` and `hibernate.type.java_time_use_direct_jdbc`
+both default to `false`. Enabling preservation also prefers direct Java Time JDBC
+access where the dialect and driver support it. Explicitly disabling direct access
+while enabling preservation is contradictory and is rejected. Preservation checks
+the selected temporal policy and representation instead of silently accepting a
+loss of the required value, offset, or zone information. A supported explicit
+`@TimeZoneAdjustment` becomes part of the resolved mapping.
+
 This section describes changes in behavior that applications should be aware of.
 
 [[duplicate-persistent-attributes]]
@@ -1172,6 +1232,8 @@ usage context.
 
 For example, `Base<T extends Serializable>` with `String` and `Integer`
 subclasses uses the declaration's existing Java serialization representation.
+This requires an explicit `hibernate.type.java_serialization=warn` or `allow`,
+or a replacement relational representation as described above.
 The subclasses still expose `String` and `Integer` Java types. Polymorphic
 scalar reads and parameters use the common encoding, so the string `"42"` and
 the integer `42` remain distinct values.

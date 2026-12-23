@@ -1880,10 +1880,10 @@ public class XmlAnnotationHelper {
 			boolean applied = false;
 			for ( MethodDetails method : classDetails.getMethods() ) {
 				if ( method.getName().equals( lifecycleCallback.getMethodName() )
-					&& LifecycleEventHandler.matchesSignature( JpaEventListenerStyle.LISTENER, method ) ) {
+					&& JpaEventListener.matchesSignature( JpaEventListenerStyle.LISTENER, method ) ) {
 					( (MutableMemberDetails) method ).applyAnnotationUsage(
 							annotationDescriptor,
-							xmlDocumentContext.getModelBuildingContext()
+							xmlDocumentContext.getModelsContext()
 					);
 					applied = true;
 				}

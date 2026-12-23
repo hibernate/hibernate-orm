@@ -3,7 +3,8 @@ package org.hibernate.orm.test.jpa.callbacks.jpa4;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.models.ModelsException;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
@@ -49,9 +50,8 @@ public class EntityListenerXmlMultipleCallbackTests {
 
 	@Test
 	void entityListenerRejectsMultipleCallbacksForSameEventAndParameterType(ServiceRegistryScope registryScope) {
-		assertThatThrownBy( () -> new MetadataSources( registryScope.getRegistry() )
-				.addResource( "org/hibernate/orm/test/jpa/callbacks/jpa4/entity-listener-duplicate-callbacks.orm.xml" )
-				.buildMetadata() )
+		assertThatThrownBy( () -> MetadataBuildingHelper.buildMetadata( registryScope.getRegistry(), new MappingSources()
+				.addMappingResource( "org/hibernate/orm/test/jpa/callbacks/jpa4/entity-listener-duplicate-callbacks.orm.xml" ) ) )
 				.isInstanceOf( ModelsException.class )
 				.hasMessageContaining( DuplicateListener.class.getSimpleName() );
 	}

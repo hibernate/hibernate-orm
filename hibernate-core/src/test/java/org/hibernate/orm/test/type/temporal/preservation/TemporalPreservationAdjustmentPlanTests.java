@@ -23,7 +23,8 @@ import org.hibernate.SharedSessionContract;
 import org.hibernate.annotations.Mutability;
 import org.hibernate.annotations.TemporalPreservationPolicy;
 import org.hibernate.annotations.TimeZoneRepresentation;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
 import org.hibernate.mapping.BasicValue;
@@ -131,7 +132,7 @@ class TemporalPreservationAdjustmentPlanTests {
 				.applySetting( "hibernate.boot.allow_jdbc_metadata_access", false )
 				.applySetting( "hibernate.dialect", H2Dialect.class.getName() )
 				.applySetting( "hibernate.connection.provider_class", connections ).build() ) {
-			var metadata = new MetadataSources( registry ).addAnnotatedClass( Neutral.class ).buildMetadata();
+			var metadata = MetadataBuildingHelper.buildMetadata( registry, new MappingSources().addManagedClass( Neutral.class ) );
 			for ( var name : new String[] { "plain", "converted" } ) {
 				var value = (BasicValue) metadata.getEntityBinding( Neutral.class.getName() ).getProperty( name ).getValue();
 				var plan = value.resolve().getMutabilityPlan();

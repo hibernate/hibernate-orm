@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -22,7 +23,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -136,13 +138,13 @@ class DisabledModeBaselineTests {
 			registryBuilder.applySetting( "hibernate.type.java_time_use_direct_jdbc", true );
 		}
 		try ( var registry = registryBuilder.build() ) {
-			final var sources = new MetadataSources( registry );
+			final var sources = new MappingSources();
 			for ( var entityClass : entityClasses ) {
-				sources.addAnnotatedClass( entityClass );
+				sources.addManagedClass( entityClass );
 			}
-			final var metadata = (MetadataImplementor) sources.buildMetadata();
+			final var metadata = (MetadataImplementor) MetadataBuildingHelper.buildMetadata( registry, sources );
 			final Dialect dialect = metadata.getDatabase().getDialect();
-			try ( var factory = (SessionFactoryImplementor) metadata.buildSessionFactory() ) {
+			try ( var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 				int id = 0;
 				for ( var entityClass : entityClasses ) {
 					final var value = (BasicValue) metadata.getEntityBinding( entityClass.getName() )

@@ -488,6 +488,11 @@ class DeferredCollectionSetterTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
 	void polymorphicEmbeddableCache(SessionFactoryScope scope) {
+		// Enhanced setup may update the owner after insertion. The non-updatable
+		// discriminator requires invalidation, so seed the entry before testing hydration.
+		scope.inSession( session -> session.find( PolyOwner.class, 99 ) );
+		assertTrue( scope.getSessionFactory().getCache().containsEntity( PolyOwner.class, 99 ) );
+		scope.getSessionFactory().getStatistics().clear();
 		scope.inSession( session -> {
 			var owner = session.find( PolyOwner.class, 99 );
 			assertEquals( "cached", ((PolyOne) owner.values).oneText );

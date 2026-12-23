@@ -73,6 +73,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 @ServiceRegistry(settings = {
 		@Setting(name = MappingSettings.METADATA_SERIALIZATION_ENABLED, value = "true"),
+		@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"),
 		@Setting(name = SchemaToolingSettings.HBM2DDL_AUTO, value = "create-drop")
 })
 class SharedGenericArchiveTest {

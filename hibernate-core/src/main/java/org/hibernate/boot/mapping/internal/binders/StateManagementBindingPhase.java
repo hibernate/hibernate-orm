@@ -1,5 +1,7 @@
 package org.hibernate.boot.mapping.internal.binders;
 
+import org.hibernate.mapping.JoinedSubclass;
+
 import java.lang.annotation.Annotation;
 
 import org.hibernate.annotations.Audited;
@@ -203,18 +205,21 @@ public class StateManagementBindingPhase {
 					classDetails.getDirectAnnotationUsage( Temporal.HistoryPartitioning.class ),
 					bindingState.getMetadataBuildingContext(),
 					bindingState
-				);
-				new PrimaryTableKeyMappingMaterializer( bindingState.getMetadataBuildingContext() )
-						.finalizeRootPrimaryKey( rootClass );
-			if ( bindingState.getMetadataBuildingContext().getTemporalTableStrategy() == TemporalTableStrategy.HISTORY_TABLE
-					&& rootClass.getSubclasses().stream().anyMatch( UnionSubclass.class::isInstance ) ) {
-				bindingState.addStateManagementFinalizer( () -> TemporalHelper.bindSubclassHistoryTables(
+			);
+			new PrimaryTableKeyMappingMaterializer( bindingState.getMetadataBuildingContext() )
+					.finalizeRootPrimaryKey( rootClass );
+			final var strategy = bindingState.getMetadataBuildingContext().getTemporalTableStrategy();
+			if ( strategy == TemporalTableStrategy.HISTORY_TABLE
+						&& rootClass.getSubclasses().stream().anyMatch( UnionSubclass.class::isInstance )
+					|| strategy != TemporalTableStrategy.NATIVE
+							&& rootClass.getSubclasses().stream().anyMatch( JoinedSubclass.class::isInstance ) ) {
+				bindingState.addStateManagementFinalizer( () -> TemporalHelper.bindSubclassTemporalTables(
 						rootClass,
 						bindingState.getMetadataBuildingContext()
 				) );
 			}
-			}
 		}
+	}
 
 	private static void bindAudited(ClassDetails classDetails, RootClass rootClass, BindingState bindingState) {
 		final var context = bindingState.getMetadataBuildingContext();

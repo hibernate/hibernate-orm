@@ -715,7 +715,7 @@ class TemporalPreservationColumnLayoutTests {
 				var column = value.getColumns().stream()
 						.filter( candidate -> !candidate.getName().equals( "stamp_zone" ) ).findFirst().orElseThrow();
 				assertThat( column.getName() ).isEqualTo( annotation.name().isEmpty() ? "stamp" : annotation.name() );
-				assertThat( value.getTable().getName() ).isEqualTo( "layout_characteristics" );
+				assertThat( value.getColumnContainer().requireTable().getName() ).isEqualTo( "layout_characteristics" );
 				assertThat( value.getColumnInsertability() ).containsOnly( false );
 				assertThat( value.getColumnUpdateability() ).containsOnly( false );
 				assertThat( column.isNullable() ).isFalse();

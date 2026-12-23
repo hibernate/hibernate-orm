@@ -134,6 +134,7 @@ public class SourceModelTestHelper {
 
 	public static Index buildJandexIndex(ClassLoading classLoadingAccess, Class<?>... modelClasses) {
 		final Indexer indexer = new Indexer();
+		indexClass( org.hibernate.Incubating.class, indexer );
 		forEachOrmAnnotation( descriptor -> indexClass( descriptor.getAnnotationType(), indexer ) );
 
 		for ( Class<?> modelClass : modelClasses ) {
@@ -269,6 +270,7 @@ public class SourceModelTestHelper {
 
 	private static IndexView buildJandexIndex(ClassLoaderServiceLoading classLoading, List<String> classNames) {
 		final Indexer indexer = new Indexer();
+		indexClass( org.hibernate.Incubating.class, indexer );
 		forEachOrmAnnotation( descriptor -> indexClass( descriptor.getAnnotationType(), indexer ) );
 
 		classNames.forEach( (className) -> {

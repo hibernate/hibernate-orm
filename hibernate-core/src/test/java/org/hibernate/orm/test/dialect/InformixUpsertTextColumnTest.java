@@ -1,5 +1,7 @@
 package org.hibernate.orm.test.dialect;
 
+import org.hibernate.boot.model.naming.internal.ColumnNameHelper;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -64,7 +66,7 @@ public class InformixUpsertTextColumnTest {
 	private static String columnType(SessionFactoryScope scope, Class<?> entityClass, String columnName) {
 		final var metadata = scope.getMetadataImplementor();
 		return metadata.getEntityBinding( entityClass.getName() ).getTable().getColumn(
-				new org.hibernate.mapping.Column( columnName )
+				ColumnNameHelper.physicalName( columnName, metadata.getDatabase() )
 		).getSqlType( metadata );
 	}
 

@@ -58,7 +58,7 @@ class MetadataArchiveFormatTests {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void previousConstraintOrderingFormatIsRejected() throws Exception {
-		assertThat( MetadataArchiveImpl.FORMAT_VERSION ).isEqualTo( 3 );
+		assertThat( MetadataArchiveImpl.FORMAT_VERSION ).isEqualTo( 4 );
 		assertInvalidArchive(
 				archive( MetadataArchiveImpl.MAGIC, 1, MetadataArchiveImpl.ORM_VERSION, modelsArchive(), 0 ),
 				"format version: 1"
@@ -70,7 +70,16 @@ class MetadataArchiveFormatTests {
 	void previousTargetResolutionFormatIsRejected() throws Exception {
 		assertInvalidArchive(
 				archive( MetadataArchiveImpl.MAGIC, 2, MetadataArchiveImpl.ORM_VERSION, modelsArchive(), 0 ),
-				"format version: 2", "expected 3", "Rebuild"
+				"format version: 2", "expected 4", "Rebuild"
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void previousTransformationFormatIsRejected() throws Exception {
+		assertInvalidArchive(
+				archive( MetadataArchiveImpl.MAGIC, 3, MetadataArchiveImpl.ORM_VERSION, modelsArchive(), 0 ),
+				"format version: 3", "expected 4", "Rebuild"
 		);
 	}
 

@@ -136,22 +136,22 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 		endingColumnMapping = endingColumnMapping( tableName, endingColumn, creationContext );
 
 		final var dialect = creationContext.getDialect();
-		final var sql = creationContext.getSessionFactory().getSqlStringGenerationContext();
+		final var sql = creationContext.getSqlStringGenerationContext();
 		if ( bootMapping instanceof RootClass root && root.hasSubclasses()
 				&& root.getDirectSubclasses().get( 0 ) instanceof JoinedSubclass ) {
 			final var names = new HashMap<String, String>();
 			final var columns = new HashMap<String, List<String>>();
 			final var endings = new HashMap<String, SelectableMapping>();
-			restrictionTableName = sql.format( root.getTable().getQualifiedTableName() );
+			restrictionTableName = root.getTable().getQualifiedName( sql );
 			for ( var entity : root.getSubclassClosure() ) {
 				final var table = entity.getTable();
-				final var name = sql.format( table.getQualifiedTableName() );
+				final var name = table.getQualifiedName( sql );
 				if ( temporalTableStrategy == TemporalTableStrategy.SINGLE_TABLE ) {
 					endings.put( name, entity == root ? endingColumnMapping
 							: endingColumnMapping( name, endingColumn, creationContext ) );
 				}
 				else if ( temporalTableStrategy == TemporalTableStrategy.HISTORY_TABLE ) {
-					names.put( name, sql.format( entity.getAuxiliaryTable().getQualifiedTableName() ) );
+					names.put( name, entity.getAuxiliaryTable().getQualifiedName( sql ) );
 					columns.put( name, copiedColumns( table, dialect ) );
 				}
 			}
@@ -163,7 +163,7 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 			restrictionTableName = tableName;
 			this.historyTables = historyTables;
 			currentTableColumns = currentTable != null && historyTable != null && currentTable != historyTable
-					? Map.of( sql.format( currentTable.getQualifiedTableName() ), copiedColumns( currentTable, dialect ) )
+					? Map.of( currentTable.getQualifiedName( sql ), copiedColumns( currentTable, dialect ) )
 					: Map.of();
 			joinedTableEndings = Map.of();
 		}
@@ -172,7 +172,7 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 			final var currentTimestampFunctionName = currentInstantExpression(
 					dialect,
 					jdbcMapping,
-					creationContext.getSessionFactory().getSessionFactoryOptions().isTemporalPreservationEnabled(),
+					creationContext.getSessionFactoryOptions().isTemporalPreservationEnabled(),
 					tableName + "." + startingColumn.getName()
 			);
 			currentTimestampExpression =

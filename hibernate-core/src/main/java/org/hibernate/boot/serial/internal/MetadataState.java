@@ -1,5 +1,8 @@
 package org.hibernate.boot.serial.internal;
 
+import org.hibernate.mapping.ColumnNameLifecycle;
+import org.hibernate.engine.config.spi.ConfigurationService;
+
 import org.hibernate.property.access.spi.PropertyAccessorService;
 
 import org.hibernate.mapping.DenormalizedTable;
@@ -88,8 +91,11 @@ public final class MetadataState implements Serializable {
 	private final Map<String, NamedEntityGraphDefinition> namedEntityGraphMap;
 	private final List<PersistenceUnitCallbackDefinition> persistenceUnitLifecycleCallbackDefinitions;
 	private final Database database;
+	private final ColumnTransformationSnapshot columnTransformations;
+	private final TemporalMappingSnapshot temporalMapping;
+	private final PackageScopeSnapshot packageScopes;
 
-	private MetadataState(MetadataImpl metadata) {
+	private MetadataState(MetadataImpl metadata, MappingResolutionSnapshot resolutions) {
 		uuid = metadata.getUUID();
 		entityBindingMap = metadata.getEntityBindingMap();
 		composites = metadata.getComposites();
@@ -125,14 +131,21 @@ public final class MetadataState implements Serializable {
 		persistenceUnitLifecycleCallbackDefinitions =
 				metadata.getPersistenceUnitLifecycleCallbackDefinitions();
 		database = metadata.getDatabase();
+		columnTransformations = ColumnTransformationSnapshot.capture( columnGraph(), metadata.getTypeConfiguration() );
+		temporalMapping = TemporalMappingSnapshot.capture( metadata, resolutions );
+		packageScopes = PackageScopeSnapshot.capture( metadata.getBootstrapContext().getModelsContext() );
 	}
 
-	public static MetadataState from(MetadataImpl metadata) {
-		return new MetadataState( metadata );
+	public static MetadataState from(MetadataImpl metadata, MappingResolutionSnapshot resolutions) {
+		return new MetadataState( metadata, resolutions );
 	}
 
 	MetadataImpl restore(StandardServiceRegistry serviceRegistry, ModelsContext modelsContext) {
-		final var restoredOptions = new MappingResolutionOptionsImpl( serviceRegistry );
+		packageScopes.restore( modelsContext );
+		final var restoredOptions = MappingResolutionOptionsImpl.forRestoration(
+				serviceRegistry,
+				temporalMapping.resolve( serviceRegistry.requireService( ConfigurationService.class ).getSettings() )
+		);
 		final var restoredTypeConfiguration = restoredOptions.getTypeConfiguration();
 		final var restoredContext = new BootstrapContextImpl(
 				serviceRegistry,
@@ -168,6 +181,7 @@ public final class MetadataState implements Serializable {
 		database.reattach( restoredOptions );
 		reattachTableNames();
 		reattachColumnNames();
+		columnTransformations.restore( columnGraph(), restoredTypeConfiguration, database.getDialect() );
 		reattachMappingValues(
 				restoredContext.getTypeConfiguration(),
 				restoredContext.getClassLoaderAccess(),
@@ -234,7 +248,11 @@ public final class MetadataState implements Serializable {
 	}
 
 	private void reattachColumnNames() {
-		final var graph = new org.hibernate.mapping.ColumnNameLifecycle();
+		columnGraph().restore( database.getJdbcEnvironment().getIdentifierHelper().getPhysicalNameFactory() );
+	}
+
+	private ColumnNameLifecycle columnGraph() {
+		final var graph = new ColumnNameLifecycle();
 		database.getNamespaces().forEach( namespace -> namespace.getTables().forEach( graph::addContainer ) );
 		entityBindingMap.values().forEach( graph::addEntity );
 		collectionBindingMap.values().forEach( graph::addValue );
@@ -243,7 +261,7 @@ public final class MetadataState implements Serializable {
 		if ( mappedSuperclassMap != null ) {
 			mappedSuperclassMap.values().forEach( graph::addMappedSuperclass );
 		}
-		graph.restore( database.getJdbcEnvironment().getIdentifierHelper().getPhysicalNameFactory() );
+		return graph;
 	}
 
 	private Map<String, TypeDefinition> restoreTypeDefinitions(

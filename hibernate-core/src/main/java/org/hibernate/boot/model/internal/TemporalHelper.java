@@ -168,7 +168,7 @@ public class TemporalHelper {
 		}
 	}
 
-	static void bindSubclassTemporalTables(@Nonnull RootClass rootClass, @Nonnull MetadataBuildingContext context) {
+	public static void bindSubclassTemporalTables(@Nonnull RootClass rootClass, @Nonnull MetadataBuildingContext context) {
 		for ( var subclass : rootClass.getSubclasses() ) {
 			final var table = context.getTemporalTableStrategy() == SINGLE_TABLE
 					? subclass.getTable()

@@ -172,8 +172,7 @@ class EncryptedTenantTest {
 				.applySetting( MULTI_TENANT_RLS_ENABLED, false )
 				.applySetting( ENCRYPTION_KEY_MANAGER, manager )
 				.build();
-				var factory = new MetadataSources( registry ).addAnnotatedClass( ZoneSecret.class )
-						.buildMetadata().buildSessionFactory();
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( registry, ZoneSecret.class ) );
 				var session = factory.openSession() ) {
 			tenant.setID( "Europe/Paris" );
 			assertThatThrownBy( () -> session.find( ZoneSecret.class, 1 ) )
@@ -574,16 +573,15 @@ class EncryptedTenantTest {
 		}
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = { "database", "jvm" })
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void sharedAndTenantKeys(String execution, SessionFactoryScope scope, @TempDir Path directory) throws Exception {
+	void sharedAndTenantKeys(SessionFactoryScope scope, @TempDir Path directory) throws Exception {
 		inTenant( scope, "acme", session -> {
 			session.persist( new SharedSecret() );
 			session.persist( new TenantSecret( 1 ) );
 		} );
 		try ( var registry = tenantKeyStore( directory ).applySetting( ENCRYPTION_KEY_ALIAS, "hibernate" )
-				.applySetting( ENCRYPTION_EXECUTION, execution ).build();
+				.build();
 				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
 						registry,
 						SharedSecret.class,

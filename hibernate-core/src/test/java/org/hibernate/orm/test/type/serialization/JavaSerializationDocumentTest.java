@@ -1,11 +1,13 @@
 package org.hibernate.orm.test.type.serialization;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.util.List;
 import java.util.Map;
 
 import org.hibernate.SessionFactory;
 import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.PostgreSQLDialect;
@@ -102,10 +104,8 @@ public class JavaSerializationDocumentTest {
 		final var registry = ServiceRegistryUtil.serviceRegistryBuilder()
 				.applySetting( MappingSettings.JAVA_SERIALIZATION, handling )
 				.build();
-		return new MetadataSources( registry )
-				.addAnnotatedClass( entity )
-				.buildMetadata()
-				.buildSessionFactory();
+		return SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+				.addManagedClass( entity ) ) );
 	}
 
 	@SuppressWarnings("unchecked")

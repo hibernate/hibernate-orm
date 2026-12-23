@@ -497,6 +497,8 @@ public record CollectionSource(
 	private static boolean isSpecified(JoinTable joinTable) {
 		return joinTable != null
 				&& ( StringHelper.isNotEmpty( joinTable.name() )
+						|| StringHelper.isNotEmpty( joinTable.catalog() )
+						|| StringHelper.isNotEmpty( joinTable.schema() )
 						|| joinTable.joinColumns().length > 0
 						|| joinTable.inverseJoinColumns().length > 0
 						|| joinTable.indexes().length > 0

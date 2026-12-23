@@ -15,6 +15,7 @@ import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.mapping.Column;
+import org.hibernate.relational.naming.spi.PhysicalName;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
@@ -87,7 +88,7 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 			@Nonnull EntityPersister rootPersister,
 			@Nonnull RuntimeModelCreationContext creationContext) {
 		this.rootPersister = rootPersister;
-		this.factory = creationContext.getSessionFactory();
+		this.factory = creationContext.getSessionFactoryAccess().getSessionFactory();
 		temporalMapping = (TemporalMappingImpl) castNonNull( rootPersister.getTemporalMapping() );
 		joinedHierarchy = !temporalMapping.getJoinedTableEndings().isEmpty();
 		final var dialect = creationContext.getDialect();
@@ -112,7 +113,11 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 					for ( var column : copied ) {
 						staged.computeIfAbsent(
 								new TableColumn( name, column ),
-								key -> availableName( rootClass, "hib_col_" + staged.size() )
+								key -> availableName(
+										rootClass,
+										"hib_col_" + staged.size(),
+										creationContext.getJdbcServices().getJdbcEnvironment().getIdentifierHelper().getPhysicalNameFactory()
+								)
 						);
 					}
 				}
@@ -120,11 +125,19 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 		}
 		copiedColumns = Map.copyOf( columns );
 		stagedColumnNames = Map.copyOf( staged );
-		originalRevision = availableName( rootClass, "hib_revision" );
+		originalRevision = availableName(
+				rootClass,
+				"hib_revision",
+				creationContext.getJdbcServices().getJdbcEnvironment().getIdentifierHelper().getPhysicalNameFactory()
+		);
 	}
 
-	private static String availableName(PersistentClass rootClass, String name) {
-		while ( containsColumn( rootClass, new Column( name ) ) ) {
+	private static String availableName(
+			PersistentClass rootClass,
+			String name,
+			PhysicalName.Factory names
+	) {
+		while ( containsColumn( rootClass, new Column( names.create( name, false ) ) ) ) {
 			name += "_";
 		}
 		return name;
@@ -177,7 +190,7 @@ public class EntityBulkTemporalSupport implements StatementMutationSupport {
 			if ( !property.isSynthetic() ) {
 				for ( var selectable : property.getSelectables() ) {
 					if ( selectable instanceof Column column && column.getGeneratedAs() == null ) {
-						final var name = stagingColumnName( rootClass, property.getValue().getTable(), column );
+						final var name = stagingColumnName( rootClass, property.getValue().getColumnContainer().requireTable(), column );
 						if ( name != null ) {
 							columns.putIfAbsent( name, column );
 						}

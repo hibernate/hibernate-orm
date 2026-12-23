@@ -152,7 +152,7 @@ public class AuditMappingImpl implements AuditMapping {
 						? currentInstantExpression(
 								dialect,
 								jdbcMapping,
-								sessionFactory.getSessionFactoryOptions().isTemporalPreservationEnabled(),
+								creationContext.getSessionFactoryOptions().isTemporalPreservationEnabled(),
 								"the changeset of " + entityMappingType.getEntityName()
 						)
 						: null;

@@ -1,11 +1,14 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.util.Map;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.spi.MetadataImplementor;
-import org.hibernate.boot.spi.MetadataBuilderImplementor;
+import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
+import org.hibernate.boot.internal.MetadataImpl;
 import org.hibernate.models.spi.ModelsContext;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.testing.jdbc.SQLStatementInspector;
@@ -31,14 +34,14 @@ final class TemporalPreservationTestScope implements AutoCloseable {
 		settings.forEach( builder::applySetting );
 		registry = builder.build();
 		try {
-			var sources = new MetadataSources( registry );
+			var sources = new MappingSources();
 			for ( var type : classes ) {
-				sources.addAnnotatedClass( type );
+				sources.addManagedClass( type );
 			}
-			var metadataBuilder = (MetadataBuilderImplementor) sources.getMetadataBuilder();
-			models = metadataBuilder.getBootstrapContext().getModelsContext();
-			metadata = (MetadataImplementor) metadataBuilder.build();
-			factory = (SessionFactoryImplementor) metadata.buildSessionFactory();
+			metadata = MetadataBuildingHelper.buildMetadata( registry, sources );
+			models = ((MetadataImpl) ((ResolvedMappingImplementor) metadata).getResolvedMapping().metadata())
+					.getBootstrapContext().getModelsContext();
+			factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( metadata );
 		}
 		catch (RuntimeException | Error failure) {
 			registry.close();

@@ -1,0 +1,181 @@
+= SQL Server bulk mutation physical-row protection
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-23
+Status:: Implemented and verified; awaiting implementation acceptance
+Direction acceptance:: Steve selected "Develop a working amendment for a focused SQL Server locking fix (recommended)"
+Specification approval:: Granted explicitly: "Approve the amendment and verification scope"
+Parent:: link:specification.adoc[Approved rebase specification]
+Proposal:: link:amendment-proposal.adoc[Observed defect and alternatives]
+Ledger:: link:ledger.adoc[Progress and evidence]
+
+== Scope and observable behavior
+
+SQL Server bulk UPDATE/DELETE matching-ID selections which already carry a
+QuerySpec.MutationLock must protect the underlying rows, including when a
+nonclustered index covers the selected identifiers and restriction. A conflicting
+write to a selected row's non-indexed column must remain blocked until transaction
+commit or rollback. Evaluate the original restriction under that protection;
+retain affected counts, identifier staging, optional secondary-table semantics,
+inheritance pruning, bulk audit/history and transaction cleanup.
+
+The fix applies to physical references already included in that MutationLock:
+the primary reference and included secondary references, and each concrete member
+of a marked table-per-class UNION. It must not hint the outer derived UNION alias,
+mark unrelated query joins, change the matching algorithm, or add a separate lock
+round trip. Existing direct single-table UPDATE/DELETE execution remains the database's
+own DML path; this amendment changes the marked identifier-selection path.
+
+Existing SQL Server rowstore heaps and clustered-index tables are in scope. No
+support is added for storage/mappings which the existing ROWLOCK path cannot handle.
+No native SQL Server 2025, additional engine, image upgrade, VM resize or extension
+plugin is authorized. Existing SQL Edge 15 remains the native acceptance environment.
+
+== Chosen implementation and explicit cost
+
+For marked SQL Server mutation selections, retain the existing update/hold/row lock
+hints and add INDEX(0) within the same WITH list. Default output is:
+
+[source,sql]
+----
+with (updlock,holdlock,rowlock,index(0))
+----
+
+Keep any existing applicable timeout hint and do not change connection isolation,
+READ_COMMITTED_SNAPSHOT, database settings or ordinary SELECT pessimistic locking.
+Bulk selection continues to use its existing effective timeout; this amendment adds
+no skip-locked support or new timeout policy.
+
+This is an intentional plan restriction. INDEX(0) chooses the heap/clustered base
+access path and can replace a selective nonclustered-index seek with a scan. Wider
+scan/range protection and reduced concurrency are possible. There is no promise of
+unchanged performance or exactly one row lock; escalation remains a database choice.
+Do not use INDEX(1), infer that every primary key is clustered, or query database
+index metadata at runtime. INDEX(0) is selected for deterministic heap compatibility.
+A future optimization must retain the physical-row contract and receive its own
+review; no conditional best-effort fallback is part of this amendment.
+
+Microsoft documents both covering-index key locking and INDEX(0)'s scan behavior:
+https://learn.microsoft.com/en-us/sql/t-sql/queries/hints-transact-sql-table?view=sql-server-ver15[Table hints].
+The direct task diagnostics establish the failure on SQL Edge and confirm INDEX(0)
+blocks the same three competing writes for both heap and clustered layouts, with
+single-table and UNION selections. Each selection returns one row; all diagnostic
+tables are removed. This is bounded design evidence, not an implemented ORM regression.
+Implementation verification must exercise the same guarantees through Hibernate.
+
+== API and data flow
+
+Add this source/binary-compatible default method to TableLockHintRequest:
+
+[source,java]
+----
+default @Nullable MutationKind mutationKind() {
+    return null;
+}
+----
+
+MutationKind is the existing org.hibernate.dialect.sql.ast.spi.MutationKind.
+Null means an ordinary table-lock request; UPDATE/DELETE identifies a marked
+matching-ID selection. Existing custom request implementations keep their behavior
+through the default, and existing custom hint renderers may ignore the new context.
+Document its meaning and its 9.0 introduction.
+
+Retain the existing four-argument TableLockHintRendererSupport.renderHint signature.
+It delegates with null mutation context. Add an internal-use overload with the same
+four arguments followed by nullable MutationKind; its immutable request carries that
+context. Retain existing null-renderer/result checks and lock-kind/timeout adaptation.
+
+AbstractSqlAstTranslator derives context from the current QuerySpec.MutationLock
+only after includes(tableReference) succeeds. Pass that context explicitly through
+normal and UNION-member hint rendering. Never store it on a shared dialect/renderer,
+mutate lock options, or infer it from SQL text or PESSIMISTIC_WRITE alone.
+
+Only SQL Server's built-in hint renderer adds INDEX(0) for UPDATE/DELETE mutation
+context with an effective lock kind. Null and INSERT context retain existing output. Its ordinary rendering, legacy callers and
+Sybase-family renderers retain existing output. Other dialects receive no new
+SQL behavior merely because they use the common adapter.
+
+This adds no configuration property, archive recipe/state, format version, naming
+replay, key/provider state or persistent-value serialization policy change.
+
+== Regressions and acceptance criteria
+
+. Keep DefaultMutationStrategyIdTest.lockTablePerClassRow unchanged and make it pass
+  on the same SQL Edge fixture. It proves contention before the first physical UPDATE.
+. Extend existing focused locking SPI/rendering tests for default null context,
+  UPDATE/DELETE context, null/INSERT and ordinary SQL Server hints unchanged, marked hints containing
+  exactly one INDEX(0), existing timeout spelling, and unchanged Sybase/default/custom
+  request behavior. Use real dialect profiles, without fake dialects or Mockito.
+. Add org.hibernate.orm.test.bulkid.SQLServerBulkMutationRowLockTest using Hibernate's
+  DomainModel/SessionFactory extensions and static inner entities, restricted with
+  RequiresDialect(SQLServerDialect.class). Cover a clustered root and a heap root with
+  a nonclustered key. Both have a covering nonclustered predicate index and a secondary
+  table holding the bulk-assigned value. The covering index excludes a root revision
+  column, so the competing write must acquire a physical-root lock.
+. Execute the ORM bulk mutation of the secondary value using that root restriction.
+  Use the existing native concurrency helpers to prove SQL Server's real lock-conflict
+  error for revision=revision+1 while the owner transaction remains active, then a
+  successful actual write after owner commit/rollback. Elapsed time alone is not proof.
+  Verify secondary outcomes and affected count for commit and rollback; contender writes
+  roll back. Keep the existing UNION test as the complementary before-first-update check.
+. Build heap/clustered layouts explicitly in the owned worker with schema export disabled
+  for this native fixture. Assert index/layout prerequisites and selected identifier
+  results; include SQL-shape evidence that the marked root/member carries INDEX(0).
+  Use ordinary fixture names, balanced cleanup and bounded lock waits; no global settings.
+. Check aliases/qualified names, marked versus unrelated references and UNION branches
+  through the real SessionFactory in SQLServerBulkMutationRowLockTest. This replaces
+  extending the existing mock-based translator fixture with equivalent native checks. Exactly one hint list per physical reference.
+
+All new required positive cases must execute on SQL Edge; new skips, weaker assertions,
+or suppressing the current failure do not satisfy this amendment. No benchmark suite
+or performance threshold is selected: the forced-scan tradeoff is an explicit approval
+choice. SQL shape and actual contention verify the claimed mechanism and correctness.
+
+== Verification amendment and evidence reuse
+
+Use the existing Java/Gradle prefix, fresh Test-task init script and serial native
+worker rules. Preserve resolved JDBC versions, container identity, SQL Edge 3 GiB cap,
+approved private catalogs and Oracle's exclusive resource boundary.
+
+The focused native invocation uses the parent command prefix plus
+:hibernate-core:test -Pdb=mssql -DdbHost=127.0.0.1:11433 -Ptest.threads=1 and
+one literal --tests argument for each of:
+
+[source,text]
+----
+org.hibernate.orm.test.dialect.unit.locking.ParameterizedLockingSupportContractTest
+org.hibernate.orm.test.dialect.unit.lockhint.SQLServerLockHintsTest
+org.hibernate.orm.test.bulkid.SQLServerBulkMutationRowLockTest
+org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest.lockTablePerClassRow
+----
+
+It may be combined with N0 while preserving all selectors. Routine test naming
+changes require equivalent selectors recorded in the ledger, not reduced assertions.
+
+Before considering the fix complete:
+
+* Run the new focused SPI/rendering cases and the native regression on SQL Edge.
+* Rerun SQL Edge N0, N, NS and QS on the final relevant inputs, adding the native
+  regression and SQLServerLockHintsTest to an identifiable focused selection.
+* Run final formatChecks, all included production/test compilation and the full
+  unfiltered H2 core gate after the implementation stabilizes. These are already
+  required parent gates; combine compatible invocations rather than duplicating them.
+* Complete the parent Oracle, agent, JPMS, cache, GraalVM, testing and build-plugin
+  gates. If already executed, reuse evidence only where the final inputs preserve
+  their assumptions; all-module compilation must reflect the added SPI.
+* Reuse successful PostgreSQL/MySQL/MariaDB native evidence when their behavior is
+  unchanged: the added nullable context is ignored by their unchanged renderers.
+  Existing focused tests must prove the default/other-dialect behavior. A failure or
+  unexpected SQL change invalidates that reuse and requires affected reruns, including
+  authorized reprovisioning from the same cached image/ports if needed.
+* Verify owned fixture cleanup on failures and success. After SQL Edge gates, remove
+  private NS catalogs, verify worker MULTI_USER and remove owned container/storage.
+  Retain Oracle's original service/global state. The normal launcher cleaner resets
+  the exclusively reserved worker schema; do not recreate preexisting disposable
+  test fixtures from guessed data or claim they were preserved.
+
+No acceptance exception is introduced. The rebase remains incomplete until its
+required gates, including the current locking regression, pass and Steve accepts
+the implementation. No push or temporary SDD cleanup is authorized by this amendment.

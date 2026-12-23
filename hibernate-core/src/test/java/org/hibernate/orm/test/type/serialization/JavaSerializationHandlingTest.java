@@ -1,7 +1,9 @@
 package org.hibernate.orm.test.type.serialization;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.HibernateException;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.cfg.Environment;
 import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.cfg.MappingSettings;
@@ -50,7 +52,7 @@ public class JavaSerializationHandlingTest {
 		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
 				.applySetting( MappingSettings.JAVA_SERIALIZATION, "sometimes" )
 				.build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingHelper.buildMetadata( registry, new MappingSources() ) )
 					.isInstanceOf( HibernateException.class )
 					.hasMessageContaining( "sometimes" );
 		}
@@ -76,7 +78,7 @@ public class JavaSerializationHandlingTest {
 			builder.applySetting( MappingSettings.JAVA_SERIALIZATION, setting );
 		}
 		try ( var registry = builder.build();
-				var sessionFactory = new MetadataSources( registry ).buildMetadata().buildSessionFactory() ) {
+				var sessionFactory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources() ) ) ) {
 			assertThat( sessionFactory.unwrap( SessionFactoryImplementor.class )
 					.getSessionFactoryOptions().getJavaSerializationHandling() ).isEqualTo( expected );
 			sessionFactory.inSession( session ->

@@ -101,6 +101,7 @@ import org.hibernate.boot.internal.MetadataImpl;
 import org.hibernate.boot.serial.internal.MappingModelGraphIndex;
 import org.hibernate.boot.serial.internal.MappingResolutionEnvironmentFingerprint;
 import org.hibernate.boot.serial.internal.MappingResolutionSnapshot;
+import org.hibernate.boot.serial.internal.BasicValueRestorationRecipe;
 import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
 import org.hibernate.boot.mapping.internal.context.MappingResolutionState;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
@@ -206,7 +207,7 @@ class BootModelSerializationTest {
 			assertThat( input ).isNotNull();
 			assertThatThrownBy( () -> MetadataSerialization.read( input ) )
 					.isInstanceOf( MetadataSerializationException.class )
-					.hasRootCauseMessage( "Unsupported ORM metadata archive format version: 1; expected 3. Rebuild the archive from mapping sources" );
+					.hasRootCauseMessage( "Unsupported ORM metadata archive format version: 1; expected 4. Rebuild the archive from mapping sources" );
 		}
 	}
 
@@ -655,6 +656,40 @@ class BootModelSerializationTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void recipeTypeParametersAreDefensivelyCopied(DomainModelScope scope) {
+		final var product = ((ResolvedMappingImplementor) scope.getDomainModel()).getResolvedMapping();
+		final var original = product.mappingResolutionDetailsCollector().freeze( (MetadataImpl) product.metadata() )
+				.basicValueRecipes().values().iterator().next();
+		final var parameters = new Properties();
+		parameters.setProperty( "archive_probe", "captured" );
+		final var recipe = new BasicValueRestorationRecipe(
+				original.source(),
+				original.role(),
+				original.ownerName(),
+				original.propertyName(),
+				original.softDelete(),
+				original.softDeleteStrategy(),
+				parameters,
+				original.explicitTypeName(),
+				original.converter(),
+				original.timeZoneStorageType(),
+				original.enumerationStyle(),
+				original.temporalPrecision(),
+				original.jdbcTypeCode(),
+				original.resolvedJavaTypeName(),
+				original.explicitJavaTypeDescriptorClassName(),
+				original.explicitJdbcTypeDescriptorClassName(),
+				original.explicitMutabilityPlanClassName(),
+				original.attributeImmutable(),
+				original.attributeMutabilityPlanClassName()
+		);
+		parameters.setProperty( "archive_probe", "mutated input" );
+		recipe.typeParameters().setProperty( "archive_probe", "mutated result" );
+		assertThat( recipe.typeParameters().getProperty( "archive_probe" ) ).isEqualTo( "captured" );
+	}
+
+	@Test
 	void restorationReportsMissingConverterClassWithMappingRole(DomainModelScope scope) {
 		final var product = ( (ResolvedMappingImplementor) scope.getDomainModel() ).getResolvedMapping();
 		final var metadata = (MetadataImpl) product.metadata();
@@ -678,7 +713,7 @@ class BootModelSerializationTest {
 						recipe.explicitTypeName(),
 						new org.hibernate.boot.serial.internal.AttributeConverterRestorationRecipe(
 								"org.example.MissingConverter",
-								null
+								null, null, null, false, null
 						),
 						recipe.timeZoneStorageType(),
 						recipe.enumerationStyle(),

@@ -16,6 +16,7 @@ import org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl;
 import org.hibernate.boot.model.naming.spi.PhysicalNamingContext;
 import org.hibernate.relational.naming.spi.LogicalName;
 import org.hibernate.relational.naming.spi.PhysicalName;
+import org.hibernate.mapping.BasicValue;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -67,9 +68,9 @@ class EncryptedMappingTest {
 					.applySetting( DialectSpecificSettings.ORACLE_EXTENDED_STRING_SIZE, extended ).build() ) {
 				final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, SizedSecret.class );
 				final var table = metadata.getEntityBinding( SizedSecret.class.getName() ).getTable();
-				assertThat( table.getColumn( Identifier.toIdentifier( "text" ) ).getSqlType() ).isEqualTo( "raw(146)" );
-				assertThat( table.getColumn( Identifier.toIdentifier( "data" ) ).getSqlType() ).isEqualTo( "raw(82)" );
-				assertThat( table.getColumn( Identifier.toIdentifier( "largeData" ) ).getSqlType() )
+				assertThat( table.getColumn( ColumnNameHelper.physicalName( "text", metadata.getDatabase() ) ).getSqlType() ).isEqualTo( "raw(146)" );
+				assertThat( table.getColumn( ColumnNameHelper.physicalName( "data", metadata.getDatabase() ) ).getSqlType() ).isEqualTo( "raw(82)" );
+				assertThat( table.getColumn( ColumnNameHelper.physicalName( "largeData", metadata.getDatabase() ) ).getSqlType() )
 						.isEqualTo( extended ? "raw(8258)" : "blob" );
 			}
 		}
@@ -81,18 +82,18 @@ class EncryptedMappingTest {
 		try ( var registry = builder().build() ) {
 			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, SizedSecret.class );
 			final var table = metadata.getEntityBinding( SizedSecret.class.getName() ).getTable();
-			final var text = table.getColumn( Identifier.toIdentifier( "text" ) );
-			final var data = table.getColumn( Identifier.toIdentifier( "data" ) );
+			final var text = table.getColumn( ColumnNameHelper.physicalName( "text", metadata.getDatabase() ) );
+			final var data = table.getColumn( ColumnNameHelper.physicalName( "data", metadata.getDatabase() ) );
 			assertThat( text.getSqlTypeCode() ).isEqualTo( SqlTypes.VARBINARY );
 			assertThat( data.getSqlTypeCode() ).isEqualTo( SqlTypes.VARBINARY );
 			assertThat( text.getSqlType() ).isEqualTo( "bytea" );
 			assertThat( data.getSqlType() ).isEqualTo( "bytea" );
 			assertThat( text.getLength() ).isEqualTo( 146 );
 			assertThat( data.getLength() ).isEqualTo( 82 );
-			assertThat( table.getColumn( Identifier.toIdentifier( "defaultText" ) ).getLength() ).isEqualTo( 1074 );
-			assertThat( table.getColumn( Identifier.toIdentifier( "defaultData" ) ).getLength() ).isEqualTo( 306 );
-			assertThat( table.getColumn( Identifier.toIdentifier( "longText" ) ).getLength() ).isEqualTo( Length.LONG32 );
-			assertThat( table.getColumn( Identifier.toIdentifier( "custom" ) ).getSqlType() ).isEqualTo( "custom_binary" );
+			assertThat( table.getColumn( ColumnNameHelper.physicalName( "defaultText", metadata.getDatabase() ) ).getLength() ).isEqualTo( 1074 );
+			assertThat( table.getColumn( ColumnNameHelper.physicalName( "defaultData", metadata.getDatabase() ) ).getLength() ).isEqualTo( 306 );
+			assertThat( table.getColumn( ColumnNameHelper.physicalName( "longText", metadata.getDatabase() ) ).getLength() ).isEqualTo( Length.LONG32 );
+			assertThat( table.getColumn( ColumnNameHelper.physicalName( "custom", metadata.getDatabase() ) ).getSqlType() ).isEqualTo( "custom_binary" );
 		}
 	}
 

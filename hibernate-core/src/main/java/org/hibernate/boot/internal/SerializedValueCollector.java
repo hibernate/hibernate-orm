@@ -10,6 +10,7 @@ import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Selectable;
+import org.hibernate.mapping.Table;
 import org.hibernate.type.spi.TypeConfiguration;
 
 import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
@@ -20,7 +21,7 @@ import static org.hibernate.type.internal.JavaSerializationHelper.getStoredJavaT
 /// is built, and reports them according to [MappingSettings#JAVA_SERIALIZATION].
 ///
 /// @author Steve Ebersole
-class SerializedValueCollector {
+public final class SerializedValueCollector {
 	private final JavaSerializationHandling handling;
 
 	// null once the values were reported
@@ -28,6 +29,16 @@ class SerializedValueCollector {
 
 	SerializedValueCollector(JavaSerializationHandling handling) {
 		this.handling = handling;
+	}
+
+	public static void validate(
+			Iterable<BasicValue> values,
+			TypeConfiguration typeConfiguration,
+			JavaSerializationHandling handling
+	) {
+		final var collector = new SerializedValueCollector( handling );
+		values.forEach( collector::register );
+		collector.report( typeConfiguration );
 	}
 
 	void register(BasicValue value) {
@@ -65,11 +76,13 @@ class SerializedValueCollector {
 
 	private static String describe(BasicValue value, String typeName) {
 		final var description = new StringBuilder();
-		final String attributeName = value.getQualifiedAttributeName();
+		final var role = value.getMappingRole();
+		final String attributeName = role != null ? role.getFullPath()
+				: value.getOwnerName() == null ? null : value.getOwnerName() + "." + value.getPropertyName();
 		if ( attributeName != null ) {
 			description.append( "attribute '" ).append( attributeName ).append( "', " );
 		}
-		final var table = value.getTable();
+		final var table = value.getColumnContainer() instanceof Table relationalTable ? relationalTable : null;
 		for ( Selectable selectable : value.getSelectables() ) {
 			if ( selectable.isFormula() ) {
 				description.append( "formula '" ).append( selectable.getText() ).append( "'" );

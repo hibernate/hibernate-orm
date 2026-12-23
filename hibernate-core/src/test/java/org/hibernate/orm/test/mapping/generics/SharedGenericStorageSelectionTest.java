@@ -27,6 +27,7 @@ import org.hibernate.binder.TypeBinder;
 import org.hibernate.boot.model.convert.internal.ConverterDescriptors;
 import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.cfg.SchemaToolingSettings;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.type.CustomType;
 import org.hibernate.type.internal.SharedGenericBasicType;
@@ -292,7 +293,9 @@ class SharedGenericStorageSelectionTest {
 
 	@Test
 	void compatibleExplicitJdbcCodeKeepsTheCanonicalCodec() {
-		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().build() ) {
+		// This positive case explicitly retains the root's Serializable codec.
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.JAVA_SERIALIZATION, "allow" ).build() ) {
 			final var metadata = MetadataBuildingTestHelper.buildMetadata(
 					registry, SharedGenericRelationalMappingTest.Root.class, CompatibleText.class
 			);

@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -9,7 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationBootMatrix.Cell;
@@ -145,9 +147,7 @@ class TemporalPreservationBootMatrixTests {
 					+ cells.stream().map( Cell::toCsv ).collect( Collectors.joining( "\n" ) ) + "\n"
 		);
 		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().build();
-				var factory = (SessionFactoryImplementor) new MetadataSources( registry )
-						.buildMetadata()
-						.buildSessionFactory() ) {
+				var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources() ) ) ) {
 			factory.inSession( session -> session.doWork( connection -> {
 				final var metaData = connection.getMetaData();
 				try {

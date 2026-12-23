@@ -150,7 +150,7 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 
 			isNullable = !forceNotNullable && column.isNullable();
 			isLob = column.isSqlTypeLob( creationContext.getMetadata() );
-			valueTransformer = column.getValueTransformer( creationContext.getSessionFactory() );
+			valueTransformer = column.getValueTransformer( creationContext.getSessionFactoryAccess().getSessionFactory() );
 			selectablePath = parentPath == null
 					? null
 					: parentPath.append( column.getName() );

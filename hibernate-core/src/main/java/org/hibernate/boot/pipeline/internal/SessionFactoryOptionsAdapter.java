@@ -4,6 +4,7 @@ import org.hibernate.boot.internal.SessionFactoryOptionsBuilder;
 import org.hibernate.boot.registry.selector.spi.StrategySelector;
 import org.hibernate.context.spi.MultiTenancy;
 import org.hibernate.cfg.MappingSettings;
+import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.cfg.TransactionSettings;
 import org.hibernate.cfg.CheckHandling;
 import org.hibernate.internal.util.config.ConfigurationHelper;
@@ -123,6 +124,8 @@ public final class SessionFactoryOptionsAdapter {
 						settings.configurationValues(), settings.serviceRegistry().requireService( StrategySelector.class ) );
 				case "getFinalPersistentFieldsHandling" -> CheckHandling.interpret(
 						settings.configurationValues().get( MappingSettings.FINAL_PERSISTENT_FIELDS ), CheckHandling.WARN );
+				case "getJavaSerializationHandling" -> JavaSerializationHandling.interpret(
+						settings.configurationValues().get( MappingSettings.JAVA_SERIALIZATION ) );
 				case "getTenantDataSourceMapper" -> settings.serviceRegistry().requireService( MultiTenancy.class ).getTenantDataSourceMapper();
 				case "getInterceptor" -> settings.interceptor();
 				case "getStatelessInterceptorImplementorSupplier" -> settings.statelessInterceptorSupplier();

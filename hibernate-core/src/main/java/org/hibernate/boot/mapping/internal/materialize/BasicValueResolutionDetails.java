@@ -5,8 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 
-import org.hibernate.sql.ast.internal.encryption.JvmEncryption;
-import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
+import org.hibernate.encryption.internal.EncryptionMapping;
 import org.hibernate.mapping.Column;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.SoftDeleteType;
@@ -26,8 +25,6 @@ import org.hibernate.type.descriptor.java.MutabilityPlan;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.usertype.DynamicParameterizedType;
 import org.hibernate.usertype.UserType;
-
-import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
 
 /// Mutable input used to build and apply a [BasicValue.Resolution].
 ///
@@ -135,15 +132,8 @@ public class BasicValueResolutionDetails {
 			);
 		}
 		if ( value.getColumn() instanceof Column column
-				&& column.getValueTransformer() instanceof EncryptionTransformer transformer ) {
-			final var settings = services.getConfigurationService().getSettings();
-			if ( settings.containsKey( ENCRYPTION_EXECUTION )
-					&& JvmEncryption.enabled( settings ) != transformer.isJvmEncryption() ) {
-				throw new MappingException( "Encryption execution mode conflicts with archived mappings; rebuild mappings" );
-			}
-			if ( transformer.isJvmEncryption() ) {
-				details.explicitJdbcType = transformer.useJvmEncryption( services.getJdbcServices().getDialect() );
-			}
+				&& column.getValueTransformerFactory() instanceof EncryptionMapping mapping ) {
+			details.explicitJdbcType = mapping.jdbcType();
 		}
 		if ( recipe.explicitJdbcTypeDescriptorClassName() != null ) {
 			details.explicitJdbcType = instantiateManaged(
@@ -366,6 +356,7 @@ public class BasicValueResolutionDetails {
 
 	public void setExplicitJavaType(BasicJavaType<?> explicitJavaType) {
 		this.explicitJavaType = explicitJavaType;
+		value.setExplicitJavaType( explicitJavaType != null );
 	}
 
 	public JdbcType explicitJdbcType() {

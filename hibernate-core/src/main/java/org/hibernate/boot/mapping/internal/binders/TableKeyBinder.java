@@ -1138,6 +1138,9 @@ public class TableKeyBinder {
 		final boolean nullable = result.isNullable();
 		final String options = result.getOptions();
 		result.copy( identifierColumn );
+		if ( identifierColumn.getValueTransformerFactory() != null ) {
+			result.setValueTransformerFactory( new Column.IdentifierTransformerFactory( identifierColumn ) );
+		}
 		result.setNullable( nullable );
 		result.setOptions( options );
 		table.addColumn( result );
@@ -1145,6 +1148,9 @@ public class TableKeyBinder {
 		if ( tableColumn != null && tableColumn != result ) {
 			final boolean tableColumnNullable = tableColumn.isNullable();
 			tableColumn.copy( identifierColumn );
+			if ( tableColumn != identifierColumn && identifierColumn.getValueTransformerFactory() != null ) {
+				tableColumn.setValueTransformerFactory( new Column.IdentifierTransformerFactory( identifierColumn ) );
+			}
 			tableColumn.setNullable( tableColumnNullable );
 			tableColumn.setOptions( options );
 			return tableColumn;

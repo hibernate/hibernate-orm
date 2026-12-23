@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.time.OffsetTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -18,7 +19,8 @@ import org.hibernate.TemporalPreservationException;
 import org.hibernate.annotations.TemporalPreservationPolicy;
 import org.hibernate.annotations.TimeZoneAdjustment;
 import org.hibernate.annotations.TimeZoneRepresentation;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.HSQLDialect;
@@ -285,9 +287,9 @@ class TemporalPreservationOffsetTimeTests {
 		final var registryBuilder = ServiceRegistryUtil.serviceRegistryBuilder();
 		registryBuilder.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true );
 		try ( var registry = registryBuilder.build() ) {
-			final var metadata = new MetadataSources( registry ).addAnnotatedClass( entityClass ).buildMetadata();
+			final var metadata = MetadataBuildingHelper.buildMetadata( registry, new MappingSources().addManagedClass( entityClass ) );
 			if ( build ) {
-				metadata.buildSessionFactory().close();
+				SessionFactoryUtil.buildSessionFactory( metadata ).close();
 			}
 			return metadata.getEntityBinding( entityClass.getName() ).getProperty( "theValue" ).getValue();
 		}
@@ -309,9 +311,9 @@ class TemporalPreservationOffsetTimeTests {
 				registryBuilder.applySetting( "hibernate.hbm2ddl.auto", "create-drop" );
 				registryBuilder.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true );
 				try ( var registry = registryBuilder.build() ) {
-					final var sources = new MetadataSources( registry );
-					entityClasses.forEach( sources::addAnnotatedClass );
-					try ( var factory = (SessionFactoryImplementor) sources.buildMetadata().buildSessionFactory() ) {
+					final var sources = new MappingSources();
+					entityClasses.forEach( sources::addManagedClass );
+					try ( var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, sources ) ) ) {
 						body.run( factory, action -> {
 							for ( var sessionJdbcZone : SESSION_JDBC_ZONES ) {
 								for ( var databaseSessionZone : DATABASE_SESSION_ZONES ) {

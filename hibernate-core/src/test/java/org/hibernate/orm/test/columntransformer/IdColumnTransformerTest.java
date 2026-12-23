@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.columntransformer;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -23,7 +24,8 @@ import jakarta.persistence.Version;
 import org.hibernate.Hibernate;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.ColumnTransformer;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.sql.Update;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -282,8 +284,8 @@ class IdColumnTransformerTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsIdentityColumns.class)
 	void rejectIdentity(ServiceRegistryScope scope) {
-		assertThatThrownBy( () -> new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClass( IdentityBook.class ).buildMetadata().buildSessionFactory().close() )
+		assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( scope.getRegistry(), new MappingSources()
+				.addManagedClass( IdentityBook.class ) ) ).close() )
 				.isInstanceOf( MappingException.class )
 				.hasMessageContaining( "IdentityBook.id" )
 				.hasMessageContaining( "generated on execution" )

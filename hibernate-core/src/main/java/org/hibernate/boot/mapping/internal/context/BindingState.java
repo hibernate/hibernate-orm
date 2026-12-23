@@ -123,8 +123,6 @@ public interface BindingState {
 	/// Metadata building context for the current boot run.
 	MetadataBuildingContext getMetadataBuildingContext();
 
-	boolean isJvmEncryption();
-
 	/// Class loading used while resolving reflected attribute types.
 	@Nonnull
 	default ClassLoaderService getClassLoaderService() {

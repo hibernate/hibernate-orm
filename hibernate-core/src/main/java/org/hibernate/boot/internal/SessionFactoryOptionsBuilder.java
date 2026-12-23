@@ -50,7 +50,6 @@ import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.registry.selector.spi.StrategySelectionException;
 import org.hibernate.boot.registry.selector.spi.StrategySelector;
 import org.hibernate.boot.spi.BootstrapContext;
-import org.hibernate.boot.mapping.internal.context.MappingPreferences;
 import org.hibernate.boot.spi.SessionFactoryOptions;
 import org.hibernate.cache.internal.NoCachingRegionFactory;
 import org.hibernate.cache.internal.StandardTimestampsCacheFactory;
@@ -347,7 +346,7 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 		final var dialect = jdbcServices.getJdbcEnvironment().getDialect();
 		directJavaTimeJdbcSupport = TemporalPreservationSettings.javaTimeJdbcTypeSupport(
 				dialect,
-				TemporalPreservationSettings.resolve( configurationService.getSettings() ).preservationEnabled()
+				mappingResolutionOptions.getTemporalPreservationSettings().preservationEnabled()
 		);
 
 		final Map<String, Object> settings = new HashMap<>();
@@ -508,9 +507,9 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 		namedQueryStartupCheckingEnabled =
 				configurationService.getSetting( QUERY_STARTUP_CHECKING, BOOLEAN, true );
 
-		final var mappingPreferences = MappingPreferences.from( serviceRegistry );
+		final var mappingPreferences = mappingResolutionOptions.getMappingPreferences();
 		preferJavaTimeJdbcTypes = mappingPreferences.isPreferJavaTimeJdbcTypesEnabled();
-		temporalPreservationEnabled = TemporalPreservationSettings.resolve( configurationService.getSettings() )
+		temporalPreservationEnabled = mappingResolutionOptions.getTemporalPreservationSettings()
 				.preservationEnabled();
 		preferNativeEnumTypes = mappingPreferences.isPreferNativeEnumTypesEnabled();
 		preferLocaleLanguageTagEnabled = mappingPreferences.isPreferLocaleLanguageTagEnabled();

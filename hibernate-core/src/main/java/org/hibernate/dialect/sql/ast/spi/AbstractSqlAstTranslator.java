@@ -8184,8 +8184,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			renderTableReferenceIdentificationVariable( changeTable );
 			return;
 		}
-		if ( getCurrentQueryPart() instanceof QuerySpec query
-				&& query.getMutationLock() != null && query.getMutationLock().includes( tableReference ) ) {
+		final var mutationLock = getCurrentQueryPart() instanceof QuerySpec query ? query.getMutationLock() : null;
+		final var mutationKind = mutationLock != null && mutationLock.includes( tableReference )
+				? mutationLock.kind() : null;
+		if ( mutationKind != null ) {
 			lockMode = LockMode.PESSIMISTIC_WRITE;
 		}
 		final String tableExpression = tableReference.getTableExpression();
@@ -8193,7 +8195,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				&& union.isDerivedTable();
 		final var pruningPredicate = nonemptyPredicate( tableReference.getPruningPredicate() );
 		if ( unionTableReference ) {
-			renderUnionTableExpression( tableExpression, lockMode );
+			renderUnionTableExpression( tableExpression, lockMode, mutationKind );
 		}
 		else if ( pruningPredicate != null ) {
 			appendSql( "(select * from " );
@@ -8214,16 +8216,20 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		renderTableReferenceIdentificationVariable( tableReference );
 		if ( !unionTableReference ) {
-			renderTableLockHint( tableExpression, lockMode );
+			renderTableLockHint( tableExpression, lockMode, mutationKind );
 		}
 	}
 
-	private void renderUnionTableExpression(String tableExpression, LockMode lockMode) {
+	private void renderUnionTableExpression(
+			String tableExpression,
+			LockMode lockMode,
+			@Nullable MutationKind mutationKind
+	) {
 		int memberStart = 0;
 		int unionIndex;
 		while ( ( unionIndex = tableExpression.indexOf( UNION_ALL, memberStart ) ) != -1 ) {
 			append( tableExpression, memberStart, unionIndex );
-			renderTableLockHint( unionMemberExpression( tableExpression, memberStart, unionIndex ), lockMode );
+			renderTableLockHint( unionMemberExpression( tableExpression, memberStart, unionIndex ), lockMode, mutationKind );
 			appendSql( UNION_ALL );
 			memberStart = unionIndex + UNION_ALL.length();
 		}
@@ -8231,7 +8237,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		append( tableExpression, memberStart, closingParenthesis );
 		renderTableLockHint(
 				unionMemberExpression( tableExpression, memberStart, closingParenthesis ),
-				lockMode
+				lockMode,
+				mutationKind
 		);
 		appendSql( CLOSE_PARENTHESIS );
 	}
@@ -8241,12 +8248,17 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return tableExpression.substring( expressionStart, end ).strip();
 	}
 
-	private void renderTableLockHint(String tableExpression, LockMode lockMode) {
+	private void renderTableLockHint(
+			String tableExpression,
+			LockMode lockMode,
+			@Nullable MutationKind mutationKind
+	) {
 		appendSql( TableLockHintRendererSupport.renderHint(
 				dialect.getLockingSupport(),
 				lockMode,
 				Timeouts.interpretMilliSeconds( getEffectiveLockTimeout( lockMode ) ),
-				tableExpression
+				tableExpression,
+				mutationKind
 		) );
 	}
 

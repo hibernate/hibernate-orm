@@ -8,7 +8,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.Table;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -27,10 +28,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DiscriminatorColumnTransformerTest implements DomainModelProducer {
 	@Override
 	public MetadataImplementor produceModel(StandardServiceRegistry registry) {
-		final var model = (MetadataImplementor) new MetadataSources( registry )
-				.addAnnotatedClass( Parent.class )
-				.addAnnotatedClass( Child.class )
-				.buildMetadata();
+		final var model = (MetadataImplementor) MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+				.addManagedClass( Parent.class )
+				.addManagedClass( Child.class ) );
 		final var column = model.getEntityBinding( Parent.class.getName() ).getDiscriminator().getColumns().get( 0 );
 		// Swap the two values so that both still satisfy the discriminator check constraint.
 		column.setCustomRead( "3 - dtype" );

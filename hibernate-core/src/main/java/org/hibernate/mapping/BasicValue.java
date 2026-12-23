@@ -65,6 +65,15 @@ public class BasicValue extends SimpleValue {
 	// incoming "configuration" values
 
 	private String explicitTypeName;
+	private boolean explicitJavaType;
+
+	public boolean hasExplicitJavaType() {
+		return explicitJavaType;
+	}
+
+	public void setExplicitJavaType(boolean explicitJavaType) {
+		this.explicitJavaType = explicitJavaType;
+	}
 	private Map<String,String> explicitLocalTypeParams;
 	private transient Class<? extends UserType<?>> explicitCustomType;
 	private String explicitCustomTypeName;
@@ -151,6 +160,7 @@ public class BasicValue extends SimpleValue {
 	public BasicValue(BasicValue original) {
 		super( original );
 		this.explicitTypeName = original.explicitTypeName;
+		this.explicitJavaType = original.explicitJavaType;
 		this.explicitLocalTypeParams =
 				original.explicitLocalTypeParams == null ? null
 						: new HashMap<>( original.explicitLocalTypeParams );
@@ -457,8 +467,8 @@ public class BasicValue extends SimpleValue {
 				size,
 				database
 		);
-		if ( findSerializedType( resolution, aggregateColumn != null ) != null ) {
-			getMetadataCollector().registerSerializedValue( this );
+		if ( metadataCollector != null && findSerializedType( resolution, aggregateColumn != null ) != null ) {
+			metadataCollector.registerSerializedValue( this );
 		}
 	}
 

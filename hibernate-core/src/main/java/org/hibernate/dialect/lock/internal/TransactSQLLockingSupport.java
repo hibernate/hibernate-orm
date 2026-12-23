@@ -8,6 +8,7 @@ import jakarta.persistence.Timeout;
 import org.hibernate.HibernateException;
 import org.hibernate.Timeouts;
 import org.hibernate.dialect.DatabaseVersion;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
 import org.hibernate.dialect.lock.spi.RowLockStrategy;
 import org.hibernate.dialect.lock.PessimisticLockStyle;
 import org.hibernate.dialect.lock.spi.ConnectionLockTimeoutStrategy;
@@ -233,16 +234,20 @@ public class TransactSQLLockingSupport extends LockingSupportParameterized {
 
 	private static String renderSqlServerTableLockHint(TableLockHintRequest request) {
 		final int timeout = request.timeout().milliseconds();
+		// A covering nonclustered index otherwise locks only its keys. Force
+		// base storage for bulk matching rows, including tables which are heaps.
+		final var baseIndex = request.mutationKind() == MutationKind.UPDATE
+				|| request.mutationKind() == MutationKind.DELETE ? ",index(0)" : "";
 		return switch ( request.lockKind() ) {
 			case UPDATE -> switch ( timeout ) {
-				case Timeouts.SKIP_LOCKED_MILLI -> " with (updlock,rowlock,readpast)";
-				case Timeouts.NO_WAIT_MILLI -> " with (updlock,holdlock,rowlock,nowait)";
-				default -> " with (updlock,holdlock,rowlock)";
+				case Timeouts.SKIP_LOCKED_MILLI -> " with (updlock,rowlock,readpast" + baseIndex + ")";
+				case Timeouts.NO_WAIT_MILLI -> " with (updlock,holdlock,rowlock,nowait" + baseIndex + ")";
+				default -> " with (updlock,holdlock,rowlock" + baseIndex + ")";
 			};
 			case SHARE -> switch ( timeout ) {
-				case Timeouts.SKIP_LOCKED_MILLI -> " with (updlock,rowlock,readpast)";
-				case Timeouts.NO_WAIT_MILLI -> " with (holdlock,rowlock,nowait)";
-				default -> " with (holdlock,rowlock)";
+				case Timeouts.SKIP_LOCKED_MILLI -> " with (updlock,rowlock,readpast" + baseIndex + ")";
+				case Timeouts.NO_WAIT_MILLI -> " with (holdlock,rowlock,nowait" + baseIndex + ")";
+				default -> " with (holdlock,rowlock" + baseIndex + ")";
 			};
 			case NONE -> "";
 		};

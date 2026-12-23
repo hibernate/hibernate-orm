@@ -1,5 +1,9 @@
 package org.hibernate.boot.mapping.internal.sources;
 
+import org.hibernate.usertype.CompositeUserType;
+import org.hibernate.usertype.internal.ZonedDateTimeZoneIdCompositeUserType;
+import org.hibernate.boot.models.annotations.internal.ColumnJpaAnnotation;
+
 import org.hibernate.boot.mapping.internal.categorize.DuplicateAttributeValidator;
 import java.util.HashMap;
 import java.util.ArrayList;
@@ -463,13 +467,37 @@ public record ComponentSource(
 			String path,
 			String fullPath,
 			BindingContext bindingContext) {
-		final ClassDetails nestedComponentType = resolveEmbeddableType( member, memberType, bindingContext );
+		return nested( member, memberType, path, fullPath, bindingContext, null );
+	}
+
+	public ComponentSource nested(
+			MemberDetails member,
+			TypeDetails memberType,
+			String path,
+			String fullPath,
+			BindingContext bindingContext,
+			Class<? extends CompositeUserType<?>> syntheticType
+	) {
+		final ClassDetails nestedComponentType;
+		if ( syntheticType == null ) {
+			nestedComponentType = resolveEmbeddableType( member, memberType, bindingContext );
+		}
+		else {
+			final var userType = MappingHelper.createCompositeUserType(
+					syntheticType,
+					bindingContext.getManagedBeanRegistry(),
+					bindingContext.getBuildingPlan().isAllowExtensionsInCdi()
+			);
+			nestedComponentType = bindingContext.getClassDetailsRegistry().resolveClassDetails( userType.embeddable().getName() );
+		}
 		return new ComponentSource(
 				kind,
 				member,
+				syntheticType != null || member.hasDirectAnnotationUsage( CompositeType.class )
+						? memberType.determineRawClass() : nestedComponentType,
 				nestedComponentType,
-				nestedComponentType,
-				member.resolveRelativeType( typeVariableScope ),
+				AggregateMappingIntent.isAggregateArray( member, memberType )
+						? member.getElementType() : member.resolveRelativeType( typeVariableScope ),
 				new PathAdjustmentCollector( pathAdjustments, member, bindingContext ),
 				defaultAccessType,
 				path + ".",
@@ -496,7 +524,8 @@ public record ComponentSource(
 			return bindingContext.getClassDetailsRegistry()
 					.resolveClassDetails( targetEmbeddable.value().getName() );
 		}
-		return memberType.determineRawClass();
+		return AggregateMappingIntent.isAggregateArray( member, memberType )
+				? member.getElementType().determineRawClass() : memberType.determineRawClass();
 	}
 
 	public record ComponentMember(
@@ -778,11 +807,13 @@ public record ComponentSource(
 		if ( sourceMember == null || !useColumnForTimeZoneStorage( sourceMember, buildingContext ) ) {
 			return null;
 		}
-		return switch ( path ) {
+		final var localPath = path.startsWith( pathPrefix ) ? path.substring( pathPrefix.length() ) : path;
+		return switch ( localPath ) {
 			case AbstractTimeZoneStorageCompositeUserType.INSTANT_NAME,
 					OffsetTimeCompositeUserType.LOCAL_TIME_NAME ->
 					ColumnSource.from( createTemporalColumn( sourceMember, buildingContext ) );
-			case AbstractTimeZoneStorageCompositeUserType.ZONE_OFFSET_NAME ->
+			case AbstractTimeZoneStorageCompositeUserType.ZONE_OFFSET_NAME,
+					ZonedDateTimeZoneIdCompositeUserType.ZONE_ID_NAME ->
 					ColumnSource.from( createTimeZoneColumn(
 							sourceMember,
 							createTemporalColumn( sourceMember, buildingContext ),
@@ -795,7 +826,8 @@ public record ComponentSource(
 	/// Whether a companion annotation or override is present, even with an empty name.
 	public boolean timeZoneColumnDeclared() {
 		return sourceMember.hasDirectAnnotationUsage( TimeZoneColumn.class )
-				|| locateAttributeOverride( AbstractTimeZoneStorageCompositeUserType.ZONE_OFFSET_NAME ) != null;
+				|| locateAttributeOverride( AbstractTimeZoneStorageCompositeUserType.ZONE_OFFSET_NAME ) != null
+				|| locateAttributeOverride( ZonedDateTimeZoneIdCompositeUserType.ZONE_ID_NAME ) != null;
 	}
 
 	/// Owner-relative path of the temporal attribute, excluding synthetic members.
@@ -841,26 +873,13 @@ public record ComponentSource(
 			MemberDetails member,
 			MetadataBuildingContext buildingContext) {
 		final var column = member.getDirectAnnotationUsage( Column.class );
-		if ( column != null && isNotEmpty( column.name() ) ) {
-			return column;
+		if ( column != null ) {
+			return new ColumnJpaAnnotation( column, buildingContext.getModelsContext() );
 		}
 
 		final var created = JpaAnnotations.COLUMN.createUsage( buildingContext.getModelsContext()
 		);
-		if ( column != null ) {
-			created.precision( column.precision() );
-			created.secondPrecision( column.secondPrecision() );
-			created.nullable( column.nullable() );
-			created.table( column.table() );
-			created.insertable( column.insertable() );
-			created.updatable( column.updatable() );
-			created.columnDefinition( column.columnDefinition() );
-			created.options( column.options() );
-			created.comment( column.comment() );
-		}
-		else {
-			created.secondPrecision( -1 );
-		}
+		created.secondPrecision( -1 );
 		return created;
 	}
 

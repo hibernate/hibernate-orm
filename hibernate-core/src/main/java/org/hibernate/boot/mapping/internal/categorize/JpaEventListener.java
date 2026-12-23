@@ -1,13 +1,19 @@
 package org.hibernate.boot.mapping.internal.categorize;
 
 import org.hibernate.boot.jaxb.mapping.spi.JaxbEntityListenerImpl;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbLifecycleCallback;
+import org.hibernate.boot.models.JpaAnnotations;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbPersistenceUnitDefaultsImpl;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.jpa.event.spi.CallbackType;
 import org.hibernate.models.ModelsException;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.MethodDetails;
+import org.hibernate.models.spi.AnnotationDescriptor;
+import org.hibernate.models.spi.ModelsContext;
+import org.hibernate.models.spi.MutableMemberDetails;
 
+import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -239,151 +245,142 @@ public class JpaEventListener {
 	 * @see JaxbEntityListenerImpl
 	 * @see GlobalRegistrations#getEntityListenerRegistrations()
 	 */
-	public static JpaEventListener from(
-			JpaEventListenerStyle consumerType,
-			ClassDetails listenerClassDetails,
-			JaxbEntityListenerImpl jaxbMapping) {
-		return from( consumerType, listenerClassDetails, jaxbMapping, false );
-	}
-
-	static JpaEventListener from(
+	public static List<JpaEventListener> from(
 			JpaEventListenerStyle consumerType,
 			ClassDetails listenerClassDetails,
 			JaxbEntityListenerImpl jaxbMapping,
-			boolean allowEmpty) {
+			ModelsContext modelsContext) {
+		return from( consumerType, listenerClassDetails, jaxbMapping, modelsContext, true );
+	}
+
+	/// Create handlers from XML representation of a [callback][JpaEventListenerStyle#CALLBACK]
+	/// or [listener][JpaEventListenerStyle#LISTENER].
+	///
+	/// Each callback element may match several overloads of the named method; every overload
+	/// with a valid signature is registered, as a separate handler, provided no two methods
+	/// handle the same event for the same parameter type.
+	public static List<JpaEventListener> from(
+			JpaEventListenerStyle consumerType,
+			ClassDetails listenerClassDetails,
+			JaxbEntityListenerImpl jaxbMapping,
+			ModelsContext modelsContext,
+			boolean errorIfEmpty) {
 		if ( isImplicitMethodMappings( jaxbMapping ) ) {
-			return from( consumerType, listenerClassDetails, allowEmpty );
+			if ( consumerType == JpaEventListenerStyle.LISTENER ) {
+				// a listener class may have several callback methods for the same event,
+				// provided they accept different parameter types
+				return listenersForTarget( listenerClassDetails, null, errorIfEmpty );
+			}
+			final var handler = from( consumerType, listenerClassDetails, !errorIfEmpty );
+			return handler.hasCallbackMethods() ? List.of( handler ) : List.of();
 		}
 
-		final MutableObject<MethodDetails> prePersistMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> postPersistMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> preInsertMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> postInsertMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> preRemoveMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> postRemoveMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> preDeleteMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> postDeleteMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> preMergeMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> preUpdateMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> postUpdateMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> preUpsertMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> postUpsertMethod = new MutableObject<>();
-		final MutableObject<MethodDetails> postLoadMethod = new MutableObject<>();
+		final List<JpaEventListener> lifecycleEventHandlers = new ArrayList<>();
+		applyXmlCallbacks( jaxbMapping.getPrePersist(), consumerType, listenerClassDetails,
+				JpaAnnotations.PRE_PERSIST, CallbackType.PRE_PERSIST, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPostPersist(), consumerType, listenerClassDetails,
+				JpaAnnotations.POST_PERSIST, CallbackType.POST_PERSIST, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPreRemove(), consumerType, listenerClassDetails,
+				JpaAnnotations.PRE_REMOVE, CallbackType.PRE_REMOVE, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPostRemove(), consumerType, listenerClassDetails,
+				JpaAnnotations.POST_REMOVE, CallbackType.POST_REMOVE, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPreUpdate(), consumerType, listenerClassDetails,
+				JpaAnnotations.PRE_UPDATE, CallbackType.PRE_UPDATE, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPostUpdate(), consumerType, listenerClassDetails,
+				JpaAnnotations.POST_UPDATE, CallbackType.POST_UPDATE, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPostLoad(), consumerType, listenerClassDetails,
+				JpaAnnotations.POST_LOAD, CallbackType.POST_LOAD, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPreMerge(), consumerType, listenerClassDetails,
+				JpaAnnotations.PRE_MERGE, CallbackType.PRE_MERGE, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPreInsert(), consumerType, listenerClassDetails,
+				JpaAnnotations.PRE_INSERT, CallbackType.PRE_INSERT, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPostInsert(), consumerType, listenerClassDetails,
+				JpaAnnotations.POST_INSERT, CallbackType.POST_INSERT, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPreUpsert(), consumerType, listenerClassDetails,
+				JpaAnnotations.PRE_UPSERT, CallbackType.PRE_UPSERT, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPostUpsert(), consumerType, listenerClassDetails,
+				JpaAnnotations.POST_UPSERT, CallbackType.POST_UPSERT, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPreDelete(), consumerType, listenerClassDetails,
+				JpaAnnotations.PRE_DELETE, CallbackType.PRE_DELETE, modelsContext, lifecycleEventHandlers );
+		applyXmlCallbacks( jaxbMapping.getPostDelete(), consumerType, listenerClassDetails,
+				JpaAnnotations.POST_DELETE, CallbackType.POST_DELETE, modelsContext, lifecycleEventHandlers );
 
-		listenerClassDetails.getMethods().forEach( methodDetails -> {
-			if ( jaxbMapping.getPrePersist() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPrePersist().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				prePersistMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPostPersist() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPostPersist().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				postPersistMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPreInsert() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPreInsert().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				preInsertMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPostInsert() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPostInsert().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				postInsertMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPreRemove() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPreRemove().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				preRemoveMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPostRemove() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPostRemove().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				postRemoveMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPreDelete() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPreDelete().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				preDeleteMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPostDelete() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPostDelete().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				postDeleteMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPreMerge() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPreMerge().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				preMergeMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPreUpdate() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPreUpdate().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				preUpdateMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPostUpdate() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPostUpdate().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				postUpdateMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPreUpsert() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPreUpsert().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				preUpsertMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPostUpsert() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPostUpsert().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				postUpsertMethod.set( methodDetails );
-			}
-			else if ( jaxbMapping.getPostLoad() != null
-					&& methodDetails.getName().equals( jaxbMapping.getPostLoad().getMethodName() )
-					&& matchesSignature( consumerType, methodDetails ) ) {
-				postLoadMethod.set( methodDetails );
-			}
-		} );
-
-		final JpaEventListener jpaEventListener = new JpaEventListener(
-				consumerType,
-				listenerClassDetails,
-				prePersistMethod.get(),
-				postPersistMethod.get(),
-				preInsertMethod.get(),
-				postInsertMethod.get(),
-				preRemoveMethod.get(),
-				postRemoveMethod.get(),
-				preDeleteMethod.get(),
-				postDeleteMethod.get(),
-				preMergeMethod.get(),
-				preUpdateMethod.get(),
-				postUpdateMethod.get(),
-				preUpsertMethod.get(),
-				postUpsertMethod.get(),
-				postLoadMethod.get()
-		);
-
-		if ( !allowEmpty ) {
-			errorIfEmpty( jpaEventListener );
+		if ( errorIfEmpty && lifecycleEventHandlers.isEmpty() ) {
+			throw new ModelsException( "Mapping for entity listener '"
+										+ listenerClassDetails.getClassName()
+										+ "' specified no callback methods" );
 		}
+		return lifecycleEventHandlers;
+	}
 
-		return jpaEventListener;
+	public static boolean hasExplicitXmlCallbackMappings(JaxbEntityListenerImpl jaxbMapping) {
+		return !isImplicitMethodMappings( jaxbMapping );
+	}
+
+	// Registers the methods referenced by the XML callback elements mapped to a single
+	// lifecycle event (e.g. all the `<pre-persist>` elements of an `<entity-listener>`).
+	//
+	// For each element, every method of the listener class named by its `method-name` and
+	// having a valid callback signature for the given `consumerType` is:
+	//
+	// - registered as a separate JpaEventListener for `callbackType`, and
+	// - annotated with the corresponding callback annotation, so that the XML mapping is
+	//   reflected in the models.
+	//
+	// A method already registered for `callbackType` (e.g. because several elements name the
+	// same method) is skipped. Registering two different methods for the same event and the
+	// same parameter type fails, see addIfAbsent.
+	private static <A extends Annotation> void applyXmlCallbacks(
+			List<? extends JaxbLifecycleCallback> lifecycleCallbacks,
+			JpaEventListenerStyle consumerType,
+			ClassDetails listenerClassDetails,
+			AnnotationDescriptor<A> annotationDescriptor,
+			CallbackType callbackType,
+			ModelsContext modelsContext,
+			List<JpaEventListener> lifecycleEventHandlers) {
+		for ( var lifecycleCallback : lifecycleCallbacks ) {
+			final String methodName = lifecycleCallback.getMethodName();
+			listenerClassDetails.forEachMethod( (index, methodDetails) -> {
+				if ( methodDetails.getName().equals( methodName )
+						&& matchesSignature( consumerType, methodDetails )
+						&& !isRegistered( callbackType, methodDetails, lifecycleEventHandlers ) ) {
+					addListenerMethodIfAbsent( listenerClassDetails, callbackType, methodDetails, lifecycleEventHandlers );
+					( (MutableMemberDetails) methodDetails )
+							.applyAnnotationUsage( annotationDescriptor, modelsContext );
+				}
+			} );
+		}
+	}
+
+	// Whether the given method is already registered as the `callbackType` callback
+	// of one of the given handlers.
+	private static boolean isRegistered(
+			CallbackType callbackType,
+			MethodDetails methodDetails,
+			List<JpaEventListener> lifecycleEventHandlers) {
+		for ( var existing : lifecycleEventHandlers ) {
+			if ( existing.getCallbackMethod( callbackType ) == methodDetails ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean isImplicitMethodMappings(JaxbEntityListenerImpl jaxbMapping) {
-		return jaxbMapping.getPrePersist() == null
-			&& jaxbMapping.getPostPersist() == null
-			&& jaxbMapping.getPreInsert() == null
-			&& jaxbMapping.getPostInsert() == null
-			&& jaxbMapping.getPreRemove() == null
-			&& jaxbMapping.getPostRemove() == null
-			&& jaxbMapping.getPreDelete() == null
-			&& jaxbMapping.getPostDelete() == null
-			&& jaxbMapping.getPreMerge() == null
-			&& jaxbMapping.getPreUpdate() == null
-			&& jaxbMapping.getPostUpdate() == null
-			&& jaxbMapping.getPreUpsert() == null
-			&& jaxbMapping.getPostUpsert() == null
-			&& jaxbMapping.getPostLoad() == null;
+		return jaxbMapping.getPrePersist().isEmpty()
+			&& jaxbMapping.getPreUpdate().isEmpty()
+			&& jaxbMapping.getPreRemove().isEmpty()
+			&& jaxbMapping.getPostLoad().isEmpty()
+			&& jaxbMapping.getPostPersist().isEmpty()
+			&& jaxbMapping.getPostUpdate().isEmpty()
+			&& jaxbMapping.getPostRemove().isEmpty()
+			&& jaxbMapping.getPreMerge().isEmpty()
+			&& jaxbMapping.getPreInsert().isEmpty()
+			&& jaxbMapping.getPostInsert().isEmpty()
+			&& jaxbMapping.getPreUpsert().isEmpty()
+			&& jaxbMapping.getPostUpsert().isEmpty()
+			&& jaxbMapping.getPreDelete().isEmpty()
+			&& jaxbMapping.getPostDelete().isEmpty();
 	}
 
 	private static void errorIfEmpty(JpaEventListener jpaEventListener) {
@@ -530,11 +527,20 @@ public class JpaEventListener {
 	public static List<JpaEventListener> listenersForTarget(
 			ClassDetails listenerClassDetails,
 			ClassDetails targetClassDetails) {
+		return listenersForTarget( listenerClassDetails, targetClassDetails, true );
+	}
+
+	private static List<JpaEventListener> listenersForTarget(
+			ClassDetails listenerClassDetails,
+			ClassDetails targetClassDetails,
+			boolean errorIfEmpty
+	) {
 		final List<JpaEventListener> descriptors = new ArrayList<>();
 		collectListenerMethods( listenerClassDetails, targetClassDetails, descriptors );
-		if ( descriptors.isEmpty() ) {
+		if ( errorIfEmpty && descriptors.isEmpty() ) {
 			throw new ModelsException( "Mapping for entity-listener specified no callback methods matching target "
-					+ targetClassDetails.getClassName() + " - " + listenerClassDetails.getClassName() );
+					+ ( targetClassDetails == null ? "<any>" : targetClassDetails.getClassName() )
+					+ " - " + listenerClassDetails.getClassName() );
 		}
 		return descriptors;
 	}
@@ -597,6 +603,7 @@ public class JpaEventListener {
 				if ( existingMethod != methodDetails ) {
 					throw new ModelsException(
 							"You can only annotate one callback method per callback type and parameter type"
+									+ " for " + callbackType.getCallbackAnnotation().getSimpleName()
 									+ " in callback class: " + listenerClassDetails.getClassName() );
 				}
 				return;

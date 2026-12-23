@@ -37,11 +37,6 @@ import static org.hibernate.temporal.TemporalTableStrategy.AUTO;
 public interface MetadataBuildingContext {
 	BootstrapContext getBootstrapContext();
 
-	default boolean isDirectJavaTimeJdbcAccessEnabled(Class<?> javaTimeType) {
-		return getBuildingPlan().isPreferJavaTimeJdbcTypesEnabled()
-				&& getJdbcServices().getDialect().getDirectJavaTimeJdbcSupport().supports( javaTimeType );
-	}
-
 	MappingResolutionServices getServiceComponents();
 
 	/**
@@ -99,7 +94,7 @@ public interface MetadataBuildingContext {
 		return getBuildingPlan().isPreferJavaTimeJdbcTypesEnabled()
 				&& TemporalPreservationSettings.javaTimeJdbcTypeSupport(
 						getJdbcServices().getDialect(),
-						isTemporalPreservationEnabled( getServiceRegistry() )
+						getBuildingPlan().getTemporalPreservationSettings().preservationEnabled()
 				).supports( javaTimeType );
 	}
 

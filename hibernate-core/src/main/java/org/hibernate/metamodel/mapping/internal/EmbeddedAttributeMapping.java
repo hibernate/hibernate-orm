@@ -20,6 +20,7 @@ import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.MappingType;
+import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.ManagedMappingType;
 import org.hibernate.metamodel.mapping.PropertyBasedMapping;
 import org.hibernate.metamodel.mapping.SelectableMappings;
@@ -677,13 +678,8 @@ public class EmbeddedAttributeMapping
 		}
 
 		@Override
-		public String getCustomReadExpression() {
-			return aggregateMapping().getCustomReadExpression();
-		}
-
-		@Override
-		public String getCustomWriteExpression() {
-			return aggregateMapping().getCustomWriteExpression();
+		public ColumnValueTransformer getValueTransformer() {
+			return aggregateMapping().getValueTransformer();
 		}
 
 		@Override

@@ -12,8 +12,6 @@ import org.hibernate.metamodel.internal.EncryptedAttributeDeclaration;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.boot.internal.EncryptionIntegrator;
 import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
-import org.hibernate.testing.orm.junit.RequiresDialectFeature;
-import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
@@ -22,6 +20,8 @@ import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.ColumnNameLifecycle;
+import org.hibernate.metamodel.mapping.transform.internal.SqlColumnTransformer;
 import org.hibernate.mapping.AppliedMappingPart;
 import org.hibernate.boot.mapping.spi.MappingRole;
 import org.hibernate.metamodel.internal.AttributeUsageHandoff;
@@ -186,7 +186,6 @@ class MappingModelGraphIndexTests {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
 	void missingAndExtraneousEncryptionDeclarationsAreRejected(DomainModelScope scope) {
 		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().build() ) {
 			final var metadata = (MetadataImplementor) MetadataBuildingTestHelper.buildMetadata( registry, EncryptedEntity.class );
@@ -198,7 +197,7 @@ class MappingModelGraphIndexTests {
 			final var role = MappingRole.entity( "missing" ).appendAttribute( "secret" );
 			final var extra = new RuntimeMappingHandoffSnapshot(
 					Map.of(), Set.of(), Map.of(), new JpaStaticMetamodelInjectionSource( List.of() ),
-					Map.of( role, new EncryptedAttributeDeclaration( "missing", false, false, "context", null ) )
+					Map.of( role, new EncryptedAttributeDeclaration( "missing", false, "context", null ) )
 			);
 			assertThatThrownBy( () -> extra.resolveAgainst( scope.getDomainModel() ) )
 					.isInstanceOf( IllegalStateException.class ).hasMessageContaining( "encryption declarations" );
@@ -207,7 +206,6 @@ class MappingModelGraphIndexTests {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
 	void encryptionPreparationRejectsAnExtraneousIndexColumn() {
 		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().build() ) {
 			final var metadata = (ResolvedMappingImplementor) MetadataBuildingTestHelper.buildMetadata( registry, EncryptedEntity.class );
@@ -222,6 +220,72 @@ class MappingModelGraphIndexTests {
 			finally {
 				column.setIndexColumn( null );
 			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void columnTransformationRecipesFreezeSqlAndRequireTheirDeclarations() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().build() ) {
+			final var metadata = (MetadataImplementor) MetadataBuildingTestHelper.buildMetadata( registry, IndexedEntity.class );
+			final var entity = metadata.getEntityBinding( IndexedEntity.class.getName() );
+			final var column = (Column) ((BasicValue) entity.getProperty( "name" ).getValue()).getColumn();
+			column.setValueTransformer( new SqlColumnTransformer( null, "upper(?)" ) );
+			final var graph = new ColumnNameLifecycle();
+			graph.addEntity( entity );
+			final var snapshot = ColumnTransformationSnapshot.capture( graph, metadata.getTypeConfiguration() );
+			column.setValueTransformer( new SqlColumnTransformer( null, "lower(?)" ) );
+			snapshot.restore( graph, metadata.getTypeConfiguration(), metadata.getDatabase().getDialect() );
+			final var restored = (Column.SharedTransformerFactory) column.getDeclaredValueTransformerFactory();
+			assertThat( ((SqlColumnTransformer) restored.transformer()).writeTemplate() ).isEqualTo( "upper(?)" );
+			column.setValueTransformerFactory( null );
+			assertThatThrownBy( () -> snapshot.restore(
+					graph,
+					metadata.getTypeConfiguration(),
+					metadata.getDatabase().getDialect()
+			) ).isInstanceOf( IllegalStateException.class ).hasMessageContaining( "Noncanonical" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void newColumnTransformationRequiresAnArchivedRecipe() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().build() ) {
+			final var metadata = (MetadataImplementor) MetadataBuildingTestHelper.buildMetadata( registry, IndexedEntity.class );
+			final var entity = metadata.getEntityBinding( IndexedEntity.class.getName() );
+			final var column = (Column) ((BasicValue) entity.getProperty( "name" ).getValue()).getColumn();
+			final var graph = new ColumnNameLifecycle();
+			graph.addEntity( entity );
+			final var snapshot = ColumnTransformationSnapshot.capture( graph, metadata.getTypeConfiguration() );
+			column.setValueTransformer( new SqlColumnTransformer( null, "upper(?)" ) );
+			assertThatThrownBy( () -> snapshot.restore(
+					graph,
+					metadata.getTypeConfiguration(),
+					metadata.getDatabase().getDialect()
+			) ).isInstanceOf( IllegalStateException.class ).hasMessageContaining( "Missing archived transformation" )
+					.hasMessageContaining( column.getName() );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void identifierTransformationsRejectCyclesAndExternalColumns() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().build() ) {
+			final var metadata = (MetadataImplementor) MetadataBuildingTestHelper.buildMetadata( registry, IndexedEntity.class );
+			final var entity = metadata.getEntityBinding( IndexedEntity.class.getName() );
+			final var id = entity.getIdentifier().getColumns().get( 0 );
+			final var name = entity.getProperty( "name" ).getValue().getColumns().get( 0 );
+			final var graph = new ColumnNameLifecycle();
+			graph.addEntity( entity );
+			id.setValueTransformerFactory( new Column.IdentifierTransformerFactory( name ) );
+			name.setValueTransformerFactory( new Column.IdentifierTransformerFactory( id ) );
+			assertThatThrownBy( () -> ColumnTransformationSnapshot.capture( graph, metadata.getTypeConfiguration() ) )
+					.isInstanceOf( IllegalStateException.class ).hasMessageContaining( "Cyclic or noncanonical" );
+			name.setValueTransformerFactory( null );
+			id.setValueTransformerFactory( new Column.IdentifierTransformerFactory( new Column( name.getPhysicalName() ) ) );
+			assertThatThrownBy( () -> ColumnTransformationSnapshot.capture( graph, metadata.getTypeConfiguration() ) )
+					.isInstanceOf( IllegalStateException.class ).hasMessageContaining( "Cyclic or noncanonical" )
+					.hasMessageContaining( id.getName() );
 		}
 	}
 

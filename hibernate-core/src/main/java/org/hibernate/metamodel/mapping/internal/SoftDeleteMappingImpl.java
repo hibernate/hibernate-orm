@@ -102,8 +102,7 @@ public class SoftDeleteMappingImpl implements SoftDeleteMapping, LegacyAuxiliary
 			final var currentTimestampFunctionName = currentInstantExpression(
 					dialect,
 					jdbcMapping,
-					modelCreationProcess.getCreationContext().getSessionFactory()
-							.getSessionFactoryOptions().isTemporalPreservationEnabled(),
+					modelCreationProcess.getCreationContext().getSessionFactoryOptions().isTemporalPreservationEnabled(),
 					navigableRole.getFullPath()
 			);
 			final var currentTimestampFunctionType =

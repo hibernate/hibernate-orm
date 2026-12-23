@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.type.serialization;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.io.Serializable;
 import java.util.BitSet;
 import java.util.List;
@@ -9,7 +10,8 @@ import org.hibernate.MappingException;
 import org.hibernate.annotations.JavaType;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.Struct;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.PostgreSQLDialect;
@@ -66,7 +68,7 @@ public class JavaSerializationMappingTest {
 
 	@Test
 	void testEmbedded() {
-		assertRejected( EmbeddedEntity.class, 1, "Holder.amount", Amount.class.getName() );
+		assertRejected( EmbeddedEntity.class, 1, "holder.amount", Amount.class.getName() );
 	}
 
 	@Test
@@ -115,19 +117,19 @@ public class JavaSerializationMappingTest {
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsJsonAggregate.class)
 	void testJsonAggregate() {
-		assertRejected( JsonAggregateEntity.class, 2, "AmountAggregate.text", Amount.class.getName() );
+		assertRejected( JsonAggregateEntity.class, 2, "aggregate.text", Amount.class.getName() );
 	}
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsXmlAggregate.class)
 	void testXmlAggregate() {
-		assertRejected( XmlAggregateEntity.class, 2, "AmountAggregate.text", Amount.class.getName() );
+		assertRejected( XmlAggregateEntity.class, 2, "aggregate.text", Amount.class.getName() );
 	}
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsStructAggregate.class)
 	void testStructAggregate() {
-		assertRejected( StructAggregateEntity.class, 2, "AmountAggregate.text", Amount.class.getName() );
+		assertRejected( StructAggregateEntity.class, 2, "aggregate.text", Amount.class.getName() );
 	}
 
 	@Test
@@ -183,10 +185,8 @@ public class JavaSerializationMappingTest {
 				.applySetting( MappingSettings.JAVA_SERIALIZATION, "disallow" )
 				.applySetting( MappingSettings.PREFERRED_ARRAY_JDBC_TYPE, arrayType )
 				.build();
-				var sessionFactory = new MetadataSources( registry )
-						.addAnnotatedClass( entity )
-						.buildMetadata()
-						.buildSessionFactory() ) {
+				var sessionFactory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+						.addManagedClass( entity ) ) ) ) {
 			assertThat( sessionFactory.getMetamodel().entity( entity ) ).isNotNull();
 		}
 	}

@@ -19,6 +19,9 @@ import org.hibernate.mapping.PersistentClass;
 import org.hibernate.usertype.internal.OffsetDateTimeCompositeUserType;
 import org.hibernate.usertype.internal.OffsetTimeCompositeUserType;
 import org.hibernate.usertype.internal.ZonedDateTimeCompositeUserType;
+import org.hibernate.usertype.internal.ZonedDateTimeZoneIdCompositeUserType;
+import org.hibernate.usertype.internal.OffsetDateTimeOffsetCompositeUserType;
+import org.hibernate.usertype.internal.OffsetTimeOffsetCompositeUserType;
 
 import static org.hibernate.usertype.internal.AbstractTimeZoneStorageCompositeUserType.ZONE_OFFSET_NAME;
 
@@ -48,12 +51,15 @@ final class TimeZoneColumnNaming {
 		return List.of(
 				OffsetDateTimeCompositeUserType.OffsetDateTimeEmbeddable.class.getName(),
 				OffsetTimeCompositeUserType.OffsetTimeEmbeddable.class.getName(),
+				OffsetDateTimeOffsetCompositeUserType.OffsetDateTimeOffsetEmbeddable.class.getName(),
+				OffsetTimeOffsetCompositeUserType.OffsetTimeOffsetEmbeddable.class.getName(),
+				ZonedDateTimeZoneIdCompositeUserType.ZonedDateTimeZoneIdEmbeddable.class.getName(),
 				ZonedDateTimeCompositeUserType.ZonedDateTimeEmbeddable.class.getName() ).contains( memberType )
 				? new TimeZoneColumnNaming( source, owner, state ) : null;
 	}
 
 	static boolean isCompanion(String attributeName) {
-		return ZONE_OFFSET_NAME.equals( attributeName );
+		return ZONE_OFFSET_NAME.equals( attributeName ) || ZonedDateTimeZoneIdCompositeUserType.ZONE_ID_NAME.equals( attributeName );
 	}
 
 	Supplier<String> implicitName(String attributeName, String tableName, ColumnContainer defaultTable) {

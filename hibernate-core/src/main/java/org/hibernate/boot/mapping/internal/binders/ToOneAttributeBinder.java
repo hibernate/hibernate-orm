@@ -985,6 +985,9 @@ class ToOneAttributeBinder {
 			if ( joinColumnAnn == null || joinColumnAnn.column() == null ) {
 				final boolean nullable = column.isNullable();
 				column.copy( targetColumns.get( i ) );
+				if ( referenceToPrimaryKey && targetColumns.get( i ).getValueTransformerFactory() != null ) {
+					column.setValueTransformerFactory( new Column.IdentifierTransformerFactory( targetColumns.get( i ) ) );
+				}
 				column.setNullable( nullable );
 			}
 			if ( uniqueByDefault ) {

@@ -122,7 +122,7 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 			@Nonnull EntityPersister rootPersister,
 			@Nonnull RuntimeModelCreationContext creationContext) {
 		this.rootPersister = rootPersister;
-		this.factory = creationContext.getSessionFactory();
+		this.factory = creationContext.getSessionFactoryAccess().getSessionFactory();
 		final var dialect = creationContext.getDialect();
 		logStrategy = getMutationLogTableStrategy( dialect );
 		log = TemporaryTable.createChangeLog(

@@ -47,6 +47,7 @@ import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.SecondaryTable;
 
 import org.junit.jupiter.api.Test;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -172,6 +173,7 @@ class TimeZoneColumnNamingTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = { true, false })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void storageSelectionAndSupportBoundaries(boolean nativeSupport) {
 		try (var registry = ServiceRegistryUtil.serviceRegistryBuilder()
 				.applySetting( "hibernate.timezone.default_storage", "COLUMN" )
@@ -179,8 +181,10 @@ class TimeZoneColumnNamingTest {
 			final var implicit = new Recording();
 			MetadataBuildingTestHelper.buildMetadataWithNaming( registry,
 					new MappingSources().addManagedClasses( Auto.class, Global.class, Normalized.class, Nested.class, Details.class, Elements.class, Keys.class ), implicit, new Prefix() );
-			assertThat( implicit.inputs ).hasSize( nativeSupport ? 1 : 2 );
+			assertThat( implicit.inputs ).hasSize( nativeSupport ? 2 : 3 );
 			assertThat( implicit.inputs ).extracting( i -> i.owner().getClassName() ).contains( Global.class.getName() );
+			assertThat( implicit.inputs ).filteredOn( i -> i.owner().getClassName().equals( Nested.class.getName() ) )
+					.singleElement().satisfies( i -> assertThat( i.attributePath() ).isEqualTo( "details.eventTime" ) );
 			if ( nativeSupport ) {
 				assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadataWithNaming( registry,
 						new MappingSources().addManagedClass( AutoColumn.class ), implicit, new Prefix() ) )
@@ -189,7 +193,7 @@ class TimeZoneColumnNamingTest {
 			else {
 				MetadataBuildingTestHelper.buildMetadataWithNaming( registry,
 						new MappingSources().addManagedClass( AutoColumn.class ), implicit, new Prefix() );
-				assertThat( implicit.inputs ).hasSize( 3 );
+				assertThat( implicit.inputs ).hasSize( 4 );
 			}
 			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadataWithNaming( registry,
 					new MappingSources().addManagedClass( SplitTables.class ), implicit, new Prefix() ) )

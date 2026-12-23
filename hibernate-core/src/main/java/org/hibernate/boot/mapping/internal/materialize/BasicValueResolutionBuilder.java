@@ -41,6 +41,7 @@ import org.hibernate.boot.model.convert.spi.ConverterDescriptor;
 import org.hibernate.boot.model.convert.spi.JpaAttributeConverterCreationContext;
 import org.hibernate.boot.model.process.internal.InferredBasicValueResolution;
 import org.hibernate.boot.model.process.internal.InferredBasicValueResolver;
+import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.boot.model.process.internal.NamedBasicTypeResolution;
 import org.hibernate.boot.model.process.internal.NamedConverterResolution;
 import org.hibernate.boot.model.process.internal.UserTypeResolution;
@@ -113,6 +114,19 @@ public final class BasicValueResolutionBuilder {
 	private static int userTypeBeanCounter;
 
 	private BasicValueResolutionBuilder() {
+	}
+
+	public static BasicType<byte[]> resolveBinaryStorage(
+			BasicValueResolutionDetails details,
+			MappingResolutionServices services,
+			MappingResolutionState state
+	) {
+		final var binary = services.getTypeConfiguration().getBasicTypeRegistry().resolve( StandardBasicTypes.BINARY );
+		return InferredBasicValueResolver.resolveSqlTypeIndicators(
+				new BasicValueJdbcTypeIndicators( details, services, state ),
+				binary,
+				binary.getJavaTypeDescriptor()
+		);
 	}
 
 	public static void applyResolution(

@@ -2,6 +2,7 @@ package org.hibernate.boot.model.convert.internal;
 
 import jakarta.persistence.AttributeConverter;
 import org.hibernate.boot.model.convert.spi.ConverterDescriptor;
+import org.hibernate.type.descriptor.converter.internal.TimeZoneAdjustmentConverter;
 
 import java.lang.reflect.Type;
 
@@ -58,5 +59,11 @@ public class ConverterDescriptors {
 	 */
 	public static boolean usesProvidedInstance(ConverterDescriptor<?, ?> descriptor) {
 		return descriptor instanceof InstanceBasedConverterDescriptor<?, ?>;
+	}
+
+	public static TimeZoneAdjustmentConverter<?> timeZoneAdjustment(ConverterDescriptor<?, ?> descriptor) {
+		return descriptor instanceof InstanceBasedConverterDescriptor<?, ?> instance
+				&& instance.getConverterInstance() instanceof TimeZoneAdjustmentConverter<?> adjustment
+				? adjustment : null;
 	}
 }

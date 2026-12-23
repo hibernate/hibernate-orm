@@ -80,7 +80,7 @@ public class StateManagedTableMutationStrategy implements SqmMultiTableMutationS
 						? direct.getUpdateColumns( root.getRootClass() )
 						: Map.of()
 		);
-		final var factory = creationContext.getSessionFactory();
+		final var factory = creationContext.getSessionFactoryAccess().getSessionFactory();
 		return switch ( strategy.getTemporaryTableKind() ) {
 			case GLOBAL -> new GlobalTemporaryTableMutationStrategy( table, factory );
 			case LOCAL -> new LocalTemporaryTableMutationStrategy( table, factory );
@@ -114,7 +114,7 @@ public class StateManagedTableMutationStrategy implements SqmMultiTableMutationS
 				creationContext,
 				!needsIdGeneration
 		);
-		final var factory = creationContext.getSessionFactory();
+		final var factory = creationContext.getSessionFactoryAccess().getSessionFactory();
 		final SqmMultiTableInsertStrategy tables = switch ( strategy.getTemporaryTableKind() ) {
 			case GLOBAL -> new GlobalTemporaryTableInsertStrategy( table, factory );
 			case LOCAL -> new LocalTemporaryTableInsertStrategy( table, factory );

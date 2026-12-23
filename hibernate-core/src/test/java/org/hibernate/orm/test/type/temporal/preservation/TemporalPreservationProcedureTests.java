@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -13,7 +14,8 @@ import jakarta.persistence.Table;
 
 import org.hibernate.Session;
 import org.hibernate.TemporalPreservationException;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.Dialect;
@@ -235,10 +237,9 @@ class TemporalPreservationProcedureTests {
 		// explicitly, since the build may enable it for every test
 		builder.applySetting( MappingSettings.TEMPORAL_PRESERVATION, enabled );
 		try ( var registry = builder.build() ) {
-			final var metadata = (MetadataImplementor) new MetadataSources( registry )
-					.addAnnotatedClass( Stored.class )
-					.buildMetadata();
-			try ( var factory = (SessionFactoryImplementor) metadata.buildSessionFactory() ) {
+			final var metadata = (MetadataImplementor) MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+					.addManagedClass( Stored.class ) );
+			try ( var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 				final var dialect = factory.getJdbcServices().getDialect();
 				final var value = metadata.getEntityBinding( Stored.class.getName() );
 				final String dateTimeType = columnType( metadata, value.getProperty( "localDateTime" ).getColumns().get( 0 ) );

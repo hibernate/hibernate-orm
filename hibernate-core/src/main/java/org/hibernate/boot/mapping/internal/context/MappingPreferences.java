@@ -7,9 +7,9 @@ import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.internal.util.config.ConfigurationHelper;
+import org.hibernate.type.internal.TemporalPreservationSettings;
 
 
-import static org.hibernate.cfg.MappingSettings.JAVA_TIME_USE_DIRECT_JDBC;
 import static org.hibernate.cfg.MappingSettings.PREFER_LOCALE_LANGUAGE_TAG;
 import static org.hibernate.cfg.MappingSettings.PREFER_NATIVE_ENUM_TYPES;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
@@ -74,6 +74,14 @@ public interface MappingPreferences {
 	}
 
 	static MappingPreferences from(ConfigurationService configurationService, Dialect dialect) {
+		return from( configurationService, dialect, TemporalPreservationSettings.resolve( configurationService.getSettings() ) );
+	}
+
+	static MappingPreferences from(
+			ConfigurationService configurationService,
+			Dialect dialect,
+			TemporalPreservationSettings temporalSettings
+	) {
 		return new MappingPreferences() {
 			@Override
 			public int getPreferredSqlTypeCodeForBoolean() {
@@ -94,7 +102,10 @@ public interface MappingPreferences {
 			public int getPreferredSqlTypeCodeForInstant() {
 				final int preferred = ConfigurationHelper.getPreferredSqlTypeCodeForInstant( configurationService );
 				return preferred == org.hibernate.type.SqlTypes.INSTANT
-						&& !dialect.getDirectJavaTimeJdbcSupport().supports( java.time.Instant.class )
+						&& !TemporalPreservationSettings.javaTimeJdbcTypeSupport(
+								dialect,
+								temporalSettings.preservationEnabled()
+						).supports( java.time.Instant.class )
 						? org.hibernate.type.SqlTypes.TIMESTAMP_UTC
 						: preferred;
 			}
@@ -106,7 +117,7 @@ public interface MappingPreferences {
 
 			@Override
 			public boolean isPreferJavaTimeJdbcTypesEnabled() {
-				return getBoolean( JAVA_TIME_USE_DIRECT_JDBC, configurationService.getSettings(), MappingSettings.JAVA_TIME_USE_DIRECT_JDBC_DEFAULT );
+				return temporalSettings.directJdbcPreferred();
 			}
 
 			@Override

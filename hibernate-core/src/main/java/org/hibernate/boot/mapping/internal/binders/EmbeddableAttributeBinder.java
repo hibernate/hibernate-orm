@@ -204,6 +204,7 @@ class EmbeddableAttributeBinder {
 			processCompositeUserType( component, compositeUserType,
 					bindingContext.getServiceRegistry().requireService( PropertyAccessorService.class ) );
 		}
+		BasicValueSourceBinder.bindValueGeneration( member, property, bindingContext );
 		property.setOptional( true );
 		return component;
 	}

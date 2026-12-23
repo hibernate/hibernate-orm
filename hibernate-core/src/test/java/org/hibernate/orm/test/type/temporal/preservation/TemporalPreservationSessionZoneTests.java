@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -19,7 +20,8 @@ import org.hibernate.annotations.SourceType;
 import org.hibernate.annotations.Temporal;
 import org.hibernate.annotations.TemporalPreservationPolicy;
 import org.hibernate.annotations.TimeZoneRepresentation;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.dialect.DB2Dialect;
@@ -91,11 +93,9 @@ class TemporalPreservationSessionZoneTests {
 		builder.applySetting( "hibernate.hbm2ddl.auto", "create-drop" );
 		builder.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true );
 		try ( var registry = builder.build();
-				var factory = (SessionFactoryImplementor) new MetadataSources( registry )
-						.addAnnotatedClass( WithGeneratedVersion.class )
-						.addAnnotatedClass( WithGeneratedOffsetVersion.class )
-						.buildMetadata()
-						.buildSessionFactory() ) {
+				var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+						.addManagedClass( WithGeneratedVersion.class )
+						.addManagedClass( WithGeneratedOffsetVersion.class ) ) ) ) {
 			for ( String zone : DATABASE_SESSION_ZONES ) {
 				TemporalPreservationOffsetTests.inSession( factory, null, zone, session -> {
 					final var entity = new WithGeneratedVersion();
@@ -164,12 +164,10 @@ class TemporalPreservationSessionZoneTests {
 			// column with a time zone is not allowed in a primary key
 			final boolean temporalTables = true;
 			try ( var registry = builder.build();
-					var factory = (SessionFactoryImplementor) new MetadataSources( registry )
-							.addAnnotatedClasses( temporalTables
+					var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+							.addManagedClasses( temporalTables
 									? new Class<?>[] { SoftDeleted.class, WithHistory.class }
-									: new Class<?>[] { SoftDeleted.class } )
-							.buildMetadata()
-							.buildSessionFactory() ) {
+									: new Class<?>[] { SoftDeleted.class } ) ) ) ) {
 				final int[] ids = { 0 };
 				for ( String zone : DATABASE_SESSION_ZONES ) {
 					TemporalPreservationOffsetTests.inSession( factory, null, zone, session -> {
@@ -356,10 +354,8 @@ class TemporalPreservationSessionZoneTests {
 		builder.applySetting( "hibernate.hbm2ddl.auto", "create-drop" );
 		builder.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true );
 		try ( var registry = builder.build();
-				var factory = (SessionFactoryImplementor) new MetadataSources( registry )
-						.addAnnotatedClass( TemporalPreservationOffsetTimeTests.WithNormalizedOffsetTime.class )
-						.buildMetadata()
-						.buildSessionFactory() ) {
+				var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+						.addManagedClass( TemporalPreservationOffsetTimeTests.WithNormalizedOffsetTime.class ) ) ) ) {
 			// with the NORMALIZED policy the column holds the time at UTC, and has no time zone
 			assertThat( factory.getMappingMetamodel()
 					.getEntityDescriptor( TemporalPreservationOffsetTimeTests.WithNormalizedOffsetTime.class )
@@ -447,11 +443,9 @@ class TemporalPreservationSessionZoneTests {
 		builder.applySetting( "hibernate.hbm2ddl.auto", "create-drop" );
 		builder.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true );
 		try ( var registry = builder.build();
-				var factory = (SessionFactoryImplementor) new MetadataSources( registry )
-						.addAnnotatedClass( WithGenerated.class )
-						.addAnnotatedClass( Compared.class )
-						.buildMetadata()
-						.buildSessionFactory() ) {
+				var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+						.addManagedClass( WithGenerated.class )
+						.addManagedClass( Compared.class ) ) ) ) {
 			for ( String zone : DATABASE_SESSION_ZONES ) {
 				TemporalPreservationOffsetTests.inSession( factory, null, zone, action );
 			}

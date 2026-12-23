@@ -521,8 +521,7 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 		@Override
 		public boolean isTemporalPreservationEnabled() {
 			return sessionFactory == null
-					? MetadataBuildingContext.isTemporalPreservationEnabled(
-							metadataBuildingContext.getBootstrapContext().getServiceRegistry() )
+					? metadataBuildingContext.getBuildingPlan().getTemporalPreservationSettings().preservationEnabled()
 					: sessionFactory.getSessionFactoryOptions().isTemporalPreservationEnabled();
 		}
 

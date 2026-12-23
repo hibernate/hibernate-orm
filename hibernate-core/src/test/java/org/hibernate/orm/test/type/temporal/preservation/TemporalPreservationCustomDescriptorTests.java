@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -12,15 +13,23 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 
+import org.hibernate.mapping.Component;
+import org.hibernate.usertype.internal.OffsetDateTimeCompositeUserType;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.MappingException;
 import org.hibernate.Session;
 import org.hibernate.TemporalPreservationException;
+import org.hibernate.annotations.CompositeType;
+import org.hibernate.annotations.TimeZoneRepresentation;
 import org.hibernate.annotations.JdbcType;
 import org.hibernate.annotations.TemporalPreservationPolicy;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.cfg.QuerySettings;
@@ -215,6 +224,42 @@ class TemporalPreservationCustomDescriptorTests {
 		);
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void nestedExplicitCompositeTypeTakesPrecedence() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true )
+				.build() ) {
+			final var metadata = MetadataBuildingHelper.buildMetadata(
+					registry,
+					new MappingSources().addManagedClass( WithNestedComposite.class )
+			);
+			final var holder = (Component) metadata.getEntityBinding( WithNestedComposite.class.getName() )
+					.getProperty( "holder" ).getValue();
+			final var temporal = (Component) holder.getProperty( "theValue" ).getValue();
+			assertThat( temporal.getCompositeUserType() ).isExactlyInstanceOf( CustomOffsetType.class );
+			assertThat( temporal.getType().getReturnedClass() ).isEqualTo( OffsetDateTime.class );
+		}
+	}
+
+	@Entity(name = "WithNestedComposite")
+	static class WithNestedComposite {
+		@Id
+		Integer id;
+		@Embedded
+		TemporalHolder holder;
+	}
+
+	@Embeddable
+	static class TemporalHolder {
+		@CompositeType(CustomOffsetType.class)
+		@TimeZoneRepresentation(TimeZoneRepresentation.Type.COLUMN)
+		OffsetDateTime theValue;
+	}
+
+	public static class CustomOffsetType extends OffsetDateTimeCompositeUserType {
+	}
+
 	private static void assertRejected(Map<String, Object> settings, Class<?> entityClass, String reason) {
 		assertThatThrownBy( () -> inFactory( settings, entityClass, factory -> {
 		} ) )
@@ -232,8 +277,8 @@ class TemporalPreservationCustomDescriptorTests {
 		registryBuilder.applySetting( "hibernate.hbm2ddl.auto", "create-drop" );
 		settings.forEach( registryBuilder::applySetting );
 		try ( var registry = registryBuilder.build() ) {
-			final var metadata = new MetadataSources( registry ).addAnnotatedClass( entityClass ).buildMetadata();
-			try ( var factory = (SessionFactoryImplementor) metadata.buildSessionFactory() ) {
+			final var metadata = MetadataBuildingHelper.buildMetadata( registry, new MappingSources().addManagedClass( entityClass ) );
+			try ( var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 				action.accept( factory );
 			}
 		}

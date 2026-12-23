@@ -134,7 +134,7 @@ final class AggregateMappingFinalizer {
 							aggregateDescriptor,
 							aggregateDescriptor.components(),
 							typeConfiguration,
-							context.getBuildingOptions().isXmlFormatMapperLegacyFormatEnabled()
+							context.getBuildingPlan().isXmlFormatMapperLegacyFormatEnabled()
 					) ) ) {
 				if ( auxiliary instanceof AggregateSqlAuxiliaryObject sqlObject ) {
 					database.addAuxiliaryDatabaseObject( new NamedAuxiliaryDatabaseObject(

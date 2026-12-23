@@ -1,6 +1,7 @@
 package org.hibernate.boot.pipeline.internal;
 
 import java.util.List;
+import java.util.Map;
 
 import jakarta.annotation.Nonnull;
 import org.hibernate.Incubating;
@@ -19,6 +20,8 @@ import org.hibernate.collection.spi.CollectionSemanticsResolver;
 import org.hibernate.dialect.type.spi.TimeZoneSupport;
 import org.hibernate.type.WrapperArrayHandling;
 import org.hibernate.type.spi.TypeConfiguration;
+import org.hibernate.type.internal.TemporalPreservationSettings;
+import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.usertype.CompositeUserType;
 
 import jakarta.persistence.SharedCacheMode;
@@ -38,6 +41,14 @@ public interface MappingResolutionOptions {
 
 	/// Access to the [StandardServiceRegistry].
 	StandardServiceRegistry getServiceRegistry();
+
+	default Map<String, Object> getMappingSettings() {
+		return getServiceRegistry().requireService( ConfigurationService.class ).getSettings();
+	}
+
+	default TemporalPreservationSettings getTemporalPreservationSettings() {
+		return TemporalPreservationSettings.resolve( getMappingSettings() );
+	}
 
 	/// Access to the [GlobalMappingDefaults].
 	GlobalMappingDefaults getMappingDefaults();

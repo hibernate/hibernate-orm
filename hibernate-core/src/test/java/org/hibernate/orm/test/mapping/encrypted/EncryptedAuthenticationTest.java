@@ -2,8 +2,7 @@ package org.hibernate.orm.test.mapping.encrypted;
 
 import java.util.List;
 import java.util.HexFormat;
-import org.hibernate.dialect.PostgreSQLDialect;
-import org.hibernate.testing.orm.junit.RequiresDialect;
+import java.util.Base64;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -158,7 +157,6 @@ class EncryptedAuthenticationTest {
 	}
 
 	@Test
-	@RequiresDialect(value = PostgreSQLDialect.class, matchSubTypes = false)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void rejectsEarlierOpenPgpFormat(SessionFactoryScope scope) {
 		// Fixed old-format bytes, encrypted with this model's derived key and version 1 header.
@@ -167,6 +165,37 @@ class EncryptedAuthenticationTest {
 		);
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
 		store( scope, "secret_text", old );
+		assertReadFails( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void readsPriorStandardUtf8Format(SessionFactoryScope scope) {
+		// StandardCiphertextFormat at 07ff8e23a589, KEY, context encrypted_secret.secret_text.
+		// Generated once with that writer and checked with its reader before retaining these bytes.
+		final var prior = Base64.getDecoder().decode(
+				"AQEU3bDpV4qgLj7qswq1xTLyIB6epA5CIrytNTz4YeA8wC22fG/NDr98/l/Eof4nmqTCa7iAK1LzmLQn/X3c/8NkypEBXrjdLdj7QnzeDMXZlw=="
+		);
+		final var expected = "Español 日本語 🔐";
+		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
+		store( scope, "secret_text", prior );
+		scope.inSession( session -> {
+			assertThat( session.find( EncryptedAttributeTest.Secret.class, 1 ).text ).isEqualTo( expected );
+			assertThat( session.createSelectionQuery( "select s.text from Secret s where s.id=1", String.class ).getSingleResult() )
+					.isEqualTo( expected );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void rejectsPriorSqlServerUtf16Format(SessionFactoryScope scope) {
+		// SQLServerCiphertextFormat at 07ff8e23a589, same key/context and UTF-16LE plaintext.
+		// Its prior reader successfully decoded this fixture; the Java-only reader must reject it.
+		final var prior = Base64.getDecoder().decode(
+				"AQECAAAAbhubXV7vKXZ3BQzotUNgFTQX9ezSi/M9MqZY/6qX7C2J8FOkpZ6K/sUDUsu6vBAnj7XxBDtw7FdT1UFkejGCwcY9i9rNsvPbJCNrmiXcC06cPweKvs7cSeSiR4SmyTP6rhNXdTi6r43vX628AD+f8Q=="
+		);
+		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
+		store( scope, "secret_text", prior );
 		assertReadFails( scope );
 	}
 

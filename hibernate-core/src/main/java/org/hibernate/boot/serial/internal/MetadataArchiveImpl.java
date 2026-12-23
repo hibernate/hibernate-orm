@@ -45,7 +45,7 @@ import org.hibernate.type.spi.TypeConfiguration;
 /// @author Steve Ebersole
 public final class MetadataArchiveImpl implements MetadataArchive {
 	static final int MAGIC = 0x484f524d; // HORM
-	static final int FORMAT_VERSION = 3;
+	static final int FORMAT_VERSION = 4;
 	static final int MAX_PAYLOAD_SIZE = 256 * 1024 * 1024;
 	static final String ORM_VERSION = Version.getVersionString();
 
@@ -88,7 +88,7 @@ public final class MetadataArchiveImpl implements MetadataArchive {
 			final var payloadBytes = new ByteArrayOutputStream();
 			try (ObjectOutputStream output = ModelsArchives.createObjectOutputStream( payloadBytes, archiveWriter )) {
 				output.writeObject( new SerializedResolvedMapping(
-						MetadataState.from( metadataImpl ),
+						MetadataState.from( metadataImpl, mappingResolutionSnapshot ),
 						mappingResolutionSnapshot,
 						handoffSnapshot
 				) );

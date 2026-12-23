@@ -20,7 +20,6 @@ import org.hibernate.models.spi.ModelsContext;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
 import org.hibernate.type.spi.TypeConfiguration;
-import org.hibernate.type.internal.TemporalPreservationSettings;
 
 import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 import static org.hibernate.cfg.PersistenceSettings.SCANNER;

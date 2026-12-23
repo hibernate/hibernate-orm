@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
@@ -22,7 +23,8 @@ import jakarta.persistence.Table;
 
 import org.hibernate.Session;
 import org.hibernate.TemporalPreservationException;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.cfg.QuerySettings;
@@ -447,12 +449,12 @@ class TemporalPreservationTimeZoneTests {
 			registryBuilder.applySetting( JdbcSettings.JDBC_TIME_ZONE, jdbcZone );
 		}
 		try ( var registry = registryBuilder.build() ) {
-			final var sources = new MetadataSources( registry )
-					.addAnnotatedClass( WithLocalDate.class )
-					.addAnnotatedClass( WithInstant.class )
-					.addAnnotatedClass( WithLocalDateTime.class )
-					.addAnnotatedClass( WithLocalTime.class );
-			try ( var factory = (SessionFactoryImplementor) sources.buildMetadata().buildSessionFactory() ) {
+			final var sources = new MappingSources()
+					.addManagedClass( WithLocalDate.class )
+					.addManagedClass( WithInstant.class )
+					.addManagedClass( WithLocalDateTime.class )
+					.addManagedClass( WithLocalTime.class );
+			try ( var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, sources ) ) ) {
 				action.accept( factory );
 			}
 		}

@@ -51,6 +51,7 @@ import org.hibernate.boot.model.convert.spi.ConverterDescriptor;
 import org.hibernate.boot.model.convert.spi.RegisteredConversion;
 import org.hibernate.boot.model.internal.GeneratorAnnotationSnapshot;
 import org.hibernate.boot.model.internal.GeneratorBinder;
+import org.hibernate.boot.model.internal.TimeZoneStorageHelper;
 import org.hibernate.boot.model.relational.ExportableProducer;
 import org.hibernate.boot.models.AnnotationPlacementException;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
@@ -231,10 +232,20 @@ public class BasicValueSourceBinder {
 			return;
 		}
 
-		final ConverterDescriptor<?, ?> autoApplyConverter = resolveAutoApplyConverter(
+		ConverterDescriptor<?, ?> autoApplyConverter = resolveAutoApplyConverter(
 				source,
 				bindingState.getMetadataBuildingContext()
 		);
+		if ( autoApplyConverter == null && source.type() != null
+				&& ( source.kind() == BasicValueSource.Kind.ATTRIBUTE
+						|| source.kind() == BasicValueSource.Kind.EMBEDDABLE_MEMBER
+						|| source.kind() == BasicValueSource.Kind.COLLECTION_ELEMENT ) ) {
+			autoApplyConverter = TimeZoneStorageHelper.timeZoneAdjustmentConverter(
+					source.member(),
+					source.type().getName(),
+					bindingState.getMetadataBuildingContext()
+			);
+		}
 		if ( autoApplyConverter != null ) {
 			basicValue.setJpaAttributeConverterDescriptor( autoApplyConverter );
 			if ( resolutionInput != null ) {
@@ -441,7 +452,15 @@ public class BasicValueSourceBinder {
 			return;
 		}
 
-		final var generatorAnnotations = source.member().getMetaAnnotated(
+		bindValueGeneration( source.member(), property, bindingContext );
+	}
+
+	static void bindValueGeneration(
+			MemberDetails member,
+			Property property,
+			BindingContext bindingContext
+	) {
+		final var generatorAnnotations = member.getMetaAnnotated(
 				ValueGenerationType.class,
 				bindingContext.getModelsContext()
 		);

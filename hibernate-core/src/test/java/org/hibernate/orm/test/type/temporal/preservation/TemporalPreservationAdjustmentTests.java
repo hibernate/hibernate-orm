@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -22,7 +23,8 @@ import org.hibernate.TemporalPreservationException;
 import org.hibernate.annotations.TemporalPreservationPolicy;
 import org.hibernate.annotations.TimeZoneAdjustment;
 import org.hibernate.annotations.TimeZoneRepresentation;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.HSQLDialect;
@@ -263,8 +265,7 @@ class TemporalPreservationAdjustmentTests {
 		final var registryBuilder = ServiceRegistryUtil.serviceRegistryBuilder();
 		settings.forEach( registryBuilder::applySetting );
 		try ( var registry = registryBuilder.build() ) {
-			return new MetadataSources( registry ).addAnnotatedClass( entityClass )
-					.buildMetadata()
+			return MetadataBuildingHelper.buildMetadata( registry, new MappingSources().addManagedClass( entityClass ) )
 					.getEntityBinding( entityClass.getName() )
 					.getProperty( "theValue" )
 					.getValue();
@@ -279,8 +280,8 @@ class TemporalPreservationAdjustmentTests {
 		registryBuilder.applySetting( "hibernate.hbm2ddl.auto", "create-drop" );
 		settings.forEach( registryBuilder::applySetting );
 		try ( var registry = registryBuilder.build() ) {
-			final var metadata = new MetadataSources( registry ).addAnnotatedClass( entityClass ).buildMetadata();
-			try ( var factory = (SessionFactoryImplementor) metadata.buildSessionFactory() ) {
+			final var metadata = MetadataBuildingHelper.buildMetadata( registry, new MappingSources().addManagedClass( entityClass ) );
+			try ( var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 				action.accept( factory );
 			}
 		}

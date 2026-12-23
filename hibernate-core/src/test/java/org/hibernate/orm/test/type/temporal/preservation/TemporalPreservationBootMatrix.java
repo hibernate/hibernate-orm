@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -22,7 +23,8 @@ import jakarta.persistence.Table;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.TimeZoneAdjustment;
 import org.hibernate.annotations.TimeZoneRepresentation;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.type.spi.TemporalPreservation.Level;
@@ -175,9 +177,8 @@ final class TemporalPreservationBootMatrix {
 		final var registryBuilder = ServiceRegistryUtil.serviceRegistryBuilder();
 		settings.forEach( registryBuilder::applySetting );
 		try ( var registry = registryBuilder.build() ) {
-			final var metadata = (MetadataImplementor) new MetadataSources( registry )
-					.addAnnotatedClass( entityClass )
-					.buildMetadata();
+			final var metadata = (MetadataImplementor) MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+					.addManagedClass( entityClass ) );
 			final var dialect = metadata.getDatabase().getDialect();
 			final boolean enabled = TemporalPreservationSettings.resolve(
 					registry.requireService( ConfigurationService.class ).getSettings()
@@ -207,7 +208,7 @@ final class TemporalPreservationBootMatrix {
 			final String label = javaClass.getSimpleName() + ( mark.isEmpty() ? "" : " (" + mark + ")" );
 
 			final boolean built;
-			try ( var sessionFactory = metadata.buildSessionFactory() ) {
+			try ( var sessionFactory = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 				built = true;
 			}
 			catch (MappingException e) {

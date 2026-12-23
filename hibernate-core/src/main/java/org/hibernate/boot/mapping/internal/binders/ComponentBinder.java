@@ -1,5 +1,8 @@
 package org.hibernate.boot.mapping.internal.binders;
 
+import org.hibernate.boot.model.internal.TimeZoneStorageHelper;
+import org.hibernate.mapping.MappingHelper;
+
 import org.hibernate.boot.model.naming.spi.EmbeddableDiscriminatorColumnNamingInput;
 
 import java.util.ArrayList;
@@ -356,7 +359,18 @@ public class ComponentBinder {
 				continue;
 			}
 
-			if ( componentMember.embeddedValueIntent() != null
+			final var timeZoneCompositeType = member.hasDirectAnnotationUsage( CompositeType.class )
+					? null
+					: TimeZoneStorageHelper.withinAggregate(
+							TimeZoneStorageHelper.resolveTimeZoneStorageCompositeUserType(
+									member,
+									componentMember.type().determineRawClass(),
+									state.getMetadataBuildingContext()
+							),
+							memberTarget.isAggregateMemberTarget()
+					);
+			if ( componentMember.embeddedValueIntent() != null || timeZoneCompositeType != null
+					|| AggregateMappingIntent.isAggregateArray( member, componentMember.type() )
 					|| isImplicitEmbeddedIdentifierMember( source, componentMember.type() ) ) {
 				validateNestedEmbeddedTablePlacement( member );
 				final EmbeddedValueIntent embeddedValueIntent = componentMember.embeddedValueIntent() != null
@@ -368,7 +382,8 @@ public class ComponentBinder {
 						embeddedValueIntent.memberType(),
 						embeddedValueIntent.path(),
 						embeddedValueIntent.fullPath(),
-						context
+						context,
+						timeZoneCompositeType
 				);
 				final Component nestedComponent = embeddableMappingMaterializer.createNestedComponent(
 						nestedSource,
@@ -379,9 +394,17 @@ public class ComponentBinder {
 				);
 				nestedComponent.setMappingRole( nestedRole( component, attributeName ) );
 				embeddableMappingMaterializer.prepareComponentForBinding( nestedComponent, nestedSource );
+				if ( timeZoneCompositeType != null ) {
+					nestedComponent.setCompositeUserType( MappingHelper.createCompositeUserType(
+							timeZoneCompositeType,
+							context.getManagedBeanRegistry(),
+							context.getBuildingPlan().isAllowExtensionsInCdi()
+					) );
+				}
 
 				final Property property =
 						createProperty( component, componentMember, nestedComponent, appliedAttributes );
+				BasicValueSourceBinder.bindValueGeneration( member, property, context );
 				if ( source.kind() != ComponentSource.Kind.EMBEDDED_IDENTIFIER ) {
 					property.setOptional( true );
 				}

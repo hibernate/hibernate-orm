@@ -36,6 +36,8 @@ import org.hibernate.metamodel.internal.ShortNameImplicitDiscriminatorStrategy;
 import org.hibernate.metamodel.mapping.DiscriminatorValue;
 import org.hibernate.orm.test.boot.models.bind.BindingTestingHelper;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.cfg.MappingSettings;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.hibernate.testing.orm.junit.Setting;
@@ -481,7 +483,9 @@ public class AnyAssociationTests {
 	}
 
 	@Test
-	@ServiceRegistry
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	// Reach column-span validation for this deliberately serialized composite key.
+	@ServiceRegistry(settings = @Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"))
 	void testAnyCompositeKeyColumns(ServiceRegistryScope scope) {
 		assertThatThrownBy( () -> BindingTestingHelper.checkDomainModel(
 				(context) -> {},
@@ -508,7 +512,8 @@ public class AnyAssociationTests {
 	}
 
 	@Test
-	@ServiceRegistry
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	@ServiceRegistry(settings = @Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"))
 	void testAnyJoinTableCompositeKeyColumns(ServiceRegistryScope scope) {
 		assertThatThrownBy( () -> BindingTestingHelper.checkDomainModel(
 				(context) -> {},
@@ -601,7 +606,8 @@ public class AnyAssociationTests {
 	}
 
 	@Test
-	@ServiceRegistry
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	@ServiceRegistry(settings = @Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"))
 	void testManyToAnyCompositeKeyColumns(ServiceRegistryScope scope) {
 		assertThatThrownBy( () -> BindingTestingHelper.checkDomainModel(
 				(context) -> {},

@@ -48,11 +48,9 @@ class UndefinedFilterTest {
 	@ValueSource(classes = { NoParameters.class, ParameterPrefix.class })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21522")
 	void undeclaredParameter(Class<?> filteredType, ServiceRegistryScope scope) {
-		final var metadata = new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClass( filteredType )
-				.buildMetadata();
+		final var metadata = MetadataBuildingHelper.buildMetadata( scope.getRegistry(), new MappingSources().addManagedClass( filteredType ) );
 		final var failure = assertThrows( MappingException.class, () -> {
-			try ( var factory = metadata.buildSessionFactory() ) {
+			try ( var factory = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 				// The condition must be checked before any query is executed.
 			}
 		} );
@@ -65,7 +63,7 @@ class UndefinedFilterTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21522")
 	void invalidParameterName(Class<?> filteredType, ServiceRegistryScope scope) {
 		final var failure = assertThrows( MappingException.class, () ->
-				new MetadataSources( scope.getRegistry() ).addAnnotatedClass( filteredType ).buildMetadata()
+				MetadataBuildingHelper.buildMetadata( scope.getRegistry(), new MappingSources().addManagedClass( filteredType ) )
 		);
 		final var name = filteredType.getAnnotation( FilterDef.class ).parameters()[0].name();
 		assertThat( failure ).hasMessageContaining( "'byId'" )

@@ -1,5 +1,8 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.boot.model.naming.internal.ColumnNameHelper;
+
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationBootMatrix.WithLocalTime;
 import org.hibernate.type.descriptor.jdbc.LocalTimeJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
@@ -47,8 +50,8 @@ import org.hibernate.TemporalPreservationException;
 import org.hibernate.annotations.SoftDelete;
 import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.annotations.Temporal;
-import org.hibernate.boot.MetadataSources;
-import org.hibernate.boot.model.naming.Identifier;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.cfg.MappingSettings;
@@ -106,8 +109,7 @@ class TemporalPreservationOfflineBootTests {
 			builder.applySetting( MappingSettings.TEMPORAL_PRESERVATION, enabled );
 			builder.applySetting( "hibernate.hbm2ddl.auto", "none" );
 			try ( var registry = builder.build() ) {
-				final var assertion = assertThatCode( () -> new MetadataSources( registry ).addAnnotatedClass( entity )
-						.buildMetadata().buildSessionFactory().close() );
+				final var assertion = assertThatCode( () -> SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources().addManagedClass( entity ) ) ).close() );
 				if ( enabled ) {
 					assertion.isInstanceOf( MappingException.class )
 							.hasStackTraceContaining( "theValue" )
@@ -207,10 +209,8 @@ class TemporalPreservationOfflineBootTests {
 			registryBuilder.applySetting( JdbcSettings.CONNECTION_PROVIDER, new NoConnections() );
 			registryBuilder.applySetting( "hibernate.hbm2ddl.auto", "none" );
 			try ( var registry = registryBuilder.build();
-					var factory = (SessionFactoryImplementor) new MetadataSources( registry )
-							.addAnnotatedClass( WithLocalTime.class )
-							.buildMetadata()
-							.buildSessionFactory() ) {
+					var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+							.addManagedClass( WithLocalTime.class ) ) ) ) {
 				final var mapping = factory.getMappingMetamodel()
 						.getEntityDescriptor( WithLocalTime.class )
 						.findAttributeMapping( "theValue" )
@@ -251,10 +251,8 @@ class TemporalPreservationOfflineBootTests {
 			registryBuilder.applySetting( JdbcSettings.CONNECTION_PROVIDER, new NoConnections() );
 			registryBuilder.applySetting( "hibernate.hbm2ddl.auto", "none" );
 			try ( var registry = registryBuilder.build() ) {
-				final var boot = assertThatCode( () -> new MetadataSources( registry )
-						.addAnnotatedClass( SoftDeleted.class )
-						.buildMetadata()
-						.buildSessionFactory()
+				final var boot = assertThatCode( () -> SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+						.addManagedClass( SoftDeleted.class ) ) )
 						.close() );
 				if ( dialectClass == DB2Dialect.class ) {
 					boot.doesNotThrowAnyException();
@@ -282,10 +280,8 @@ class TemporalPreservationOfflineBootTests {
 		registryBuilder.applySetting( JdbcSettings.CONNECTION_PROVIDER, new NoConnections() );
 		registryBuilder.applySetting( "hibernate.hbm2ddl.auto", "none" );
 		try ( var registry = registryBuilder.build();
-				var factory = (SessionFactoryImplementor) new MetadataSources( registry )
-						.addAnnotatedClass( WithInstant.class )
-						.buildMetadata()
-						.buildSessionFactory();
+				var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+						.addManagedClass( WithInstant.class ) ) );
 				var session = factory.openSession() ) {
 			for ( String current : new String[] { "current_timestamp", "local datetime", "local datetime - 1 day" } ) {
 				assertThatThrownBy( () -> session.createQuery(
@@ -320,12 +316,11 @@ class TemporalPreservationOfflineBootTests {
 		// mutation queries of a temporal entity use an id table, which is otherwise created at boot
 		registryBuilder.applySetting( GlobalTemporaryTableStrategy.CREATE_ID_TABLES, false );
 		try ( var registry = registryBuilder.build() ) {
-			final var metadata = (MetadataImplementor) new MetadataSources( registry )
-					.addAnnotatedClass( WithHistory.class )
-					.buildMetadata();
-			try ( var factory = (SessionFactoryImplementor) metadata.buildSessionFactory() ) {
+			final var metadata = (MetadataImplementor) MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+					.addManagedClass( WithHistory.class ) );
+			try ( var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 				final var table = metadata.getEntityBinding( WithHistory.class.getName() ).getTable();
-				final var rowStart = table.getColumn( Identifier.toIdentifier( "effective_from" ) );
+				final var rowStart = table.getColumn( ColumnNameHelper.physicalName( "effective_from", metadata.getDatabase() ) );
 				assertThat( rowStart ).isNotNull();
 				assertThat( rowStart.getSqlType( metadata ) ).startsWith( "timestamp" ).doesNotContain( "time zone" );
 				final var rowStartValue = (BasicValue) rowStart.getValue();
@@ -353,10 +348,8 @@ class TemporalPreservationOfflineBootTests {
 		registryBuilder.applySetting( JdbcSettings.CONNECTION_PROVIDER, new NoConnections() );
 		registryBuilder.applySetting( "hibernate.hbm2ddl.auto", "none" );
 		try ( var registry = registryBuilder.build();
-				var factory = (SessionFactoryImplementor) new MetadataSources( registry )
-						.addAnnotatedClass( WithLocalDate.class )
-						.buildMetadata()
-						.buildSessionFactory() ) {
+				var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+						.addManagedClass( WithLocalDate.class ) ) ) ) {
 			final var mapping = factory.getMappingMetamodel()
 					.getEntityDescriptor( WithLocalDate.class )
 					.findAttributeMapping( "theValue" )
@@ -411,10 +404,8 @@ class TemporalPreservationOfflineBootTests {
 		registryBuilder.applySetting( JdbcSettings.CONNECTION_PROVIDER, new NoStatements( statements ) );
 		registryBuilder.applySetting( "hibernate.hbm2ddl.auto", "none" );
 		try ( var registry = registryBuilder.build();
-				var factory = (SessionFactoryImplementor) new MetadataSources( registry )
-						.addAnnotatedClass( WithLocalDateTime.class )
-						.buildMetadata()
-						.buildSessionFactory() ) {
+				var factory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+						.addManagedClass( WithLocalDateTime.class ) ) ) ) {
 			final var mapping = factory.getMappingMetamodel()
 					.getEntityDescriptor( WithLocalDateTime.class )
 					.findAttributeMapping( "theValue" )
@@ -511,9 +502,8 @@ class TemporalPreservationOfflineBootTests {
 			disabled.applySetting( JdbcSettings.CONNECTION_PROVIDER, new NoConnections() );
 			disabled.applySetting( "hibernate.hbm2ddl.auto", "none" );
 			try ( var registry = disabled.build() ) {
-				final var metadata = new MetadataSources( registry )
-						.addAnnotatedClass( WithLocalDateTime.class )
-						.buildMetadata();
+				final var metadata = MetadataBuildingHelper.buildMetadata( registry, new MappingSources()
+						.addManagedClass( WithLocalDateTime.class ) );
 				final var value = (BasicValue) metadata.getEntityBinding( WithLocalDateTime.class.getName() )
 						.getProperty( "theValue" )
 						.getValue();
@@ -552,8 +542,8 @@ class TemporalPreservationOfflineBootTests {
 		registryBuilder.applySetting( JdbcSettings.CONNECTION_PROVIDER, new NoConnections() );
 		registryBuilder.applySetting( "hibernate.hbm2ddl.auto", "none" );
 		try ( var registry = registryBuilder.build() ) {
-			final var metadata = new MetadataSources( registry ).addAnnotatedClass( entityClass ).buildMetadata();
-			metadata.buildSessionFactory().close();
+			final var metadata = MetadataBuildingHelper.buildMetadata( registry, new MappingSources().addManagedClass( entityClass ) );
+			SessionFactoryUtil.buildSessionFactory( metadata ).close();
 		}
 	}
 

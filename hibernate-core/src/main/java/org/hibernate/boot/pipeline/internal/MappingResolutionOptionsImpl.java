@@ -1,7 +1,11 @@
 package org.hibernate.boot.pipeline.internal;
 
+import java.util.Collections;
+
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -9,7 +13,6 @@ import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.SharedCacheMode;
 import org.hibernate.dialect.array.spi.ArraySupport;
-import org.hibernate.internal.util.config.ConfigurationHelper;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.HibernateException;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
@@ -45,6 +48,8 @@ import org.hibernate.type.spi.TypeConfiguration;
 import org.hibernate.usertype.CompositeUserType;
 import org.hibernate.usertype.UserType;
 import org.hibernate.type.BasicType;
+import org.hibernate.type.internal.TemporalPreservationSettings;
+import org.hibernate.boot.mapping.internal.context.MappingPreferences;
 
 import static org.hibernate.cfg.CacheSettings.DEFAULT_CACHE_CONCURRENCY_STRATEGY;
 import static org.hibernate.cfg.CacheSettings.JAKARTA_SHARED_CACHE_MODE;
@@ -75,11 +80,26 @@ import static org.hibernate.internal.util.StringHelper.nullIfEmpty;
 public class MappingResolutionOptionsImpl
 		implements MappingResolutionOptions, JpaOrmXmlPersistenceUnitDefaultAware {
 	final StandardServiceRegistry serviceRegistry;
+
+	@Override
+	public Map<String, Object> getMappingSettings() {
+		return mappingSettings;
+	}
+
+	@Override
+	public MappingPreferences getMappingPreferences() {
+		return MappingPreferences.from(
+				serviceRegistry.requireService( ConfigurationService.class ),
+				serviceRegistry.requireService( JdbcServices.class ).getDialect(),
+				getTemporalPreservationSettings()
+		);
+	}
 	final GlobalMappingDefaultsImpl mappingDefaults;
 	private final TimeZoneStorageType defaultTimezoneStorage;
 	private final WrapperArrayHandling wrapperArrayHandling;
 
 	private final TypeConfiguration typeConfiguration;
+	private final Map<String, Object> mappingSettings;
 
 	final ArrayList<BasicTypeRegistration> basicTypeRegistrations = new ArrayList<>();
 	final ArrayList<CompositeUserType<?>> compositeUserTypes = new ArrayList<>();
@@ -106,15 +126,25 @@ public class MappingResolutionOptionsImpl
 
 	static TypeConfiguration createTypeConfiguration(ServiceRegistry serviceRegistry) {
 		final var configurationService = serviceRegistry.requireService( ConfigurationService.class );
+		return createTypeConfiguration( serviceRegistry, configurationService.getSettings() );
+	}
+
+	private static TypeConfiguration createTypeConfiguration(ServiceRegistry serviceRegistry, Map<String, Object> settings) {
 		final var dialect = serviceRegistry.requireService( JdbcServices.class ).getDialect();
+		final var temporal = TemporalPreservationSettings.resolve( settings );
 		return new TypeConfiguration(
-				ConfigurationHelper.getBoolean(
-						MappingSettings.JAVA_TIME_USE_DIRECT_JDBC,
-						configurationService.getSettings(),
-						MappingSettings.JAVA_TIME_USE_DIRECT_JDBC_DEFAULT
-				),
-				dialect.getDirectJavaTimeJdbcSupport()
+				temporal.directJdbcPreferred(),
+				TemporalPreservationSettings.javaTimeJdbcTypeSupport( dialect, temporal.preservationEnabled() )
 		);
+	}
+
+	public static MappingResolutionOptionsImpl forRestoration(
+			StandardServiceRegistry serviceRegistry,
+			Map<String, Object> temporalSettings
+	) {
+		final var settings = new HashMap<>( serviceRegistry.requireService( ConfigurationService.class ).getSettings() );
+		settings.putAll( temporalSettings );
+		return new MappingResolutionOptionsImpl( serviceRegistry, createTypeConfiguration( serviceRegistry, settings ), settings );
 	}
 
 	public MappingResolutionOptionsImpl(StandardServiceRegistry serviceRegistry) {
@@ -124,8 +154,17 @@ public class MappingResolutionOptionsImpl
 	public MappingResolutionOptionsImpl(
 			StandardServiceRegistry serviceRegistry,
 			TypeConfiguration typeConfiguration) {
+		this( serviceRegistry, typeConfiguration, serviceRegistry.requireService( ConfigurationService.class ).getSettings() );
+	}
+
+	private MappingResolutionOptionsImpl(
+			StandardServiceRegistry serviceRegistry,
+			TypeConfiguration typeConfiguration,
+			Map<String, Object> settings
+	) {
 		this.serviceRegistry = serviceRegistry;
 		this.typeConfiguration = typeConfiguration;
+		mappingSettings = Collections.unmodifiableMap( new HashMap<>( settings ) );
 
 		final var strategySelector = serviceRegistry.requireService( StrategySelector.class );
 		final var configService = serviceRegistry.requireService( ConfigurationService.class );

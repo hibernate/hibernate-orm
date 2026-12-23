@@ -16,6 +16,10 @@ import jakarta.persistence.AttributeConverter;
 class InstanceBasedConverterDescriptor<X,Y> extends AbstractConverterDescriptor<X,Y> {
 	private final AttributeConverter<X,Y> converterInstance;
 
+	AttributeConverter<X, Y> getConverterInstance() {
+		return converterInstance;
+	}
+
 	InstanceBasedConverterDescriptor(
 			AttributeConverter<X,Y> converterInstance,
 			Boolean forceAutoApply) {

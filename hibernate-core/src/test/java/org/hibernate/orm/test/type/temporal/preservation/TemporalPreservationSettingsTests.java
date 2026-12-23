@@ -1,9 +1,11 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.config.ConfigurationException;
@@ -102,12 +104,12 @@ class TemporalPreservationSettingsTests {
 		final var registryBuilder = ServiceRegistryUtil.serviceRegistryBuilder();
 		settings.forEach( registryBuilder::applySetting );
 		try ( var registry = registryBuilder.build() ) {
-			final var metadata = new MetadataSources( registry ).buildMetadata();
+			final var metadata = MetadataBuildingHelper.buildMetadata( registry, new MappingSources() );
 			assertThat( metadata.getDatabase()
 					.getTypeConfiguration()
 					.getCurrentBaseSqlTypeIndicators()
 					.isPreferJavaTimeJdbcTypesEnabled() ).isEqualTo( direct );
-			try ( var sessionFactory = (SessionFactoryImplementor) metadata.buildSessionFactory() ) {
+			try ( var sessionFactory = (SessionFactoryImplementor) SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 				final var options = sessionFactory.getSessionFactoryOptions();
 				assertThat( options.isTemporalPreservationEnabled() ).isEqualTo( preservation );
 				assertThat( options.isPreferJavaTimeJdbcTypesEnabled() ).isEqualTo( direct );

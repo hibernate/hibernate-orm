@@ -17,6 +17,7 @@ import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.BatchSettings;
 import org.hibernate.cfg.CacheSettings;
 import org.hibernate.cfg.MappingSettings;
+import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.cfg.PersistenceSettings;
 import org.hibernate.cfg.QuerySettings;
 import org.hibernate.cfg.SessionEventSettings;
@@ -39,6 +40,27 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @ServiceRegistry
 public class SessionFactorySettingsResolverTests {
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void serializationPolicyReachesRuntimeAdapter(ServiceRegistryScope registryScope) {
+		final var configurationValues = new LinkedHashMap<String, Object>();
+		final var defaults = SessionFactorySettingsResolver.resolve(
+				new ResolvedBootstrapSettings( configurationValues, true ),
+				registryScope.getRegistry()
+		);
+		assertThat( SessionFactoryOptionsAdapter.create( defaults ).getJavaSerializationHandling() )
+				.isEqualTo( JavaSerializationHandling.DISALLOW );
+		for ( var handling : JavaSerializationHandling.values() ) {
+			configurationValues.put( MappingSettings.JAVA_SERIALIZATION, handling.name() );
+			final var settings = SessionFactorySettingsResolver.resolve(
+					new ResolvedBootstrapSettings( configurationValues, true ),
+					registryScope.getRegistry()
+			);
+			assertThat( SessionFactoryOptionsAdapter.create( settings ).getJavaSerializationHandling() )
+					.isEqualTo( handling );
+		}
+	}
+
 	@Test
 	void projectsFromBootstrapSettings(ServiceRegistryScope registryScope) {
 		final var configurationValues = new LinkedHashMap<String, Object>();

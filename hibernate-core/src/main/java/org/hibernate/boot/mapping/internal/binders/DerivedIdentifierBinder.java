@@ -313,8 +313,20 @@ class DerivedIdentifierBinder {
 
 	private static void copyReferencedColumnMetadata(Column identifierColumn, Column targetColumn) {
 		final boolean nullable = identifierColumn.isNullable();
+		final var ownFactory = identifierColumn.getDeclaredValueTransformerFactory();
+		final var ownRead = identifierColumn.getCustomRead();
+		final var ownWrite = identifierColumn.getCustomWrite();
+		final boolean ownTransformation = identifierColumn.getValueTransformerFactory() != null;
 		identifierColumn.copy( targetColumn );
 		identifierColumn.setNullable( nullable );
+		if ( ownTransformation ) {
+			identifierColumn.setResolvedCustomRead( ownRead );
+			identifierColumn.setCustomWrite( ownWrite );
+			identifierColumn.setValueTransformerFactory( ownFactory );
+		}
+		else if ( identifierColumn != targetColumn && targetColumn.getValueTransformerFactory() != null ) {
+			identifierColumn.setValueTransformerFactory( new Column.IdentifierTransformerFactory( targetColumn ) );
+		}
 	}
 
 	private void applyImplicitIdentifierColumnNames(

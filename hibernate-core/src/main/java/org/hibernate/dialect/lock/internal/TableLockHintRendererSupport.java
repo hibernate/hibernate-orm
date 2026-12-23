@@ -1,6 +1,7 @@
 package org.hibernate.dialect.lock.internal;
 
 import jakarta.persistence.Timeout;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.Internal;
 import org.hibernate.LockMode;
@@ -10,6 +11,7 @@ import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.lock.spi.PessimisticLockKind;
 import org.hibernate.dialect.lock.spi.TableLockHintRenderer;
 import org.hibernate.dialect.lock.spi.TableLockHintRequest;
+import org.hibernate.dialect.sql.ast.spi.MutationKind;
 
 /// Internal adaptation between execution-level lock options and the focused
 /// table-lock-hint rendering SPI.
@@ -41,6 +43,17 @@ public final class TableLockHintRendererSupport {
 			LockMode lockMode,
 			Timeout timeout,
 			String tableExpression) {
+		return renderHint( lockingSupport, lockMode, timeout, tableExpression, null );
+	}
+
+	/// Renders a hint with the context of a bulk matching-row selection.
+	public static String renderHint(
+			LockingSupport lockingSupport,
+			LockMode lockMode,
+			Timeout timeout,
+			String tableExpression,
+			@Nullable MutationKind mutationKind
+	) {
 		if ( lockingSupport == null ) {
 			throw new IllegalStateException( "Locking support must not be null" );
 		}
@@ -51,7 +64,8 @@ public final class TableLockHintRendererSupport {
 		final String hint = renderer.render( new Request(
 				interpretLockKind( lockMode ),
 				timeout,
-				tableExpression
+				tableExpression,
+				mutationKind
 		) );
 		if ( hint == null ) {
 			throw new IllegalStateException( "Table-lock-hint renderer result must not be null" );
@@ -76,6 +90,8 @@ public final class TableLockHintRendererSupport {
 	private record Request(
 			PessimisticLockKind lockKind,
 			Timeout timeout,
-			String tableExpression) implements TableLockHintRequest {
+			String tableExpression,
+			@Nullable MutationKind mutationKind
+	) implements TableLockHintRequest {
 	}
 }

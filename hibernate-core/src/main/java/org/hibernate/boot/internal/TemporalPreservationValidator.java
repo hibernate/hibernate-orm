@@ -20,12 +20,12 @@ import org.hibernate.boot.model.internal.TimeZoneStorageHelper;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.type.spi.TemporalPreservation.Part;
-import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.mapping.AggregateColumn;
 import org.hibernate.mapping.AuxiliaryTableHolder;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Component;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.mapping.IdentifierCollection;
 import org.hibernate.mapping.IndexedCollection;
 import org.hibernate.mapping.PersistentClass;
@@ -35,6 +35,7 @@ import org.hibernate.mapping.Value;
 import org.hibernate.models.spi.MemberDetails;
 import org.hibernate.models.spi.ModelsContext;
 import org.hibernate.type.descriptor.converter.internal.TimeZoneAdjustmentConverter;
+import org.hibernate.type.descriptor.converter.spi.JpaAttributeConverter;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.ZoneIdJavaType;
 import org.hibernate.type.descriptor.java.ZoneOffsetJavaType;
@@ -101,10 +102,8 @@ final class TemporalPreservationValidator {
 	}
 
 	static void validate(MetadataImplementor metadata, ModelsContext modelsContext) {
-		final Map<?, ?> settings = metadata.getMetadataBuildingOptions()
-				.getServiceRegistry()
-				.requireService( ConfigurationService.class )
-				.getSettings();
+		final Map<?, ?> settings = metadata.getMappingResolutionOptions()
+				.getMappingSettings();
 		TemporalPolicySettings.validate( settings );
 		final var validator = new TemporalPreservationValidator(
 				metadata.getDatabase().getDialect(),
@@ -217,9 +216,15 @@ final class TemporalPreservationValidator {
 				validateOffsetColumn( component, role, findMember( ownerClassName, attributeName ) );
 				return;
 			}
-			final boolean aggregatedMembers = aggregated || component.getAggregateColumn() != null;
+			final var aggregateColumn = component.getAggregateColumn();
+			final boolean aggregatedMembers = aggregated || aggregateColumn != null;
+			final var aggregateCode = aggregateColumn == null ? null : aggregateColumn.getSqlTypeCode();
+			final var memberRole = aggregateCode != null && switch ( aggregateCode ) {
+				case SqlTypes.JSON_ARRAY, SqlTypes.XML_ARRAY, SqlTypes.STRUCT_ARRAY, SqlTypes.STRUCT_TABLE -> true;
+				default -> false;
+			} ? role + ".<element>" : role;
 			for ( var property : component.getProperties() ) {
-				validateProperty( property, role, component.getComponentClassName(), aggregatedMembers );
+				validateProperty( property, memberRole, component.getComponentClassName(), aggregatedMembers );
 			}
 		}
 		else if ( value instanceof Collection collection ) {
@@ -294,8 +299,14 @@ final class TemporalPreservationValidator {
 	private static boolean isAdjusted(Value value) {
 		if ( value instanceof BasicValue basicValue ) {
 			final var converter = basicValue.getJpaAttributeConverterDescriptor();
-			return converter != null
-				&& TimeZoneAdjustmentConverter.class.isAssignableFrom( converter.getAttributeConverterClass() );
+			if ( converter != null
+					&& TimeZoneAdjustmentConverter.class.isAssignableFrom( converter.getAttributeConverterClass() ) ) {
+				return true;
+			}
+			// Archives rebuild runtime resolutions without retaining boot converter descriptors.
+			final var resolution = basicValue.getResolution();
+			return resolution != null && resolution.getValueConverter() instanceof JpaAttributeConverter<?, ?> jpa
+					&& jpa.getConverterBean().getBeanInstance() instanceof TimeZoneAdjustmentConverter<?>;
 		}
 		else {
 			return value instanceof Collection collection && isAdjusted( collection.getElement() );

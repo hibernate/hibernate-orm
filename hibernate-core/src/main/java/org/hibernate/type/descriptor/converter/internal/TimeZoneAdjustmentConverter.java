@@ -132,6 +132,15 @@ public abstract sealed class TimeZoneAdjustmentConverter<T> implements Attribute
 		return strict;
 	}
 
+	public String getRole() {
+		return role;
+	}
+
+	public Class<?> getJavaClass() {
+		return this instanceof ForOffsetTime ? OffsetTime.class
+				: this instanceof ForOffsetDateTime ? OffsetDateTime.class : ZonedDateTime.class;
+	}
+
 	@Override
 	public T convertToDatabaseColumn(T value) {
 		if ( value == null ) {

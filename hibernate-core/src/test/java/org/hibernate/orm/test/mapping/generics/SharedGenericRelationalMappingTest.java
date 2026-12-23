@@ -75,7 +75,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 		SharedGenericRelationalMappingTest.SqlRoot.class,
 		SharedGenericRelationalMappingTest.SqlText.class
 })
-@ServiceRegistry(settings = @Setting(name = MappingSettings.METADATA_SERIALIZATION_ENABLED, value = "true"))
+@ServiceRegistry(settings = {
+		@Setting(name = MappingSettings.METADATA_SERIALIZATION_ENABLED, value = "true"),
+		// These fixtures verify the canonical Serializable representation and its SQL transformations.
+		@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow")
+})
 @SessionFactory(useCollectingStatementObserver = true)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SharedGenericRelationalMappingTest {

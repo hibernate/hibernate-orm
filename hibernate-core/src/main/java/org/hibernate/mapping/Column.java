@@ -5,6 +5,8 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -18,7 +20,6 @@ import org.hibernate.dialect.aggregate.internal.AggregateCastTypeSizingSupport;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.loader.internal.AliasConstantsHelper;
-import org.hibernate.internal.util.QuotingHelper;
 import org.hibernate.relational.naming.spi.PhysicalName;
 import org.hibernate.relational.naming.internal.PhysicalNameSnapshot;
 import org.hibernate.metamodel.mapping.JdbcMapping;
@@ -81,7 +82,8 @@ public sealed class Column
 	private String assignmentExpression;
 	private String customWrite;
 	private String customRead;
-	private ColumnValueTransformerFactory valueTransformerFactory;
+	private transient ColumnValueTransformerFactory valueTransformerFactory;
+	private boolean declaredValueTransformation;
 	private Column indexColumn;
 	private Size columnSize;
 	private String collation;
@@ -755,7 +757,52 @@ public sealed class Column
 	/// @since 8.1
 	@Incubating(since = "8.1")
 	public void setValueTransformer(@Nullable ColumnValueTransformer transformer) {
-		setValueTransformerFactory( transformer == null ? null : factory -> transformer );
+		setValueTransformerFactory( transformer == null ? null : new SharedTransformerFactory( transformer ) );
+	}
+
+	/// Explicit factory state, excluding the implicit SQL-template factory.
+	@Internal
+	public ColumnValueTransformerFactory getDeclaredValueTransformerFactory() {
+		return valueTransformerFactory;
+	}
+
+	@Internal
+	public boolean hasDeclaredValueTransformation() {
+		return declaredValueTransformation;
+	}
+
+	/// Retains an explicitly supplied transformer for declarative archive validation.
+	@Internal
+	public record SharedTransformerFactory(ColumnValueTransformer transformer) implements ColumnValueTransformerFactory {
+		@Override
+		public ColumnValueTransformer forSessionFactory(SessionFactoryImplementor factory) {
+			return transformer;
+		}
+	}
+
+	/// Delegates stored-key semantics to the canonical referenced identifier column.
+	@Internal
+	public record IdentifierTransformerFactory(Column target) implements ColumnValueTransformerFactory {
+		public IdentifierTransformerFactory {
+			Objects.requireNonNull( target );
+		}
+
+		@Override
+		public ColumnValueTransformer forSessionFactory(SessionFactoryImplementor factory) {
+			final var visited = Collections.newSetFromMap( new IdentityHashMap<Column, Boolean>() );
+			var column = target;
+			while ( column.getDeclaredValueTransformerFactory() instanceof IdentifierTransformerFactory identifier ) {
+				if ( !visited.add( column ) ) {
+					throw new MappingException( "Cyclic identifier transformation for column '" + target.getName() + "'" );
+				}
+				column = identifier.target();
+			}
+			final var transformer = column.getValueTransformer( factory );
+			if ( transformer == null ) {
+				throw new MappingException( "Referenced identifier transformation is missing for column '" + target.getName() + "'" );
+			}
+			return SqlColumnTransformer.forIdentifier( transformer );
+		}
 	}
 
 	/// Supply a factory that resolves the transformer for each session factory.
@@ -765,6 +812,7 @@ public sealed class Column
 	@Incubating(since = "8.1")
 	public void setValueTransformerFactory(@Nullable ColumnValueTransformerFactory valueTransformerFactory) {
 		this.valueTransformerFactory = valueTransformerFactory;
+		declaredValueTransformation = valueTransformerFactory != null;
 	}
 
 	/// The column of the same table holding an
@@ -816,6 +864,7 @@ public sealed class Column
 		customRead = source.customRead;
 		customWrite = source.customWrite;
 		valueTransformerFactory = source.valueTransformerFactory;
+		declaredValueTransformation = source.declaredValueTransformation;
 		options = source.options;
 
 		if ( source.getSqlType() != null ) {
@@ -855,6 +904,7 @@ public sealed class Column
 		copy.customRead = customRead;
 		copy.customWrite = customWrite;
 		copy.valueTransformerFactory = valueTransformerFactory;
+		copy.declaredValueTransformation = declaredValueTransformation;
 //		copy.specializedTypeDeclaration = specializedTypeDeclaration;
 		copy.columnSize = columnSize;
 		copy.options = options;

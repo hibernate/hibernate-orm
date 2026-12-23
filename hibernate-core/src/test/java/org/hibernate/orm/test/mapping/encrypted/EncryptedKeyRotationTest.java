@@ -2,6 +2,7 @@ package org.hibernate.orm.test.mapping.encrypted;
 
 import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.boot.model.naming.internal.ColumnNameHelper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,7 +30,6 @@ import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.NamingHelper;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
@@ -327,12 +327,12 @@ class EncryptedKeyRotationTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void rotationIndexesBelongToFactory() {
 		try ( var registry = rotation().build() ) {
-			final var metadata = new MetadataSources( registry ).addAnnotatedClass( Customer.class ).buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, Customer.class );
 			final var table = metadata.getEntityBinding( Customer.class.getName() ).getTable();
-			final var column = table.getColumn( Identifier.toIdentifier( "email" ) );
+			final var column = table.getColumn( ColumnNameHelper.physicalName( "email", metadata.getDatabase() ) );
 			final var transformerFactory = column.getValueTransformerFactory();
 			assertThat( transformerFactory ).isNotNull().isNotInstanceOf( ColumnValueTransformer.class );
-			try ( var factory = metadata.buildSessionFactory() ) {
+			try ( var factory = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 				final var sessionFactory = factory.unwrap( SessionFactoryImplementor.class );
 				final var customer = sessionFactory.getMappingMetamodel().getEntityDescriptor( Customer.class );
 				final var email = assertInstanceOf(

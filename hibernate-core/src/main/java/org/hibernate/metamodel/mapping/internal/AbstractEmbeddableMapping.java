@@ -381,7 +381,7 @@ public abstract class AbstractEmbeddableMapping implements EmbeddableMappingType
 						value.isColumnInsertable( 0 ),
 						value.isColumnUpdateable( 0 ),
 						propertyAccess,
-						creationContext.getSessionFactory()
+						creationContext.getSessionFactoryAccess().getSessionFactory()
 				);
 
 				columnPosition++;

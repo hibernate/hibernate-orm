@@ -6,6 +6,8 @@ import org.hibernate.Internal;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.metamodel.mapping.transform.internal.SqlColumnTransformer;
+import org.hibernate.metamodel.mapping.transform.spi.SqlColumnValueTransformer;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.CustomType;
 import org.hibernate.type.descriptor.ValueBinder;
@@ -110,10 +112,14 @@ public final class SharedGenericBasicType<D> extends ConvertedBasicTypeImpl<D> {
 
 	public static boolean hasSqlReadTransformation(JdbcMappingContainer mapping) {
 		if ( mapping instanceof SelectableMapping selectable ) {
-			final var read = selectable.getCustomReadExpression();
-			return selectable.isFormula() || read != null
-					&& !read.equals( TEMPLATE + '.' + selectable.getSelectionExpression() )
-					&& !read.equals( selectable.getSelectionExpression() );
+			final var transformer = selectable.getValueTransformer();
+			if ( transformer instanceof SqlColumnTransformer sql ) {
+				final var read = sql.readTemplate();
+				return selectable.isFormula() || read != null
+						&& !read.equals( TEMPLATE + '.' + selectable.getSelectionExpression() )
+						&& !read.equals( selectable.getSelectionExpression() );
+			}
+			return selectable.isFormula() || transformer instanceof SqlColumnValueTransformer;
 		}
 		return false;
 	}

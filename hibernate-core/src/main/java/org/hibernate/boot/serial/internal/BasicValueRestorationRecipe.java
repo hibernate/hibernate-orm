@@ -6,7 +6,8 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.Properties;
 
-import org.hibernate.sql.ast.internal.encryption.JvmEncryption;
+import org.hibernate.encryption.internal.EncryptionMapping;
+import org.hibernate.mapping.Column;
 import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.annotations.TimeZoneStorageType;
 import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionBuilder;
@@ -52,6 +53,16 @@ public record BasicValueRestorationRecipe(
 		}
 	}
 
+	@Override
+	public Properties typeParameters() {
+		if ( typeParameters == null ) {
+			return null;
+		}
+		final var copy = new Properties();
+		copy.putAll( typeParameters );
+		return copy;
+	}
+
 	public static BasicValueRestorationRecipe from(BasicValueResolutionDetails details) {
 		final var converter = details.getAttributeConverterDescriptor();
 		final var resolvedJavaType = details.getResolvedJavaType();
@@ -74,7 +85,7 @@ public record BasicValueRestorationRecipe(
 				details.getConfiguredJdbcTypeCode(),
 				resolvedJavaType instanceof Class<?> javaClass ? javaClass.getName() : null,
 				descriptorClassName( details, details.explicitJavaType() ),
-				details.explicitJdbcType() instanceof JvmEncryption
+				isEncryptedJdbcType( details )
 						? null : descriptorClassName( details, details.explicitJdbcType() ),
 				descriptorClassName( details, details.explicitMutabilityPlan() ),
 				details.attributeImmutable(),
@@ -82,6 +93,12 @@ public record BasicValueRestorationRecipe(
 						? null
 						: details.attributeMutabilityPlanClass().getName()
 		);
+	}
+
+	private static boolean isEncryptedJdbcType(BasicValueResolutionDetails details) {
+		return details.value().getColumn() instanceof Column column
+				&& column.getValueTransformerFactory() instanceof EncryptionMapping mapping
+				&& details.explicitJdbcType() == mapping.jdbcType();
 	}
 
 	private static String descriptorClassName(BasicValueResolutionDetails details, Object descriptor) {

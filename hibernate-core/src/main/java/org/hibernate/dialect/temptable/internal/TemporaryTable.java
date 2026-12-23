@@ -267,7 +267,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 						columns.add( new TemporaryTableColumn(
 								temporaryTable,
 								column.getText( dialect ),
-								column.getType(),
+								column.getType( metadata ),
 								column.getSqlType( metadata ),
 								column.getColumnSize( dialect, metadata ),
 								column.isNullable(),
@@ -587,7 +587,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 		final var metadata = creationContext.getMetadata();
 		final var dialect = metadata.getDatabase().getDialect();
 		SqmMutationStrategyHelper.forEachSelectableMapping( "", value, metadata, (attributePath, selectable) -> {
-			final var transformer = selectable.getValueTransformer( creationContext.getSessionFactory() );
+			final var transformer = selectable.getValueTransformer( creationContext.getSessionFactoryAccess().getSessionFactory() );
 			// A transformed column stores values of its own SQL type.
 			final int sqlTypeCode = transformer == null
 					? selectable.getType( metadata ).getJdbcType().getDdlTypeCode()

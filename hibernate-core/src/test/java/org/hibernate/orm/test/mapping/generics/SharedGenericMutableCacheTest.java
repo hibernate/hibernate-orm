@@ -15,6 +15,7 @@ import org.hibernate.annotations.CacheConcurrencyStrategy;
 import org.hibernate.annotations.NaturalId;
 import org.hibernate.annotations.NaturalIdCache;
 import org.hibernate.cfg.CacheSettings;
+import org.hibernate.cfg.MappingSettings;
 
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -39,6 +40,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 		SharedGenericMutableCacheTest.NumberEntity.class
 })
 @ServiceRegistry(settings = {
+		// Domain mutability is tested with the inherited Serializable storage codec.
+		@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"),
 		@Setting(name = CacheSettings.USE_SECOND_LEVEL_CACHE, value = "true"),
 		@Setting(name = CacheSettings.USE_QUERY_CACHE, value = "true")
 })

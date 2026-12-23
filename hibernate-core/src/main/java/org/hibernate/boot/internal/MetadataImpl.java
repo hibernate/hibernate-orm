@@ -26,7 +26,6 @@ import org.hibernate.boot.query.NamedProcedureCallDefinition;
 import org.hibernate.boot.query.NamedResultSetMappingDescriptor;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.spi.BootstrapContext;
-import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.service.UnknownServiceException;
 import org.hibernate.boot.pipeline.internal.MappingResolutionOptions;
 import org.hibernate.boot.spi.MetadataImplementor;
@@ -548,17 +547,7 @@ public class MetadataImpl implements MetadataImplementor, Serializable {
 	/// shut down by the time of a later validation.
 	private boolean isTemporalPreservationEnabled() {
 		if ( temporalPreservationEnabled == null ) {
-			boolean enabled;
-			try {
-				enabled = MetadataBuildingContext.isTemporalPreservationEnabled(
-						metadataBuildingOptions.getServiceRegistry()
-				);
-			}
-			catch (UnknownServiceException e) {
-				// the registry is no longer active, so no factory can be built from this model
-				enabled = false;
-			}
-			temporalPreservationEnabled = enabled;
+			temporalPreservationEnabled = metadataBuildingOptions.getTemporalPreservationSettings().preservationEnabled();
 		}
 		return temporalPreservationEnabled;
 	}

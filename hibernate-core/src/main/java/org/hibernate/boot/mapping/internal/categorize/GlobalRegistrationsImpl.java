@@ -1260,21 +1260,20 @@ public class GlobalRegistrationsImpl implements GlobalRegistrations {
 
 		listeners.forEach( (jaxbEntityListener) -> {
 			final ClassDetails classDetails = classDetailsRegistry.resolveClassDetails( jaxbEntityListener.getClazz() );
-			final JpaEventListener listener = JpaEventListener.from(
+			final var callbackListeners = JpaEventListener.from(
 					JpaEventListenerStyle.LISTENER,
 					classDetails,
 					jaxbEntityListener,
-					true
+					modelsContext,
+					false
 			);
 			final PersistenceUnitLifecycleEventHandler persistenceUnitListener =
 					PersistenceUnitLifecycleEventHandler.from( classDetails, jaxbEntityListener );
-			if ( listener.hasCallbackMethods() ) {
-				addJpaEventListener( listener );
-			}
+			callbackListeners.forEach( this::addJpaEventListener );
 			if ( persistenceUnitListener.hasCallbackMethods() ) {
 				addPersistenceUnitLifecycleEventHandler( persistenceUnitListener );
 			}
-			if ( !listener.hasCallbackMethods() && !persistenceUnitListener.hasCallbackMethods() ) {
+			if ( callbackListeners.isEmpty() && !persistenceUnitListener.hasCallbackMethods() ) {
 				throw new ModelsException(
 						"Mapping for entity-listener specified no callback methods - " + classDetails.getClassName()
 				);

@@ -36,6 +36,7 @@ import org.hibernate.mapping.Stateful;
 import org.hibernate.mapping.Table;
 import org.hibernate.mapping.TableOwner;
 import org.hibernate.mapping.UnionSubclass;
+import org.hibernate.mapping.Value;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.MemberDetails;
@@ -1074,9 +1075,7 @@ public final class AuditHelper {
 		}
 		final var rootClass = owner.getRootClass();
 		if ( table == rootClass.getTable() && rootClass.getDiscriminator() != null ) {
-			for ( var column : rootClass.getDiscriminator().getColumns() ) {
-				auditedColumns.add( column.getCanonicalName() );
-			}
+			collectColumns( rootClass.getDiscriminator(), auditedColumns );
 		}
 		final Set<String> excluded = new HashSet<>();
 		for ( var column : table.getColumns() ) {
@@ -1095,12 +1094,19 @@ public final class AuditHelper {
 			if ( mapsTable( persistentClass, property, table )
 					&& !( property instanceof Backref )
 					&& !property.isAuditedExcluded() ) {
-				for ( var column : property.getColumns() ) {
-					auditedColumns.add( column.getCanonicalName() );
-					// The blind index of an encrypted column is audited along with it
-					if ( column.getIndexColumn() != null ) {
-						auditedColumns.add( column.getIndexColumn().getCanonicalName() );
-					}
+				collectColumns( property.getValue(), auditedColumns );
+			}
+		}
+	}
+
+	private static void collectColumns(@Nonnull Value value, @Nonnull Set<String> auditedColumns) {
+		// Formulas are evaluated against the audit row and have no column of their own.
+		for ( var selectable : value.getSelectables() ) {
+			if ( selectable instanceof Column column ) {
+				auditedColumns.add( column.getCanonicalName() );
+				// The blind index of an encrypted column is audited along with it
+				if ( column.getIndexColumn() != null ) {
+					auditedColumns.add( column.getIndexColumn().getCanonicalName() );
 				}
 			}
 		}

@@ -157,6 +157,7 @@ import org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper;
 import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 import org.hibernate.metamodel.mapping.internal.SimpleAttributeMetadata;
 import org.hibernate.metamodel.mapping.internal.SimpleNaturalIdMapping;
+import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
 import org.hibernate.metamodel.mapping.internal.UnifiedAnyDiscriminatorConverter;
 import org.hibernate.metamodel.model.domain.NavigableRole;
 import org.hibernate.metamodel.spi.EntityRepresentationStrategy;
@@ -243,6 +244,7 @@ import org.hibernate.type.CompositeType;
 import org.hibernate.type.EntityType;
 import org.hibernate.type.ManyToOneType;
 import org.hibernate.type.MappingContext;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.TypeConfiguration;
@@ -522,6 +524,8 @@ public abstract class AbstractEntityPersister
 	private EntityRowIdMapping rowIdMapping;
 	@Nullable
 	private EntityDiscriminatorMapping discriminatorMapping;
+	@Nullable
+	private SelectableMapping discriminatorWriteMapping;
 	@Nullable
 	private AuxiliaryMapping auxiliaryMapping;
 
@@ -5945,6 +5949,7 @@ public abstract class AbstractEntityPersister
 	private void inheritSupertypeSpecialAttributeMappings() {
 		final var superMappingType = castNonNull( this.superMappingType );
 		discriminatorMapping = superMappingType.getDiscriminatorMapping();
+		discriminatorWriteMapping = createDiscriminatorWriteMapping( discriminatorMapping );
 		identifierMapping = superMappingType.getIdentifierMapping();
 		naturalIdMapping = superMappingType.getNaturalIdMapping();
 		versionMapping = superMappingType.getVersionMapping();
@@ -6131,6 +6136,7 @@ public abstract class AbstractEntityPersister
 				: creationProcess.processSubPart( rowIdName,
 						(role, process) -> new EntityRowIdMappingImpl( rowIdName, getTableName(), this ) );
 		discriminatorMapping = generateDiscriminatorMapping( bootEntityDescriptor );
+		discriminatorWriteMapping = createDiscriminatorWriteMapping( discriminatorMapping );
 		final var rootClass = bootEntityDescriptor.getRootClass();
 		if ( rootClass == bootEntityDescriptor ) {
 			auxiliaryMapping = stateManagement.createAuxiliaryMapping( this, rootClass, creationProcess );
@@ -6351,6 +6357,52 @@ public abstract class AbstractEntityPersister
 				column == null ? null : column.getPrecision(),
 				column == null ? null : column.getScale(),
 				castNonNull( getDiscriminatorDomainType() )
+		);
+	}
+
+	/**
+	 * The mapping used to bind the discriminator in {@code insert} and {@code delete} statements.
+	 */
+	@Nonnull
+	protected SelectableMapping getDiscriminatorWriteMapping() {
+		return castNonNull( discriminatorWriteMapping );
+	}
+
+	/**
+	 * The existing column of a string discriminator might have a named enum type. Where the
+	 * database does not implicitly convert a {@code varchar} parameter to such a type, bind the
+	 * discriminator without a type, so that the database infers the type from the column.
+	 */
+	@Nullable
+	private SelectableMapping createDiscriminatorWriteMapping(@Nullable EntityDiscriminatorMapping mapping) {
+		if ( mapping == null || mapping.isFormula() || mapping.getValueTransformer() != null ) {
+			return mapping;
+		}
+		final var typeConfiguration = factory.getTypeConfiguration();
+		final var enumJdbcType = typeConfiguration.getJdbcTypeRegistry().findDescriptor( SqlTypes.NAMED_ENUM );
+		final var jdbcMapping = mapping.getJdbcMapping();
+		if ( enumJdbcType == null
+				|| enumJdbcType.getJdbcTypeCode() != SqlTypes.OTHER
+				|| !jdbcMapping.getJdbcType().isString() ) {
+			return mapping;
+		}
+		return new SelectableMappingImpl(
+				mapping.getContainingTableExpression(),
+				mapping.getSelectionExpression(),
+				null,
+				null,
+				mapping.getLength(),
+				mapping.getPrecision(),
+				mapping.getScale(),
+				null,
+				false,
+				mapping.isNullable(),
+				mapping.isInsertable(),
+				mapping.isUpdateable(),
+				false,
+				false,
+				typeConfiguration.getBasicTypeRegistry()
+						.resolve( jdbcMapping.getJdbcJavaType(), enumJdbcType )
 		);
 	}
 

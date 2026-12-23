@@ -65,7 +65,7 @@ public class SingleTableRequiredKeyOtherTypeInsertCycleTest {
 	@ParameterizedTest
 	@ValueSource(booleans = { true, false })
 	@JiraKey("HHH-21365")
-	void insertsAGenerationJobAndAParserJob(SessionFactoryScope scope, boolean referencesExistingFile) {
+	void insertsAGenerationJobAndAParserJob(boolean referencesExistingFile, SessionFactoryScope scope) {
 		final UUID existingJobId = UUID.randomUUID();
 		final UUID existingFileId = UUID.randomUUID();
 		final UUID newJobId = UUID.randomUUID();

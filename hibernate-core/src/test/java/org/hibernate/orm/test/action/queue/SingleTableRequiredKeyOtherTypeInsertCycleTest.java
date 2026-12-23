@@ -8,6 +8,8 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -60,14 +62,16 @@ public class SingleTableRequiredKeyOtherTypeInsertCycleTest {
 		).isEqualTo( fileId ) );
 	}
 
-	@Test
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
 	@JiraKey("HHH-21365")
-	void insertsAGenerationJobAndAParserJobReferencingAnExistingFile(SessionFactoryScope scope) {
+	void insertsAGenerationJobAndAParserJob(SessionFactoryScope scope, boolean referencesExistingFile) {
 		final UUID existingJobId = UUID.randomUUID();
 		final UUID existingFileId = UUID.randomUUID();
 		final UUID newJobId = UUID.randomUUID();
 		final UUID newFileId = UUID.randomUUID();
 		final UUID parserId = UUID.randomUUID();
+		final UUID parserFileId = referencesExistingFile ? existingFileId : newFileId;
 
 		scope.inTransaction( session -> {
 			final var existingJob = new GenerationJob( existingJobId );
@@ -80,13 +84,13 @@ public class SingleTableRequiredKeyOtherTypeInsertCycleTest {
 			final var newJob = new GenerationJob( newJobId );
 			session.persist( newJob );
 			session.persist( new File( newFileId, newJob ) );
-			session.persist( new ParserJob( parserId, session.getReference( File.class, existingFileId ) ) );
+			session.persist( new ParserJob( parserId, session.getReference( File.class, parserFileId ) ) );
 		} );
 
 		scope.inTransaction( session -> {
 			assertThat( session.createSelectionQuery(
 					"select j.file.id from ParserJob j where j.id = :id", UUID.class
-			).setParameter( "id", parserId ).getSingleResult() ).isEqualTo( existingFileId );
+			).setParameter( "id", parserId ).getSingleResult() ).isEqualTo( parserFileId );
 			assertThat( session.createSelectionQuery(
 					"select f.generatedBy.id from File f where f.id = :id", UUID.class
 			).setParameter( "id", newFileId ).getSingleResult() ).isEqualTo( newJobId );

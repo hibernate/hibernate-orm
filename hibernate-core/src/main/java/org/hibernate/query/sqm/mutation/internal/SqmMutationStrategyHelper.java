@@ -650,9 +650,24 @@ public class SqmMutationStrategyHelper {
 
 	/// The positions of the attributes of the entity which the update assigns.
 	public static int[] assignedAttributes(SqmUpdateStatement<?> sqmUpdate, EntityPersister entityDescriptor) {
+		return assignedAttributes( sqmUpdate, entityDescriptor, false );
+	}
+
+	/// Assignments to excluded members of an embeddable still update the current
+	/// table, but must not count as assignments to the audited embeddable.
+	public static int[] assignedAttributesForMutationLog(SqmUpdateStatement<?> update, EntityPersister entity) {
+		return assignedAttributes( update, entity, entity.getAuditMapping() != null );
+	}
+
+	private static int[] assignedAttributes(
+			SqmUpdateStatement<?> sqmUpdate,
+			EntityPersister entityDescriptor,
+			boolean auditing
+	) {
 		final var positions = new BitSet();
 		for ( var assignment : sqmUpdate.getSetClause().getAssignments() ) {
-			SqmPath<?> path = assignment.getTargetPath();
+			final var target = assignment.getTargetPath();
+			SqmPath<?> path = target;
 			var lhs = path.getLhs();
 			while ( lhs != null && lhs.getLhs() != null ) {
 				path = lhs;
@@ -660,10 +675,30 @@ public class SqmMutationStrategyHelper {
 			}
 			final var attribute =
 					entityDescriptor.findAttributeMapping( path.getNavigablePath().getLocalName() );
-			if ( attribute != null ) {
-				positions.set( attribute.getStateArrayPosition() );
+			if ( attribute == null || auditing && path != target && isNestedAuditExcluded( attribute, target ) ) {
+				continue;
 			}
+			positions.set( attribute.getStateArrayPosition() );
 		}
 		return positions.stream().toArray();
+	}
+
+	private static boolean isNestedAuditExcluded(AttributeMapping attribute, SqmPath<?> path) {
+		final var parts = path.getNavigablePath().getParts();
+		// Skip the entity root and its top-level attribute.
+		for ( int i = 2; i < parts.length; i++ ) {
+			if ( !( attribute instanceof EmbeddableValuedModelPart embedded ) ) {
+				return false;
+			}
+			final var mapping = embedded.getEmbeddableTypeDescriptor();
+			attribute = mapping.findAttributeMapping( parts[i].getLocalName() );
+			if ( attribute == null ) {
+				return false;
+			}
+			if ( mapping.isAttributeAuditedExcluded( attribute.getStateArrayPosition() ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

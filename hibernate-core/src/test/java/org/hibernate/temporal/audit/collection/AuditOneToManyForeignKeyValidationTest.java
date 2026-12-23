@@ -3,6 +3,8 @@ package org.hibernate.temporal.audit.collection;
 import java.util.HashSet;
 import java.util.Set;
 
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
@@ -38,6 +40,12 @@ class AuditOneToManyForeignKeyValidationTest {
 	@Test
 	void readOnlyJoinColumnOfExcludedAttributeFails(ServiceRegistryScope scope) {
 		assertInvalid( scope, ReadOnlyOwner.class, ReadOnlyChild.class );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void nestedExcludedForeignKeyFails(ServiceRegistryScope scope) {
+		assertInvalid( scope, NestedOwner.class, NestedChild.class );
 	}
 
 	@Test
@@ -109,6 +117,33 @@ class AuditOneToManyForeignKeyValidationTest {
 		@ManyToOne
 		@JoinColumn(name = "owner_id")
 		MappedByOwner owner;
+	}
+
+	@Audited
+	@Entity(name = "NestedOwner")
+	static class NestedOwner {
+		@Id
+		long id;
+		@OneToMany(mappedBy = "link.owner")
+		Set<NestedChild> children = new HashSet<>();
+	}
+
+	@Audited
+	@Entity(name = "NestedChild")
+	static class NestedChild {
+		@Id
+		long id;
+		@Embedded
+		Link link;
+	}
+
+	@Embeddable
+	static class Link {
+		String label;
+		@Audited.Excluded
+		@ManyToOne
+		@JoinColumn(name = "owner_id")
+		NestedOwner owner;
 	}
 
 	@Audited

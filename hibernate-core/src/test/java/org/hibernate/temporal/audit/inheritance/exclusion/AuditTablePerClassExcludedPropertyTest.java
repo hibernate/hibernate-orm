@@ -1,5 +1,7 @@
 package org.hibernate.temporal.audit.inheritance.exclusion;
 
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
@@ -50,6 +52,9 @@ class AuditTablePerClassExcludedPropertyTest {
 			base.id = 1L;
 			base.baseIncluded = "base";
 			base.baseExcluded = "base-excluded";
+			base.details = new Details();
+			base.details.label = "visible";
+			base.details.note = "hidden";
 
 			var middle = new Middle();
 			middle.id = 2L;
@@ -106,6 +111,7 @@ class AuditTablePerClassExcludedPropertyTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
 	void testAuditReadWithTypePredicate(SessionFactoryScope scope) {
 		try (var session = scope.getSessionFactory().withStatelessOptions()
 				.atChangeset( AuditLog.ALL_CHANGESETS ).openStatelessSession()) {
@@ -116,7 +122,16 @@ class AuditTablePerClassExcludedPropertyTest {
 			assertThat( results ).hasSize( 1 );
 			assertThat( results.get( 0 ).baseIncluded ).isEqualTo( "base" );
 			assertThat( results.get( 0 ).baseExcluded ).isNull();
+			assertThat( results.get( 0 ).details.label ).isEqualTo( "visible" );
+			assertThat( results.get( 0 ).details.note ).isNull();
 		}
+	}
+
+	@Embeddable
+	static class Details {
+		String label;
+		@Audited.Excluded
+		String note;
 	}
 
 	@Entity(name = "Base")
@@ -127,6 +142,9 @@ class AuditTablePerClassExcludedPropertyTest {
 		long id;
 
 		String baseIncluded;
+
+		@Embedded
+		Details details;
 
 		@Audited.Excluded
 		String baseExcluded;

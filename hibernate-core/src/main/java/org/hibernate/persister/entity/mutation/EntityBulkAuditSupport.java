@@ -79,9 +79,6 @@ public class EntityBulkAuditSupport extends EntityBulkChangeSupport {
 	}
 
 	private static boolean isExcludedFromAuditing(EntityPersister entityDescriptor, int[] assignedAttributes) {
-		if ( assignedAttributes.length == 0 ) {
-			return false;
-		}
 		for ( int position : assignedAttributes ) {
 			if ( !entityDescriptor.isPropertyAuditedExcluded( position ) ) {
 				return false;

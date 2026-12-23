@@ -39,6 +39,7 @@ import org.hibernate.mapping.Table;
 import org.hibernate.mapping.TableOwner;
 import org.hibernate.mapping.UnionSubclass;
 import org.hibernate.mapping.Value;
+import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.MemberDetails;
@@ -1147,7 +1148,9 @@ public final class AuditHelper {
 			}
 			else {
 				for ( var property : component.getProperties() ) {
-					collectColumns( property.getValue(), auditedColumns );
+					if ( !property.isAuditedExcluded() ) {
+						collectColumns( property.getValue(), auditedColumns );
+					}
 				}
 				if ( component.getDiscriminator() != null ) {
 					collectColumns( component.getDiscriminator(), auditedColumns );
@@ -1195,17 +1198,24 @@ public final class AuditHelper {
 			return false;
 		}
 		final var attr = fetchable.asAttributeMapping();
-		if ( attr != null
-				&& attr.getStateArrayPosition() >= 0
-				&& attr.getDeclaringType() instanceof EntityMappingType entityMappingType ) {
-			final var persister = entityMappingType.getEntityPersister();
-			return persister.getAuditMapping() != null
-					&& persister.isPropertyAuditedExcluded( attr.getStateArrayPosition() )
-					&& !readsCurrentState(
-							creationState.getFromClauseAccess().findTableGroup( fetchParent.getNavigablePath() ),
-							creationState );
+		if ( attr == null || attr.getStateArrayPosition() < 0 ) {
+			return false;
 		}
-		return false;
+		final int position = attr.getStateArrayPosition();
+		final var declaringType = attr.getDeclaringType();
+		final boolean excluded = declaringType instanceof EntityMappingType entity
+				? entity.getEntityPersister().isPropertyAuditedExcluded( position )
+				: declaringType instanceof EmbeddableMappingType embeddable
+						&& embeddable.isAttributeAuditedExcluded( position );
+		if ( !excluded ) {
+			return false;
+		}
+		final var owner = attr.findContainingEntityMapping();
+		return owner != null && owner.getAuditMapping() != null
+				&& !readsCurrentState(
+						creationState.getFromClauseAccess().findTableGroup( fetchParent.getNavigablePath() ),
+						creationState
+				);
 	}
 
 	@Nonnull

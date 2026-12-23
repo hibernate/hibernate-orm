@@ -1,5 +1,6 @@
 package org.hibernate.engine.spi;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.util.Collection;
@@ -69,10 +70,23 @@ public interface NaturalIdResolutions {
 	/**
 	 * Removes any cross-reference from the L2 cache
 	 */
-	void removeSharedResolution(Object id, Object naturalId, EntityMappingType entityDescriptor, boolean delayToAfterTransactionCompletion);
+	void removeSharedResolution(
+			@Nonnull Object id,
+			@Nullable Object naturalId,
+			@Nonnull EntityMappingType entityDescriptor);
 
-	default void removeSharedResolution(Object id, Object naturalId, EntityMappingType entityDescriptor) {
-		removeSharedResolution( id, naturalId, entityDescriptor, false );
+	/**
+	 * @deprecated The cross-reference stays locked until the transaction
+	 * completes, whether or not its removal is delayed. Use
+	 * {@link #removeSharedResolution(Object, Object, EntityMappingType)}.
+	 */
+	@Deprecated(since = "8.1", forRemoval = true)
+	default void removeSharedResolution(
+			@Nonnull Object id,
+			@Nullable Object naturalId,
+			@Nonnull EntityMappingType entityDescriptor,
+			boolean delayToAfterTransactionCompletion) {
+		removeSharedResolution( id, naturalId, entityDescriptor );
 	}
 
 	/**

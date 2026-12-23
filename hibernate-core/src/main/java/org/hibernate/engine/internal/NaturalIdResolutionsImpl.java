@@ -1,5 +1,6 @@
 package org.hibernate.engine.internal;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.AssertionFailure;
@@ -461,12 +462,10 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 	}
 
 	@Override
-	public void removeSharedResolution(Object id, Object naturalId, EntityMappingType entityDescriptor) {
-		removeSharedResolution( id, naturalId, entityDescriptor, false );
-	}
-
-	@Override
-	public void removeSharedResolution(Object id, Object naturalId, EntityMappingType entityDescriptor, boolean delayToAfterTransactionCompletion) {
+	public void removeSharedResolution(
+			@Nonnull Object id,
+			@Nullable Object naturalId,
+			@Nonnull EntityMappingType entityDescriptor) {
 		final var naturalIdMapping = entityDescriptor.getNaturalIdMapping();
 		if ( naturalIdMapping != null ) {
 			final var cacheAccess = naturalIdMapping.getCacheAccess();
@@ -504,7 +503,7 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 				final Object cachedNaturalIdValues = findCachedNaturalIdById( pk, persister );
 				cacheResolution( pk, naturalIdValuesFromCurrentObjectState, persister );
 				stashInvalidNaturalIdReference( persister, cachedNaturalIdValues );
-				removeSharedResolution( pk, cachedNaturalIdValues, persister, false );
+				removeSharedResolution( pk, cachedNaturalIdValues, persister );
 			}
 		}
 	}

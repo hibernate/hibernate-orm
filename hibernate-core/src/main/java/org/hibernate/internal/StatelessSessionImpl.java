@@ -2010,8 +2010,7 @@ public class StatelessSessionImpl
 					.removeSharedResolution(
 							id,
 							persister.getNaturalIdMapping().extractNaturalIdFromEntity( entity ),
-							persister,
-							true
+							persister
 					);
 		}
 	}

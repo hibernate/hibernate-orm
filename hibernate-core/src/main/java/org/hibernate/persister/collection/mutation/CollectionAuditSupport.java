@@ -5,6 +5,7 @@ import jakarta.annotation.Nonnull;
 import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -356,8 +357,8 @@ public class CollectionAuditSupport {
 
 	/// Compute row-level audit changes for an existing collection.
 	///
-	/// Indexed collections compare by index/key, while unindexed collections match
-	/// by element type equality and consume matched snapshot entries. The resulting
+	/// Indexed collections compare by index/key, identifier bags by row id,
+	/// and other collections by element type equality. The resulting
 	/// changes describe audit rows, independently of SQL DML operations. Indexed
 	/// element collections record MOD for changed slot values; other replacements
 	/// are represented as both a DEL of the old row and an ADD of the new row.
@@ -373,7 +374,9 @@ public class CollectionAuditSupport {
 					computeListChanges( collection, collectionDescriptor, snapshot, elementType );
 		}
 		else if ( snapshot instanceof Map<?, ?> snapshotMap ) {
-			return computeUnindexedMapChanges( collection, collectionDescriptor, snapshotMap, elementType );
+			return collectionDescriptor.getAttributeMapping().getIdentifierDescriptor() != null
+					? computeIdBagChanges( collection, collectionDescriptor, snapshotMap, elementType )
+					: computeUnindexedChanges( collection, collectionDescriptor, snapshotMap.values(), elementType );
 		}
 		return computeUnindexedChanges( collection, collectionDescriptor, (Collection<?>) snapshot, elementType );
 	}
@@ -489,36 +492,34 @@ public class CollectionAuditSupport {
 	}
 
 	@Nonnull
-	private List<AuditCollectionChange> computeUnindexedMapChanges(
+	private List<AuditCollectionChange> computeIdBagChanges(
 			@Nonnull PersistentCollection<?> collection,
 			@Nonnull CollectionPersister collectionDescriptor,
 			@Nonnull Map<?, ?> snapshot,
-			@Nonnull Type elementType) {
-		final var remaining = new ArrayList<>( snapshot.entrySet() );
-		final List<AuditCollectionChange> changes = new ArrayList<>();
-
+			@Nonnull Type elementType
+	) {
+		// Equal elements may belong to different rows. Keep each unmatched id for its deletion.
+		final var remaining = new HashMap<>( snapshot );
+		final var changes = new ArrayList<AuditCollectionChange>();
 		final var entries = collection.entries( collectionDescriptor );
 		int i = 0;
 		while ( entries.hasNext() ) {
-			final Object entry = entries.next();
-			final Object element = collection.getElement( entry );
+			final var entry = entries.next();
+			final var element = collection.getElement( entry );
 			if ( element != null ) {
-				boolean matched = false;
-				for ( var it = remaining.iterator(); it.hasNext(); ) {
-					if ( elementType.isSame( element, it.next().getValue() ) ) {
-						it.remove();
-						matched = true;
-						break;
-					}
+				final var id = collection.getIdentifier( entry, i );
+				final var previous = remaining.get( id );
+				if ( previous != null && elementType.isSame( element, previous ) ) {
+					remaining.remove( id );
 				}
-				if ( !matched ) {
+				else {
 					changes.add( new AuditCollectionChange( entry, i, ModificationType.ADD ) );
 				}
 			}
 			i++;
 		}
 
-		for ( var entry : remaining ) {
+		for ( var entry : remaining.entrySet() ) {
 			changes.add( new AuditCollectionChange( entry, i++, ModificationType.DEL ) );
 		}
 

@@ -772,10 +772,12 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 
 	@Override
 	public void addDiscriminatorToDelete(@Nonnull TableDeleteBuilder tableDeleteBuilder) {
-		if ( explicitDiscriminatorColumnName != null
-				&& discriminatorValue != DiscriminatorValue.Special.NOT_NULL ) {
+		if ( explicitDiscriminatorColumnName != null ) {
 			if ( discriminatorValue == DiscriminatorValue.Special.NULL ) {
 				tableDeleteBuilder.addNonKeyRestriction( getDiscriminatorMapping(), TableMutationBuilder.NULL );
+			}
+			else if ( discriminatorValue == DiscriminatorValue.Special.NOT_NULL ) {
+				addNotNullDiscriminatorRestriction( tableDeleteBuilder );
 			}
 			else {
 				tableDeleteBuilder.addNonKeyRestriction( getDiscriminatorWriteMapping() );

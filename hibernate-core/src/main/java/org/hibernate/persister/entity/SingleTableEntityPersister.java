@@ -465,6 +465,9 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 			if ( discriminatorValue == DiscriminatorValue.Special.NULL ) {
 				tableDeleteBuilder.addNullRestriction( getDiscriminatorMapping() );
 			}
+			else if ( discriminatorValue == DiscriminatorValue.Special.NOT_NULL ) {
+				addNotNullDiscriminatorRestriction( tableDeleteBuilder );
+			}
 			else {
 				// and apply the parameter
 				tableDeleteBuilder.addNonKeyRestriction( getDiscriminatorWriteMapping() );
@@ -473,15 +476,14 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 	}
 
 	private boolean needsDiscriminatorForDelete() {
-		return discriminatorValue != null
-			&& discriminatorValue != DiscriminatorValue.Special.NOT_NULL
-			&& needsDiscriminator()
-			&& getDiscriminatorMapping().hasPhysicalColumn();
+		return discriminatorValue != null && needsDiscriminator() && getDiscriminatorMapping().hasPhysicalColumn();
 	}
 
 	@Override
 	public void bindDiscriminatorForDelete(@Nonnull JdbcValueBindings jdbcValueBindings) {
-		if ( needsDiscriminatorForDelete() && discriminatorValue != DiscriminatorValue.Special.NULL ) {
+		if ( needsDiscriminatorForDelete()
+				&& discriminatorValue != DiscriminatorValue.Special.NULL
+				&& discriminatorValue != DiscriminatorValue.Special.NOT_NULL ) {
 			jdbcValueBindings.bindRestriction( -1, castNonNull( discriminatorValue ).value(),  getDiscriminatorWriteMapping() );
 		}
 	}

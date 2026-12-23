@@ -9,6 +9,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.OptimisticLockException;
 
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @JiraKey(value = "HHH-12445")
 @DomainModel(
@@ -100,6 +102,30 @@ public class SingleTableNullNotNullDiscriminatorTest {
 		scope.inTransaction( session -> assertThat(
 				session.createQuery( "select e from root_ent e", RootEntity.class ).getResultList()
 		).isEmpty() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21464")
+	public void testDeleteReferenceOfWrongType(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			Val1Entity val1 = new Val1Entity();
+			val1.setId( 1L );
+			session.persist( val1 );
+
+			RootEntity root = new RootEntity();
+			root.setId( 3L );
+			session.persist( root );
+		} );
+
+		for ( long id : new long[] {1L, 3L} ) {
+			assertThatThrownBy( () -> scope.inTransaction(
+					session -> session.remove( session.getReference( NotNullEntity.class, id ) )
+			) ).isInstanceOf( OptimisticLockException.class );
+		}
+
+		scope.inTransaction( session -> assertThat(
+				session.createQuery( "select e from root_ent e", RootEntity.class ).getResultList()
+		).hasSize( 2 ) );
 	}
 
 	@Entity(name = "root_ent")

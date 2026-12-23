@@ -225,6 +225,7 @@ import org.hibernate.sql.exec.spi.JdbcParametersList;
 import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping;
 import org.hibernate.sql.ast.spi.model.builder.MutationGroupBuilder;
+import org.hibernate.sql.ast.spi.model.builder.TableDeleteBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilder;
 import org.hibernate.sql.spi.mutation.jdbc.JdbcMutationOperation;
 import org.hibernate.sql.results.graph.DomainResult;
@@ -246,6 +247,7 @@ import org.hibernate.type.ManyToOneType;
 import org.hibernate.type.MappingContext;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.Type;
+import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.TypeConfiguration;
 import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
@@ -264,6 +266,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
+import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
@@ -6366,6 +6369,44 @@ public abstract class AbstractEntityPersister
 	@Nonnull
 	protected SelectableMapping getDiscriminatorWriteMapping() {
 		return castNonNull( discriminatorWriteMapping );
+	}
+
+	/**
+	 * Restrict a delete to the rows of a type mapped to {@code "not null"}, which are those with a
+	 * non-null discriminator that is not mapped to another type of the hierarchy.
+	 */
+	protected void addNotNullDiscriminatorRestriction(@Nonnull TableDeleteBuilder tableDeleteBuilder) {
+		if ( tableDeleteBuilder.getMutatingTable().getTableMapping().getDeleteDetails().getCustomSql() != null ) {
+			// The custom SQL is responsible for its own restrictions
+			return;
+		}
+		final var mapping = castNonNull( getDiscriminatorMapping() );
+		final String column = mapping.getSelectionExpression();
+		final var literals = new StringJoiner( "," );
+		// The literals are logical values, which cannot be compared to a transformed column
+		if ( mapping.getValueTransformer() == null ) {
+			final var root = (AbstractEntityPersister) getRootEntityDescriptor();
+			for ( var value : root.fullDiscriminatorValues ) {
+				if ( value instanceof DiscriminatorValue.Literal literal ) {
+					literals.add( discriminatorLiteral( mapping.getJdbcMapping(), literal.value() ) );
+				}
+			}
+		}
+		tableDeleteBuilder.addWhereFragment(
+				literals.length() == 0
+						? column + " is not null"
+						: column + " not in (" + literals + ")"
+		);
+	}
+
+	@Nonnull
+	@SuppressWarnings("unchecked")
+	private <T> String discriminatorLiteral(@Nonnull JdbcMapping jdbcMapping, @Nonnull Object value) {
+		return DiscriminatorHelper.jdbcLiteral(
+				(T) value,
+				(JdbcLiteralFormatter<T>) jdbcMapping.getJdbcLiteralFormatter(),
+				getDialect()
+		);
 	}
 
 	/**

@@ -26,7 +26,7 @@ public class TableDeleteBuilderStandard
 	private final TableMapping.MutationDetails mutationDetails;
 
 	private String sqlComment;
-	private final String whereFragment;
+	private String whereFragment;
 
 	public TableDeleteBuilderStandard(
 			MutationTarget mutationTarget,
@@ -97,6 +97,9 @@ public class TableDeleteBuilderStandard
 					"Invalid attempt to apply where-filter on top of custom sql-delete mapping : " +
 							getMutationTarget().getNavigableRole().getFullPath()
 			);
+		}
+		if ( fragment != null ) {
+			whereFragment = whereFragment == null ? fragment : whereFragment + " and " + fragment;
 		}
 	}
 

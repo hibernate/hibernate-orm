@@ -14,6 +14,7 @@ import java.util.Map;
 public class ModWorkUnit extends AbstractAuditWorkUnit implements AuditWorkUnit {
 	private final Map<String, Object> data;
 	private final boolean changes;
+	private Map<String, Object> collectionModifiedFlags;
 
 	private final EntityPersister entityPersister;
 	private final Object[] oldState;
@@ -67,7 +68,7 @@ public class ModWorkUnit extends AbstractAuditWorkUnit implements AuditWorkUnit 
 	public AuditWorkUnit merge(ModWorkUnit second) {
 		// In case of multiple subsequent flushes within single transaction, modification flags need to be
 		// recalculated against initial and final state of the given entity.
-		return new ModWorkUnit(
+		final ModWorkUnit result = new ModWorkUnit(
 				second.sessionImplementor,
 				second.getEntityName(),
 				second.enversService,
@@ -76,6 +77,10 @@ public class ModWorkUnit extends AbstractAuditWorkUnit implements AuditWorkUnit 
 				second.newState,
 				this.oldState
 		);
+		// Collection change events are not necessarily reflected in the entity state arrays.
+		result.mergeCollectionModifiedFlags( collectionModifiedFlags );
+		result.mergeCollectionModifiedFlags( second.collectionModifiedFlags );
+		return result;
 	}
 
 	@Override
@@ -85,8 +90,24 @@ public class ModWorkUnit extends AbstractAuditWorkUnit implements AuditWorkUnit 
 
 	@Override
 	public AuditWorkUnit merge(CollectionChangeWorkUnit second) {
-		second.mergeCollectionModifiedData( data );
+		final Map<String, Object> flags = new HashMap<>();
+		second.mergeCollectionModifiedData( flags );
+		mergeCollectionModifiedFlags( flags );
 		return this;
+	}
+
+	private void mergeCollectionModifiedFlags(Map<String, Object> flags) {
+		if ( flags != null ) {
+			for ( var entry : flags.entrySet() ) {
+				if ( Boolean.TRUE.equals( entry.getValue() ) ) {
+					if ( collectionModifiedFlags == null ) {
+						collectionModifiedFlags = new HashMap<>();
+					}
+					collectionModifiedFlags.put( entry.getKey(), true );
+					data.put( entry.getKey(), true );
+				}
+			}
+		}
 	}
 
 	@Override

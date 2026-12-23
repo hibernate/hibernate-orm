@@ -1424,6 +1424,12 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 	 *                 column label {@link #getResultSetPrimaryKeyColumnNameLabel} -
 	 *                 primary key column name being imported
 	 *             </li>
+	 *             <li>
+	 *                 column label {@link #getResultSetColumnPositionColumn} -
+	 *                 sequence number of the column within the foreign key,
+	 *                 starting at 1 (required if the foreign key name is null,
+	 *                 since it is used to reconstruct unnamed foreign keys)
+	 *             </li>
 	 *         </ul>
 	 *         The ResultSet must be ordered by the primary key
 	 *         catalog/schema/table and column position within the key.
@@ -1495,6 +1501,12 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 	 *             <li>
 	 *                 column label {@link #getResultSetPrimaryKeyColumnNameLabel} -
 	 *                 primary key column name being imported
+	 *             </li>
+	 *             <li>
+	 *                 column label {@link #getResultSetColumnPositionColumn} -
+	 *                 sequence number of the column within the foreign key,
+	 *                 starting at 1 (required if the foreign key name is null,
+	 *                 since it is used to reconstruct unnamed foreign keys)
 	 *             </li>
 	 *         </ul>
 	 *         The ResultSet must be ordered by the primary key

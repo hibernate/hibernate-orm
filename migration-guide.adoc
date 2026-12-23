@@ -114,6 +114,15 @@ Subclasses of `AbstractInformationExtractorImpl` which supply their own index re
 If a column is absent, the corresponding property of the extracted indexes is unknown.
 In particular, without `NON_UNIQUE`, validation does not accept an index with a different name as the backing index of a unique key.
 
+[[foreign-key-extraction-spi]]
+=== Names and column positions of extracted foreign keys
+
+`ForeignKeyInformation.getForeignKeyIdentifier()` is now nullable, since some JDBC drivers do not report foreign key names.
+Consumers of this SPI should handle a null identifier.
+
+Subclasses of `AbstractInformationExtractorImpl` which supply their own foreign key result sets must provide the `KEY_SEQ` column when `FK_NAME` is null, consistent with `DatabaseMetaData.getImportedKeys()`.
+Hibernate uses the referenced table and the column positions to reconstruct unnamed foreign keys where the available metadata permits it.
+
 [[unique-key-validation-spi]]
 === Unique keys suppressed by a dialect
 
@@ -233,20 +242,33 @@ The columns of a unique key are compared regardless of their order, since the or
 
 Likewise, when `hibernate.tooling.schema.index_validation` is enabled, a mapped unique index must now be unique in the database.
 
+Validation of uniqueness depends on the metadata available from the database.
+When the uniqueness of an index is unknown, it may satisfy a mapped unique key only if its name and columns match.
+An index with a different name must be known to be unique.
+Likewise, a uniqueness mismatch for a mapped index is reported only when the database reports its uniqueness.
+
+Validation does not require unique keys which the dialect deliberately suppresses, such as unique keys involving nullable columns on Sybase.
+
 [[quoted-column-validation]]
-=== Validation of quoted column names
+=== Handling of quoted identifiers
 
 Schema tooling now resolves a quoted column name to a column with exactly that name.
 On databases known to compare quoted column names case-sensitively, H2 (unless configured with `CASE_INSENSITIVE_IDENTIFIERS`), HSQLDB, PostgreSQL, Oracle, and Db2, a quoted column name no longer matches a column whose name differs only in case, so schema validation reports it as missing.
 On other databases, such a column is still matched, as before.
 Dialects may declare that quoted column names are compared case-sensitively by overriding `Dialect.areQuotedColumnNamesCaseSensitive()`.
 
-The quoted names of indexes and foreign keys are now resolved in the same way, by schema validation and by `hibernate.hbm2ddl.auto=update`.
+Schema validation and schema update now apply the same identifier resolution rules when looking up indexes and foreign keys by name.
+This does not change the rules used by schema update to determine foreign key equivalence.
+Schema validation accepts an existing foreign key with an equivalent definition even when its name differs from the mapped name.
 
 In addition, the quotes of an explicitly quoted index name are now preserved in the generated DDL on every database.
-Previously, some dialects, such as those for PostgreSQL, ignored them, so an index mapped with the name `{backtick}Role{backtick}` was created as `role`.
-Such an existing index no longer matches the mapping: validation reports it as missing, and `update` creates another index with the quoted name.
-To keep using the existing index, remove the quotes from the mapping or rename the index.
+Previously, some dialects, including those for PostgreSQL, ignored them.
+For example, an index mapped with the quoted name `{backtick}Role{backtick}` was created as `role`.
+
+On databases which distinguish these names, an existing index created with the unquoted name no longer matches the explicitly quoted mapping.
+If index validation is enabled for that index, Hibernate reports it as missing.
+Schema update may create an additional index with the quoted name.
+To retain the existing index, remove the explicit quoting from the mapping or rename the database index before performing schema update.
 
 [[schema-validation-problems]]
 === Schema validation reports every difference

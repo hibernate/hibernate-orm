@@ -60,6 +60,42 @@ public class SingleTableRequiredKeyOtherTypeInsertCycleTest {
 		).isEqualTo( fileId ) );
 	}
 
+	@Test
+	@JiraKey("HHH-21365")
+	void insertsAGenerationJobAndAParserJobReferencingAnExistingFile(SessionFactoryScope scope) {
+		final UUID existingJobId = UUID.randomUUID();
+		final UUID existingFileId = UUID.randomUUID();
+		final UUID newJobId = UUID.randomUUID();
+		final UUID newFileId = UUID.randomUUID();
+		final UUID parserId = UUID.randomUUID();
+
+		scope.inTransaction( session -> {
+			final var existingJob = new GenerationJob( existingJobId );
+			session.persist( existingJob );
+			session.flush();
+			session.persist( new File( existingFileId, existingJob ) );
+		} );
+
+		scope.inTransaction( session -> {
+			final var newJob = new GenerationJob( newJobId );
+			session.persist( newJob );
+			session.persist( new File( newFileId, newJob ) );
+			session.persist( new ParserJob( parserId, session.getReference( File.class, existingFileId ) ) );
+		} );
+
+		scope.inTransaction( session -> {
+			assertThat( session.createSelectionQuery(
+					"select j.file.id from ParserJob j where j.id = :id", UUID.class
+			).setParameter( "id", parserId ).getSingleResult() ).isEqualTo( existingFileId );
+			assertThat( session.createSelectionQuery(
+					"select f.generatedBy.id from File f where f.id = :id", UUID.class
+			).setParameter( "id", newFileId ).getSingleResult() ).isEqualTo( newJobId );
+			assertThat( session.createSelectionQuery(
+					"select f.generatedBy.id from File f where f.id = :id", UUID.class
+			).setParameter( "id", existingFileId ).getSingleResult() ).isEqualTo( existingJobId );
+		} );
+	}
+
 	@Entity(name = "File")
 	@Table(name = "check_file")
 	static class File {

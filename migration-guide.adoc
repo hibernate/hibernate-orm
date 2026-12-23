@@ -331,6 +331,12 @@ H2, PostgreSQL, Oracle, and HSQLDB use a default batch size of 15.
 Set `hibernate.jdbc.batch_size=0` to retain execution without batching.
 Forced version increments execute immediately even when batching is enabled.
 
+[[db2-legacy-boolean-mapping]]
+=== Boolean mappings for Db2 for z/OS and older Db2 for i
+
+The Db2 for z/OS dialect and the Db2 for i dialect for releases before 7.5 again map Boolean values to SMALLINT and render Boolean predicates using numeric values; Db2 LUW and Db2 for i 7.5 or later retain native Boolean support.
+Review existing Boolean column definitions and schema-generation expectations for these legacy dialects before upgrading; Hibernate does not automatically convert existing columns.
+
 [[size-function-argument]]
 === Collection-valued arguments to `size()`
 

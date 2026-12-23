@@ -1,6 +1,7 @@
 package org.hibernate.dialect;
 
 import org.hibernate.dialect.sql.ast.spi.OptionalTableUpdateOperationRequest;
+import org.hibernate.dialect.sql.ast.spi.PredicateSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
 
 import org.hibernate.dialect.rowid.spi.RowIdSupport;
@@ -38,6 +39,7 @@ import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.dialect.sql.ast.spi.ValuesListSupport;
 import org.hibernate.sql.exec.spi.JdbcOperation;
+import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractors;
@@ -113,6 +115,19 @@ public class DB2zDialect extends DB2Dialect implements TemporalOperationSupport 
 			case TIME_WITH_TIMEZONE, TIMESTAMP_WITH_TIMEZONE -> "timestamp with time zone";
 			default -> super.columnType( sqlTypeCode );
 		};
+	}
+
+	@Override
+	public PredicateSupport getPredicateSupport() {
+		return PredicateSupport.builder( super.getPredicateSupport() )
+				.capability( PredicateSupport.Capability.EXPRESSION_PLACEMENT, false )
+				.capability( PredicateSupport.Capability.BOOLEAN_EXPRESSION, false )
+				.build();
+	}
+
+	@Override
+	public void appendBooleanValueString(SqlAppender appender, boolean bool) {
+		appender.appendSql( bool ? '1' : '0' );
 	}
 
 	@Override

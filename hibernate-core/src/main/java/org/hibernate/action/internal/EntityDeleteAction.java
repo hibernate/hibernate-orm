@@ -209,7 +209,7 @@ public class EntityDeleteAction extends EntityAction {
 		persistenceContext.removeEntityHolder( key );
 		removeCacheItem( cacheKey );
 		persistenceContext.getNaturalIdResolutions()
-				.removeSharedResolution( id, naturalIdValues, persister, true );
+				.removeSharedResolution( id, naturalIdValues, persister );
 		postDelete();
 	}
 

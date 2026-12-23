@@ -87,7 +87,7 @@ public class PostDeleteHandling implements PostExecutionCallback {
 		basicPersistenceContextCleanup( persistenceContext, instance );
 		removeCacheItem( session, cacheKey );
 		persistenceContext.getNaturalIdResolutions()
-				.removeSharedResolution( id, naturalIdValues, persister, true );
+				.removeSharedResolution( id, naturalIdValues, persister );
 		firePostDelete( session );
 	}
 

@@ -5050,7 +5050,7 @@ public abstract class AbstractEntityPersister
 				if ( naturalIdMapping.getCacheAccess() != null ) {
 					// The natural id may have changed while detached, so evict the database value.
 					final Object naturalIdSnapshot = persistenceContext.getNaturalIdSnapshot( id, this );
-					naturalIdResolutions.removeSharedResolution( id, naturalIdSnapshot, this, false );
+					naturalIdResolutions.removeSharedResolution( id, naturalIdSnapshot, this );
 				}
 				final Object naturalId = naturalIdMapping.extractNaturalIdFromEntity( entity );
 				naturalIdResolutions.manageLocalResolution( id, naturalId, this, CachedNaturalIdValueSource.UPDATE );

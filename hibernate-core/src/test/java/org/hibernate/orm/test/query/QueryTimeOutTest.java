@@ -6,6 +6,7 @@ import jakarta.persistence.Table;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.AbstractTransactSQLDialect;
+import org.hibernate.dialect.HANADialect;
 import org.hibernate.dialect.sql.ast.spi.DmlTargetColumnQualifierSupport;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.SpannerDialect;
@@ -72,7 +73,8 @@ public class QueryTimeOutTest extends BaseSessionFactoryFunctionalTest {
 		else if ( DialectContext.getDialect() instanceof SybaseDialect ) {
 			baseQuery = "update AnEntity set name=? from AnEntity ae1_0 where 1=1";
 		}
-		else if ( DialectContext.getDialect() instanceof AbstractTransactSQLDialect ) {
+		else if ( DialectContext.getDialect() instanceof AbstractTransactSQLDialect
+				|| DialectContext.getDialect() instanceof HANADialect hanaDialect && !hanaDialect.isCloud() ) {
 			baseQuery = "update ae1_0 set name=? from AnEntity ae1_0 where 1=1";
 		}
 		else if ( DialectContext.getDialect() instanceof SpannerDialect ) {

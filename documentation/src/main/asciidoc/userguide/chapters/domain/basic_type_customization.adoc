@@ -255,18 +255,27 @@ depend on the implementation of the Java class.
 Hibernate therefore rejects these mappings by default.
 The setting `hibernate.type.java_serialization` controls this:
 
-`disallow`:: (the default) Building the `SessionFactory` fails with an exception which lists every affected column.
-`warn`:: Java serialization is used, and a warning is logged for each affected column.
+`disallow`:: (the default) Completed mapping validation or final `SessionFactory` construction fails with an exception explaining every affected storage mapping.
+`warn`:: Java serialization is used, and affected storage is reported with its cause and applied roles. Aliases of the same storage are grouped.
 `allow`:: Java serialization is used without a warning.
 
 Some uses are only found when a value is converted, for example, when a query parameter has a `Serializable` type
 which is otherwise unknown to Hibernate.
 With `disallow`, such a conversion fails and nothing is deserialized.
-With `warn`, a warning is logged once for each Java type.
+With `warn`, a warning is logged once for each Java type within the consuming factory.
+A warning in another factory sharing the registry does not suppress it.
+
+Mappings and metadata archives built with `allow` or `warn` do not grant permission
+to a consumer configured with `disallow`. The final consumer's policy also governs
+runtime conversions. The setting does not prohibit metadata archiving or copying
+values in memory.
 
 To avoid Java serialization, use one of the following:
 
-* An `AttributeConverter`. See <<basic-jpa-convert>>.
+* A `JavaType` with nonserialized conversion to a compatible JDBC representation.
+Registering a descriptor which retains serialized conversion does not avoid serialization.
+* An `AttributeConverter` to a supported nonserialized relational type. A converter
+whose output type still requires serialization does not eliminate that need. See <<basic-jpa-convert>>.
 * `@JdbcTypeCode(SqlTypes.JSON)`. See <<basic-json>>.
 * An embeddable type. See <<embeddables>>.
 * For arrays and collections, another array type. This can be selected for all attributes using

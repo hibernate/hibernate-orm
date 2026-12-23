@@ -3,7 +3,6 @@ package org.hibernate.boot.spi;
 import jakarta.persistence.AttributeConverter;
 import org.hibernate.DuplicateMappingException;
 import org.hibernate.HibernateException;
-import org.hibernate.Internal;
 import org.hibernate.MappingException;
 import org.hibernate.boot.mapping.internal.xml.PersistenceUnitMetadata;
 import org.hibernate.boot.model.IdentifierGeneratorRegistration;
@@ -24,7 +23,6 @@ import org.hibernate.boot.query.NamedProcedureCallDefinition;
 import org.hibernate.boot.query.NamedResultSetMappingDescriptor;
 import org.hibernate.boot.query.internal.NamedProcedureCallDefinitionImpl;
 import org.hibernate.engine.spi.FilterDefinition;
-import org.hibernate.mapping.BasicValue;
 import org.hibernate.jpa.boot.spi.PersistenceUnitCallbackDefinition;
 import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Column;
@@ -341,14 +339,6 @@ public interface InFlightMetadataCollector extends MetadataImplementor {
 
 	NaturalIdUniqueKeyBinder locateNaturalIdUniqueKeyBinder(String entityName);
 	void registerNaturalIdUniqueKeyBinder(String entityName, NaturalIdUniqueKeyBinder ukBinder);
-
-	/**
-	 * Register a value which is stored using Java serialization.
-	 *
-	 * @see org.hibernate.cfg.MappingSettings#JAVA_SERIALIZATION
-	 */
-	@Internal
-	void registerSerializedValue(BasicValue value);
 
 	void addJavaTypeRegistration(Class<?> javaType, JavaType<?> jtd);
 	void addJdbcTypeRegistration(int typeCode, JdbcType jdbcType);

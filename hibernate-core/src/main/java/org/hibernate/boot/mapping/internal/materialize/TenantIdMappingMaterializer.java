@@ -9,6 +9,7 @@ import org.hibernate.boot.mapping.internal.context.BindingContext;
 import org.hibernate.boot.mapping.internal.context.BindingOptions;
 import org.hibernate.boot.mapping.internal.context.BindingState;
 import org.hibernate.boot.mapping.internal.context.TenantIdPropertyHandoff;
+import org.hibernate.boot.mapping.spi.MappingRole;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.engine.spi.FilterDefinition;
 import org.hibernate.mapping.Column;
@@ -79,6 +80,7 @@ public class TenantIdMappingMaterializer {
 		}
 		else {
 			property = new PropertyMappingMaterializer().createProperty( attributeName, memberDetails );
+			property.setMappingRole( MappingRole.entity( typeBinding.getEntityName() ).appendAttribute( attributeName ) );
 			typeBinding.addProperty( property );
 
 			new BasicValueMappingMaterializer().materializeTenantIdBasicValue(

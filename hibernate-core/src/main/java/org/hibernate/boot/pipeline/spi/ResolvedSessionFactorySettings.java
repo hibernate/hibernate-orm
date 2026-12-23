@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.TimeZone;
 import java.util.function.Supplier;
 
+import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.CacheMode;
 import org.hibernate.FlushMode;
 import org.hibernate.GraphParserMode;
@@ -236,6 +237,9 @@ public record ResolvedSessionFactorySettings(
 		/// Whether Locale values are stored using BCP 47 language tags.
 		boolean preferLocaleLanguageTagEnabled,
 
+		/// Policy for Java serialization used as persistent value storage.
+		JavaSerializationHandling javaSerializationHandling,
+
 		/// Whether native query result discovery should prefer JDBC datetime types.
 		boolean preferJdbcDatetimeTypesInNativeQueriesEnabled,
 
@@ -308,6 +312,7 @@ public record ResolvedSessionFactorySettings(
 
 	/// Exposes immutable snapshots.
 	public ResolvedSessionFactorySettings {
+		Objects.requireNonNull( javaSerializationHandling );
 		configurationValues = Collections.unmodifiableMap( new LinkedHashMap<>(
 				Objects.requireNonNull( configurationValues )
 		) );
@@ -401,6 +406,7 @@ public record ResolvedSessionFactorySettings(
 				passProcedureParameterNames,
 				preferJavaTimeJdbcTypesEnabled,
 				preferLocaleLanguageTagEnabled,
+				javaSerializationHandling,
 				preferJdbcDatetimeTypesInNativeQueriesEnabled,
 				inClauseParameterPaddingEnabled,
 				jsonFunctionsEnabled,

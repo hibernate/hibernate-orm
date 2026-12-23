@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.hibernate.boot.spi.MetadataImplementor;
+import org.hibernate.boot.mapping.internal.PersistentValueGraph;
 import org.hibernate.mapping.AppliedMappingPart;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Component;
@@ -97,6 +98,12 @@ public final class MappingModelGraphIndex {
 			}
 			if ( collection instanceof IdentifierCollection identified ) {
 				indexValue( identified.getIdentifier(), collectionRole.append( COLLECTION_IDENTIFIER ), true );
+			}
+		}
+		for ( var storage : PersistentValueGraph.forRestorationIndex( metadata ) ) {
+			if ( !basicValueRoles.containsKey( storage.value() ) ) {
+				indexBasicValue( storage.primaryRole(), storage.value(), false );
+				basicValueRoles.put( storage.value(), storage.primaryRole() );
 			}
 		}
 	}

@@ -1,5 +1,9 @@
 package org.hibernate.mapping;
 
+import java.util.function.BiConsumer;
+
+import org.hibernate.Internal;
+
 /**
  * Something that can have an associated auxiliary table,
  * for example, an audit table or a temporal history table.
@@ -18,4 +22,12 @@ public interface AuxiliaryTableHolder {
 	Column getAuxiliaryColumn(String name);
 
 	void addAuxiliaryColumn(String name, Column column);
+
+	/**
+	 * Visits explicitly owned auxiliary columns, including columns in the main table.
+	 */
+	@Internal
+	default void visitAuxiliaryColumns(BiConsumer<String, Column> consumer) {
+	}
+
 }

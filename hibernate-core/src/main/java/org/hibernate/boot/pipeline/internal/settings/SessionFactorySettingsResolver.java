@@ -1,5 +1,7 @@
 package org.hibernate.boot.pipeline.internal.settings;
 
+import org.hibernate.cfg.JavaSerializationHandling;
+
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -192,6 +194,7 @@ public class SessionFactorySettingsResolver {
 					asBoolean( configurationValues.get( QuerySettings.QUERY_PASS_PROCEDURE_PARAMETER_NAMES ), false ),
 					mappingPreferences.isPreferJavaTimeJdbcTypesEnabled(),
 					asBoolean( configurationValues.get( MappingSettings.PREFER_LOCALE_LANGUAGE_TAG ), false ),
+					JavaSerializationHandling.interpret( configurationValues.get( MappingSettings.JAVA_SERIALIZATION ) ),
 					asBoolean( configurationValues.get( QuerySettings.NATIVE_PREFER_JDBC_DATETIME_TYPES ), false ),
 					asBoolean( configurationValues.get( QuerySettings.IN_CLAUSE_PARAMETER_PADDING ), false ),
 					true,

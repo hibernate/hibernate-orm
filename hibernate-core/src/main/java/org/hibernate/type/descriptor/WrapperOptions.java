@@ -90,6 +90,13 @@ public interface WrapperOptions {
 	}
 
 	/**
+	 * Registers a persistent-value warning in the consuming factory's scope.
+	 */
+	default boolean registerJavaSerializedType(String typeName) {
+		return getSessionFactory().registerJavaSerializedType( typeName );
+	}
+
+	/**
 	 * Obtain access to the {@link LobCreator}.
 	 *
 	 * @return The LOB creator

@@ -31,6 +31,7 @@ import org.hibernate.annotations.NaturalId;
 import org.hibernate.annotations.Parameter;
 import org.hibernate.annotations.Type;
 import org.hibernate.cfg.MappingSettings;
+import org.hibernate.boot.mapping.internal.PersistentValueSerialization;
 import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.internal.util.SerializationHelper;
 import org.hibernate.mapping.BasicValue;
@@ -83,6 +84,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SessionFactory(useCollectingStatementObserver = true)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SharedGenericRelationalMappingTest {
+	@Test
+	void diagnosticsExplainCanonicalStorage(DomainModelScope scope) {
+		assertThat( PersistentValueSerialization.analyze( scope.getDomainModel() ) )
+				.anySatisfy( finding -> {
+					assertThat( finding.explanation() ).contains( "generic_value", "canonical relational declaration", "JavaType", "nonserialized" );
+					assertThat( finding.roles() ).hasSizeGreaterThan( 1 );
+					assertThat( finding.serializedType() ).isEqualTo( Serializable.class.getName() );
+				} );
+	}
+
 	@BeforeEach
 	void prepare(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {

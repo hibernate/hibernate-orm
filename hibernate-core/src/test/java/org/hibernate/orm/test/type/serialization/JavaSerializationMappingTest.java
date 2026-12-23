@@ -7,6 +7,15 @@ import java.util.List;
 import java.util.Map;
 
 import org.hibernate.MappingException;
+import org.hibernate.boot.mapping.internal.PersistentValueSerialization;
+import org.hibernate.boot.spi.MetadataImplementor;
+import org.hibernate.boot.mapping.internal.context.MappingResolutionState;
+import org.hibernate.boot.mapping.spi.MappingRole;
+import org.hibernate.cfg.JavaSerializationHandling;
+import org.hibernate.mapping.BasicValue;
+import org.hibernate.mapping.Column;
+import org.hibernate.mapping.SyntheticProperty;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.annotations.JavaType;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.Struct;
@@ -45,6 +54,48 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /// @see MappingSettings#JAVA_SERIALIZATION
 @Jira("https://hibernate.atlassian.net/browse/HHH-21484")
 public class JavaSerializationMappingTest {
+
+	@Test
+	void completedGraphIncludesLateAuxiliaryStorageAndRejectsMalformedDeclarations() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.JAVA_SERIALIZATION, "allow" ).build() ) {
+			final var metadata = (MetadataImplementor) MetadataBuildingTestHelper.buildMetadata( registry, ImplicitEntity.class );
+			final var entity = metadata.getEntityBinding( ImplicitEntity.class.getName() );
+			final var original = (BasicValue) entity.getProperty( "amount" ).getValue();
+			final var table = entity.getTable();
+			final var late = new BasicValue( null, table );
+			late.setMappingRole( MappingRole.entity( entity.getEntityName() ).appendAttribute( "late" ) );
+			final var names = metadata.getDatabase().getJdbcEnvironment().getIdentifierHelper().getPhysicalNameFactory();
+			final var column = new Column( names.create( "late_amount", false ) );
+			late.addColumn( column );
+			late.applyResolution( original.requireResolution(), new MappingResolutionState(
+					metadata, metadata.getDatabase(), metadata.getMappingResolutionOptions(), null
+			) );
+			table.addColumn( column );
+			final var alias = new SyntheticProperty();
+			alias.setName( "amountAlias" );
+			alias.setMappingRole( MappingRole.entity( entity.getEntityName() ).appendAttribute( "amountAlias" ) );
+			alias.setValue( original );
+			entity.addProperty( alias );
+			assertThat( PersistentValueSerialization.analyze( metadata ) ).hasSize( 2 );
+			assertThat( PersistentValueSerialization.analyze( metadata ) )
+					.anySatisfy( finding -> assertThat( finding.roles() ).hasSize( 2 ) );
+			assertThatThrownBy( () -> PersistentValueSerialization.validate( metadata, JavaSerializationHandling.DISALLOW, false ) )
+					.hasMessageContaining( "late_amount" ).hasMessageContaining( "JavaType" )
+					.hasMessageContaining( "nonserialized" ).hasMessageContaining( "permission does not eliminate" );
+			final var first = PersistentValueSerialization.analyze( metadata );
+			assertThat( PersistentValueSerialization.analyze( metadata ) ).isEqualTo( first );
+			late.setRelationalDeclaration( original, entity.getEntityName() );
+			original.setRelationalDeclaration( late, entity.getEntityName() );
+			assertThatThrownBy( () -> PersistentValueSerialization.analyze( metadata ) )
+					.hasMessageContaining( "Cyclic canonical relational declaration" );
+			original.setRelationalDeclaration( null, entity.getEntityName() );
+			late.setRelationalDeclaration( null, entity.getEntityName() );
+			late.setMappingRole( null );
+			assertThatThrownBy( () -> PersistentValueSerialization.analyze( metadata ) )
+					.hasMessageContaining( "no applied mapping role" ).hasMessageContaining( "late_amount" );
+		}
+	}
 
 	@Test
 	void testImplicitMapping() {
@@ -140,7 +191,9 @@ public class JavaSerializationMappingTest {
 				"attribute converter",
 				"@JdbcTypeCode(SqlTypes.JSON)",
 				"embeddable",
-				MappingSettings.PREFERRED_ARRAY_JDBC_TYPE,
+				"JavaType",
+				"Serializable fallback",
+				"nonserialized",
 				MappingSettings.JAVA_SERIALIZATION
 		);
 	}

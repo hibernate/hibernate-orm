@@ -3,6 +3,8 @@ package org.hibernate.orm.test.boot.settings;
 import java.util.LinkedHashMap;
 
 import org.hibernate.Interceptor;
+import org.hibernate.HibernateException;
+import org.hibernate.boot.pipeline.internal.MappingResolutionOptionsImpl;
 import org.hibernate.boot.internal.SessionFactoryOptionsCollector;
 import org.hibernate.engine.config.internal.ConfigurationServiceImpl;
 import org.hibernate.engine.config.spi.ConfigurationService;
@@ -58,6 +60,38 @@ public class SessionFactorySettingsResolverTests {
 			);
 			assertThat( SessionFactoryOptionsAdapter.create( settings ).getJavaSerializationHandling() )
 					.isEqualTo( handling );
+		}
+	}
+
+	@Test
+	void serializationPolicyIsResolvedOnceAndPreservedByCopies() {
+		for ( var handling : JavaSerializationHandling.values() ) {
+			final var builder = ServiceRegistryUtil.serviceRegistryBuilder();
+			final var values = new LinkedHashMap<String, Object>( builder.getSettings() );
+			values.put( MappingSettings.JAVA_SERIALIZATION, handling );
+			final var configuration = new ConfigurationServiceImpl( values );
+			try ( var registry = builder.addService( ConfigurationService.class, configuration ).build() ) {
+				final var mappingOptions = new MappingResolutionOptionsImpl( registry );
+				final var settings = SessionFactorySettingsResolver.resolve(
+						new ResolvedBootstrapSettings( values, false ),
+						registry
+				);
+				values.put( MappingSettings.JAVA_SERIALIZATION, "invalid" );
+				assertThat( mappingOptions.getJavaSerializationHandling() ).isEqualTo( handling );
+				assertThat( mappingOptions.getMappingSettings() )
+						.containsEntry( MappingSettings.JAVA_SERIALIZATION, handling );
+				assertThat( settings.javaSerializationHandling() ).isEqualTo( handling );
+				assertThat( settings.withSessionFactoryObservers( new SessionFactoryObserver[0] ).javaSerializationHandling() )
+						.isEqualTo( handling );
+				final var copy = new SessionFactoryOptionsCollector().applyTo( settings );
+				assertThat( copy.javaSerializationHandling() ).isEqualTo( handling );
+				assertThat( SessionFactoryOptionsAdapter.create( copy ).getJavaSerializationHandling() )
+						.isEqualTo( handling );
+				assertThatThrownBy( () -> SessionFactorySettingsResolver.resolve(
+						new ResolvedBootstrapSettings( values, false ),
+						registry
+				) ).isInstanceOf( HibernateException.class ).hasMessageContaining( "invalid" );
+			}
 		}
 	}
 

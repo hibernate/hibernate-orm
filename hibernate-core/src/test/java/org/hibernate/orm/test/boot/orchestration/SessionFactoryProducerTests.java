@@ -1,5 +1,9 @@
 package org.hibernate.orm.test.boot.orchestration;
 
+import java.util.Map;
+import org.hibernate.orm.test.type.serialization.Amount;
+import org.hibernate.boot.pipeline.internal.settings.SessionFactorySettingsResolver;
+import org.hibernate.boot.pipeline.internal.settings.ResolvedBootstrapSettings;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -107,6 +111,27 @@ class SessionFactoryProducerTests {
 		RECORDING_DISINTEGRATED.set( false );
 		FAILING_INTEGRATED.set( false );
 		FAILING_DISINTEGRATED.set( false );
+	}
+
+	@Test
+	@ServiceRegistry(settings = @Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"))
+	@BootstrapServiceRegistry(javaServices = @JavaService(role = SessionFactoryProducer.class, impl = CustomSessionFactoryProducer.class))
+	void restrictiveConsumerRejectsBeforeCallingProducer(ServiceRegistryScope scope) {
+		final var metadata = MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), SerializedProducerEntity.class );
+		final var settings = SessionFactorySettingsResolver.resolve(
+				new ResolvedBootstrapSettings( Map.of(), false ), scope.getRegistry()
+		);
+		assertThatThrownBy( () -> SessionFactoryPipeline.build(
+				settings, ((ResolvedMappingImplementor) metadata).getResolvedMapping(), scope.getRegistry()
+		) ).isInstanceOf( MappingException.class ).hasMessageContaining( "Java serialization of persistent values is disallowed" );
+		assertThat( PRODUCER_REQUEST ).hasNullValue();
+	}
+
+	@Entity(name = "SerializedProducerEntity")
+	static class SerializedProducerEntity {
+		@Id
+		Integer id;
+		Amount amount;
 	}
 
 	@Test

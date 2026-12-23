@@ -1,6 +1,11 @@
 package org.hibernate.orm.test.type.serialization;
 
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.JavaType;
+import org.hibernate.type.descriptor.java.AbstractClassJavaType;
+import org.hibernate.type.descriptor.jdbc.JdbcType;
+import org.hibernate.type.descriptor.jdbc.JdbcTypeIndicators;
+import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.internal.util.SerializationHelper;
 import org.hibernate.type.SqlTypes;
@@ -16,6 +21,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -41,6 +47,7 @@ public class JavaSerializationConversionTest {
 			payment.id = 1L;
 			payment.name = "first";
 			payment.converted = new Amount( "1" );
+			payment.typed = new Amount( "typed" );
 			payment.json = new Amount( "2" );
 			payment.content = SerializationHelper.serialize( new Amount( "3" ) );
 			session.persist( payment );
@@ -50,6 +57,15 @@ public class JavaSerializationConversionTest {
 	@AfterAll
 	void dropData(SessionFactoryScope scope) {
 		scope.dropData();
+	}
+
+	@Test
+	void javaTypeAvoidsSerializedStorage(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThat( session.find( Payment.class, 1L ).typed ).isEqualTo( new Amount( "typed" ) );
+			assertThat( session.createNativeQuery( "select typed_value from Payment where id=1", String.class )
+					.getSingleResult() ).isEqualTo( "typed" );
+		} );
 	}
 
 	@Test
@@ -136,5 +152,42 @@ public class JavaSerializationConversionTest {
 		@JdbcTypeCode(SqlTypes.JSON)
 		Amount json;
 		byte[] content;
+		@JavaType(AmountJavaType.class)
+		@Column(name = "typed_value")
+		Amount typed;
+	}
+
+	/// A relational text conversion which avoids Serializable fallback.
+	public static class AmountJavaType extends AbstractClassJavaType<Amount> {
+		public AmountJavaType() {
+			super( Amount.class );
+		}
+
+		@Override
+		public JdbcType getRecommendedJdbcType(JdbcTypeIndicators indicators) {
+			return indicators.getJdbcType( SqlTypes.VARCHAR );
+		}
+
+		@Override
+		public <X> X unwrap(Amount value, Class<X> type, WrapperOptions options) {
+			if ( value == null ) {
+				return null;
+			}
+			if ( type == String.class ) {
+				return type.cast( value.text );
+			}
+			throw unknownUnwrap( type );
+		}
+
+		@Override
+		public <X> Amount wrap(X value, WrapperOptions options) {
+			if ( value == null ) {
+				return null;
+			}
+			if ( value instanceof String text ) {
+				return new Amount( text );
+			}
+			throw unknownWrap( value.getClass() );
+		}
 	}
 }

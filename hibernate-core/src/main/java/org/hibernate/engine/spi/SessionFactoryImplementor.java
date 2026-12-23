@@ -70,6 +70,16 @@ public interface SessionFactoryImplementor extends SessionFactory, Extensible {
 	String getUuid();
 
 	/**
+	 * Registers a persistent-value serialization warning for this consumer.
+	 *
+	 * @return whether this type has not yet been reported
+	 */
+	default boolean registerJavaSerializedType(String typeName) {
+		return getTypeConfiguration().registerJavaSerializedType( typeName );
+	}
+
+
+	/**
 	 * Overrides {@link SessionFactory#openSession()} to widen the return type:
 	 * this is useful for internal code depending on {@link SessionFactoryImplementor}
 	 * as it would otherwise need to frequently resort to casting to the internal contract.

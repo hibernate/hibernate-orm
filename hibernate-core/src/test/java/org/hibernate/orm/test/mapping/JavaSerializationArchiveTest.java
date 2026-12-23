@@ -12,6 +12,9 @@ import jakarta.persistence.Id;
 
 import org.hibernate.SessionFactory;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.Audited;
+import org.hibernate.boot.mapping.internal.PersistentValueSerialization;
+import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.serial.MetadataSerialization;
 import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.cfg.MappingSettings;
@@ -85,6 +88,52 @@ class JavaSerializationArchiveTest {
 				}
 			}
 		}
+	}
+
+	@Test
+	void auditStorageIsReconstructedAndValidatedWithoutPermission() {
+		final var bytes = new ByteArrayOutputStream();
+		try ( var producer = ServiceRegistryUtil.serviceRegistryBuilder().disableAutoClose()
+				.applySetting( MappingSettings.METADATA_SERIALIZATION_ENABLED, true )
+				.applySetting( "hibernate.hbm2ddl.auto", "create-drop" ).build() ) {
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( producer, AuditedRecord.class );
+			try ( var original = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
+				auditedIo( original, 1 );
+				MetadataSerialization.serialize( metadata ).writeTo( bytes );
+			}
+		}
+		for ( int consumer = 2; consumer <= 3; consumer++ ) {
+			try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+					.applySetting( "hibernate.hbm2ddl.auto", "create-drop" ).build() ) {
+				final var restored = MetadataSerialization.read( new ByteArrayInputStream( bytes.toByteArray() ) ).restore( registry );
+				assertThat( PersistentValueSerialization.analyze( (MetadataImplementor) restored.getMetadata() ) ).isEmpty();
+				try ( var factory = restored.buildSessionFactory() ) {
+					auditedIo( factory, consumer );
+				}
+			}
+		}
+	}
+
+	private static void auditedIo(SessionFactory factory, int id) {
+		factory.inTransaction( session -> {
+			final var row = new AuditedRecord();
+			row.id = id;
+			row.text = "audit";
+			session.persist( row );
+		} );
+		factory.inTransaction( session -> {
+			final var row = session.find( AuditedRecord.class, id );
+			assertThat( row.text ).isEqualTo( "audit" );
+			session.remove( row );
+		} );
+	}
+
+	@Entity(name = "PolicyAuditedRecord")
+	@Audited
+	static class AuditedRecord {
+		@Id
+		Integer id;
+		String text;
 	}
 
 	@Test

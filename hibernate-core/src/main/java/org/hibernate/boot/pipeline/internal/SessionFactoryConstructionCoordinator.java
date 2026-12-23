@@ -1,5 +1,7 @@
 package org.hibernate.boot.pipeline.internal;
 
+import org.hibernate.boot.mapping.internal.PersistentValueSerialization;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -52,6 +54,11 @@ public final class SessionFactoryConstructionCoordinator {
 				bootstrapContext,
 				runtimeMappingHandoff
 		);
+		PersistentValueSerialization.validate(
+				metadata,
+				options.getJavaSerializationHandling(),
+				options.getJavaSerializationHandling() != metadata.getMappingResolutionOptions().getJavaSerializationHandling()
+		);
 		final var request = new ConstructionRequest( state );
 		final var producer = resolveProducer( producerSelectionContext( request.getServiceRegistry() ) );
 		return producer == null
@@ -72,6 +79,11 @@ public final class SessionFactoryConstructionCoordinator {
 				options,
 				bootstrapContext,
 				runtimeMappingHandoff
+		);
+		PersistentValueSerialization.validate(
+				metadata,
+				options.getJavaSerializationHandling(),
+				options.getJavaSerializationHandling() != metadata.getMappingResolutionOptions().getJavaSerializationHandling()
 		);
 		final var request = new ConstructionRequest( state );
 		final var producer = resolveProducer( producerSelectionContext( request.getServiceRegistry() ) );

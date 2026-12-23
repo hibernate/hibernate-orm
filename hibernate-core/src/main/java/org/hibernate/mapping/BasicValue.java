@@ -53,7 +53,6 @@ import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 import static org.hibernate.internal.util.ReflectHelper.reflectedPropertyType;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.internal.util.collections.CollectionHelper.isNotEmpty;
-import static org.hibernate.type.internal.JavaSerializationHelper.findSerializedType;
 
 /**
  * @author Steve Ebersole
@@ -467,9 +466,6 @@ public class BasicValue extends SimpleValue {
 				size,
 				database
 		);
-		if ( metadataCollector != null && findSerializedType( resolution, aggregateColumn != null ) != null ) {
-			metadataCollector.registerSerializedValue( this );
-		}
 	}
 
 	private static void contributeNamedElementTypes(BasicType<?> type, Size size, Database database) {

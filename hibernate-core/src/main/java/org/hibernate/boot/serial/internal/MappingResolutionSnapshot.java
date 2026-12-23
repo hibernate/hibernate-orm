@@ -11,9 +11,7 @@ import org.hibernate.boot.mapping.internal.context.MappingResolutionServices;
 import org.hibernate.boot.mapping.internal.context.MappingResolutionState;
 import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionBuilder;
 import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionDetails;
-import org.hibernate.boot.internal.SerializedValueCollector;
-import org.hibernate.cfg.JavaSerializationHandling;
-import org.hibernate.cfg.MappingSettings;
+import org.hibernate.boot.mapping.internal.PersistentValueSerialization;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.mapping.spi.MappingRole;
@@ -95,10 +93,6 @@ public final class MappingResolutionSnapshot implements Serializable {
 		inputs.values().forEach( details -> BasicValueResolutionBuilder.applyResolution( details, services, state ) );
 		// Applied values have intrinsic roles, validated by MappingModelGraphIndex.
 		// Roleless generic declaration projections do not represent persistent storage.
-		SerializedValueCollector.validate(
-				inputs.keySet().stream().filter( value -> value.getMappingRole() != null ).toList(),
-				services.getTypeConfiguration(),
-				JavaSerializationHandling.interpret( services.getConfigurationService().getSettings().get( MappingSettings.JAVA_SERIALIZATION ) )
-		);
+		PersistentValueSerialization.validate( metadata, buildingContext.getBuildingPlan().getJavaSerializationHandling(), true );
 	}
 }

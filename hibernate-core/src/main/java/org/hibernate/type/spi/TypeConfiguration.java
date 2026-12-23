@@ -533,10 +533,15 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 		}
 
 		@Override
+		public boolean registerJavaSerializedType(String typeName) {
+			return sessionFactory == null ? typeConfiguration.registerJavaSerializedType( typeName )
+					: sessionFactory.registerJavaSerializedType( typeName );
+		}
+
+		@Override
 		public JavaSerializationHandling getJavaSerializationHandling() {
 			return sessionFactory == null
-					? JavaSerializationHandling.interpret( metadataBuildingContext.getBootstrapContext()
-							.getConfigurationService().getSettings().get( MappingSettings.JAVA_SERIALIZATION ) )
+					? metadataBuildingContext.getBuildingPlan().getJavaSerializationHandling()
 					: sessionFactory.getSessionFactoryOptions().getJavaSerializationHandling();
 		}
 

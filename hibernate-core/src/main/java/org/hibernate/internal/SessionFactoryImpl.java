@@ -31,6 +31,8 @@ import org.hibernate.StatementObserver;
 import org.hibernate.UnknownFilterException;
 import org.hibernate.action.queue.spi.ActionQueueFactory;
 import org.hibernate.action.queue.spi.PlanningOptions;
+import org.hibernate.cfg.JavaSerializationHandling;
+import org.hibernate.boot.mapping.internal.PersistentValueSerialization;
 import org.hibernate.boot.pipeline.internal.SessionFactoryConstructionPlan;
 import org.hibernate.boot.pipeline.internal.SessionFactoryConstructionPlanBuilder;
 import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
@@ -147,6 +149,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -216,6 +219,12 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 	private final transient QueryEngine queryEngine;
 	private final transient SqlTranslationEngine sqlTranslationEngine;
 	private final transient TypeConfiguration typeConfiguration;
+	private final transient Set<String> loggedJavaSerializedTypes = ConcurrentHashMap.newKeySet();
+
+	@Override
+	public boolean registerJavaSerializedType(String typeName) {
+		return loggedJavaSerializedTypes.add( typeName );
+	}
 
 	private final transient CurrentSessionContext currentSessionContext;
 
@@ -309,6 +318,10 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 		typeConfiguration = runtimeComponents.typeConfiguration();
 
 		sessionFactoryOptions = options;
+		if ( options.getJavaSerializationHandling() == JavaSerializationHandling.WARN ) {
+			PersistentValueSerialization.analyze( bootMetamodel )
+					.forEach( finding -> loggedJavaSerializedTypes.add( finding.serializedType() ) );
+		}
 		// Later changes to the registry must not replace this factory's tenant authorization policy.
 		tenantIdentifierResolver = options.getCurrentTenantIdentifierResolver();
 

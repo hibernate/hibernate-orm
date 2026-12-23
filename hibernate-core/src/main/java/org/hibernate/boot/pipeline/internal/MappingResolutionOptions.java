@@ -3,6 +3,9 @@ package org.hibernate.boot.pipeline.internal;
 import java.util.List;
 import java.util.Map;
 
+import org.hibernate.cfg.JavaSerializationHandling;
+import org.hibernate.cfg.MappingSettings;
+
 import jakarta.annotation.Nonnull;
 import org.hibernate.Incubating;
 import org.hibernate.boot.serial.internal.MappingResolutionDetailsCollector;
@@ -31,6 +34,13 @@ import jakarta.persistence.SharedCacheMode;
 /// @since 9.0
 /// @author Steve Ebersole
 public interface MappingResolutionOptions {
+	/// Policy for Java serialization used as persistent value storage.
+	default JavaSerializationHandling getJavaSerializationHandling() {
+		return JavaSerializationHandling.interpret(
+				getMappingSettings().get( MappingSettings.JAVA_SERIALIZATION )
+		);
+	}
+
 	default boolean isMetadataSerializationEnabled() {
 		return false;
 	}

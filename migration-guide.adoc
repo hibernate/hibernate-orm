@@ -214,6 +214,16 @@ which calls that record constructor. Locale storage follows
 
 `ResolvedSessionFactorySettings` now includes `preferredSqlTypeCodeForArray`.
 Direct SPI constructor callers must supply the resolved value and recompile.
+It also includes `javaSerializationHandling`, following `preferLocaleLanguageTagEnabled`.
+Supply the resolved `JavaSerializationHandling` when calling the incubating record
+constructor; constructor callers must recompile. Runtime options use this typed
+consumer policy rather than reparsing raw configuration.
+
+`MappingResolutionOptions` now has a default `getJavaSerializationHandling()` accessor.
+Classes implementing both `MappingResolutionOptions` and `SessionFactoryOptions`
+must override it explicitly to resolve their unrelated defaults. The metamodel
+processor's combined factory preserves its previous `DISALLOW` behavior.
+
 The compatibility options getter and settings copies retain this snapshot;
 changing configuration after resolution does not change it.
 
@@ -1005,6 +1015,17 @@ aggregate contents, arrays, and generic basic declarations, are rejected unless
 the application selects `warn` or `allow`. Prefer a converter, embeddable, or explicit
 JSON mapping when that representation fits the data. `warn` reports affected
 mappings; `allow` explicitly permits their serialized representation.
+
+Completed storage mappings are analyzed on live boot, restoration, and final factory
+construction. Diagnostics explain the storage cause and suggest ways to avoid it,
+including a `JavaType` with nonserialized conversion and a compatible JDBC mapping.
+A converter whose relational type still serializes does not avoid serialization.
+Inherited generic mappings identify the canonical storage declaration to change.
+Warnings group aliases of the same storage while retaining their affected roles.
+
+A mapping built under `warn` or `allow` is also rejected if its final factory uses
+`disallow` and its storage requires serialization. Runtime-only warnings are scoped
+to each consuming factory.
 
 An archive produced with `warn` or `allow` does not grant that permission to its
 consumer. Restoration applies the consumer's current policy, including the omitted

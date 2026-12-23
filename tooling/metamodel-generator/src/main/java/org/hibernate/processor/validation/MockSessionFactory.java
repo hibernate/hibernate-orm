@@ -7,6 +7,7 @@ import jakarta.persistence.metamodel.Bindable;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.CustomEntityDirtinessStrategy;
+import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.EntityNameResolver;
 import org.hibernate.Internal;
 import org.hibernate.MappingException;
@@ -179,6 +180,11 @@ public abstract class MockSessionFactory extends AbstractExtensible
 			new BasicTypeImpl<>(new UnknownBasicJavaType<>(Object.class), ObjectJdbcType.INSTANCE);
 
 	private final TypeConfiguration typeConfiguration;
+
+	@Override
+	public JavaSerializationHandling getJavaSerializationHandling() {
+		return JavaSerializationHandling.DISALLOW;
+	}
 
 	private final Map<String,MockEntityPersister> entityPersistersByName = new HashMap<>();
 	private final Map<String,MockCollectionPersister> collectionPersistersByName = new HashMap<>();

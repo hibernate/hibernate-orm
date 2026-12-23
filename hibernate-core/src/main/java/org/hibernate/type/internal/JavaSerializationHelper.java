@@ -46,6 +46,14 @@ public final class JavaSerializationHelper {
 
 	/// The Java type of the value after applying any converter.
 	public static JavaType<?> getStoredJavaType(BasicValue.Resolution<?> resolution) {
+		if ( resolution.getLegacyResolvedBasicType() instanceof SharedGenericBasicType<?> shared ) {
+			var storage = shared.getStorageMapping();
+			while ( storage instanceof SharedGenericBasicType<?> nested ) {
+				storage = nested.getStorageMapping();
+			}
+			final var storageConverter = storage.getValueConverter();
+			return storageConverter == null ? storage.getJdbcJavaType() : storageConverter.getRelationalJavaType();
+		}
 		final var converter = resolution.getValueConverter();
 		// For an array or collection with converted elements, only the converter has the converted type
 		return converter == null
@@ -181,10 +189,13 @@ public final class JavaSerializationHelper {
 						throw new HibernateException( "Value of type '" + typeName( javaType, value )
 								+ "' cannot be converted because it requires Java serialization, which is disallowed"
 								+ " (use another mapping, or set '" + MappingSettings.JAVA_SERIALIZATION
-								+ "' to 'allow' or 'warn')" );
+								+ "' to 'allow' or 'warn'). This conversion uses Java serialization; "
+								+ "consider a JavaType with nonserialized conversion and compatible JDBC mapping, "
+								+ "or an attribute converter to a supported nonserialized type. "
+								+ "ALLOW/WARN permit the representation rather than eliminate serialization." );
 				case WARN -> {
 					final String typeName = typeName( javaType, value );
-					if ( options.getTypeConfiguration().registerJavaSerializedType( typeName ) ) {
+					if ( options.registerJavaSerializedType( typeName ) ) {
 						BOOT_LOGGER.javaSerializationOfValue( typeName, MappingSettings.JAVA_SERIALIZATION );
 					}
 				}

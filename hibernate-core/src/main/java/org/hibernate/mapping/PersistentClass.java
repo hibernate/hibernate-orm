@@ -1,5 +1,6 @@
 package org.hibernate.mapping;
 
+import java.util.function.BiConsumer;
 import org.hibernate.boot.mapping.spi.MappingRole;
 import org.hibernate.Internal;
 import org.hibernate.MappingException;
@@ -348,6 +349,13 @@ public abstract sealed class PersistentClass
 	@Override
 	public void setAuxiliaryTable(Table auxiliaryTable) {
 		this.auxiliaryTable = auxiliaryTable;
+	}
+
+	@Override
+	public void visitAuxiliaryColumns(BiConsumer<String, Column> consumer) {
+		if ( auxiliaryColumns != null ) {
+			auxiliaryColumns.forEach( consumer );
+		}
 	}
 
 	@Override

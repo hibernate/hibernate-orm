@@ -1,5 +1,13 @@
 package org.hibernate.orm.test.type.serialization;
 
+import java.util.Map;
+import org.hibernate.testing.util.ServiceRegistryUtil;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.boot.pipeline.internal.settings.SessionFactorySettingsResolver;
+import org.hibernate.boot.pipeline.internal.settings.ResolvedBootstrapSettings;
+import org.hibernate.boot.pipeline.internal.SessionFactoryPipeline;
+import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
 import java.io.Serializable;
 import java.util.List;
 
@@ -31,6 +39,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Jira("https://hibernate.atlassian.net/browse/HHH-21484")
 @MessageKeyInspection(messageKey = "HHH1602", logger = @Logger(loggerName = BootLogging.NAME))
 public class JavaSerializationAllowedTest {
+
+	@Test
+	void runtimeWarningsBelongToEachConsumer(MessageKeyWatcher watcher) {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().disableAutoClose()
+				.applySetting( MappingSettings.JAVA_SERIALIZATION, "allow" )
+				.applySetting( MappingSettings.PREFERRED_ARRAY_JDBC_TYPE, "VARBINARY" )
+				.applySetting( "hibernate.hbm2ddl.auto", "none" ).build() ) {
+			final var firstMetadata = MetadataBuildingHelper.buildMetadata( registry, new MappingSources().addManagedClass( Invoice.class ) );
+			final var secondMetadata = MetadataBuildingHelper.buildMetadata( registry, new MappingSources().addManagedClass( Invoice.class ) );
+			final var settings = SessionFactorySettingsResolver.resolve(
+					new ResolvedBootstrapSettings( Map.of( MappingSettings.JAVA_SERIALIZATION, "warn" ), false ), registry
+			);
+			try ( var first = SessionFactoryPipeline.build( settings, ((ResolvedMappingImplementor) firstMetadata).getResolvedMapping(), registry );
+					var second = SessionFactoryPipeline.build( settings, ((ResolvedMappingImplementor) secondMetadata).getResolvedMapping(), registry ) ) {
+				final var before = messages( watcher, "HHH160250" ).size();
+				final var sql = "select 1" + first.getJdbcServices().getDialect().getSingleRowTableSupport().getSelectOnlyFromClause()
+						+ " where ? is not null";
+				for ( int i = 0; i < 2; i++ ) {
+					first.inTransaction( session -> session.createNativeQuery( sql, Integer.class )
+							.setParameter( 1, new Other() ).getSingleResult() );
+				}
+				assertThat( messages( watcher, "HHH160250" ) ).hasSize( before + 1 );
+				second.inTransaction( session -> session.createNativeQuery( sql, Integer.class )
+						.setParameter( 1, new Other() ).getSingleResult() );
+				assertThat( messages( watcher, "HHH160250" ) ).hasSize( before + 2 );
+			}
+		}
+	}
 
 	@Test
 	@ServiceRegistry(settings = {

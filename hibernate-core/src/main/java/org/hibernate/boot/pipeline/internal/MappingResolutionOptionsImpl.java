@@ -1,7 +1,6 @@
 package org.hibernate.boot.pipeline.internal;
 
 import java.util.Collections;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +32,7 @@ import org.hibernate.boot.spi.JpaOrmXmlPersistenceUnitDefaultAware;
 import org.hibernate.boot.spi.GlobalMappingDefaults;
 import org.hibernate.cache.spi.RegionFactory;
 import org.hibernate.cache.spi.access.AccessType;
+import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.cfg.JpaComplianceSettings;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.context.spi.MultiTenancy;
@@ -100,6 +100,12 @@ public class MappingResolutionOptionsImpl
 
 	private final TypeConfiguration typeConfiguration;
 	private final Map<String, Object> mappingSettings;
+	private final JavaSerializationHandling javaSerializationHandling;
+
+	@Override
+	public JavaSerializationHandling getJavaSerializationHandling() {
+		return javaSerializationHandling;
+	}
 
 	final ArrayList<BasicTypeRegistration> basicTypeRegistrations = new ArrayList<>();
 	final ArrayList<CompositeUserType<?>> compositeUserTypes = new ArrayList<>();
@@ -165,6 +171,9 @@ public class MappingResolutionOptionsImpl
 		this.serviceRegistry = serviceRegistry;
 		this.typeConfiguration = typeConfiguration;
 		mappingSettings = Collections.unmodifiableMap( new HashMap<>( settings ) );
+		javaSerializationHandling = JavaSerializationHandling.interpret(
+				mappingSettings.get( MappingSettings.JAVA_SERIALIZATION )
+		);
 
 		final var strategySelector = serviceRegistry.requireService( StrategySelector.class );
 		final var configService = serviceRegistry.requireService( ConfigurationService.class );

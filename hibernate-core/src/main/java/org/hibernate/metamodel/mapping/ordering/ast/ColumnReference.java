@@ -109,16 +109,24 @@ public class ColumnReference implements OrderingExpression, SequencePart {
 	TableReference getTableReference(TableGroup tableGroup) {
 		if ( tableGroup.getModelPart() instanceof PluralAttributeMapping pluralAttribute ) {
 			if ( pluralAttribute.getElementDescriptor().getPartMappingType() instanceof EntityPersister entityPersister
-				&& pluralAttribute.getCollectionDescriptor() instanceof AbstractCollectionPersister persister
-				&& !persister.isOneToMany() ) {
-				if ( containsColumn( persister.getIndexColumnNames(), columnExpression )
-					|| containsColumn( persister.getKeyColumnNames(), columnExpression )
-					|| containsColumn( persister.getElementColumnNames(), columnExpression ) ) {
+					&& pluralAttribute.getCollectionDescriptor() instanceof AbstractCollectionPersister persister ) {
+				if ( persister.isOneToMany() ) {
+					final var target = OrderingExpression.tableGroupForOrdering( tableGroup, columnExpression );
+					if ( target == tableGroup ) {
+						return tableGroup.getPrimaryTableReference();
+					}
+					tableGroup = target;
+				}
+				else if ( containsColumn( persister.getIndexColumnNames(), columnExpression )
+						|| containsColumn( persister.getKeyColumnNames(), columnExpression )
+						|| containsColumn( persister.getElementColumnNames(), columnExpression ) ) {
 					// Join-table columns
 					return tableGroup.getPrimaryTableReference();
 				}
-				return tableGroup.getTableReference( tableGroup.getNavigablePath(),
-						entityPersister.getTableNameForColumn( columnExpression ) );
+				return tableGroup.getTableReference(
+						tableGroup.getNavigablePath(),
+						entityPersister.getTableNameForColumn( columnExpression )
+				);
 			}
 			else {
 				return tableGroup.getPrimaryTableReference();

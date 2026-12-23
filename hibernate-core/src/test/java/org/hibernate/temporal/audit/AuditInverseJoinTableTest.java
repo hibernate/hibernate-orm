@@ -14,6 +14,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapKey;
 import jakarta.persistence.OneToMany;
@@ -27,6 +28,7 @@ import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -172,6 +174,88 @@ class AuditInverseJoinTableTest {
 				session -> session.find( Player.class, 12 ).team = session.find( Team.class, 1 ) ) );
 		changesets.add( change( scope, session -> session.remove( session.find( Player.class, 12 ) ) ) );
 		return changesets;
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void nestedInverseJoinUsesClerkChangeset(SessionFactoryScope scope) {
+		final var first = change( scope, session -> {
+			final var desk = new Desk( 1 );
+			session.persist( desk );
+			session.persist( new Desk( 2 ) );
+			session.persist( new Clerk( 11, desk ) );
+		} );
+		final var moved = change(
+				scope,
+				session -> session.find( Clerk.class, 11 ).desk = session.find( Desk.class, 2 )
+		);
+		final var unassigned = change( scope, session -> session.find( Clerk.class, 11 ).desk = null );
+
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			assertEquals(
+					List.of( row( first, 11, 1, 11 ), row( moved, 11, 2, 11 ) ),
+					rows(
+							session,
+							"""
+							select changesetId(c), c.id, d.id, a.id
+							from Clerk c join c.desk d left join d.clerk a
+							order by changesetId(c)
+							"""
+					)
+			);
+			assertEquals(
+					List.of( row( first, 1, 11 ), row( moved, 2, 11 ), row( unassigned, null, null ) ),
+					rows(
+							session,
+							"""
+							select changesetId(c), d.id, a.id
+							from Clerk c left join c.desk d left join d.clerk a
+							order by changesetId(c)
+							"""
+					)
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void inverseJoinFromCollectionElementUsesTeamChangeset(SessionFactoryScope scope) {
+		final var first = change( scope, session -> {
+			final var team = new Team( 1 );
+			final var desk = new Desk( 1 );
+			session.persist( desk );
+			team.desks.add( desk );
+			session.persist( team );
+			session.persist( new Clerk( 11, desk ) );
+		} );
+		final var vacant = change( scope, session -> {
+			session.find( Clerk.class, 11 ).desk = null;
+			session.find( Team.class, 1 ).name = "renamed";
+		} );
+
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			assertEquals(
+					List.of( row( first, 1, 11 ), row( vacant, 1, null ) ),
+					rows(
+							session,
+							"""
+							select changesetId(t), d.id, c.id
+							from Team t left join t.desks d left join d.clerk c
+							order by changesetId(t)
+							"""
+					)
+			);
+			assertEquals(
+					List.of( row( first, 1, 11 ) ),
+					rows(
+							session,
+							"""
+							select changesetId(t), d.id, c.id
+							from Team t left join t.desks d join d.clerk c
+							"""
+					)
+			);
+		} );
 	}
 
 	@Test
@@ -376,6 +460,8 @@ class AuditInverseJoinTableTest {
 		@OneToMany(mappedBy = "team")
 		@MapKey(name = "id")
 		Map<Integer, Player> byId = new HashMap<>();
+		@ManyToMany
+		Set<Desk> desks = new HashSet<>();
 
 		Team() {
 		}

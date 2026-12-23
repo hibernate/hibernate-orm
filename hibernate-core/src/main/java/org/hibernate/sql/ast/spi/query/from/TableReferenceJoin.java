@@ -31,6 +31,12 @@ public class TableReferenceJoin implements TableJoin, PredicateContainer {
 		return joinedTableBinding;
 	}
 
+	/** Whether the join predicate needs a table outside its own table group. */
+	public boolean hasExternalReferences() {
+		return joinedTableBinding instanceof AuxiliaryTableReference auxiliary
+			&& auxiliary.getOwnerRevision() != null;
+	}
+
 	@Override
 	public SqlAstNode getJoinedNode() {
 		return joinedTableBinding;

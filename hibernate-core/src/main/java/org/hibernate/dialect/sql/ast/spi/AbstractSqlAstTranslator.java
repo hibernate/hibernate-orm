@@ -7771,7 +7771,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return separator;
 	}
 
-	private void renderRootTableGroup(TableGroup tableGroup, List<TableGroupJoin> tableGroupJoinCollector) {
+	private void renderRootTableGroup(TableGroup tableGroup, @Nullable List<Runnable> deferredJoins) {
 		final var effectiveLockMode = determineRootTableGroupLockMode( tableGroup );
 		renderPrimaryTableReference( tableGroup, effectiveLockMode, false );
 
@@ -7781,13 +7781,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 		// the root's secondary tables follow the root
 		renderTableReferenceJoins( tableGroup, effectiveLockMode );
-		processNestedTableGroupJoins( tableGroup, tableGroupJoinCollector );
-		if ( tableGroupJoinCollector != null ) {
-			tableGroupJoinCollector.addAll( tableGroup.getTableGroupJoins() );
-		}
-		else {
-			processTableGroupJoins( tableGroup );
-		}
+		processNestedTableGroupJoins( tableGroup, deferredJoins );
+		processTableGroupJoins( tableGroup, deferredJoins );
 		if ( tableGroup.getModelPart() instanceof EntityPersister persister ) {
 			final var querySpaces = (String[]) persister.getQuerySpaces();
 			for ( int i = 0; i < querySpaces.length; i++ ) {
@@ -7799,9 +7794,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	/**
 	 * Called to render the joined TableGroup from a {@linkplain TableGroupJoin}
 	 * @param tableGroupJoin The joined TableGroup
-	 * @param tableGroupJoinCollector Collector for any nested TableGroupJoins
+	 * @param deferredJoins Joins to render after the enclosing group
 	 */
-	private void renderJoinedTableGroup(TableGroupJoin tableGroupJoin, Predicate predicate, List<TableGroupJoin> tableGroupJoinCollector) {
+	private void renderJoinedTableGroup(
+			TableGroupJoin tableGroupJoin,
+			Predicate predicate,
+			@Nullable List<Runnable> deferredJoins
+	) {
 		final var lockModeToApply = determineJoinedTableGroupLockMode( tableGroupJoin );
 		var tableGroup = tableGroupJoin.getJoinedGroup();
 
@@ -7864,25 +7863,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 
 		renderPrimaryTableReference( tableGroup, lockModeToApply, realTableGroup );
-		final List<TableGroupJoin> tableGroupJoinJoins;
+		// The outermost parenthesized group collects ordinary association joins and any
+		// table reference joins whose predicates need a table outside the parentheses.
+		final boolean collectJoins = realTableGroup && deferredJoins == null;
+		final var joins = collectJoins ? new ArrayList<Runnable>() : deferredJoins;
 
 		if ( realTableGroup ) {
-			// For real table groups, we collect all normal table group joins within that table group
-			// The purpose of that is to render them in-order outside of the group/parenthesis
-			// This is necessary for at least Derby but is also a lot easier to read
-			renderTableReferenceJoins( tableGroup, lockModeToApply );
-			if ( tableGroupJoinCollector == null ) {
-				tableGroupJoinJoins = new ArrayList<>();
-				processNestedTableGroupJoins( tableGroup, tableGroupJoinJoins );
-			}
-			else {
-				tableGroupJoinJoins = null;
-				processNestedTableGroupJoins( tableGroup, tableGroupJoinCollector );
-			}
+			renderTableReferenceJoins( tableGroup, lockModeToApply, -1, false, joins );
+			processNestedTableGroupJoins( tableGroup, joins );
 			appendSql( CLOSE_PARENTHESIS );
-		}
-		else {
-			tableGroupJoinJoins = null;
 		}
 
 		// Predicate was already rendered when swappedJoinIndex is not equal to -1
@@ -7904,20 +7893,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 
 		if ( !realTableGroup ) {
-			renderTableReferenceJoins( tableGroup, lockModeToApply, swappedJoinIndex, forceLeftJoin );
-			processNestedTableGroupJoins( tableGroup, tableGroupJoinCollector );
+			renderTableReferenceJoins( tableGroup, lockModeToApply, swappedJoinIndex, forceLeftJoin, joins );
+			processNestedTableGroupJoins( tableGroup, joins );
 		}
-		if ( tableGroupJoinCollector != null ) {
-			tableGroupJoinCollector.addAll( tableGroup.getTableGroupJoins() );
+		if ( collectJoins ) {
+			joins.forEach( Runnable::run );
 		}
-		else {
-			if ( tableGroupJoinJoins != null ) {
-				for ( var tableGroupJoinJoin : tableGroupJoinJoins ) {
-					processTableGroupJoin( tableGroupJoinJoin, null );
-				}
-			}
-			processTableGroupJoins( tableGroup );
-		}
+		processTableGroupJoins( tableGroup, deferredJoins );
 
 		var modelPart = tableGroup.getModelPart();
 		if ( modelPart instanceof EntityPersister persister ) {
@@ -8897,7 +8879,22 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		renderTableReferenceJoins( tableGroup, lockMode, -1, false );
 	}
 
-	private void renderTableReferenceJoins(TableGroup tableGroup, LockMode lockMode, int swappedJoinIndex, boolean forceLeftJoin) {
+	private void renderTableReferenceJoins(
+			TableGroup tableGroup,
+			LockMode lockMode,
+			int swappedJoinIndex,
+			boolean forceLeftJoin
+	) {
+		renderTableReferenceJoins( tableGroup, lockMode, swappedJoinIndex, forceLeftJoin, null );
+	}
+
+	private void renderTableReferenceJoins(
+			TableGroup tableGroup,
+			LockMode lockMode,
+			int swappedJoinIndex,
+			boolean forceLeftJoin,
+			@Nullable List<Runnable> deferredJoins
+	) {
 		final var joins = tableGroup.getTableReferenceJoins();
 		if ( joins == null || joins.isEmpty() ) {
 			return;
@@ -8917,37 +8914,46 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			if ( swappedJoinIndex != i ) {
 				final var tableJoin = joins.get( i );
 				final var joinType = forceLeftJoin ? SqlAstJoinType.LEFT : tableJoin.getJoinType();
-				final var predicate = tableJoin.getPredicate();
-				final var renderingRequest = createTableJoinRenderingRequest(
-						TableJoinKind.TABLE_REFERENCE,
-						joinType,
-						false,
-						predicate
-				);
-				final var renderingPlan = determineTableJoinRenderingPlan( renderingRequest );
-				if ( renderingPlan instanceof TableJoinRenderingPlan.Standard ) {
-					appendSql( WHITESPACE );
-					appendSql( joinType.getText() );
-					appendSql( "join " );
-					renderNamedTableReference( tableJoin.getJoinedTableReference(), lockMode );
-					renderTableJoinPredicate( predicate );
-				}
-				else if ( renderingPlan instanceof TableJoinRenderingPlan.Comma ) {
-					appendSql( COMMA_SEPARATOR_CHAR );
-					renderNamedTableReference( tableJoin.getJoinedTableReference(), lockMode );
-					if ( predicate != null && !predicate.isEmpty() ) {
-						addAdditionalWherePredicate( predicate );
-					}
-				}
-				else if ( renderingPlan instanceof TableJoinRenderingPlan.Unsupported ) {
-					throw unsupportedTableJoin( renderingRequest );
+				if ( deferredJoins != null && tableJoin.hasExternalReferences() ) {
+					deferredJoins.add( () -> renderTableReferenceJoin( tableJoin, joinType, lockMode ) );
 				}
 				else {
-					throw new IllegalStateException(
-							"Unsupported table-reference join rendering plan: " + renderingPlan
-					);
+					renderTableReferenceJoin( tableJoin, joinType, lockMode );
 				}
 			}
+		}
+	}
+
+	private void renderTableReferenceJoin(TableReferenceJoin tableJoin, SqlAstJoinType joinType, LockMode lockMode) {
+		final var predicate = tableJoin.getPredicate();
+		final var renderingRequest = createTableJoinRenderingRequest(
+				TableJoinKind.TABLE_REFERENCE,
+				joinType,
+				false,
+				predicate
+		);
+		final var renderingPlan = determineTableJoinRenderingPlan( renderingRequest );
+		if ( renderingPlan instanceof TableJoinRenderingPlan.Standard ) {
+			appendSql( WHITESPACE );
+			appendSql( joinType.getText() );
+			appendSql( "join " );
+			renderNamedTableReference( tableJoin.getJoinedTableReference(), lockMode );
+			renderTableJoinPredicate( predicate );
+		}
+		else if ( renderingPlan instanceof TableJoinRenderingPlan.Comma ) {
+			appendSql( COMMA_SEPARATOR_CHAR );
+			renderNamedTableReference( tableJoin.getJoinedTableReference(), lockMode );
+			if ( predicate != null && !predicate.isEmpty() ) {
+				addAdditionalWherePredicate( predicate );
+			}
+		}
+		else if ( renderingPlan instanceof TableJoinRenderingPlan.Unsupported ) {
+			throw unsupportedTableJoin( renderingRequest );
+		}
+		else {
+			throw new IllegalStateException(
+					"Unsupported table-reference join rendering plan: " + renderingPlan
+			);
 		}
 	}
 
@@ -8962,41 +8968,33 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		source.visitTableGroupJoins( tableGroupJoin -> processTableGroupJoin( tableGroupJoin, null ) );
 	}
 
-	private void processNestedTableGroupJoins(TableGroup source, List<TableGroupJoin> tableGroupJoinCollector) {
-		source.visitNestedTableGroupJoins( tableGroupJoin -> processTableGroupJoin( tableGroupJoin, tableGroupJoinCollector ) );
+	private void processTableGroupJoins(TableGroup source, @Nullable List<Runnable> deferredJoins) {
+		if ( deferredJoins == null ) {
+			processTableGroupJoins( source );
+		}
+		else if ( !source.getTableGroupJoins().isEmpty() ) {
+			deferredJoins.add( () -> processTableGroupJoins( source ) );
+		}
 	}
 
-	private void processTableGroupJoin(TableGroupJoin tableGroupJoin, List<TableGroupJoin> tableGroupJoinCollector) {
+	private void processNestedTableGroupJoins(TableGroup source, @Nullable List<Runnable> deferredJoins) {
+		source.visitNestedTableGroupJoins( tableGroupJoin -> processTableGroupJoin( tableGroupJoin, deferredJoins ) );
+	}
+
+	private void processTableGroupJoin(TableGroupJoin tableGroupJoin, @Nullable List<Runnable> deferredJoins) {
 		final var joinedGroup = tableGroupJoin.getJoinedGroup();
 
-		if ( joinedGroup.isVirtual() ) {
-			processNestedTableGroupJoins( joinedGroup, tableGroupJoinCollector );
-			if ( tableGroupJoinCollector != null ) {
-				tableGroupJoinCollector.addAll( joinedGroup.getTableGroupJoins() );
-			}
-			else {
-				processTableGroupJoins( joinedGroup );
-			}
+		// A lazy table group, even if uninitialized, might contain table group joins.
+		if ( joinedGroup.isVirtual() || joinedGroup instanceof LazyTableGroup && !joinedGroup.isInitialized() ) {
+			processNestedTableGroupJoins( joinedGroup, deferredJoins );
+			processTableGroupJoins( joinedGroup, deferredJoins );
 		}
 		else if ( joinedGroup.isInitialized() ) {
-			renderTableGroupJoin(
-					tableGroupJoin,
-					tableGroupJoinCollector
-			);
-		}
-		// A lazy table group, even if uninitialized, might contain table group joins
-		else if ( joinedGroup instanceof LazyTableGroup ) {
-			processNestedTableGroupJoins( joinedGroup, tableGroupJoinCollector );
-			if ( tableGroupJoinCollector != null ) {
-				tableGroupJoinCollector.addAll( joinedGroup.getTableGroupJoins() );
-			}
-			else {
-				processTableGroupJoins( joinedGroup );
-			}
+			renderTableGroupJoin( tableGroupJoin, deferredJoins );
 		}
 	}
 
-	private void renderTableGroupJoin(TableGroupJoin tableGroupJoin, List<TableGroupJoin> tableGroupJoinCollector) {
+	private void renderTableGroupJoin(TableGroupJoin tableGroupJoin, @Nullable List<Runnable> deferredJoins) {
 		final var joinPredicate = tableGroupJoin.getPredicate();
 		final var renderingRequest = createTableJoinRenderingRequest(
 				TableJoinKind.TABLE_GROUP,
@@ -9006,11 +9004,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		);
 		final var renderingPlan = determineTableJoinRenderingPlan( renderingRequest );
 		if ( renderingPlan instanceof TableJoinRenderingPlan.Standard ) {
-			renderStandardTableGroupJoin( tableGroupJoin, joinPredicate, tableGroupJoinCollector );
+			renderStandardTableGroupJoin( tableGroupJoin, joinPredicate, deferredJoins );
 		}
 		else if ( renderingPlan instanceof TableJoinRenderingPlan.Comma ) {
 			appendSql( COMMA_SEPARATOR_CHAR );
-			renderJoinedTableGroup( tableGroupJoin, null, tableGroupJoinCollector );
+			renderJoinedTableGroup( tableGroupJoin, null, deferredJoins );
 			if ( joinPredicate != null && !joinPredicate.isEmpty() ) {
 				addAdditionalWherePredicate( joinPredicate );
 			}
@@ -9019,13 +9017,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( WHITESPACE );
 			appendSql( apply.kind() == TableJoinRenderingPlan.Apply.Kind.OUTER ? "outer apply " : "cross apply " );
 			if ( joinPredicate == null || joinPredicate.isEmpty() ) {
-				renderJoinedTableGroup( tableGroupJoin, null, tableGroupJoinCollector );
+				renderJoinedTableGroup( tableGroupJoin, null, deferredJoins );
 			}
 			else {
 				final var previousLateralJoinPredicate = lateralJoinPredicate;
 				lateralJoinPredicate = joinPredicate;
 				try {
-					renderJoinedTableGroup( tableGroupJoin, null, tableGroupJoinCollector );
+					renderJoinedTableGroup( tableGroupJoin, null, deferredJoins );
 				}
 				finally {
 					lateralJoinPredicate = previousLateralJoinPredicate;
@@ -9043,7 +9041,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private void renderStandardTableGroupJoin(
 			TableGroupJoin tableGroupJoin,
 			Predicate joinPredicate,
-			List<TableGroupJoin> tableGroupJoinCollector) {
+			@Nullable List<Runnable> deferredJoins
+	) {
 		appendSql( WHITESPACE );
 		final boolean isCrossJoin = tableGroupJoin.getJoinType() == SqlAstJoinType.CROSS;
 		if ( !isCrossJoin || dialect.supportsCrossJoin() ) {
@@ -9064,7 +9063,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		renderJoinedTableGroup(
 				tableGroupJoin,
 				predicate != null && !predicate.isEmpty() ? predicate : null,
-				tableGroupJoinCollector
+				deferredJoins
 		);
 	}
 

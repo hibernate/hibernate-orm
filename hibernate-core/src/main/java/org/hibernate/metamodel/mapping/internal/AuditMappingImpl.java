@@ -33,6 +33,7 @@ import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.JdbcLiteral;
 import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpression;
+import org.hibernate.sql.ast.spi.query.from.AuxiliaryTableReference;
 import org.hibernate.sql.ast.spi.query.from.LazyTableGroup;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
@@ -571,6 +572,10 @@ public class AuditMappingImpl implements AuditMapping {
 			applyPredicate( associatedEntityDescriptor, rowRestrictions, tableGroup, aliases, influencers );
 		}
 		else {
+			// Keep the effective revision for inverse join tables resolved later.
+			if ( tableGroup.getPrimaryTableReference() instanceof AuxiliaryTableReference primary ) {
+				primary.setOwnerRevision( ownerRevision );
+			}
 			applyAtRevision( associatedEntityDescriptor, associatedEntityDescriptor.getEntityPersister().getTableName(),
 					collectEntityKeySelectables( associatedEntityDescriptor ), tableGroup, ownerRevision,
 					rowRestrictions, ownerRestrictions, aliases );
@@ -702,11 +707,16 @@ public class AuditMappingImpl implements AuditMapping {
 			final var inverseTableInfo = joinedInfo.inverseTableInfo();
 			if ( inverseTableInfo != null
 					&& ( !inverseTableInfo.owned() || isInverseTable( entityMappingType, originalTableName ) ) ) {
-				applyInverseTablePredicate( tableReferenceJoin, joinedInfo, inverseTableInfo.owner(),
-						hasTemporalPredicate( influencers )
-								? resolveDefaultUpperBound( joinedInfo )
-								: new ColumnReference( primaryTableReference, primaryInfo.changesetIdMapping() ),
-						entityMappingType, sqlAliasBaseGenerator );
+				applyInverseTablePredicate(
+						tableReferenceJoin,
+						joinedInfo,
+						inverseTableInfo.owner(),
+						primaryTableReference,
+						primaryInfo,
+						entityMappingType,
+						sqlAliasBaseGenerator,
+						influencers
+				);
 				return;
 			}
 			tableReferenceJoin.applyPredicate( new ComparisonPredicate(
@@ -740,22 +750,35 @@ public class AuditMappingImpl implements AuditMapping {
 	 * and leaves out the row which records the removal of the owning entity, since it
 	 * still refers to the unowned side.
 	 * <p>
-	 * In an all-revisions query, the given revision is that of the unowned side itself,
-	 * even if the unowned side is reached by an association from a later revision of
-	 * another entity. The revision of that entity cannot be used here, since it is out of
-	 * scope when the table group of the unowned side is rendered as a nested join, as it
-	 * is when it is outer joined, or joined through a collection table.
+	 * In an all-revisions query, an association reached from an audit snapshot is
+	 * read at that snapshot's effective revision, even if its own row is older.
 	 */
 	private void applyInverseTablePredicate(
 			TableReferenceJoin tableReferenceJoin,
 			TableAuditInfo info,
 			@Nullable OwnerAuditInfo owner,
-			Expression upperBound,
+			NamedTableReference primaryTableReference,
+			TableAuditInfo primaryInfo,
 			EntityMappingType entityMappingType,
-			SqlAliasBaseGenerator sqlAliasBaseGenerator) {
+			SqlAliasBaseGenerator sqlAliasBaseGenerator,
+			LoadQueryInfluencers influencers
+	) {
 		if ( owner != null ) {
 			final var persister = entityMappingType.getEntityPersister();
 			final var joinTable = tableReferenceJoin.getJoinedTableReference();
+			final Expression upperBound;
+			if ( hasTemporalPredicate( influencers ) ) {
+				upperBound = resolveDefaultUpperBound( info );
+			}
+			else if ( primaryTableReference instanceof AuxiliaryTableReference primary
+					&& primary.getOwnerRevision() != null
+					&& joinTable instanceof AuxiliaryTableReference joined ) {
+				upperBound = primary.getOwnerRevision();
+				joined.setOwnerRevision( upperBound );
+			}
+			else {
+				upperBound = new ColumnReference( primaryTableReference, primaryInfo.changesetIdMapping() );
+			}
 			tableReferenceJoin.applyPredicate( createMaxRevisionRestriction(
 					persister, joinTable, owner.joinTableKey(), sqlAliasBaseGenerator, info, upperBound ) );
 

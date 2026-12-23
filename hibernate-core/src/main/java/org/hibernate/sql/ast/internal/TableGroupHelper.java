@@ -62,7 +62,8 @@ public class TableGroupHelper extends AbstractSqlAstWalker {
 			final List<TableReferenceJoin> tableReferenceJoins = tableGroup.getTableReferenceJoins();
 			for ( int i = 0; i < tableReferenceJoins.size(); i++ ) {
 				final TableReferenceJoin tableReferenceJoin = tableReferenceJoins.get( i );
-				if ( !tableGroup.canUseInnerJoins() ) {
+				// A join which must follow the group cannot require parentheses around it.
+				if ( !tableGroup.canUseInnerJoins() && !tableReferenceJoin.hasExternalReferences() ) {
 					if ( !isSimplePredicate( tableGroup, i ) ){//|| isSimpleOrOuterJoin( tableReferenceJoin ) ) {
 						// Can't do avoid the real table group rendering in this case if it's not inner joined,
 						// because doing so might change the meaning of the SQL. Consider this example:

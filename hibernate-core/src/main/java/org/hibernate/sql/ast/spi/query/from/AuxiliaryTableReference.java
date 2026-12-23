@@ -1,6 +1,9 @@
 package org.hibernate.sql.ast.spi.query.from;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.spi.NavigablePath;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
 
 /**
  * Table reference that matches both an auxiliary table expression
@@ -8,6 +11,7 @@ import org.hibernate.spi.NavigablePath;
  */
 public class AuxiliaryTableReference extends NamedTableReference {
 	private final String currentTableExpression;
+	private @Nullable Expression ownerRevision;
 
 	public AuxiliaryTableReference(
 			String auxiliaryTableExpression,
@@ -24,6 +28,15 @@ public class AuxiliaryTableReference extends NamedTableReference {
 			boolean isOptional) {
 		super( auxiliaryTableExpression, identificationVariable, isOptional );
 		this.currentTableExpression = currentTableExpression;
+	}
+
+	/** The revision of the owner at which this table is read in an all-revisions query. */
+	public @Nullable Expression getOwnerRevision() {
+		return ownerRevision;
+	}
+
+	public void setOwnerRevision(Expression ownerRevision) {
+		this.ownerRevision = ownerRevision;
 	}
 
 	@Override

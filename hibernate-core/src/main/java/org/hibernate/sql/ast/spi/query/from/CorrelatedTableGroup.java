@@ -1,8 +1,13 @@
 package org.hibernate.sql.ast.spi.query.from;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Function;
+
+import jakarta.annotation.Nullable;
 
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.ValuedModelPart;
@@ -21,6 +26,8 @@ public class CorrelatedTableGroup extends AbstractTableGroup {
 	private final TableGroup correlatedTableGroup;
 	private final QuerySpec querySpec;
 	private final Consumer<Predicate> joinPredicateConsumer;
+	private final @Nullable Function<String, TableGroupJoin> localJoinCreator;
+	private final Map<String, TableReference> localTableReferences;
 
 	public CorrelatedTableGroup(
 			TableGroup correlatedTableGroup,
@@ -28,6 +35,17 @@ public class CorrelatedTableGroup extends AbstractTableGroup {
 			QuerySpec querySpec,
 			Consumer<Predicate> joinPredicateConsumer,
 			SessionFactoryImplementor sessionFactory) {
+		this( correlatedTableGroup, sqlAliasBase, querySpec, joinPredicateConsumer, sessionFactory, null );
+	}
+
+	public CorrelatedTableGroup(
+			TableGroup correlatedTableGroup,
+			SqlAliasBase sqlAliasBase,
+			QuerySpec querySpec,
+			Consumer<Predicate> joinPredicateConsumer,
+			SessionFactoryImplementor sessionFactory,
+			@Nullable Function<String, TableGroupJoin> localJoinCreator
+	) {
 		super(
 				true,
 				correlatedTableGroup.getNavigablePath(),
@@ -39,6 +57,8 @@ public class CorrelatedTableGroup extends AbstractTableGroup {
 		this.correlatedTableGroup = correlatedTableGroup;
 		this.querySpec = querySpec;
 		this.joinPredicateConsumer = joinPredicateConsumer;
+		this.localJoinCreator = localJoinCreator;
+		this.localTableReferences = localJoinCreator == null ? Collections.emptyMap() : new HashMap<>();
 	}
 
 	public TableGroup getCorrelatedTableGroup() {
@@ -57,9 +77,7 @@ public class CorrelatedTableGroup extends AbstractTableGroup {
 	@Override
 	public void addTableGroupJoin(TableGroupJoin join) {
 		assert !getTableGroupJoins().contains( join );
-		assert join.getJoinType() == SqlAstJoinType.INNER;
-		querySpec.getFromClause().addRoot( join.getJoinedGroup() );
-		registerPredicate( join );
+		addRoot( join );
 		super.addTableGroupJoin( join );
 	}
 
@@ -71,13 +89,13 @@ public class CorrelatedTableGroup extends AbstractTableGroup {
 	@Override
 	public void addNestedTableGroupJoin(TableGroupJoin join) {
 		assert !getTableGroupJoins().contains( join );
-		assert join.getJoinType() == SqlAstJoinType.INNER;
-		querySpec.getFromClause().addRoot( join.getJoinedGroup() );
-		registerPredicate( join );
+		addRoot( join );
 		super.addNestedTableGroupJoin( join );
 	}
 
-	private void registerPredicate(TableGroupJoin join) {
+	private void addRoot(TableGroupJoin join) {
+		assert join.getJoinType() == SqlAstJoinType.INNER;
+		querySpec.getFromClause().addRoot( join.getJoinedGroup() );
 		if ( join.getPredicate() != null ) {
 			joinPredicateConsumer.accept( join.getPredicate() );
 		}
@@ -89,12 +107,38 @@ public class CorrelatedTableGroup extends AbstractTableGroup {
 		}
 	}
 
+	/**
+	 * A secondary table joined after the enclosing ON clause is not visible
+	 * to this correlation. Join it once in the subquery instead.
+	 */
+	private @Nullable TableReference getLocalTableReference(String tableExpression, boolean resolve) {
+		if ( localJoinCreator == null ) {
+			return null;
+		}
+		return resolve
+				? localTableReferences.computeIfAbsent( tableExpression, this::createLocalTableReference )
+				: localTableReferences.get( tableExpression );
+	}
+
+	private @Nullable TableReference createLocalTableReference(String tableExpression) {
+		final var join = localJoinCreator.apply( tableExpression );
+		if ( join == null ) {
+			return null;
+		}
+		addRoot( join );
+		return join.getJoinedGroup().getPrimaryTableReference();
+	}
+
 	@Override
 	public TableReference getTableReference(
 			NavigablePath navigablePath,
 			ValuedModelPart modelPart,
 			String tableExpression,
 			boolean resolve) {
+		final var local = getLocalTableReference( tableExpression, resolve );
+		if ( local != null ) {
+			return local;
+		}
 		final TableReference tableReference = correlatedTableGroup.getTableReference(
 				navigablePath,
 				modelPart,
@@ -128,6 +172,10 @@ public class CorrelatedTableGroup extends AbstractTableGroup {
 			NavigablePath navigablePath,
 			String tableExpression,
 			boolean resolve) {
+		final var local = getLocalTableReference( tableExpression, resolve );
+		if ( local != null ) {
+			return local;
+		}
 		final TableReference tableReference = correlatedTableGroup.getTableReference(
 				navigablePath,
 				tableExpression,

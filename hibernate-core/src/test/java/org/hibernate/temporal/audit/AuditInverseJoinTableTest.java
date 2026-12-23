@@ -10,6 +10,8 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -53,6 +55,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 		AuditInverseJoinTableTest.Player.class,
 		AuditInverseJoinTableTest.Desk.class,
 		AuditInverseJoinTableTest.Clerk.class,
+		AuditInverseJoinTableTest.CompositeDesk.class,
+		AuditInverseJoinTableTest.CompositeClerk.class,
 		AuditInverseJoinTableTest.Room.class,
 		AuditInverseJoinTableTest.Badge.class,
 		AuditInverseJoinTableTest.Locker.class,
@@ -274,7 +278,7 @@ class AuditInverseJoinTableTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
-	void inverseForeignKeyInCorrelatedJoinPredicate(SessionFactoryScope scope) {
+	void inverseAssociationInCorrelatedJoinPredicate(SessionFactoryScope scope) {
 		final var first = change( scope, session -> {
 			final var desk = new Desk( 1 );
 			session.persist( desk );
@@ -293,6 +297,11 @@ class AuditInverseJoinTableTest {
 					order by changesetId(c)
 					""";
 			for ( var predicate : List.of(
+					"exists (select 1 from d.clerk a where a.id = 11)",
+					"exists (select 1 from Clerk x where x.id = d.clerk.id)",
+					"exists (select 1 from d.clerk a where a.id = d.clerk.id and d.clerk.name is null)",
+					"c.id in (select a.id from d.clerk a)",
+					"(select max(x.id) from Clerk x where x = d.clerk) = c.id",
 					"exists (select 1 from Clerk x where x.id = fk(d.clerk))",
 					"exists (select 1 where fk(d.clerk) = c.id)",
 					"c.id in (select x.id from Clerk x where x.id = fk(d.clerk))",
@@ -308,12 +317,42 @@ class AuditInverseJoinTableTest {
 			}
 			assertEquals(
 					List.of( row( first, null ), row( moved, null ) ),
+					rows( session, query.formatted( "exists (select 1 from d.clerk a where a.id = 12)" ) )
+			);
+			assertEquals(
+					List.of( row( first, null ), row( moved, null ) ),
 					rows(
 							session,
 							query.formatted( "exists (select 1 from Clerk x where x.id = fk(d.clerk) and x.id = 12)" )
 					)
 			);
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void compositeInverseAssociationInCorrelatedJoinPredicate(SessionFactoryScope scope) {
+		change( scope, session -> {
+			final var desk = new CompositeDesk();
+			desk.id = 1;
+			session.persist( desk );
+			final var clerk = new CompositeClerk();
+			clerk.id = new ClerkKey( 11, 12 );
+			clerk.desk = desk;
+			session.persist( clerk );
+		} );
+
+		at( scope, AuditLog.ALL_CHANGESETS, session -> assertEquals(
+				List.of( row( 11, 1 ) ),
+				rows(
+						session,
+						"""
+						select c.id.badgeNumber, d.id
+						from CompositeClerk c left join c.desk d
+							on exists (select 1 from d.clerk a where a.id = c.id)
+						"""
+				)
+		) );
 	}
 
 	@Test
@@ -354,40 +393,35 @@ class AuditInverseJoinTableTest {
 							"""
 					)
 			);
-			assertEquals(
-					List.of( row( first, 1 ), row( vacant, null ) ),
-					rows(
-							session,
-							"""
-							select changesetId(t), d.id
-							from Team t left join t.desks d on fk(d.clerk) = 11
-							order by changesetId(t)
-							"""
-					)
-			);
-			assertEquals(
-					List.of( row( first, 1 ), row( vacant, null ) ),
-					rows(
-							session,
-							"""
-							select changesetId(t), d.id
-							from Team t left join t.desks d
-								on exists (select 1 from Clerk x where x.id = fk(d.clerk))
-							order by changesetId(t)
-							"""
-					)
-			);
-			assertEquals(
-					List.of( row( first, null ), row( vacant, 1 ) ),
-					rows(
-							session,
-							"""
-							select changesetId(t), d.id
-							from Team t left join t.desks d on fk(d.clerk) is null
-							order by changesetId(t)
-							"""
-					)
-			);
+			final var query = """
+					select changesetId(t), d.id
+					from Team t left join t.desks d on %s
+					order by changesetId(t)
+					""";
+			for ( var predicate : List.of(
+					"fk(d.clerk) = 11",
+					"exists (select 1 from Clerk x where x.id = fk(d.clerk))",
+					"exists (select 1 from d.clerk a where a.id = 11)",
+					"exists (select 1 from Clerk x where x.id = d.clerk.id)",
+					"11 in (select a.id from d.clerk a)"
+			) ) {
+				assertEquals(
+						List.of( row( first, 1 ), row( vacant, null ) ),
+						rows( session, query.formatted( predicate ) ),
+						predicate
+				);
+			}
+			for ( var predicate : List.of(
+					"fk(d.clerk) is null",
+					"exists (select 1 from Clerk x where fk(d.clerk) is null)",
+					"not exists (select 1 from d.clerk a)"
+			) ) {
+				assertEquals(
+						List.of( row( first, null ), row( vacant, 1 ) ),
+						rows( session, query.formatted( predicate ) ),
+						predicate
+				);
+			}
 		} );
 	}
 
@@ -658,6 +692,32 @@ class AuditInverseJoinTableTest {
 			this.id = id;
 			this.desk = desk;
 		}
+	}
+
+	@Entity(name = "CompositeDesk")
+	@Audited
+	static class CompositeDesk {
+		@Id int id;
+		@OneToOne(mappedBy = "desk")
+		CompositeClerk clerk;
+	}
+
+	@Embeddable
+	record ClerkKey(int badgeNumber, int branchId) {
+	}
+
+	@Entity(name = "CompositeClerk")
+	@Audited
+	static class CompositeClerk {
+		@EmbeddedId ClerkKey id;
+		@OneToOne
+		@JoinTable(name = "composite_desk_clerk",
+				joinColumns = {
+						@JoinColumn(name = "clerk_num", referencedColumnName = "badgeNumber"),
+						@JoinColumn(name = "clerk_branch", referencedColumnName = "branchId")
+				},
+				inverseJoinColumns = @JoinColumn(name = "desk_id"))
+		CompositeDesk desk;
 	}
 
 	@Entity(name = "Room")

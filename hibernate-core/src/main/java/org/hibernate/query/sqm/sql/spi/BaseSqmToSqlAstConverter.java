@@ -286,6 +286,7 @@ import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.creation.SqlTreeCreationException;
 import org.hibernate.sql.ast.internal.SqlTreeCreationLogger;
 import org.hibernate.sql.ast.spi.creation.FromClauseAccess;
+import org.hibernate.sql.ast.spi.creation.SqlAliasBase;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseConstant;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseGenerator;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseManager;
@@ -3381,13 +3382,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				);
 				final var elementTableGroup = pluralTableGroup.getElementTableGroup();
 				if ( elementTableGroup != null ) {
-					final var correlatedElementTableGroup = new CorrelatedTableGroup(
-							elementTableGroup,
-							sqlAliasBase,
-							currentQuerySpec,
-							predicate -> additionalRestrictions = combinePredicates( additionalRestrictions, predicate ),
-							sessionFactory
-					);
+					final var correlatedElementTableGroup =
+							correlate( elementTableGroup, sqlAliasBase, currentQuerySpec );
 					final var tableGroupJoin = new TableGroupJoin(
 							elementTableGroup.getNavigablePath(),
 							SqlAstJoinType.INNER,
@@ -3397,13 +3393,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				}
 				final var indexTableGroup = pluralTableGroup.getIndexTableGroup();
 				if ( indexTableGroup != null ) {
-					final var correlatedIndexTableGroup = new CorrelatedTableGroup(
-							indexTableGroup,
-							sqlAliasBase,
-							currentQuerySpec,
-							predicate -> additionalRestrictions = combinePredicates( additionalRestrictions, predicate ),
-							sessionFactory
-					);
+					final var correlatedIndexTableGroup =
+							correlate( indexTableGroup, sqlAliasBase, currentQuerySpec );
 					final var tableGroupJoin = new TableGroupJoin(
 							indexTableGroup.getNavigablePath(),
 							SqlAstJoinType.INNER,
@@ -3414,13 +3405,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				tableGroup = correlatedPluralTableGroup;
 			}
 			else {
-				tableGroup = new CorrelatedTableGroup(
-						parentTableGroup,
-						sqlAliasBase,
-						currentQuerySpec,
-						predicate -> additionalRestrictions = combinePredicates( additionalRestrictions, predicate ),
-						sessionFactory
-				);
+				tableGroup = correlate( parentTableGroup, sqlAliasBase, currentQuerySpec );
 			}
 		}
 		else {
@@ -3499,6 +3484,21 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		else {
 			consumeExplicitJoins( from, tableGroup );
 		}
+	}
+
+	private CorrelatedTableGroup correlate(TableGroup parent, SqlAliasBase aliasBase, QuerySpec querySpec) {
+		return new CorrelatedTableGroup(
+				parent,
+				aliasBase,
+				querySpec,
+				predicate -> additionalRestrictions = combinePredicates( additionalRestrictions, predicate ),
+				getSessionFactory(),
+				getLoadQueryInfluencers().isAllRevisions()
+						&& isInJoinPredicate( parent.getNavigablePath() )
+						&& parent.getModelPart() instanceof EntityValuedModelPart entityPart
+						? table -> inverseTableJoin( parent, entityPart.getEntityMappingType(), table )
+						: null
+		);
 	}
 
 	protected void consumeFromClauseRoot(SqmRoot<?> sqmRoot) {
@@ -5579,9 +5579,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		if ( toOneMapping.hasJoinTable()
 				&& getLoadQueryInfluencers().isAllRevisions()
 				&& isInJoinPredicate( lhs.getNavigablePath() ) ) {
-			final var key = inverseJoinTableKey( toOnePath, tableGroup, toOneMapping, fkKeyPart );
-			if ( key != null ) {
-				return key;
+			final var join = inverseTableJoin(
+					getActualTableGroup( tableGroup, toOnePath ),
+					toOneMapping.findContainingEntityMapping(),
+					toOneMapping.getContainingTableExpression()
+			);
+			if ( join != null ) {
+				// A scalar subquery preserves a null key when the inverse row is absent.
+				return selectKey( fkKeyPart, join.getJoinedGroup(), join.getPredicate() );
 			}
 		}
 
@@ -5615,38 +5620,37 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			|| enclosingJoinPaths.findCurrentFirst( join -> join.isParentOrEqual( path ) ? join : null ) != null;
 	}
 
-	/// An inverse join table that needs the owner's revision may be joined after this
-	/// ON clause. Read its key in a correlated subquery using the same join predicate.
-	private @Nullable Expression inverseJoinTableKey(
-			SqmPath<?> path,
-			TableGroup tableGroup,
-			ToOneAttributeMapping association,
-			ValuedModelPart key
+	/// An inverse table that needs the owner's revision may be joined after this
+	/// ON clause. Make its join available locally to a subquery in the predicate.
+	private @Nullable TableGroupJoin inverseTableJoin(
+			TableGroup owner,
+			@Nullable EntityMappingType entity,
+			String tableExpression
 	) {
-		final var entity = association.findContainingEntityMapping();
-		if ( entity == null ) {
+		if ( entity == null || entity.getEntityPersister().getTableName().equals( tableExpression ) ) {
 			return null;
 		}
 		final var join = entity.createTableReferenceJoin(
-				association.getContainingTableExpression(),
+				tableExpression,
 				sqlAliasBaseManager.createSqlAliasBase( entity.getSqlAliasStem() ),
-				getActualTableGroup( tableGroup, path ).getPrimaryTableReference(),
+				owner.getPrimaryTableReference(),
 				this
 		);
 		if ( join == null || !join.hasExternalReferences() ) {
 			return null;
 		}
 		final var table = join.getJoinedTableReference();
+		final var path = owner.getNavigablePath().append( tableExpression );
 		final var target = new StandardTableGroup(
 				true,
-				path.getNavigablePath(),
+				path,
 				entity,
 				table.getIdentificationVariable(),
 				table,
 				null,
 				getSessionFactory()
 		);
-		return selectKey( key, target, join.getPredicate() );
+		return new TableGroupJoin( path, SqlAstJoinType.INNER, target, join.getPredicate() );
 	}
 
 	@Override

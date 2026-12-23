@@ -81,6 +81,7 @@ import static org.hibernate.internal.util.collections.ArrayHelper.isAnyTrue;
 import static org.hibernate.internal.util.collections.CollectionHelper.arrayList;
 import static org.hibernate.persister.collection.mutation.RowMutationOperations.DEFAULT_RESTRICTOR;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.sql.RestrictionRendering.restrictionTableGroup;
 import static org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilder.NULL;
 
 /**
@@ -700,8 +701,12 @@ public class OneToManyPersister extends AbstractCollectionPersister {
 		if ( astCreationState != null && !astCreationState.supportsEntityNameUsage() ) {
 			// We only need to apply discriminator for loads, since queries with joined
 			// inheritance subtypes are already filtered by the entity name usage logic
-			getElementPersister()
-					.applyDiscriminator( predicateConsumer, alias, tableGroup, astCreationState );
+			getElementPersister().applyDiscriminator(
+					predicateConsumer,
+					alias,
+					restrictionTableGroup( tableGroup ),
+					astCreationState
+			);
 		}
 	}
 

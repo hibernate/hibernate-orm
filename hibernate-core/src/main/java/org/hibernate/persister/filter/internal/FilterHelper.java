@@ -32,6 +32,8 @@ import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.internal.util.StringHelper.replace;
 import static org.hibernate.internal.util.StringHelper.safeInterning;
 import static org.hibernate.internal.util.collections.CollectionHelper.isNotEmpty;
+import static org.hibernate.sql.RestrictionRendering.qualifyMembershipColumns;
+import static org.hibernate.sql.RestrictionRendering.restrictionTableGroup;
 
 /**
  * Utility methods for dealing with {@linkplain FilterConfiguration filters}.
@@ -262,45 +264,40 @@ public class FilterHelper {
 		}
 		else {
 			final var aliasTableMap = filterAliasTableMaps[filterIndex];
-			if ( filterAutoAliasFlags[filterIndex] ) {
+			final var target = restrictionTableGroup( tableGroup );
+			if ( filterAutoAliasFlags[filterIndex] || isTableFromPersistentClass( aliasTableMap ) ) {
 				final String tableName = aliasTableMap.get( null );
-				return replaceMarker( tableGroup, creationState, condition,
+				final String marker = filterAutoAliasFlags[filterIndex] ? MARKER : "{alias}";
+				return replaceAlias(
+						target,
+						creationState,
+						qualifyMembershipColumns( condition, marker, tableGroup, true ),
+						marker,
 						aliasGenerator.getAlias( tableName ),
-						tableName( tableGroup, tableName ) );
-			}
-			else if ( isTableFromPersistentClass( aliasTableMap ) ) {
-				final String tableName = aliasTableMap.get( null );
-				return replaceAlias( tableGroup, creationState, condition,
-						"{alias}",
-						aliasGenerator.getAlias( tableName ),
-						tableName( tableGroup, tableName ) );
+						tableName( target, tableName )
+				);
 			}
 			else {
 				String newCondition = condition;
 				for ( var entry : aliasTableMap.entrySet() ) {
 					final String tableName = entry.getValue();
-					newCondition =
-							replaceAlias( tableGroup, creationState, newCondition,
-									"{" + entry.getKey() + "}",
-									aliasGenerator.getAlias( tableName ),
-									tableName );
+					final String marker = "{" + entry.getKey() + "}";
+					if ( tableGroup != null && target != tableGroup
+							&& tableGroup.getPrimaryTableReference().containsAffectedTableName( tableName ) ) {
+						newCondition = qualifyMembershipColumns( newCondition, marker, tableGroup, true );
+					}
+					newCondition = replaceAlias(
+							target,
+							creationState,
+							newCondition,
+							marker,
+							aliasGenerator.getAlias( tableName ),
+							tableName
+					);
 				}
 				return newCondition;
 			}
 		}
-	}
-
-	@Nonnull
-	private String replaceMarker(
-			@Nullable TableGroup tableGroup, @Nullable SqlAstCreationState creationState,
-			@Nonnull String condition, @Nullable String alias, @Nullable String tableName) {
-		final String newCondition = replace( condition, MARKER, alias );
-		if ( creationState != null
-				&& tableToEntityName != null
-				&& !newCondition.equals(condition) ) {
-			registerEntityNameUsage( castNonNull( tableGroup ), creationState, tableName );
-		}
-		return newCondition;
 	}
 
 	@Nonnull

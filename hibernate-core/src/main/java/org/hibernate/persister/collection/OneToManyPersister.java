@@ -18,6 +18,7 @@ import org.hibernate.action.queue.spi.decompose.collection.CollectionDecomposer;
 import org.hibernate.action.queue.internal.decompose.collection.StandardOneToManyDecomposer;
 import org.hibernate.action.queue.internal.decompose.collection.TablePerSubclassOneToManyDecomposer;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
+import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.cache.CacheException;
 import org.hibernate.cache.spi.access.CollectionDataAccess;
 import org.hibernate.collection.spi.PersistentCollection;
@@ -265,7 +266,22 @@ public class OneToManyPersister extends AbstractCollectionPersister {
 		if ( hasIndex() && !indexContainsFormula && ( keyWritten || doWriteEvenWhenInverse ) ) {
 			addColumns( castNonNull( indexColumnNames ), columns );
 		}
-		return columns;
+		return List.copyOf( columns );
+	}
+
+	public List<String> getWrittenElementColumns() {
+		return writtenElementColumns;
+	}
+
+	public boolean writesElementColumn(String columnExpression) {
+		for ( var column : writtenElementColumns ) {
+			if ( Identifier.isQuoted( column )
+					? column.equals( columnExpression )
+					: column.equalsIgnoreCase( columnExpression ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean isTemporalExcluded(Collection collectionBinding) {
@@ -283,7 +299,7 @@ public class OneToManyPersister extends AbstractCollectionPersister {
 	private List<SelectableMapping> writtenElementSelectables() {
 		final List<SelectableMapping> selectables = new ArrayList<>();
 		final SelectableConsumer consumer = (index, selectable) -> {
-			if ( writtenElementColumns.contains( selectable.getSelectionExpression() ) ) {
+			if ( writesElementColumn( selectable.getSelectionExpression() ) ) {
 				selectables.add( selectable );
 			}
 		};

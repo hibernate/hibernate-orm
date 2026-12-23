@@ -5,6 +5,9 @@ import java.util.function.Predicate;
 
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.metamodel.mapping.ValuedModelPart;
+import org.hibernate.persister.collection.OneToManyPersister;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBase;
 
@@ -93,8 +96,37 @@ public class CollectionTableGroup extends StandardTableGroup implements PluralTa
 	@Override
 	public TableReference getTableReference(
 			NavigablePath navigablePath,
+			ValuedModelPart modelPart,
+			String tableExpression,
+			boolean resolve
+	) {
+		// A read-only attribute of the element can map the foreign key or index.
+		// Moving the element changes membership without creating an element revision.
+		if ( modelPart instanceof SelectableMapping selectable
+				&& !selectable.isFormula()
+				&& getModelPart().getCollectionDescriptor() instanceof OneToManyPersister persister
+				&& persister.getTableName().equals( tableExpression )
+				&& persister.writesElementColumn( selectable.getSelectionExpression() ) ) {
+			return getPrimaryTableReference();
+		}
+		return getTableReference( navigablePath, tableExpression, resolve );
+	}
+
+	@Override
+	public TableReference getTableReference(
+			NavigablePath navigablePath,
 			String tableExpression,
 			boolean resolve) {
+		// Both audit tables of a one-to-many match the current element table name.
+		// Resolve element attributes on the child, but keep the foreign key on the membership table.
+		if ( navigablePath != null && elementTableGroup != null
+				&& getModelPart().getCollectionDescriptor().isOneToMany()
+				&& elementTableGroup.getNavigablePath().isParent( navigablePath ) ) {
+			final var elementReference = elementTableGroup.getTableReference( navigablePath, tableExpression, resolve );
+			if ( elementReference != null ) {
+				return elementReference;
+			}
+		}
 		final TableReference tableReference = super.getTableReference(
 				navigablePath,
 				tableExpression,

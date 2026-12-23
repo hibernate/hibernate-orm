@@ -27,9 +27,11 @@ import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -89,6 +91,7 @@ class AuditCollectionOverrideTest {
 			session.persist( owner );
 		} );
 		scope.inTransaction( session -> session.find( Owner.class, 1L ).restoredTags.add( "added" ) );
+		scope.inTransaction( session -> session.find( Child.class, 1L ).name = "renamed" );
 	}
 
 	@AfterClassTemplate
@@ -137,6 +140,19 @@ class AuditCollectionOverrideTest {
 					.getSingleResult();
 			assertThat( owner.restoredTags ).containsExactly( "restored" );
 			assertThat( owner.revokedTags ).isNull();
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	void joinRestoredChildrenAtChangeset(SessionFactoryScope scope) {
+		try ( var session = scope.getSessionFactory().withOptions().atChangeset( 1 ).openSession() ) {
+			var names = session.createSelectionQuery(
+					"select c.name from OverrideCollectionOwner o join o.children c where c.name = 'child'",
+					String.class
+			).getResultList();
+			assertThat( names ).containsExactly( "child" );
 		}
 	}
 

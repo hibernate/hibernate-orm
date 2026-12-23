@@ -21,17 +21,21 @@ import org.hibernate.annotations.Audited;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.loader.ast.internal.CollectionLookupLoader;
 import org.hibernate.loader.ast.internal.CollectionLookupLoader.Operation;
+import org.hibernate.persister.collection.OneToManyPersister;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
 import static org.hibernate.cfg.StateManagementSettings.CHANGESET_ID_SUPPLIER;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -64,6 +68,56 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ServiceRegistry(settings = @Setting(name = CHANGESET_ID_SUPPLIER,
 		value = "org.hibernate.temporal.audit.AuditOneToManyIndexTest$ChangesetIds"))
 class AuditOneToManyIndexTest {
+
+	@AfterAll
+	void tearDown(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void unquotedMembershipColumnsIgnoreCase(SessionFactoryScope scope) {
+		final var mappings = scope.getSessionFactory().getMappingMetamodel();
+		final var tracks = (OneToManyPersister) mappings.getCollectionDescriptor( Playlist.class.getName() + ".tracks" );
+		assertTrue( tracks.writesElementColumn( "PLAYLIST_ID" ) );
+		assertTrue( tracks.writesElementColumn( "TRACK_INDEX" ) );
+		assertFalse( tracks.writesElementColumn( "ID" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	void readOnlyAttributesOfMovedTrack(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var source = new Playlist();
+			source.id = 2;
+			source.tracks.add( track( session, 5 ) );
+			session.persist( source );
+			final var target = new Playlist();
+			target.id = 3;
+			target.tracks.add( track( session, 4 ) );
+			session.persist( target );
+		} );
+		final var changeset = scope.fromTransaction( session -> {
+			final var source = session.find( Playlist.class, 2 );
+			final var target = session.find( Playlist.class, 3 );
+			target.tracks.add( source.tracks.remove( 0 ) );
+			return session.getCurrentChangesetIdentifier();
+		} );
+
+		try (var session = scope.getSessionFactory().withOptions().atChangeset( changeset ).openSession()) {
+			final var row = session.createSelectionQuery(
+					"select t.playlistId, t.trackIndex from Playlist p join p.tracks t where p.id = 3 and t.id = 5",
+					Object[].class
+			).getSingleResult();
+			assertArrayEquals( new Object[] { 3, 1 }, row );
+			final var trackId = session.createSelectionQuery(
+					"select t.id from Playlist p join p.tracks t where t.playlistId = 3 and t.trackIndex = 1",
+					Integer.class
+			).getSingleResult();
+			assertEquals( 5, trackId );
+		}
+	}
 
 	@Test
 	void orderColumnOfJoinColumn(SessionFactoryScope scope) {
@@ -321,6 +375,10 @@ class AuditOneToManyIndexTest {
 	static class Track {
 		@Id
 		int id;
+		@Column(name = "playlist_id", insertable = false, updatable = false)
+		Integer playlistId;
+		@Column(name = "track_index", insertable = false, updatable = false)
+		Integer trackIndex;
 	}
 
 	@Audited

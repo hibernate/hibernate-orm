@@ -66,6 +66,7 @@ import org.hibernate.sql.results.graph.InitializerParent;
 import org.hibernate.sql.results.graph.UnfetchedResultAssembler;
 import org.hibernate.sql.results.graph.basic.BasicResultAssembler;
 import org.hibernate.sql.results.graph.collection.internal.AbstractImmediateCollectionInitializer;
+import org.hibernate.sql.results.graph.collection.internal.SelectEagerCollectionInitializer;
 import org.hibernate.sql.results.graph.collection.internal.UnfetchedCollectionAssembler;
 import org.hibernate.sql.results.graph.entity.EntityInitializer;
 import org.hibernate.sql.results.graph.entity.EntityResultGraphNode;
@@ -923,7 +924,8 @@ public class EntityInitializerImpl
 		final var loadedState = entry.getLoadedState();
 		final var values = loadedState == null ? data.concreteDescriptor.getValues( entity ) : loadedState;
 		for ( int i = 0; i < types.length && i < initializers.length; i++ ) {
-			if ( initializers[i] instanceof AbstractImmediateCollectionInitializer<?>
+			if ( (initializers[i] instanceof AbstractImmediateCollectionInitializer<?>
+						|| initializers[i] instanceof SelectEagerCollectionInitializer)
 					&& types[i] instanceof CollectionType collectionType
 					&& !collectionType.hasHolder()
 					&& !collectionType.getElementType( session.getFactory() ).isEntityType()

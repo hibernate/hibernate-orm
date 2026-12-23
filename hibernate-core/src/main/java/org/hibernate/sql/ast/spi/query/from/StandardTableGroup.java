@@ -2,10 +2,14 @@ package org.hibernate.sql.ast.spi.query.from;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 import java.util.function.Predicate;
+import java.util.function.ToIntBiFunction;
 
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.spi.NavigablePath;
@@ -22,6 +26,9 @@ public class StandardTableGroup extends AbstractTableGroup {
 	private final boolean fetched;
 
 	private List<TableReferenceJoin> tableJoins;
+	private ToIntBiFunction<NavigablePath, String> tableReferenceJoinIndexResolver;
+	private IntFunction<TableReferenceJoin> indexedTableReferenceJoinCreator;
+	private Map<Integer, TableReference> indexedTableReferences;
 
 	public StandardTableGroup(
 			boolean canUseInnerJoins,
@@ -124,6 +131,17 @@ public class StandardTableGroup extends AbstractTableGroup {
 		tableJoins.add( join );
 	}
 
+	/**
+	 * Resolve joins by mapping position when the same physical table has different join keys.
+	 * The table expression itself remains the physical table name.
+	 */
+	public void setIndexedTableReferenceJoinResolver(
+			ToIntBiFunction<NavigablePath, String> indexResolver,
+			IntFunction<TableReferenceJoin> joinCreator) {
+		this.tableReferenceJoinIndexResolver = indexResolver;
+		this.indexedTableReferenceJoinCreator = joinCreator;
+	}
+
 	@Override
 	public TableReference getTableReference(
 			NavigablePath navigablePath,
@@ -139,6 +157,13 @@ public class StandardTableGroup extends AbstractTableGroup {
 		}
 
 		if ( tableReferenceJoinNameChecker.test( tableExpression ) ) {
+			if ( tableReferenceJoinIndexResolver != null ) {
+				final int index = tableReferenceJoinIndexResolver.applyAsInt( navigablePath, tableExpression );
+				if ( index >= 0 ) {
+					return resolveIndexedTableReference( index, resolve );
+				}
+			}
+
 			if ( tableJoins != null ) {
 				for ( int i = 0; i < tableJoins.size(); i++ ) {
 					final TableReferenceJoin join = tableJoins.get( i );
@@ -168,6 +193,24 @@ public class StandardTableGroup extends AbstractTableGroup {
 		}
 
 		return null;
+	}
+
+	private TableReference resolveIndexedTableReference(int index, boolean resolve) {
+		final TableReference reference = indexedTableReferences == null ? null : indexedTableReferences.get( index );
+		if ( reference != null || !resolve ) {
+			return reference;
+		}
+		final var join = indexedTableReferenceJoinCreator.apply( index );
+		if ( join == null ) {
+			return null;
+		}
+		addTableReferenceJoin( join );
+		if ( indexedTableReferences == null ) {
+			indexedTableReferences = new HashMap<>();
+		}
+		final var joinedReference = join.getJoinedTableReference();
+		indexedTableReferences.put( index, joinedReference );
+		return joinedReference;
 	}
 
 	protected TableReference potentiallyCreateTableReference(String tableExpression) {

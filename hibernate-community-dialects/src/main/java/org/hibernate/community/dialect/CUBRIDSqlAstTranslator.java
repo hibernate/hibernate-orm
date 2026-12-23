@@ -233,15 +233,19 @@ public class CUBRIDSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	@Override
 	protected void renderInListPredicate(InListPredicate inListPredicate) {
 		final List<Expression> listExpressions = inListPredicate.getListExpressions();
+		final Expression testExpression = inListPredicate.getTestExpression();
 		//CUBRID reads 'x in ((select ...))' as a list holding one scalar subquery and fails as soon as
 		//the subquery returns more than one row, so render it as a plain in-subquery
 		if ( listExpressions.size() == 1 && listExpressions.get( 0 ) instanceof SelectStatement subQuery ) {
 			visitInSubQueryPredicate( new InSubQueryPredicate(
-					inListPredicate.getTestExpression(),
+					testExpression,
 					subQuery,
 					inListPredicate.isNegated(),
 					inListPredicate.getExpressionType()
 			) );
+		}
+		else if ( !listExpressions.isEmpty() && ( isClob( testExpression ) || isBlob( testExpression ) ) ) {
+			renderInListPredicateAsComparisons( testExpression, inListPredicate );
 		}
 		else {
 			super.renderInListPredicate( inListPredicate );

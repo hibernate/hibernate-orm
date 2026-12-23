@@ -67,6 +67,21 @@ public class InheritanceVersionedParentTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-3352")
+	void versionedUpdateOfJoinedSubclass(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var version = session.createSelectionQuery( "select version from Raspberry", Long.class )
+					.getSingleResult();
+			assertThat( session.createMutationQuery(
+					"update versioned Raspberry r set r.maturity = 'red'"
+			).executeUpdate() ).isOne();
+			final var raspberry = session.find( Raspberry.class, 1L );
+			assertThat( raspberry.getMaturity() ).isEqualTo( "red" );
+			assertThat( raspberry.getVersion() ).isEqualTo( version + 1 );
+		} );
+	}
+
+	@Test
 	public void testUpdateAssociation(SessionFactoryScope scope) {
 		final Long prev = scope.fromTransaction( session -> {
 			final Raspberry raspberry = session.find( Raspberry.class, 1L );

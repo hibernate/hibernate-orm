@@ -10,26 +10,19 @@ import org.hibernate.internal.util.MutableObject;
 import org.hibernate.internal.util.collections.CollectionHelper;
 import org.hibernate.loader.ast.internal.LoaderSqlAstCreationState;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
-import org.hibernate.metamodel.mapping.MappingModelExpressible;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
-import org.hibernate.query.spi.QueryParameterImplementor;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter;
-import org.hibernate.query.sqm.internal.SqmUtil;
 import org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper;
+import org.hibernate.query.sqm.mutation.internal.MutationTranslation;
 import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
 import org.hibernate.query.sqm.mutation.internal.UpdateHandler;
-import org.hibernate.query.sqm.spi.SqmParameterMappingModelResolutionAccess;
-import org.hibernate.query.sqm.sql.spi.SqmTranslation;
-import org.hibernate.query.sqm.sql.spi.SqmTranslator;
-import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
 import org.hibernate.query.sqm.tree.spi.SqmDeleteOrUpdateStatement;
-import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
@@ -37,7 +30,6 @@ import org.hibernate.sql.ast.spi.creation.SimpleFromClauseAccessImpl;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseImpl;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseManager;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
-import org.hibernate.sql.ast.spi.query.MutationStatement;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
@@ -60,7 +52,6 @@ import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
-import org.hibernate.sql.exec.spi.JdbcParametersList;
 import org.hibernate.sql.results.graph.internal.ImmutableFetchList;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
@@ -81,9 +72,6 @@ import java.util.function.Supplier;
  */
 public class InlineUpdateHandler extends AbstractInlineHandler implements UpdateHandler {
 
-	private final Map<QueryParameterImplementor<?>, Map<SqmParameter<?>, List<JdbcParametersList>>> jdbcParamsXref;
-	private final Map<SqmParameter<?>, MappingModelExpressible<?>> resolvedParameterMappingModelTypes;
-
 	private final List<TableUpdater> tableUpdaters;
 
 	public InlineUpdateHandler(
@@ -92,27 +80,24 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 			DomainParameterXref domainParameterXref,
 			DomainQueryExecutionContext context,
 			MutableObject<JdbcParameterBindings> firstJdbcParameterBindings) {
-		super( matchingIdsPredicateProducer, sqmStatement, domainParameterXref, context, firstJdbcParameterBindings );
+		this(
+				matchingIdsPredicateProducer,
+				MutationTranslation.translate( sqmStatement, domainParameterXref, context ),
+				context,
+				firstJdbcParameterBindings
+		);
+	}
 
-		// Clear expansions created by matching id select statement
-		domainParameterXref.clearExpansions();
-
-		final SessionFactoryImplementor sessionFactory = context.getSession().getFactory();
-		final SqmTranslator<? extends MutationStatement> translator = sessionFactory.getQueryEngine()
-				.getSqmTranslatorFactory()
-				.createMutationTranslator(
-						new SqmTranslationRequest.Mutation(
-								sqmStatement,
-								context.getQueryOptions(),
-								domainParameterXref,
-								context.getQueryParameterBindings(),
-								context.getSession().getLoadQueryInfluencers(),
-								sessionFactory.getSqlTranslationEngine()
-						)
-				);
-		//noinspection unchecked
-		final SqmTranslation<UpdateStatement> translation = (SqmTranslation<UpdateStatement>) translator.translate();
-		final TableGroup updatingTableGroup = translation.getSqlAst().getFromClause().getRoots().get( 0 );
+	InlineUpdateHandler(
+			MatchingIdRestrictionProducer matchingIdsPredicateProducer,
+			MutationTranslation translation,
+			DomainQueryExecutionContext context,
+			MutableObject<JdbcParameterBindings> firstBindings
+	) {
+		super( matchingIdsPredicateProducer, translation, context, firstBindings );
+		final var updatingTableGroup = translation.converter().getMutatingTableGroup();
+		final var assignments = translation.assignments();
+		final var executionContext = SqmJdbcExecutionContextAdapter.omittingLockingAndPaging( context );
 
 		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 		// cross-reference the TableReference by alias.  The TableGroup already
@@ -127,7 +112,6 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 		// segment the assignments by table-reference
 		final Map<TableReference, List<Assignment>> assignmentsByTable = new HashMap<>();
-		final List<Assignment> assignments = translation.getSqlAst().getAssignments();
 		for ( int i = 0; i < assignments.size(); i++ ) {
 			final Assignment assignment = assignments.get( i );
 			final List<ColumnReference> assignmentColumnRefs = assignment.getAssignable().getColumnReferences();
@@ -156,7 +140,6 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 			assignmentsForTable.add( assignment );
 		}
 		final List<TableUpdater> tableUpdaters = new ArrayList<>();
-		final ExecutionContext executionContext = SqmJdbcExecutionContextAdapter.omittingLockingAndPaging( context );
 		getEntityDescriptor().visitConstraintOrderedTables(
 				(tableExpression, tableKeyColumnVisitationSupplier) -> {
 					final TableUpdater tableUpdater = createTableUpdater(
@@ -173,45 +156,6 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 				}
 		);
 		this.tableUpdaters = tableUpdaters;
-
-		this.jdbcParamsXref = SqmUtil.generateJdbcParamsXref( domainParameterXref, translator );
-		this.resolvedParameterMappingModelTypes = translation.getSqmParameterMappingModelTypeResolutions();
-
-		final JdbcParameterBindings jdbcParameterBindings = SqmUtil.createJdbcParameterBindings(
-				context.getQueryParameterBindings(),
-				domainParameterXref,
-				jdbcParamsXref,
-				new SqmParameterMappingModelResolutionAccess() {
-					@Override @SuppressWarnings("unchecked")
-					public <T> MappingModelExpressible<T> getResolvedMappingModelType(SqmParameter<T> parameter) {
-						return (MappingModelExpressible<T>) resolvedParameterMappingModelTypes.get( parameter );
-					}
-				},
-				context.getSession()
-		);
-		firstJdbcParameterBindings.get().visitBindings( jdbcParameterBindings::addBinding );
-		firstJdbcParameterBindings.set( jdbcParameterBindings );
-	}
-
-	@Override
-	public JdbcParameterBindings createJdbcParameterBindings(DomainQueryExecutionContext context) {
-		final JdbcParameterBindings jdbcParameterBindings = SqmUtil.createJdbcParameterBindings(
-				context.getQueryParameterBindings(),
-				getDomainParameterXref(),
-				jdbcParamsXref,
-				new SqmParameterMappingModelResolutionAccess() {
-					@Override
-					@SuppressWarnings("unchecked")
-					public <T> MappingModelExpressible<T> getResolvedMappingModelType(SqmParameter<T> parameter) {
-						return (MappingModelExpressible<T>) resolvedParameterMappingModelTypes.get( parameter );
-					}
-				},
-				context.getSession()
-		);
-		// super.createJdbcParameterBindings() is for the matching id select statement only,
-		// so combine the bindings for the update statement with the ones for the select statement
-		super.createJdbcParameterBindings( context ).visitBindings( jdbcParameterBindings::addBinding );
-		return jdbcParameterBindings;
 	}
 
 	@Override

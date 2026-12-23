@@ -10,12 +10,10 @@ import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
+import org.hibernate.query.sqm.mutation.internal.MutationTranslation;
+import org.hibernate.query.sqm.mutation.internal.StandardMutationStrategy;
 import org.hibernate.query.sqm.mutation.spi.MultiTableHandler;
-import org.hibernate.query.sqm.mutation.spi.MultiTableHandlerBuildResult;
-import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategy;
-import org.hibernate.query.sqm.tree.spi.SqmDeleteOrUpdateStatement;
 import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
-import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 
 
@@ -24,7 +22,7 @@ import org.hibernate.sql.exec.spi.JdbcParameterBindings;
  *
  * @author Steve Ebersole
  */
-public class LocalTemporaryTableMutationStrategy extends LocalTemporaryTableStrategy implements SqmMultiTableMutationStrategy {
+public class LocalTemporaryTableMutationStrategy extends LocalTemporaryTableStrategy implements StandardMutationStrategy {
 
 	public LocalTemporaryTableMutationStrategy(EntityMappingType rootEntityDescriptor, RuntimeModelCreationContext runtimeModelCreationContext) {
 		this(
@@ -58,22 +56,13 @@ public class LocalTemporaryTableMutationStrategy extends LocalTemporaryTableStra
 	}
 
 	@Override
-	public MultiTableHandlerBuildResult buildHandler(SqmDeleteOrUpdateStatement<?> sqmStatement, DomainParameterXref domainParameterXref, DomainQueryExecutionContext context) {
-		final MutableObject<JdbcParameterBindings> firstJdbcParameterBindings = new MutableObject<>();
-		final MultiTableHandler multiTableHandler = sqmStatement instanceof SqmDeleteStatement<?> sqmDelete
-				? buildHandler( sqmDelete, domainParameterXref, context, firstJdbcParameterBindings )
-				: buildHandler( (SqmUpdateStatement<?>) sqmStatement, domainParameterXref, context, firstJdbcParameterBindings );
-		return new MultiTableHandlerBuildResult( multiTableHandler, firstJdbcParameterBindings.get() );
-	}
-
-	public MultiTableHandler buildHandler(
-			SqmUpdateStatement<?> sqmUpdate,
-			DomainParameterXref domainParameterXref,
+	public MultiTableHandler buildMultiTableUpdateHandler(
+			MutationTranslation translation,
 			DomainQueryExecutionContext context,
-			MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer) {
+			MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer
+	) {
 		return new TableBasedUpdateHandler(
-				sqmUpdate,
-				domainParameterXref,
+				translation,
 				getTemporaryTable(),
 				getTemporaryTableStrategy(),
 				isDropIdTables(),
@@ -85,11 +74,13 @@ public class LocalTemporaryTableMutationStrategy extends LocalTemporaryTableStra
 		);
 	}
 
+	@Override
 	public MultiTableHandler buildHandler(
 			SqmDeleteStatement<?> sqmDelete,
 			DomainParameterXref domainParameterXref,
 			DomainQueryExecutionContext context,
-			MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer) {
+			MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer
+	) {
 		final EntityPersister rootDescriptor = context.getSession().getFactory().getMappingMetamodel()
 				.getEntityDescriptor( sqmDelete.getRoot().getEntityName() );
 		if ( rootDescriptor.getSoftDeleteMapping() != null ) {

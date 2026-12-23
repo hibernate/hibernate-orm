@@ -6,12 +6,11 @@ import org.hibernate.dialect.Dialect;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
+import org.hibernate.query.sqm.mutation.internal.MutationTranslation;
+import org.hibernate.query.sqm.mutation.internal.StandardMutationStrategy;
 import org.hibernate.query.sqm.mutation.spi.MultiTableHandler;
-import org.hibernate.query.sqm.mutation.spi.MultiTableHandlerBuildResult;
-import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategy;
 import org.hibernate.query.sqm.tree.spi.SqmDeleteOrUpdateStatement;
 import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
-import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 
 /**
@@ -23,7 +22,7 @@ import org.hibernate.sql.exec.spi.JdbcParameterBindings;
  * @author Steve Ebersole
  */
 @SuppressWarnings("unused")
-public class InlineMutationStrategy implements SqmMultiTableMutationStrategy {
+public class InlineMutationStrategy implements StandardMutationStrategy {
 	private final Function<SqmDeleteOrUpdateStatement<?>,MatchingIdRestrictionProducer> matchingIdsStrategy;
 
 	public InlineMutationStrategy(Dialect dialect) {
@@ -39,25 +38,26 @@ public class InlineMutationStrategy implements SqmMultiTableMutationStrategy {
 	}
 
 	@Override
-	public MultiTableHandlerBuildResult buildHandler(SqmDeleteOrUpdateStatement<?> sqmStatement, DomainParameterXref domainParameterXref, DomainQueryExecutionContext context) {
-		final MutableObject<JdbcParameterBindings> firstJdbcParameterBindings = new MutableObject<>();
-		final MultiTableHandler multiTableHandler = sqmStatement instanceof SqmDeleteStatement<?> sqmDelete
-				? buildHandler( sqmDelete, domainParameterXref, context, firstJdbcParameterBindings )
-				: buildHandler( (SqmUpdateStatement<?>) sqmStatement, domainParameterXref, context, firstJdbcParameterBindings );
-		return new MultiTableHandlerBuildResult( multiTableHandler, firstJdbcParameterBindings.get() );
-	}
-
-	public MultiTableHandler buildHandler(SqmUpdateStatement<?> sqmUpdate, DomainParameterXref domainParameterXref, DomainQueryExecutionContext context, MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer) {
+	public MultiTableHandler buildMultiTableUpdateHandler(
+			MutationTranslation translation,
+			DomainQueryExecutionContext context,
+			MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer
+	) {
 		return new InlineUpdateHandler(
-				matchingIdsStrategy.apply( sqmUpdate ),
-				sqmUpdate,
-				domainParameterXref,
+				matchingIdsStrategy.apply( translation.statement() ),
+				translation,
 				context,
 				firstJdbcParameterBindingsConsumer
 		);
 	}
 
-	public MultiTableHandler buildHandler(SqmDeleteStatement<?> sqmDelete, DomainParameterXref domainParameterXref, DomainQueryExecutionContext context, MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer) {
+	@Override
+	public MultiTableHandler buildHandler(
+			SqmDeleteStatement<?> sqmDelete,
+			DomainParameterXref domainParameterXref,
+			DomainQueryExecutionContext context,
+			MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer
+	) {
 		return new InlineDeleteHandler(
 				matchingIdsStrategy.apply( sqmDelete ),
 				sqmDelete,

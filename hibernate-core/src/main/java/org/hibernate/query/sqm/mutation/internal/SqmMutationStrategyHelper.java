@@ -63,7 +63,9 @@ import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.from.UnionTableReference;
 import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
@@ -71,6 +73,7 @@ import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
+import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
@@ -273,11 +276,48 @@ public class SqmMutationStrategyHelper {
 		jdbcOperationConsumer.accept( translate( sqlAst, sessionFactory, jdbcParameterBindings, queryOptions ) );
 	}
 
-	private static JdbcOperationQueryMutation translate(
+	/// A left join to an unused subclass or secondary table cannot restrict the
+	/// rows of the root table. In that case the UPDATE itself can match and count them.
+	public static @Nullable UpdateStatement directUpdate(
+			EntityPersister entity,
+			TableGroup group,
+			List<Assignment> assignments,
+			@Nullable Predicate restriction
+	) {
+		if ( entity.getMutationQuerySupport() == null
+				&& !entity.isInherited()
+				&& group.getPrimaryTableReference() instanceof NamedTableReference root
+				&& !( root instanceof UnionTableReference )
+				&& root.getTableExpression().equals( entity.getTableName() )
+				&& !group.hasRealJoins()
+				&& group.getTableReferenceJoins().stream().allMatch( join -> join.getJoinType() == SqlAstJoinType.LEFT )
+				&& ColumnReferenceCheckingSqlAstWalker.canUseDirectRestriction( root, restriction, assignments ) ) {
+			return new UpdateStatement( root, assignments, restriction );
+		}
+		return null;
+	}
+
+	public static int executeMutation(
+			JdbcOperationQueryMutation mutation,
+			JdbcParameterBindings bindings,
+			ExecutionContext context
+	) {
+		final var session = context.getSession();
+		return session.getJdbcServices().getJdbcMutationExecutor().execute(
+				mutation,
+				bindings,
+				session.getJdbcCoordinator().getStatementPreparer()::prepareStatement,
+				(count, statement) -> {},
+				context
+		);
+	}
+
+	public static JdbcOperationQueryMutation translate(
 			MutationStatement statement,
 			SessionFactoryImplementor sessionFactory,
 			JdbcParameterBindings jdbcParameterBindings,
-			QueryOptions queryOptions) {
+			QueryOptions queryOptions
+	) {
 		return sessionFactory.getJdbcServices().getJdbcEnvironment()
 				.getSqlAstTranslatorFactory()
 				.buildTranslator( new SqlAstTranslationRequest.QueryMutation( sessionFactory, statement ) )

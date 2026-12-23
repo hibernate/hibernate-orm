@@ -1,7 +1,9 @@
-package org.hibernate.query.sqm.mutation.internal.temptable;
+package org.hibernate.query.sqm.mutation.internal;
 
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
+import org.hibernate.sql.ast.spi.query.expression.AggregateColumnWriteExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.expression.NestedColumnReference;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.predicate.FilterPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
@@ -16,7 +18,7 @@ import jakarta.annotation.Nullable;
 /**
  * Checks whether a bulk mutation can refer to just the root table.
  */
-class ColumnReferenceCheckingSqlAstWalker extends AbstractSqlAstWalker {
+public final class ColumnReferenceCheckingSqlAstWalker extends AbstractSqlAstWalker {
 
 	private final String identificationVariable;
 	private boolean safe = true;
@@ -25,7 +27,7 @@ class ColumnReferenceCheckingSqlAstWalker extends AbstractSqlAstWalker {
 		this.identificationVariable = identificationVariable;
 	}
 
-	static boolean canUseDirectRestriction(TableReference rootTable, @Nullable Predicate predicate) {
+	public static boolean canUseDirectRestriction(TableReference rootTable, @Nullable Predicate predicate) {
 		return canUseDirectRestriction( rootTable, predicate, List.of() );
 	}
 
@@ -39,6 +41,12 @@ class ColumnReferenceCheckingSqlAstWalker extends AbstractSqlAstWalker {
 			predicate.accept( walker );
 		}
 		for ( var assignment : assignments ) {
+			for ( var column : assignment.getAssignable().getColumnReferences() ) {
+				walker.visitColumnReference( column );
+			}
+			if ( !walker.safe ) {
+				return false;
+			}
 			assignment.getAssignedValue().accept( walker );
 		}
 		return walker.safe;
@@ -54,6 +62,18 @@ class ColumnReferenceCheckingSqlAstWalker extends AbstractSqlAstWalker {
 	public void visitColumnReference(ColumnReference columnReference) {
 		if ( !identificationVariable.equals( columnReference.getQualifier() ) ) {
 			safe = false;
+		}
+	}
+
+	@Override
+	public void visitNestedColumnReference(NestedColumnReference column) {
+		column.getBaseExpression().accept( this );
+	}
+
+	@Override
+	public void visitAggregateColumnWriteExpression(AggregateColumnWriteExpression expression) {
+		for ( var value : expression.getValueExpressions() ) {
+			value.accept( this );
 		}
 	}
 

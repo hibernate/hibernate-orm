@@ -11,8 +11,9 @@ import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
+import org.hibernate.query.sqm.mutation.internal.MutationTranslation;
+import org.hibernate.query.sqm.mutation.internal.StandardMutationStrategy;
 import org.hibernate.query.sqm.mutation.spi.MultiTableHandler;
-import org.hibernate.query.sqm.mutation.spi.MultiTableHandlerBuildResult;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategy;
 import org.hibernate.query.sqm.tree.spi.SqmDeleteOrUpdateStatement;
 import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
@@ -43,7 +44,7 @@ import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 /// ````
 ///
 /// @author Christian Beikov
-public class CteMutationStrategy implements SqmMultiTableMutationStrategy {
+public class CteMutationStrategy implements StandardMutationStrategy {
 	public static final String SHORT_NAME = "cte";
 	public static final String ID_TABLE_NAME = "id_cte";
 
@@ -77,15 +78,12 @@ public class CteMutationStrategy implements SqmMultiTableMutationStrategy {
 	}
 
 	@Override
-	public MultiTableHandlerBuildResult buildHandler(SqmDeleteOrUpdateStatement<?> sqmStatement, DomainParameterXref domainParameterXref, DomainQueryExecutionContext context) {
-		final MutableObject<JdbcParameterBindings> firstJdbcParameterBindings = new MutableObject<>();
-		final MultiTableHandler multiTableHandler = sqmStatement instanceof SqmDeleteStatement<?> sqmDelete
-				? buildHandler( sqmDelete, domainParameterXref, context, firstJdbcParameterBindings)
-				: buildHandler( (SqmUpdateStatement<?>) sqmStatement, domainParameterXref, context, firstJdbcParameterBindings );
-		return new MultiTableHandlerBuildResult( multiTableHandler, firstJdbcParameterBindings.get() );
-	}
-
-	public MultiTableHandler buildHandler(SqmDeleteStatement<?> sqmDelete, DomainParameterXref domainParameterXref, DomainQueryExecutionContext context, MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer) {
+	public MultiTableHandler buildHandler(
+			SqmDeleteStatement<?> sqmDelete,
+			DomainParameterXref domainParameterXref,
+			DomainQueryExecutionContext context,
+			MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer
+	) {
 		checkMatch( sqmDelete );
 		if ( rootDescriptor.getSoftDeleteMapping() != null ) {
 			return new CteSoftDeleteHandler(
@@ -111,14 +109,26 @@ public class CteMutationStrategy implements SqmMultiTableMutationStrategy {
 		}
 	}
 
-	public MultiTableHandler buildHandler(SqmUpdateStatement<?> sqmUpdate, DomainParameterXref domainParameterXref, DomainQueryExecutionContext context, MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer) {
+	@Override
+	public MultiTableHandler buildHandler(
+			SqmUpdateStatement<?> sqmUpdate,
+			DomainParameterXref xref,
+			DomainQueryExecutionContext context,
+			MutableObject<JdbcParameterBindings> firstBindings
+	) {
 		checkMatch( sqmUpdate );
+		return StandardMutationStrategy.super.buildHandler( sqmUpdate, xref, context, firstBindings );
+	}
+
+	@Override
+	public MultiTableHandler buildMultiTableUpdateHandler(
+			MutationTranslation translation,
+			DomainQueryExecutionContext context,
+			MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer
+	) {
 		return new CteUpdateHandler(
 				idCteTable,
-				sqmUpdate,
-				domainParameterXref,
-				this,
-				sessionFactory,
+				translation,
 				context,
 				firstJdbcParameterBindingsConsumer
 		);

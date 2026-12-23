@@ -12,6 +12,7 @@ import org.hibernate.query.sqm.internal.CacheableSqmInterpretation;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.query.sqm.internal.SqmUtil;
 import org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper;
+import org.hibernate.query.sqm.mutation.internal.MutationTranslation;
 import org.hibernate.query.sqm.mutation.spi.MultiTableHandler;
 import org.hibernate.query.sqm.spi.SqmParameterMappingModelResolutionAccess;
 import org.hibernate.query.sqm.tree.spi.SqmDeleteOrUpdateStatement;
@@ -53,6 +54,23 @@ public abstract class AbstractInlineHandler implements MultiTableHandler {
 				context,
 				firstJdbcParameterBindingsConsumer,
 				optionalTableKeys( sqmStatement, entityDescriptor )
+		);
+	}
+
+	AbstractInlineHandler(
+			MatchingIdRestrictionProducer matchingIdsPredicateProducer,
+			MutationTranslation translation,
+			DomainQueryExecutionContext context,
+			MutableObject<JdbcParameterBindings> firstBindings
+	) {
+		this.entityDescriptor = translation.converter().getMutatingEntityDescriptor().getEntityPersister();
+		this.domainParameterXref = translation.parameters().xref();
+		this.matchingIdsPredicateProducer = matchingIdsPredicateProducer;
+		this.matchingIdsInterpretation = MatchingIdSelectionHelper.createMatchingIdsSelect(
+				translation,
+				context,
+				firstBindings,
+				optionalTableKeys( translation.statement(), entityDescriptor )
 		);
 	}
 

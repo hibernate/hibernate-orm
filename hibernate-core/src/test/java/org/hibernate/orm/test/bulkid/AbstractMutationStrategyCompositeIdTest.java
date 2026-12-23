@@ -84,8 +84,8 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 			session.persist( new Pharmacy( 2, "Pharmacy", "Berlin", "222", "333" ) );
 
 			// the first warehouse has no row in the secondary table
-			var supplier1 = new Supplier( 1 );
-			var supplier2 = new Supplier( 2 );
+			var supplier1 = new Supplier( 1, "NZ" );
+			var supplier2 = new Supplier( 2, "DE" );
 			session.persist( supplier1 );
 			session.persist( supplier2 );
 			session.persist( new Warehouse( supplier1, "Warehouse", null ) );
@@ -213,6 +213,24 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 					.getResultList() ).containsExactly( "Depot", "Depot" );
 			assertThat( session.createSelectionQuery( "select city from Warehouse order by supplier.id", String.class )
 					.getResultList() ).containsExactly( "Vienna", "Vienna" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-3352")
+	void updateWithImplicitJoin(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThat( session.createMutationQuery(
+					"update Warehouse w set w.name = 'Depot', w.city = 'Auckland' where w.supplier.region = 'NZ'"
+			).executeUpdate() ).isOne();
+			assertThat( session.createSelectionQuery(
+					"select name from Warehouse order by supplier.id",
+					String.class
+			).getResultList() ).containsExactly( "Depot", "Warehouse" );
+			assertThat( session.createSelectionQuery(
+					"select city from Warehouse order by supplier.id",
+					String.class
+			).getResultList() ).containsExactly( "Auckland", "Berlin" );
 		} );
 	}
 
@@ -615,11 +633,14 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 		@Id
 		private Integer id;
 
+		private String region;
+
 		public Supplier() {
 		}
 
-		public Supplier(Integer id) {
+		public Supplier(Integer id, String region) {
 			this.id = id;
+			this.region = region;
 		}
 	}
 

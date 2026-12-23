@@ -296,10 +296,7 @@ public class EntityInsertBindPlan implements BindPlan, OperationResultChecker, E
 			return;
 		}
 
-		final String temporalTableName = entityPersister.physicalTableNameForMutation(
-				temporalMapping.getStartingColumnMapping()
-		);
-		if ( tableDescriptor.name().equals( temporalTableName ) ) {
+		if ( TemporalMutationHelper.isTemporalTable( entityPersister, tableDescriptor.name() ) ) {
 			valueBindings.bindValue(
 					session.getCurrentChangesetIdentifier(),
 					temporalMapping.getStartingColumnMapping().getSelectionExpression(),

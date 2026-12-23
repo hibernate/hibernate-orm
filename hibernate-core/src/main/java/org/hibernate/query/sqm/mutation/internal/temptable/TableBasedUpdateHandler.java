@@ -308,9 +308,9 @@ public class TableBasedUpdateHandler
 				true
 		);
 
-		final var assignments = assignmentsByTable.get( updatingTableReference );
-		if ( assignments == null || assignments.isEmpty() ) {
-			// no assignments for this table - skip it
+		final var assignments = assignmentsByTable.getOrDefault( updatingTableReference, List.of() );
+		// A replacement revision also copies the tables with no assigned attributes.
+		if ( assignments.isEmpty() && !( mutationQuerySupport instanceof StatementMutationSupport ) ) {
 			return;
 		}
 
@@ -378,6 +378,9 @@ public class TableBasedUpdateHandler
 						idTableInsert,
 						idTableSubQuery
 				);
+		if ( plan == null && assignments.isEmpty() ) {
+			return;
+		}
 		final Function<MutationStatement, JdbcOperationQueryMutation> translate = statement ->
 				sqlAstTranslatorFactory.buildTranslator( new SqlAstTranslationRequest.QueryMutation( factory, statement ) )
 						.translate( firstJdbcParameterBindings, executionContext.getQueryOptions() );

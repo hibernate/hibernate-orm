@@ -36,7 +36,7 @@ public class UpdateCoordinatorTemporal extends AbstractTemporalUpdateCoordinator
 			@Nonnull SessionFactoryImplementor factory) {
 		super( entityPersister, factory );
 		this.temporalMapping = castNonNull( entityPersister.getTemporalMapping() );
-		this.endingUpdateGroup = buildEndingUpdateGroup( entityPersister.getIdentifierTableMapping(), temporalMapping );
+		this.endingUpdateGroup = buildEndingUpdateGroup( null );
 		this.batchKey = new BasicBatchKey( entityPersister.getEntityName() + "#TEMPORAL_UPDATE" );
 		// the row locator restricts the update to the row whose period of validity has not ended
 		this.inPlaceUpdateCoordinator = new UpdateCoordinatorStandard( entityPersister, factory );

@@ -5,7 +5,6 @@ import jakarta.annotation.Nullable;
 import jakarta.annotation.Nonnull;
 
 import org.hibernate.engine.jdbc.mutation.MutationExecutor;
-import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.jdbc.mutation.TableInclusionChecker;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
@@ -46,13 +45,11 @@ public class InsertCoordinatorTemporal extends InsertCoordinatorStandard {
 				session
 		);
 
-		if ( TemporalMutationHelper.isUsingParameters( session ) ) {
-			mutationExecutor.getJdbcValueBindings().bindValue(
-					session.getCurrentChangesetIdentifier(),
-					entityPersister().physicalTableNameForMutation( temporalMapping.getStartingColumnMapping() ),
-					temporalMapping.getStartingColumnMapping().getSelectionExpression(),
-					ParameterUsage.SET
-			);
-		}
+		TemporalMutationHelper.bindChangeset(
+				entityPersister(),
+				temporalMapping.getStartingColumnMapping(),
+				mutationExecutor.getJdbcValueBindings(),
+				session
+		);
 	}
 }

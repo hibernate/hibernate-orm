@@ -747,6 +747,9 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 		final var insertStatement = new InsertSelectStatement( dmlTargetTableReference, getEntityDescriptor() );
 		insertStatement.setSourceSelectStatement( querySpec );
 		applyAssignments( assignments, insertStatement, temporaryTableReference );
+		if ( getEntityDescriptor().getMutationQuerySupport() instanceof StatementMutationSupport direct ) {
+			direct.applyInsertValues( insertStatement );
+		}
 		if ( insertStatement.getTargetColumns().stream()
 				.noneMatch( column -> keyColumns[0].equals( column.getColumnExpression() ) ) ) {
 			final var primaryKeyTableColumns =

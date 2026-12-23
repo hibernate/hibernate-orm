@@ -116,7 +116,8 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * @apiNote
  * {@linkplain jakarta.persistence.InheritanceType#JOINED Joined inheritance}
  * is supported only with the {@link TemporalTableStrategy#HISTORY_TABLE}
- * strategy. {@linkplain jakarta.persistence.SecondaryTable Secondary tables}
+ * and {@link TemporalTableStrategy#SINGLE_TABLE} strategies.
+ * {@linkplain jakarta.persistence.SecondaryTable Secondary tables}
  * are not supported for temporal entities.
  * A temporal entity or collection may not specify custom SQL using
  * {@link SQLInsert}, {@link SQLUpdate}, {@link SQLDelete}, or

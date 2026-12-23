@@ -164,40 +164,48 @@ public class TemporalHelper {
 		}
 	}
 
-	static void bindSubclassHistoryTables(@Nonnull RootClass rootClass, @Nonnull MetadataBuildingContext context) {
+	static void bindSubclassTemporalTables(@Nonnull RootClass rootClass, @Nonnull MetadataBuildingContext context) {
 		for ( var subclass : rootClass.getSubclasses() ) {
-			bindSubclassHistoryTable( rootClass, subclass, context );
+			final var table = context.getTemporalTableStrategy() == SINGLE_TABLE
+					? subclass.getTable()
+					: createSubclassHistoryTable( subclass, context );
+			final var startingColumn = rootClass.getAuxiliaryColumn( ROW_START ).clone();
+			final var endingColumn = rootClass.getAuxiliaryColumn( ROW_END ).clone();
+			table.addColumn( startingColumn );
+			table.addColumn( endingColumn );
+			subclass.setAuxiliaryTable( table );
+			addExtraDeclarationsAndOptions( table, startingColumn, endingColumn, false, null, null, context );
+			addTemporalCheckConstraint( table, startingColumn, endingColumn, context );
+			addAuxiliaryObjects( table, startingColumn, endingColumn, false, null, null, context );
+			if ( table == subclass.getTable() ) {
+				table.getPrimaryKey().addColumn( startingColumn );
+			}
+			else {
+				createEntityHistoryPrimaryKey(
+						subclass,
+						table,
+						startingColumn,
+						context.getMetadataCollector().getDatabase().getDialect()
+				);
+			}
 		}
 	}
 
-	private static void bindSubclassHistoryTable(
-			@Nonnull RootClass rootClass,
+	private static Table createSubclassHistoryTable(
 			@Nonnull Subclass subclass,
-			@Nonnull MetadataBuildingContext context) {
+			@Nonnull MetadataBuildingContext context
+	) {
 		final var modelsContext = context.getBootstrapContext().getModelsContext();
 		final var classDetails =
 				subclass.getClassName() == null
 						? null
 						: modelsContext.getClassDetailsRegistry()
 								.getClassDetails( subclass.getClassName() );
-		final var historyTable =
-				createHistoryTable(
-						subclass.getTable(),
-						classDetails == null
-								? null
-								: classDetails.getDirectAnnotationUsage( Temporal.HistoryTable.class ),
-						context
-				);
-		final var startingColumn = rootClass.getAuxiliaryColumn( ROW_START ).clone();
-		final var endingColumn = rootClass.getAuxiliaryColumn( ROW_END ).clone();
-		historyTable.addColumn( startingColumn );
-		historyTable.addColumn( endingColumn );
-		subclass.setAuxiliaryTable( historyTable );
-		addExtraDeclarationsAndOptions( historyTable, startingColumn, endingColumn, false, null, null, context );
-		addTemporalCheckConstraint( historyTable, startingColumn, endingColumn, context );
-		addAuxiliaryObjects( historyTable, startingColumn, endingColumn, false, null, null, context );
-		createEntityHistoryPrimaryKey( subclass, historyTable, startingColumn,
-				context.getMetadataCollector().getDatabase().getDialect() );
+		return createHistoryTable(
+				subclass.getTable(),
+				classDetails == null ? null : classDetails.getDirectAnnotationUsage( Temporal.HistoryTable.class ),
+				context
+		);
 	}
 
 	@Nonnull

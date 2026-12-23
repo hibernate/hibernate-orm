@@ -1,6 +1,7 @@
 package org.hibernate.temporal.audit;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
@@ -15,9 +16,13 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -29,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 @SessionFactory
 @DomainModel(annotatedClasses = {
 		EntityTrackingChangesetListenerTest.TrackedEntity.class,
+		EntityTrackingChangesetListenerTest.CollectionOwner.class,
 		EntityTrackingChangesetListenerTest.TrackingRevisionInfo.class
 })
 class EntityTrackingChangesetListenerTest {
@@ -114,6 +120,81 @@ class EntityTrackingChangesetListenerTest {
 		assertEquals( "tracking-user", revEntity.username );
 	}
 
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void testCollectionOwnerDeleteCallback(boolean sharedSession, SessionFactoryScope scope) {
+		createCollectionOwner( scope, 30L );
+		scope.inTransaction( parent -> {
+			if ( sharedSession ) {
+				try (var child = parent.sessionWithOptions().connection().openSession()) {
+					child.remove( child.find( CollectionOwner.class, 30L ) );
+					child.flush();
+				}
+			}
+			else {
+				parent.remove( parent.find( CollectionOwner.class, 30L ) );
+			}
+		} );
+		assertOwnerChange( 30L, ModificationType.DEL );
+	}
+
+	@Test
+	void testCollectionOwnerDeleteAfterRollback(SessionFactoryScope scope) {
+		createCollectionOwner( scope, 31L );
+		scope.inSession( session -> {
+			var transaction = session.beginTransaction();
+			session.remove( session.find( CollectionOwner.class, 31L ) );
+			session.flush();
+			transaction.rollback();
+			assertEquals( List.of(), TrackingListener.changes );
+			session.clear();
+			transaction = session.beginTransaction();
+			session.remove( session.find( CollectionOwner.class, 31L ) );
+			transaction.commit();
+		} );
+		assertOwnerChange( 31L, ModificationType.DEL );
+	}
+
+	@Test
+	void testCollectionOwnerInsertAndDeleteDoNotNotify(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var owner = new CollectionOwner();
+			owner.id = 32L;
+			owner.tags.add( "temporary" );
+			session.persist( owner );
+			session.flush();
+			session.remove( owner );
+		} );
+		assertEquals( List.of(), TrackingListener.changes );
+	}
+
+	@Test
+	void testCollectionOnlyChangeCallback(SessionFactoryScope scope) {
+		createCollectionOwner( scope, 33L );
+		scope.inTransaction( session -> session.find( CollectionOwner.class, 33L ).tags.add( "added" ) );
+		assertOwnerChange( 33L, ModificationType.MOD );
+	}
+
+	private void createCollectionOwner(SessionFactoryScope scope, long id) {
+		scope.inTransaction( session -> {
+			var owner = new CollectionOwner();
+			owner.id = id;
+			owner.tags.add( "original" );
+			session.persist( owner );
+		} );
+		assertOwnerChange( id, ModificationType.ADD );
+		TrackingListener.changes.clear();
+	}
+
+	private void assertOwnerChange(long id, ModificationType modification) {
+		assertEquals( List.of( modification ), TrackingListener.changes.stream()
+				.map( EntityChange::modificationType ).toList() );
+		var change = TrackingListener.changes.get( 0 );
+		assertEquals( CollectionOwner.class, change.entityClass() );
+		assertEquals( id, change.entityId() );
+		assertNotNull( change.changesetEntity() );
+	}
+
 	// ---- Listener ----
 
 	record EntityChange(
@@ -169,5 +250,12 @@ class EntityTrackingChangesetListenerTest {
 		@Id
 		long id;
 		String name;
+	}
+
+	@Audited
+	@Entity(name = "TrackedCollectionOwner")
+	static class CollectionOwner {
+		@Id long id;
+		@ElementCollection Set<String> tags = new HashSet<>();
 	}
 }

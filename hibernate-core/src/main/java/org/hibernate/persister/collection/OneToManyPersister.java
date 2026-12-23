@@ -651,7 +651,7 @@ public class OneToManyPersister extends AbstractCollectionPersister {
 		writeIndexCoordinator.writeIndex( collection, entries, key, resetIndex, session );
 		if ( hasAuditedIndex() ) {
 			visitElementsWithChangedIndex( collection, key, snapshot, session,
-					(entry, element) -> session.getAuditWorkQueue().indexedElementChanged( entry, element, session ) );
+					(entry, element) -> session.getAuditWorkQueue().indexedElementChanged( entry ) );
 		}
 	}
 

@@ -10,6 +10,7 @@ import static org.hibernate.SPI.Role.USE;
 import static org.hibernate.SPI.Role.SUPPLY;
 
 import org.hibernate.boot.model.FunctionContributions;
+import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.dialect.function.DB2SubstringFunction;
 import org.hibernate.dialect.generated.spi.GeneratedValuesSupport;
 import org.hibernate.dialect.identity.internal.DB2IdentityColumnSupport;
@@ -31,6 +32,7 @@ import org.hibernate.engine.jdbc.dialect.spi.DialectResolutionInfo;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
 import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
+import org.hibernate.service.ServiceRegistry;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
@@ -45,7 +47,9 @@ import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 
 
+import static org.hibernate.type.SqlTypes.BOOLEAN;
 import static org.hibernate.type.SqlTypes.ROWID;
+import static org.hibernate.type.SqlTypes.SMALLINT;
 
 /**
  * A SQL dialect for DB2 for IBM i version 7.2 and above, previously known as "DB2/400".
@@ -114,6 +118,7 @@ public class DB2iDialect extends DB2Dialect {
 		return PredicateSupport.builder( super.getPredicateSupport() )
 				.capability( PredicateSupport.Capability.EXPRESSION_PLACEMENT, nativeBoolean )
 				.capability( PredicateSupport.Capability.BOOLEAN_EXPRESSION, nativeBoolean )
+				.capability( PredicateSupport.Capability.TRUTHNESS, nativeBoolean )
 				.build();
 	}
 
@@ -124,6 +129,22 @@ public class DB2iDialect extends DB2Dialect {
 		}
 		else {
 			super.appendBooleanValueString( appender, bool );
+		}
+	}
+
+	@Override
+	protected String columnType(int sqlTypeCode) {
+		return sqlTypeCode == BOOLEAN && getVersion().isBefore( 7, 5 )
+				? "smallint"
+				: super.columnType( sqlTypeCode );
+	}
+
+	@Override
+	public void contributeTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
+		super.contributeTypes( typeContributions, serviceRegistry );
+		if ( getVersion().isBefore( 7, 5 ) ) {
+			final var jdbcTypeRegistry = typeContributions.getTypeConfiguration().getJdbcTypeRegistry();
+			jdbcTypeRegistry.addDescriptor( BOOLEAN, jdbcTypeRegistry.getDescriptor( SMALLINT ) );
 		}
 	}
 

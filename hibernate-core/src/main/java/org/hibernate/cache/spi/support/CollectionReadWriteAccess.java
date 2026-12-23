@@ -1,6 +1,8 @@
 package org.hibernate.cache.spi.support;
 
 import java.util.Comparator;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -29,7 +31,21 @@ public class CollectionReadWriteAccess extends AbstractReadWriteAccess implement
 			@Nonnull CacheKeysFactory keysFactory,
 			@Nonnull DomainDataStorageAccess storageAccess,
 			@Nonnull CollectionDataCachingConfig config) {
-		super( region, storageAccess );
+		this( region, keysFactory, storageAccess, new ReentrantReadWriteLock(), config );
+	}
+
+	/**
+	 * @param storageLock A lock shared by every access to the given storage
+	 *
+	 * @since 8.1
+	 */
+	public CollectionReadWriteAccess(
+			@Nonnull DomainDataRegion region,
+			@Nonnull CacheKeysFactory keysFactory,
+			@Nonnull DomainDataStorageAccess storageAccess,
+			@Nonnull ReadWriteLock storageLock,
+			@Nonnull CollectionDataCachingConfig config) {
+		super( region, storageAccess, storageLock );
 		this.keysFactory = keysFactory;
 		this.versionComparator = config.getOwnerVersionComparator();
 	}

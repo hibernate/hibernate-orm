@@ -41,7 +41,12 @@ public class DB2SqlAstTranslator<T extends JdbcOperation> extends SqlAstTranslat
 
 	@Override
 	protected void renderExpressionAsClauseItem(Expression expression) {
-		expression.accept( this );
+		if ( getDialect().getPredicateSupport().supports( PredicateSupport.Capability.EXPRESSION_PLACEMENT ) ) {
+			expression.accept( this );
+		}
+		else {
+			super.renderExpressionAsClauseItem( expression );
+		}
 	}
 
 	// DB2 does not allow CASE expressions where all result arms contain plain parameters.

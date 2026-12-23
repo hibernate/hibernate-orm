@@ -12,13 +12,16 @@ import jakarta.persistence.Id;
 
 import org.hibernate.SharedSessionContract;
 import org.hibernate.annotations.Audited;
+import org.hibernate.annotations.Formula;
 import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.audit.ModificationType;
 import org.hibernate.cfg.StateManagementSettings;
+import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -71,6 +74,13 @@ class AuditExcludedPropertyTest {
 		@Audited.Excluded
 		String secret;
 
+		@Formula("upper(name)")
+		String upperName;
+
+		@Audited.Excluded
+		@Formula("upper(secret)")
+		String upperSecret;
+
 		@Audited.Excluded
 		@Embedded
 		Address address;
@@ -114,6 +124,22 @@ class AuditExcludedPropertyTest {
 
 	private static final int revCreate = 1;
 	private static final int revUpdate = 2;
+
+	@AfterClassTemplate
+	void cleanUp(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void formulaUsesAuditedColumns(SessionFactoryScope scope) {
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			var original = log.find( MyEntity.class, 1L, revCreate );
+			assertEquals( "VISIBLE", original.upperName );
+			assertNull( original.upperSecret );
+			assertEquals( "UPDATED", log.find( MyEntity.class, 1L, revUpdate ).upperName );
+		}
+	}
 
 	@Test
 	@Order(0)

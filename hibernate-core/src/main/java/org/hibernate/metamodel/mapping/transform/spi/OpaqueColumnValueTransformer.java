@@ -15,8 +15,9 @@ import static org.hibernate.SPI.Role.USE;
 
 /// A [ColumnValueTransformer] whose logical value is opaque to SQL.
 /// The JDBC type transforms the value during binding and extraction.
-/// A direct, non-distinct projection reads the stored value. The transformation
-/// must preserve nulls so that SQL nullness predicates may test the column itself.
+/// A direct, non-distinct projection reads the stored value, and so does the
+/// selection of an entity to which the column belongs. The transformation must
+/// preserve nulls so that SQL nullness predicates may test the column itself.
 /// Equality comparisons may still use a [different column][ColumnValueTransformer.Equality].
 ///
 /// @since 8.1

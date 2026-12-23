@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.ManyToMany;
 
 import org.hibernate.annotations.Audited;
+import org.hibernate.audit.AuditLog;
 import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -44,13 +45,25 @@ class AuditDeletedCollectionTest {
 			item.tags.add( tag );
 			item.tags.add( other );
 			session.persist( item );
+			var surviving = new Item();
+			surviving.id = 2L;
+			surviving.labels.addAll( Set.of( "kept", "removed" ) );
+			surviving.tags.add( tag );
+			surviving.tags.add( other );
+			session.persist( surviving );
 		} );
 		scope.inTransaction( session -> {
 			var item = session.find( Item.class, 1L );
 			item.labels.remove( "removed" );
 			item.tags.remove( session.find( Tag.class, 2L ) );
 		} );
-		scope.inTransaction( session -> session.remove( session.find( Item.class, 1L ) ) );
+		scope.inTransaction( session -> {
+			session.remove( session.find( Item.class, 1L ) );
+			var surviving = session.find( Item.class, 2L );
+			surviving.labels.remove( "removed" );
+			surviving.tags.remove( session.find( Tag.class, 2L ) );
+		} );
+		scope.inTransaction( session -> session.find( Item.class, 2L ).labels.add( "later" ) );
 
 		try (var log = AuditLogFactory.create( scope.getSessionFactory() )) {
 			var changesets = log.getChangesets( Item.class, 1L );
@@ -63,11 +76,27 @@ class AuditDeletedCollectionTest {
 			assertNull( log.find( Item.class, 1L, deletion, false ) );
 			var deleted = log.find( Item.class, 1L, deletion, true );
 			assertNotNull( deleted );
-			assertAll(
-					() -> assertEquals( Set.of( "kept" ), deleted.labels ),
-					() -> assertEquals( Set.of( 1L ), deleted.tags.stream().map( Tag::getId ).collect( Collectors.toSet() ) )
-			);
+			assertCollections( deleted );
+			assertCollections( log.find( Item.class, 2L, deletion, true ) );
+			var laterChangesets = log.getChangesets( Item.class, 2L );
+			assertCollections( log.find( Item.class, 1L, laterChangesets.get( laterChangesets.size() - 1 ), true ) );
+			assertCollections( log.getHistory( Item.class, 1L ).get( 2 ).entity() );
+			try (var session = scope.getSessionFactory().withOptions().atChangeset( AuditLog.ALL_CHANGESETS ).open()) {
+				var fetched = session.createSelectionQuery(
+						"from DeletedCollectionItem i left join fetch i.labels left join fetch i.tags "
+								+ "where i.id = 1 and changesetId(i) = :revision", Item.class )
+						.setParameter( "revision", deletion ).getSingleResult();
+				assertCollections( fetched );
+			}
 		}
+	}
+
+	private static void assertCollections(Item item) {
+		assertNotNull( item );
+		assertAll(
+				() -> assertEquals( Set.of( "kept" ), item.labels ),
+				() -> assertEquals( Set.of( 1L ), item.tags.stream().map( Tag::getId ).collect( Collectors.toSet() ) )
+		);
 	}
 
 	@AfterEach

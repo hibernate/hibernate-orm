@@ -141,6 +141,8 @@ class EncryptedEntityQueryTest {
 		// An ordering of a query group refers to a selected column by its position
 		assertRejected( scope, union + " order by secret", null );
 		assertRejected( scope, union + " order by extra", null );
+		assertRejected( scope, union + " order by details", null );
+		assertRejected( scope, union + " order by details, id", null );
 	}
 
 	@Test

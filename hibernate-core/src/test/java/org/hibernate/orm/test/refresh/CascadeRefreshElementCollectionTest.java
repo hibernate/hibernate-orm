@@ -91,6 +91,42 @@ class CascadeRefreshElementCollectionTest {
 		} );
 	}
 
+	@Test
+	void ordinaryQueryKeepsManagedElementCollection(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final Folder folder = session.find( Folder.class, 1L );
+			final Document document = folder.documents.get( 0 );
+			final Set<String> commits = document.commits;
+			assertThat( commits ).containsExactly( "first" );
+			insertSecondCommit( scope );
+
+			final Document queried = session.createSelectionQuery(
+					"select d from RefreshDocument d join fetch d.commits where d.id = 1", Document.class
+			).getSingleResult();
+
+			assertThat( queried ).isSameAs( document );
+			assertThat( queried.commits ).isSameAs( commits ).containsExactly( "first" );
+		} );
+	}
+
+	@Test
+	void cascadedRefreshDiscardsLocalCollectionChanges(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final Folder folder = session.find( Folder.class, 1L );
+			final Document document = folder.documents.get( 0 );
+			assertThat( document.commits ).containsExactly( "first" );
+			insertSecondCommit( scope );
+			document.commits.add( "local" );
+
+			session.refresh( folder );
+
+			assertThat( document.commits ).containsExactlyInAnyOrder( "first", "second" );
+			session.flush();
+		} );
+		scope.inTransaction( session -> assertThat( session.find( Document.class, 1L ).commits )
+				.containsExactlyInAnyOrder( "first", "second" ) );
+	}
+
 	private static void insertSecondCommit(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.find( Document.class, 1L ).commits.add( "second" ) );
 	}

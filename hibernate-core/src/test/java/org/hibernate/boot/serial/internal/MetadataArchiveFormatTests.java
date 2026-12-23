@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InvalidObjectException;
 import java.io.ObjectOutputStream;
+import java.io.ObjectStreamClass;
 
 import org.hibernate.boot.serial.MetadataSerializationException;
 import org.hibernate.models.serial.spi.ModelsArchive;
@@ -31,6 +32,14 @@ class MetadataArchiveFormatTests {
 		assertThatThrownBy( () -> archive.restore( null ) )
 				.isInstanceOf( IllegalArgumentException.class )
 				.hasMessageContaining( "StandardServiceRegistry" );
+	}
+
+	@Test
+	void temporalSnapshotKeepsTheBaselineSerializedIdentity() throws ClassNotFoundException {
+		assertThat( ObjectStreamClass.lookup( TemporalMappingSnapshot.class ).getSerialVersionUID() )
+				.isEqualTo( 125502359621077043L );
+		assertThat( ObjectStreamClass.lookup( Class.forName( TemporalMappingSnapshot.class.getName() + "$Policy" ) ).getSerialVersionUID() )
+				.isZero();
 	}
 
 	@Test

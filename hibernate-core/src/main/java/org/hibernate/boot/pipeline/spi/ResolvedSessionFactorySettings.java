@@ -38,6 +38,7 @@ import org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode;
 import org.hibernate.temporal.TemporalTableStrategy;
 import org.hibernate.type.TimeZoneStorageStrategy;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.internal.TemporalPreservationSettings;
 
 import jakarta.persistence.CacheRetrieveMode;
 import jakarta.persistence.CacheStoreMode;
@@ -240,6 +241,9 @@ public record ResolvedSessionFactorySettings(
 		/// Policy for Java serialization used as persistent value storage.
 		JavaSerializationHandling javaSerializationHandling,
 
+		/// Effective temporal preservation and direct JDBC preferences.
+		TemporalPreservationSettings temporalPreservationSettings,
+
 		/// Whether native query result discovery should prefer JDBC datetime types.
 		boolean preferJdbcDatetimeTypesInNativeQueriesEnabled,
 
@@ -313,6 +317,11 @@ public record ResolvedSessionFactorySettings(
 	/// Exposes immutable snapshots.
 	public ResolvedSessionFactorySettings {
 		Objects.requireNonNull( javaSerializationHandling );
+		Objects.requireNonNull( temporalPreservationSettings );
+		if ( preferJavaTimeJdbcTypesEnabled != temporalPreservationSettings.directJdbcPreferred()
+				|| temporalPreservationSettings.preservationEnabled() && !temporalPreservationSettings.directJdbcPreferred() ) {
+			throw new IllegalArgumentException( "Inconsistent temporal preservation settings" );
+		}
 		configurationValues = Collections.unmodifiableMap( new LinkedHashMap<>(
 				Objects.requireNonNull( configurationValues )
 		) );
@@ -407,6 +416,95 @@ public record ResolvedSessionFactorySettings(
 				preferJavaTimeJdbcTypesEnabled,
 				preferLocaleLanguageTagEnabled,
 				javaSerializationHandling,
+				temporalPreservationSettings,
+				preferJdbcDatetimeTypesInNativeQueriesEnabled,
+				inClauseParameterPaddingEnabled,
+				jsonFunctionsEnabled,
+				xmlFunctionsEnabled,
+				portableIntegerDivisionEnabled,
+				nativeJdbcParametersIgnored,
+				safeModeEnabled,
+				namedQueryStartupCheckingEnabled,
+				collectionsInDefaultFetchGroupEnabled,
+				jpaCallbacksEnabled,
+				defaultBatchFetchSize,
+				maximumFetchDepth,
+				subselectFetchEnabled,
+				commentsEnabled,
+				temporalTableStrategy,
+				auditStrategy,
+				multiTenancyEnabled,
+				currentTenantIdentifierResolver,
+				tenantSchemaMapper,
+				tenantCredentialsMapper,
+				defaultTenantIdentifierJavaType,
+				defaultCatalog,
+				defaultSchema
+		);
+	}
+	/// Normalizes omitted temporal flags against the completed mapping.
+	public ResolvedSessionFactorySettings withTemporalPreservationSettings(TemporalPreservationSettings temporalPreservationSettings) {
+		return new ResolvedSessionFactorySettings(
+				configurationValues,
+				jpaBootstrap,
+				serviceRegistry,
+				sessionFactoryName,
+				sessionFactoryJndiName,
+				sessionFactoryNameAlsoJndiName,
+				statementObserver,
+				statementInspector,
+				initialSessionCacheMode,
+				initialSessionFlushMode,
+				defaultLockOptions,
+				defaultSessionProperties,
+				defaultCacheRetrieveMode,
+				defaultCacheStoreMode,
+				graphParserMode,
+				physicalConnectionHandlingMode,
+				connectionProviderDisablesAutoCommit,
+				jdbcTimeZone,
+				flushBeforeCompletionEnabled,
+				autoCloseSessionEnabled,
+				jtaTransactionAccessEnabled,
+				identifierRollbackEnabled,
+				initializeLazyStateOutsideTransactionsEnabled,
+				unownedAssociationTransientCheck,
+				bidirectionalAssociationManagementEnabled,
+				statisticsEnabled,
+				interceptor,
+				statelessInterceptorSupplier,
+				sessionFactoryObservers,
+				validatorFactoryReference,
+				entityNotFoundDelegate,
+				secondLevelCacheEnabled,
+				queryCacheEnabled,
+				queryCacheLayout,
+				timestampsCacheFactory,
+				cacheRegionPrefix,
+				minimalPutsEnabled,
+				structuredCacheEntriesEnabled,
+				directReferenceCacheEntriesEnabled,
+				autoEvictCollectionCache,
+				jdbcBatchSize,
+				customSqlFunctionMap,
+				customSqmFunctionRegistry,
+				customHqlTranslator,
+				customSqmTranslatorFactory,
+				customSqmMultiTableMutationStrategy,
+				customSqmMultiTableInsertStrategy,
+				jpaCompliance,
+				criteriaValueHandlingMode,
+				criteriaCopyTreeEnabled,
+				immutableEntityUpdateQueryHandlingMode,
+				preferredSqlTypeCodeForBoolean,
+				preferredSqlTypeCodeForDuration,
+				preferredSqlTypeCodeForArray,
+				defaultTimeZoneStorageStrategy,
+				passProcedureParameterNames,
+				temporalPreservationSettings.directJdbcPreferred(),
+				preferLocaleLanguageTagEnabled,
+				javaSerializationHandling,
+				temporalPreservationSettings,
 				preferJdbcDatetimeTypesInNativeQueriesEnabled,
 				inClauseParameterPaddingEnabled,
 				jsonFunctionsEnabled,

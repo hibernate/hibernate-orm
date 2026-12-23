@@ -1,11 +1,13 @@
 package org.hibernate.boot.pipeline.internal;
 
 import org.hibernate.boot.internal.SessionFactoryOptionsBuilder;
+import org.hibernate.boot.mapping.internal.TemporalMappingSettings;
 import org.hibernate.boot.registry.selector.spi.StrategySelector;
 import org.hibernate.context.spi.MultiTenancy;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.cfg.TransactionSettings;
 import org.hibernate.cfg.CheckHandling;
+import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.internal.util.config.ConfigurationHelper;
 
 import java.lang.reflect.InvocationHandler;
@@ -165,6 +167,11 @@ public final class SessionFactoryOptionsAdapter {
 				case "isPreferNativeEnumTypesEnabled" -> ConfigurationHelper.getBoolean(
 						MappingSettings.PREFER_NATIVE_ENUM_TYPES, settings.configurationValues(), false );
 				case "isPreferJavaTimeJdbcTypesEnabled" -> settings.preferJavaTimeJdbcTypesEnabled();
+				case "isTemporalPreservationEnabled" -> settings.temporalPreservationSettings().preservationEnabled();
+				case "getPreferredSqlTypeCodeForInstant" -> TemporalMappingSettings.preferredInstantJdbcType(
+						settings.configurationValues(), settings.temporalPreservationSettings(),
+						settings.serviceRegistry().requireService( JdbcServices.class ).getDialect()
+				);
 				case "isPreferLocaleLanguageTagEnabled" -> settings.preferLocaleLanguageTagEnabled();
 				case "isPreferJdbcDatetimeTypesInNativeQueriesEnabled" ->
 						settings.preferJdbcDatetimeTypesInNativeQueriesEnabled();

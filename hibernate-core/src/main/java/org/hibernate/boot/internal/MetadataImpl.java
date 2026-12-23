@@ -14,6 +14,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.HibernateException;
 import org.hibernate.MappingException;
+import org.hibernate.boot.mapping.internal.TemporalMappingAnalysis;
 import org.hibernate.boot.model.IdentifierGeneratorRegistration;
 import org.hibernate.boot.model.NamedEntityGraphDefinition;
 import org.hibernate.boot.model.TypeDefinition;
@@ -26,7 +27,6 @@ import org.hibernate.boot.query.NamedProcedureCallDefinition;
 import org.hibernate.boot.query.NamedResultSetMappingDescriptor;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.spi.BootstrapContext;
-import org.hibernate.service.UnknownServiceException;
 import org.hibernate.boot.pipeline.internal.MappingResolutionOptions;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.bytecode.enhance.internal.EnhancementCapabilityCheck;
@@ -584,12 +584,7 @@ public class MetadataImpl implements MetadataImplementor, Serializable {
 		EnhancementCapabilityCheck.verify( getEntityBindings() );
 
 		if ( isTemporalPreservationEnabled() ) {
-			try {
-				TemporalPreservationValidator.validate( this, bootstrapContext.getModelsContext() );
-			}
-			catch (UnknownServiceException e) {
-				// the registry is no longer active, so no factory can be built from this model
-			}
+			TemporalMappingAnalysis.from( this ).validate();
 		}
 	}
 

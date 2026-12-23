@@ -1,39 +1,40 @@
-package org.hibernate.boot.internal;
+package org.hibernate.boot.mapping.internal;
 
 import java.time.OffsetDateTime;
 import java.time.OffsetTime;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.hibernate.Internal;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.TemporalPreservationPolicy;
 import org.hibernate.annotations.TimeZoneRepresentation;
 import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.TimeZoneStorageType;
-import org.hibernate.boot.model.internal.AuditHelper;
-import org.hibernate.boot.model.internal.TemporalHelper;
 import org.hibernate.boot.model.internal.TemporalPolicyResolver;
 import org.hibernate.boot.model.internal.TimeZoneStorageHelper;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.type.spi.TemporalPreservation.Part;
 import org.hibernate.mapping.AggregateColumn;
-import org.hibernate.mapping.AuxiliaryTableHolder;
+import org.hibernate.mapping.Any;
+import org.hibernate.mapping.AppliedMappingPart;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Component;
-import org.hibernate.type.SqlTypes;
 import org.hibernate.mapping.IdentifierCollection;
 import org.hibernate.mapping.IndexedCollection;
-import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
-import org.hibernate.mapping.SoftDeletable;
 import org.hibernate.mapping.Value;
+import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.models.spi.MemberDetails;
-import org.hibernate.models.spi.ModelsContext;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.type.descriptor.converter.internal.TimeZoneAdjustmentConverter;
 import org.hibernate.type.descriptor.converter.spi.JpaAttributeConverter;
 import org.hibernate.type.descriptor.java.JavaType;
@@ -43,6 +44,7 @@ import org.hibernate.type.descriptor.jdbc.IntegerJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.descriptor.jdbc.VarcharJdbcType;
 import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
+import org.hibernate.type.internal.SharedGenericBasicType;
 import org.hibernate.type.internal.TemporalPolicySettings;
 import org.hibernate.usertype.internal.AbstractTimeZoneStorageCompositeUserType;
 import org.hibernate.usertype.internal.OffsetDateTimeCompositeUserType;
@@ -57,30 +59,13 @@ import static org.hibernate.cfg.MappingSettings.TEMPORAL_PRESERVATION;
 import static org.hibernate.cfg.MappingSettings.TEMPORAL_PRESERVATION_POLICY;
 import static org.hibernate.cfg.MappingSettings.TIMEZONE_DEFAULT_STORAGE;
 
-/// Rejects, when temporal preservation is enabled, every mapped Java Time
-/// value whose combination of Java type and JDBC type is not reported by the
-/// [Dialect][Dialect#getTemporalPreservation] as preserving every part the
-/// Java type requires.
+/// Completed temporal mapping occurrences with their bound sources and storage context.
+/// Qualification and archive compatibility share these facts; runtime guards remain separate.
 ///
-/// What an `OffsetDateTime` or `ZonedDateTime` must preserve is decided by its
-/// [TemporalPreservationPolicy]; every other type must preserve all of its parts.
-///
-/// Covers identifiers, versions, basic attributes, members of embeddables,
-/// the keys, indexes and elements of collections, and the columns which
-/// Hibernate adds for temporal tables, audit tables and soft deletes. Java Time values which
-/// are members of an embeddable aggregated into a single column, such as a
-/// `STRUCT`, JSON or XML column, or of an array or collection of such
-/// embeddables, are always rejected, as are arrays and collections of Java
-/// Time values stored in a single column, and `@TimeZoneStorage`, in favor of
-/// `@TimeZoneRepresentation`. A `@TemporalPreservationPolicy` or
-/// `@TimeZoneRepresentation` on a field or property it does not apply to is
-/// rejected too, as is a `@TimeZoneAdjustment` on one it is not applied to.
-///
-/// @see org.hibernate.cfg.MappingSettings#TEMPORAL_PRESERVATION
-///
-/// @since 8.1
+/// @since 9.0
 /// @author Steve Ebersole
-final class TemporalPreservationValidator {
+@Internal
+public final class TemporalMappingAnalysis {
 	private static final Map<String, Class<?>> TIME_ZONE_COLUMN_TYPES = Map.of(
 			OffsetDateTimeCompositeUserType.class.getName(), OffsetDateTime.class,
 			OffsetDateTimeOffsetCompositeUserType.class.getName(), OffsetDateTime.class,
@@ -90,153 +75,195 @@ final class TemporalPreservationValidator {
 			OffsetTimeOffsetCompositeUserType.class.getName(), OffsetTime.class
 	);
 
+
 	private final Dialect dialect;
 	private final Map<?, ?> settings;
-	private final ModelsContext modelsContext;
-	private final Set<Value> visited = newSetFromMap( new IdentityHashMap<>() );
+	private final List<Occurrence> occurrences = new ArrayList<>();
+	private final List<Declaration> declarations = new ArrayList<>();
+	private final Map<Value, Set<MemberDetails>> visited = new IdentityHashMap<>();
+	private final Set<BasicValue> covered = newSetFromMap( new IdentityHashMap<>() );
 
-	private TemporalPreservationValidator(Dialect dialect, Map<?, ?> settings, ModelsContext modelsContext) {
-		this.dialect = dialect;
-		this.settings = settings;
-		this.modelsContext = modelsContext;
+	private TemporalMappingAnalysis(MetadataImplementor metadata) {
+		dialect = metadata.getDatabase().getDialect();
+		settings = metadata.getMappingResolutionOptions().getMappingSettings();
 	}
 
-	static void validate(MetadataImplementor metadata, ModelsContext modelsContext) {
-		final Map<?, ?> settings = metadata.getMappingResolutionOptions()
-				.getMappingSettings();
-		TemporalPolicySettings.validate( settings );
-		final var validator = new TemporalPreservationValidator(
-				metadata.getDatabase().getDialect(),
-				settings,
-				modelsContext
-		);
-		for ( var entityBinding : metadata.getEntityBindings() ) {
-			validator.validateEntity( entityBinding );
-		}
-		for ( var collectionBinding : metadata.getCollectionBindings() ) {
-			validator.validateValue( collectionBinding, collectionBinding.getRole(), null, null, false );
-			validator.validateAuxiliaryColumns( collectionBinding, collectionBinding.getRole() );
-		}
-	}
-
-	/// The columns which Hibernate itself adds to a table: the row start and
-	/// row end of a temporal table, the changesets of an audit table, and the
-	/// timestamp of a soft delete.
-	private static final String[] AUXILIARY_COLUMNS = {
-			TemporalHelper.ROW_START,
-			TemporalHelper.ROW_END,
-			AuditHelper.CHANGESET_ID,
-			AuditHelper.INVALIDATING_CHANGESET_ID,
-			SoftDeletable.INDICATOR
-	};
-
-	private void validateAuxiliaryColumns(AuxiliaryTableHolder holder, String role) {
-		for ( String name : AUXILIARY_COLUMNS ) {
-			final var column = holder.getAuxiliaryColumn( name );
-			if ( column != null && column.getValue() instanceof BasicValue basicValue && visited.add( basicValue ) ) {
-				validateBasicValue( basicValue, role + ".<" + name + ">", false );
-			}
-		}
-	}
-
-	private void validateEntity(PersistentClass entityBinding) {
-		final String entityName = entityBinding.getEntityName();
-		final String className = entityBinding.getClassName();
-		if ( entityBinding.getIdentifier() != null ) {
-			if ( entityBinding.getIdentifierProperty() != null ) {
-				checkDeclarations(
-						entityBinding.getIdentifier(),
-						entityName + ".<id>",
-						findMember( className, entityBinding.getIdentifierProperty().getName() )
-				);
-			}
-			validateValue( entityBinding.getIdentifier(), entityName + ".<id>", null, null, false );
-		}
-		if ( entityBinding.getIdentifierMapper() != null ) {
-			validateValue( entityBinding.getIdentifierMapper(), entityName + ".<id>", null, null, false );
-		}
-		for ( var property : entityBinding.getPropertyClosure() ) {
-			validateProperty( property, entityName, className, false );
-		}
-		for ( var join : entityBinding.getJoinClosure() ) {
-			for ( var property : join.getProperties() ) {
-				validateProperty( property, entityName, className, false );
-			}
-			validateAuxiliaryColumns( join, entityName );
-		}
-		validateAuxiliaryColumns( entityBinding, entityName );
-	}
-
-	private void validateProperty(Property property, String ownerRole, String ownerClassName, boolean aggregated) {
-		validateValue(
-				property.getValue(),
-				ownerRole + "." + property.getName(),
-				ownerClassName,
-				property.getName(),
-				aggregated
-		);
-	}
-
-	/// @param ownerClassName the name of the class which has the attribute,
-	///        or `null` when the value is not that of an attribute
-	/// @param attributeName the name of the attribute, likewise
-	private void validateValue(
+	private record Occurrence(
 			Value value,
 			String role,
-			String ownerClassName,
-			String attributeName,
-			boolean aggregated) {
-		if ( value == null || !visited.add( value ) ) {
+			MemberDetails member,
+			boolean aggregated
+	) {
+	}
+
+	private record Declaration(Value value, String role, MemberDetails member) {
+	}
+
+	public record Policy(
+			MemberDetails member,
+			Class<?> javaClass,
+			String role,
+			TemporalPolicySettings.Selection selection
+	) {
+	}
+
+	public static TemporalMappingAnalysis from(MetadataImplementor metadata) {
+		final var storage = PersistentValueGraph.from( metadata );
+		final var analysis = new TemporalMappingAnalysis( metadata );
+		for ( var entity : metadata.getEntityBindings() ) {
+			final var name = entity.getEntityName();
+			final var identifier = entity.getIdentifierProperty();
+			if ( identifier != null && identifier.getMemberDetails() != null ) {
+				analysis.declarations.add( new Declaration( entity.getIdentifier(), name + ".<id>", identifier.getMemberDetails() ) );
+			}
+			analysis.collect( entity.getIdentifier(), name + ".<id>", identifier == null ? null : identifier.getMemberDetails(), false );
+			analysis.collect( entity.getIdentifierMapper(), name + ".<id>", null, false );
+			analysis.collectProperty( entity.getVersion(), name, false );
+			entity.getPropertyClosure().forEach( property -> analysis.collectProperty( property, name, false ) );
+			entity.getJoinClosure().forEach( join -> join.getProperties().forEach(
+					property -> analysis.collectProperty( property, name, false )
+			) );
+		}
+		metadata.getCollectionBindings().forEach( collection -> analysis.collect(
+				collection, collection.getRole(), null, false
+		) );
+		for ( var location : storage ) {
+			final var value = location.value();
+			if ( analysis.covered.add( value ) ) {
+				if ( value.getMemberDetails() != null ) {
+					analysis.declarations.add( new Declaration(
+							value, location.primaryRole().getFullPath(), value.getMemberDetails()
+					) );
+				}
+				analysis.occurrences.add( new Occurrence(
+						value, location.primaryRole().getFullPath(), value.getMemberDetails(), value.getAggregateColumn() != null
+				) );
+			}
+		}
+		return analysis;
+	}
+
+	public void validate() {
+		TemporalPolicySettings.validate( settings );
+		for ( var declaration : declarations ) {
+			checkDeclarations( declaration.value(), declaration.role(), declaration.member() );
+		}
+		for ( var occurrence : occurrences ) {
+			if ( occurrence.value() instanceof BasicValue basic ) {
+				validateBasicValue( basic, occurrence.role(), occurrence.aggregated(), occurrence.member() );
+			}
+			else if ( occurrence.value() instanceof Component component ) {
+				if ( occurrence.aggregated() ) {
+					throw new MappingException( "Mapping '" + occurrence.role() + "' is not supported: with '"
+							+ TEMPORAL_PRESERVATION + "' enabled, Java Time values within an embeddable aggregated into a single column are not supported" );
+				}
+				validateOffsetColumn( component, occurrence.role(), occurrence.member() );
+			}
+		}
+	}
+
+	public List<Policy> policies(Map<?, ?> policySettings) {
+		final var policies = new ArrayList<Policy>();
+		for ( var occurrence : occurrences ) {
+			final var javaClass = occurrence.value() instanceof Component component
+					? TIME_ZONE_COLUMN_TYPES.get( component.getTypeName() )
+					: storedMapping( (BasicValue) occurrence.value() ).getJdbcJavaType().getJavaTypeClass();
+			if ( TemporalPolicySettings.appliesTo( javaClass ) ) {
+				final var role = occurrence.value() instanceof AppliedMappingPart part && part.getMappingRole() != null
+						? part.getMappingRole().getFullPath() : occurrence.role();
+				policies.add( new Policy(
+						occurrence.member(), javaClass, role,
+						TemporalPolicyResolver.resolve( occurrence.member(), javaClass, policySettings, role )
+				) );
+			}
+		}
+		policies.sort( Comparator.comparing( Policy::role ).thenComparing( policy -> policy.javaClass().getName() ) );
+		return List.copyOf( policies );
+	}
+
+	private void collectProperty(Property property, String owner, boolean aggregated) {
+		if ( property != null && !( property.isGeneric() && property.getMappingRole() == null ) ) {
+			final var role = owner + "." + property.getName();
+			if ( property.getMemberDetails() != null ) {
+				declarations.add( new Declaration( property.getValue(), role, property.getMemberDetails() ) );
+			}
+			collect( property.getValue(), role, property.getMemberDetails(), aggregated );
+		}
+	}
+
+	private void collect(Value value, String role, MemberDetails member, boolean aggregated) {
+		if ( value == null ) {
 			return;
 		}
-		if ( attributeName != null ) {
-			checkDeclarations( value, role, findMember( ownerClassName, attributeName ) );
+		if ( member == null && value instanceof BasicValue basic ) {
+			member = basic.getMemberDetails();
 		}
-		if ( value instanceof BasicValue basicValue ) {
-			final var elementAggregate = aggregateOfElements( basicValue );
-			if ( elementAggregate != null ) {
-				// an array or collection of embeddables, aggregated into a single column
-				for ( var property : elementAggregate.getProperties() ) {
-					validateProperty( property, role + ".<element>", elementAggregate.getComponentClassName(), true );
-				}
+		if ( !visited.computeIfAbsent( value, ignored -> newSetFromMap( new IdentityHashMap<>() ) ).add( member ) ) {
+			return;
+		}
+		if ( value instanceof BasicValue basic ) {
+			covered.add( basic );
+			final var elements = aggregateOfElements( basic );
+			if ( elements == null ) {
+				occurrences.add( new Occurrence( basic, role, member, aggregated ) );
 			}
 			else {
-				validateBasicValue( basicValue, role, aggregated );
+				elements.getProperties().forEach( property -> collectProperty( property, role + ".<element>", true ) );
 			}
 		}
 		else if ( value instanceof Component component ) {
 			if ( isStoredInTwoColumns( component ) ) {
-				if ( aggregated ) {
-					throw new MappingException(
-							"Mapping '" + role + "' is not supported: with '" + TEMPORAL_PRESERVATION
-							+ "' enabled, Java Time values within an embeddable aggregated into a single column"
-							+ " are not supported"
-					);
-				}
-				validateOffsetColumn( component, role, findMember( ownerClassName, attributeName ) );
+				occurrences.add( new Occurrence( component, role, member, aggregated ) );
+				component.getProperties().forEach( property -> {
+					if ( property.getValue() instanceof BasicValue basic ) {
+						covered.add( basic );
+					}
+				} );
 				return;
 			}
-			final var aggregateColumn = component.getAggregateColumn();
-			final boolean aggregatedMembers = aggregated || aggregateColumn != null;
-			final var aggregateCode = aggregateColumn == null ? null : aggregateColumn.getSqlTypeCode();
-			final var memberRole = aggregateCode != null && switch ( aggregateCode ) {
+			final var aggregate = component.getAggregateColumn();
+			final var code = aggregate == null ? null : aggregate.getSqlTypeCode();
+			final var memberRole = code != null && switch ( code ) {
 				case SqlTypes.JSON_ARRAY, SqlTypes.XML_ARRAY, SqlTypes.STRUCT_ARRAY, SqlTypes.STRUCT_TABLE -> true;
 				default -> false;
 			} ? role + ".<element>" : role;
-			for ( var property : component.getProperties() ) {
-				validateProperty( property, memberRole, component.getComponentClassName(), aggregatedMembers );
-			}
+			component.getProperties().forEach( property -> collectProperty( property, memberRole, aggregated || aggregate != null ) );
+			collect( component.getDiscriminator(), role + ".<discriminator>", null, aggregated || aggregate != null );
 		}
 		else if ( value instanceof Collection collection ) {
-			validateValue( collection.getElement(), role + ".<element>", null, null, false );
+			collect( collection.getKey(), role + ".<key>", null, false );
+			collect( collection.getElement(), role + ".<element>", sourceOf( collection.getElement(), member ), false );
 			if ( collection instanceof IndexedCollection indexed ) {
-				validateValue( indexed.getIndex(), role + ".<index>", null, null, false );
+				collect( indexed.getIndex(), role + ".<index>", sourceOf( indexed.getIndex(), member ), false );
 			}
 			if ( collection instanceof IdentifierCollection identified ) {
-				validateValue( identified.getIdentifier(), role + ".<collection-id>", null, null, false );
+				collect( identified.getIdentifier(), role + ".<collection-id>", null, false );
 			}
 		}
-		// associations refer to identifiers, which are validated with their own entity
+		else if ( value instanceof Any any ) {
+			collect( any.getDiscriminatorDescriptor(), role + ".<discriminator>", null, aggregated );
+			collect( any.getKeyDescriptor(), role + ".<key>", null, aggregated );
+		}
+	}
+
+	private static MemberDetails sourceOf(Value value, MemberDetails fallback) {
+		return value instanceof BasicValue basic && basic.getMemberDetails() != null
+				? basic.getMemberDetails() : fallback;
+	}
+
+	private static JdbcMapping storedMapping(BasicValue value) {
+		final Set<BasicValue> declarations = newSetFromMap( new IdentityHashMap<>() );
+		while ( value.getRelationalDeclaration() != null ) {
+			if ( !declarations.add( value ) ) {
+				throw new MappingException( "Cyclic canonical relational declaration at '" + value.getMappingRole() + "'" );
+			}
+			value = value.getRelationalDeclaration();
+		}
+		var mapping = value.requireResolution().getJdbcMapping();
+		while ( mapping instanceof SharedGenericBasicType<?> shared ) {
+			mapping = shared.getStorageMapping();
+		}
+		return mapping;
 	}
 
 	/// Reject a declaration on the field or property which is not applied to its value.
@@ -280,7 +307,7 @@ final class TemporalPreservationValidator {
 	private static boolean acceptsDeclarations(Value value) {
 		if ( value instanceof BasicValue basicValue ) {
 			return aggregateOfElements( basicValue ) == null
-				&& TemporalPolicySettings.appliesTo( basicValue.resolve().getRelationalJavaType().getJavaTypeClass() );
+				&& TemporalPolicySettings.appliesTo( storedMapping( basicValue ).getJdbcJavaType().getJavaTypeClass() );
 		}
 		else if ( value instanceof Component component ) {
 			return isStoredInTwoColumns( component );
@@ -304,8 +331,8 @@ final class TemporalPreservationValidator {
 				return true;
 			}
 			// Archives rebuild runtime resolutions without retaining boot converter descriptors.
-			final var resolution = basicValue.getResolution();
-			return resolution != null && resolution.getValueConverter() instanceof JpaAttributeConverter<?, ?> jpa
+			final var storage = storedMapping( basicValue );
+			return storage.getValueConverter() instanceof JpaAttributeConverter<?, ?> jpa
 					&& jpa.getConverterBean().getBeanInstance() instanceof TimeZoneAdjustmentConverter<?>;
 		}
 		else {
@@ -365,16 +392,16 @@ final class TemporalPreservationValidator {
 							+ "' enabled, the temporal and companion columns must have matching insertability and updatability"
 			);
 		}
-		visited.add( instantValue );
-		visited.add( companionValue );
+		covered.add( instantValue );
+		covered.add( companionValue );
 
-		final var instantResolution = instantValue.resolve();
+		final var instantResolution = storedMapping( instantValue );
 		// an OffsetTime in the first column is always at UTC, so only its time is required
 		final String instantProblem = TemporalPreservationGuard.unsupportedReason(
 				dialect,
-				instantResolution.getRelationalJavaType(),
+				instantResolution.getJdbcJavaType(),
 				instantResolution.getJdbcType(),
-				Part.requiredOfNormalized( instantResolution.getRelationalJavaType().getJavaTypeClass() )
+				Part.requiredOfNormalized( instantResolution.getJdbcJavaType().getJavaTypeClass() )
 		);
 		if ( instantProblem != null ) {
 			throw new MappingException(
@@ -383,12 +410,12 @@ final class TemporalPreservationValidator {
 					+ ( timeOnly ? "time at UTC, " : "instant, " ) + instantProblem
 			);
 		}
-		requireChecked( role, instantResolution.getRelationalJavaType(), instantResolution.getJdbcType() );
-		final var companionResolution = companionValue.resolve();
+		requireChecked( role, instantResolution.getJdbcJavaType(), instantResolution.getJdbcType() );
+		final var companionResolution = storedMapping( companionValue );
 		final boolean companionAsExpected = zoneIdColumn
-				? companionResolution.getRelationalJavaType().getClass() == ZoneIdJavaType.class
+				? companionResolution.getJdbcJavaType().getClass() == ZoneIdJavaType.class
 						&& companionResolution.getJdbcType().getClass() == VarcharJdbcType.class
-				: companionResolution.getRelationalJavaType().getClass() == ZoneOffsetJavaType.class
+				: companionResolution.getJdbcJavaType().getClass() == ZoneOffsetJavaType.class
 						&& companionResolution.getJdbcType().getClass() == IntegerJdbcType.class;
 		if ( !companionAsExpected ) {
 			throw new MappingException(
@@ -446,43 +473,9 @@ final class TemporalPreservationValidator {
 		}
 	}
 
-	/// The field or property which maps the attribute, looked for in the
-	/// class and then in its superclasses, or `null` when there is none.
-	private MemberDetails findMember(String className, String attributeName) {
-		if ( className == null || attributeName == null ) {
-			return null;
-		}
-		final var classDetails = modelsContext.getClassDetailsRegistry().findClassDetails( className );
-		for ( var type = classDetails; type != null; type = type.getSuperClass() ) {
-			MemberDetails fallback = null;
-			for ( var field : type.getFields() ) {
-				if ( attributeName.equals( field.resolveAttributeName() ) ) {
-					if ( !field.getDirectAnnotationUsages().isEmpty() ) {
-						return field;
-					}
-					fallback = field;
-				}
-			}
-			for ( var method : type.getMethods() ) {
-				if ( attributeName.equals( method.resolveAttributeName() ) ) {
-					if ( !method.getDirectAnnotationUsages().isEmpty() ) {
-						return method;
-					}
-					if ( fallback == null ) {
-						fallback = method;
-					}
-				}
-			}
-			if ( fallback != null ) {
-				return fallback;
-			}
-		}
-		return null;
-	}
-
-	private void validateBasicValue(BasicValue basicValue, String role, boolean aggregated) {
-		final var resolution = basicValue.resolve();
-		final var javaType = resolution.getRelationalJavaType();
+	private void validateBasicValue(BasicValue basicValue, String role, boolean aggregated, MemberDetails member) {
+		final var storage = storedMapping( basicValue );
+		final var javaType = storage.getJdbcJavaType();
 		if ( !TemporalPreservationGuard.appliesTo( javaType ) ) {
 			return;
 		}
@@ -496,7 +489,7 @@ final class TemporalPreservationValidator {
 		}
 
 		final Class<?> javaClass = javaType.getJavaTypeClass();
-		final var jdbcType = resolution.getJdbcType();
+		final var jdbcType = storage.getJdbcType();
 		if ( !TemporalPolicySettings.appliesTo( javaClass ) ) {
 			final String problem = TemporalPreservationGuard.unsupportedReason( dialect, javaType, jdbcType );
 			if ( problem != null ) {
@@ -506,10 +499,10 @@ final class TemporalPreservationValidator {
 			return;
 		}
 
-		rejectTimeZoneStorage( basicValue.getMemberDetails(), role );
+		rejectTimeZoneStorage( member, role );
 
 		// what an OffsetTime, OffsetDateTime or ZonedDateTime must preserve is a matter of policy
-		final var selection = TemporalPolicyResolver.resolve( basicValue.getMemberDetails(), javaClass, settings, role );
+		final var selection = TemporalPolicyResolver.resolve( member, javaClass, settings, role );
 		// with a zone declared by @TimeZoneAdjustment, the zone and offset are part of
 		// the mapping, and a value which has another is rejected or converted when written
 		final boolean adjusted = isAdjusted( basicValue );

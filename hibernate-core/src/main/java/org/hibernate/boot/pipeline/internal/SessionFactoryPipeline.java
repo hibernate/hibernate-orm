@@ -87,7 +87,8 @@ public class SessionFactoryPipeline {
 				unwrappedMetadata,
 				optionsCollector.buildOptions( optionsBuilder ),
 				unwrappedMetadata.getBootstrapContext(),
-				runtimeMappingHandoff
+				runtimeMappingHandoff,
+				optionsBuilder.getTemporalSettingsRequest()
 		);
 	}
 
@@ -153,7 +154,9 @@ public class SessionFactoryPipeline {
 			);
 		}
 		if ( resolvedMapping.metadata() instanceof MetadataImpl metadata ) {
-			final var constructionSettings = sessionFactorySettings.withSessionFactoryObservers(
+			final var constructionSettings = sessionFactorySettings
+					.withTemporalPreservationSettings( metadata.getMappingResolutionOptions().getTemporalPreservationSettings() )
+					.withSessionFactoryObservers(
 					sessionFactoryObservers( sessionFactorySettings, metadata, additionalObservers )
 			);
 			final var identity = SessionFactoryConstructionIdentity.resolve( constructionSettings );

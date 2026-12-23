@@ -2,6 +2,8 @@ package org.hibernate.orm.test.mapping;
 
 import org.hibernate.boot.serial.RestoredMetadata;
 import org.hibernate.boot.registry.StandardServiceRegistry;
+import java.io.IOException;
+import java.io.Serializable;
 import java.time.ZoneOffset;
 
 import java.io.ByteArrayInputStream;
@@ -10,10 +12,21 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
+import jakarta.persistence.Access;
+import jakarta.persistence.AccessType;
+import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Inheritance;
+import jakarta.persistence.InheritanceType;
 
 import org.hibernate.SessionFactory;
 import org.hibernate.annotations.TemporalPreservationPolicy;
@@ -131,6 +144,143 @@ class TemporalPreservationArchiveTest {
 		}
 	}
 
+	@Test
+	void legacyAndCurrentConverterArchivesCheckStoredPolicy() throws IOException {
+		for ( var bytes : List.of( legacyArchive( "converter" ), policyArchive( ConvertedPolicyRecord.class ) ) ) {
+			try ( var registry = consumer().applySetting( MappingSettings.TEMPORAL_PRESERVATION_POLICY, "value" ).build() ) {
+				assertThatThrownBy( () -> restore( bytes, registry ) )
+						.hasStackTraceContaining( "stamp" ).hasStackTraceContaining( "rebuild the archive" );
+			}
+			verifyIndependentPolicyConsumers( bytes, ConvertedPolicyRecord.class, "normalized" );
+		}
+	}
+
+	@Test
+	void legacyAndCurrentCompanionArchivesUseTheMappedGetter() throws IOException {
+		for ( var bytes : List.of( legacyArchive( "companion" ), policyArchive( CompanionPolicyRecord.class ) ) ) {
+			// The mapped getter fixes NORMALIZED. Changing the global default is equivalent,
+			// even though the old archive recorded the annotated, unmapped backing field.
+			verifyIndependentPolicyConsumers( bytes, CompanionPolicyRecord.class, "value" );
+		}
+	}
+
+	@Test
+	void currentArchivesCheckGenericStorageAndComponentMapKeyPolicies() {
+		for ( var type : new Class<?>[] { GenericTemporalText.class, MapPolicyRecord.class } ) {
+			final var bytes = policyArchive( type );
+			try ( var registry = consumer().applySetting( MappingSettings.TEMPORAL_PRESERVATION_POLICY, "value" ).build() ) {
+				assertThatThrownBy( () -> restore( bytes, registry ) )
+						.hasStackTraceContaining( "stamp" ).hasStackTraceContaining( "rebuild the archive" );
+			}
+			verifyIndependentPolicyConsumers( bytes, type, "normalized" );
+		}
+	}
+
+	@Test
+	void disabledArchivesKeepDormantPolicyParsingRules() {
+		try ( var registry = consumer().applySetting( MappingSettings.METADATA_SERIALIZATION_ENABLED, true )
+				.applySetting( MappingSettings.TEMPORAL_PRESERVATION, false )
+				.applySetting( MappingSettings.TEMPORAL_PRESERVATION_POLICY, "invalid" ).build() ) {
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, PolicyRecord.class );
+			assertThatThrownBy( () -> MetadataSerialization.serialize( metadata ) )
+					.hasStackTraceContaining( "expected 'value' or 'normalized'" );
+		}
+		final var bytes = archive( false );
+		try ( var registry = consumer().applySetting( MappingSettings.TEMPORAL_PRESERVATION_POLICY, "invalid" ).build() ) {
+			assertThatThrownBy( () -> restore( bytes, registry ) )
+					.hasStackTraceContaining( "expected 'value' or 'normalized'" );
+		}
+	}
+
+	private static byte[] legacyArchive(String name) throws IOException {
+		// Genuine format-4 archives written by 1811c5400d2 with these nested models,
+		// before any temporal implementation changes. Keep the payloads unchanged.
+		try ( var input = TemporalPreservationArchiveTest.class.getResourceAsStream( "temporal/format4-" + name + ".bin" ) ) {
+			assertThat( input ).isNotNull();
+			return input.readAllBytes();
+		}
+	}
+
+	private static byte[] policyArchive(Class<?> type) {
+		try ( var registry = consumer().applySetting( MappingSettings.METADATA_SERIALIZATION_ENABLED, true )
+				.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true )
+				.applySetting( MappingSettings.TEMPORAL_PRESERVATION_POLICY, "normalized" )
+				.applySetting( "hibernate.hbm2ddl.auto", "create-drop" ).build() ) {
+			final var metadata = type == GenericTemporalText.class
+					? MetadataBuildingTestHelper.buildMetadata( registry, GenericTemporalRoot.class, GenericTemporalText.class )
+					: MetadataBuildingTestHelper.buildMetadata( registry, type );
+			try ( var original = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
+				policyIo( original, type );
+				final var bytes = new ByteArrayOutputStream();
+				MetadataSerialization.serialize( metadata ).writeTo( bytes );
+				return bytes.toByteArray();
+			}
+		}
+	}
+
+	private static void verifyIndependentPolicyConsumers(byte[] bytes, Class<?> type, String policy) {
+		for ( int consumer = 0; consumer < 2; consumer++ ) {
+			try ( var registry = consumer().applySetting( MappingSettings.TEMPORAL_PRESERVATION_POLICY, policy )
+					.applySetting( "hibernate.hbm2ddl.auto", "create-drop" ).build() ) {
+				final var settings = registry.requireService( ConfigurationService.class ).getSettings();
+				final var before = new HashMap<>( settings );
+				try ( var factory = restore( bytes, registry ).buildSessionFactory() ) {
+					policyIo( factory, type );
+				}
+				assertThat( settings ).isEqualTo( before );
+			}
+		}
+	}
+
+	private static void policyIo(SessionFactory factory, Class<?> type) {
+		if ( type == ConvertedPolicyRecord.class ) {
+			final var written = new ConvertedPolicyRecord();
+			written.id = 1;
+			written.stamp = OFFSET.toString();
+			factory.inTransaction( session -> session.persist( written ) );
+			factory.inTransaction( session -> {
+				final var read = session.find( ConvertedPolicyRecord.class, 1 );
+				assertThat( read.stamp ).isEqualTo( written.stamp );
+				session.remove( read );
+			} );
+		}
+		else if ( type == GenericTemporalText.class ) {
+			final var written = new GenericTemporalText();
+			written.id = 1;
+			written.stamp = OFFSET.toString();
+			factory.inTransaction( session -> session.persist( written ) );
+			factory.inTransaction( session -> {
+				final var read = session.find( GenericTemporalText.class, 1 );
+				assertThat( read.stamp ).isEqualTo( written.stamp );
+				session.remove( read );
+			} );
+		}
+		else if ( type == MapPolicyRecord.class ) {
+			final var written = new MapPolicyRecord();
+			written.id = 1;
+			final var key = new TemporalMapKey();
+			key.stamp = ZONED;
+			written.entries.put( key, "entry" );
+			factory.inTransaction( session -> session.persist( written ) );
+			factory.inTransaction( session -> {
+				final var read = session.find( MapPolicyRecord.class, 1 );
+				assertThat( read.entries ).containsEntry( key, "entry" );
+				session.remove( read );
+			} );
+		}
+		else {
+			final var written = new CompanionPolicyRecord();
+			written.setId( 1 );
+			written.setStamp( ZONED );
+			factory.inTransaction( session -> session.persist( written ) );
+			factory.inTransaction( session -> {
+				final var read = session.find( CompanionPolicyRecord.class, 1 );
+				assertThat( read.getStamp() ).isEqualTo( written.getStamp() );
+				session.remove( read );
+			} );
+		}
+	}
+
 	private static StandardServiceRegistryBuilder consumer() {
 		final var builder = ServiceRegistryUtil.serviceRegistryBuilder();
 		builder.getSettings().remove( MappingSettings.TEMPORAL_PRESERVATION );
@@ -203,5 +353,104 @@ class TemporalPreservationArchiveTest {
 		Integer id;
 		@TimeZoneRepresentation(TimeZoneRepresentation.Type.INLINE)
 		OffsetDateTime stamp;
+	}
+
+	@Entity(name = "ArchiveGenericTemporalRoot")
+	@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
+	public abstract static class GenericTemporalRoot<T extends Serializable> {
+		@Id
+		Integer id;
+		@Column(secondPrecision = 6)
+		@Convert(converter = GenericToOffsetDateTime.class)
+		T stamp;
+	}
+
+	@Entity(name = "ArchiveGenericTemporalText")
+	public static class GenericTemporalText extends GenericTemporalRoot<String> {
+	}
+
+	public static class GenericToOffsetDateTime implements AttributeConverter<Serializable, OffsetDateTime> {
+		@Override
+		public OffsetDateTime convertToDatabaseColumn(Serializable value) {
+			return value == null ? null : OffsetDateTime.parse( value.toString() );
+		}
+
+		@Override
+		public Serializable convertToEntityAttribute(OffsetDateTime value) {
+			return value == null ? null : value.toString();
+		}
+	}
+
+	@Entity(name = "ArchiveMapTemporalPolicyRecord")
+	public static class MapPolicyRecord {
+		@Id
+		Integer id;
+		@ElementCollection
+		Map<TemporalMapKey, String> entries = new HashMap<>();
+	}
+
+	@Embeddable
+	public static class TemporalMapKey {
+		@Column(secondPrecision = 6)
+		@TimeZoneRepresentation(TimeZoneRepresentation.Type.COLUMN)
+		ZonedDateTime stamp;
+
+		@Override
+		public boolean equals(Object object) {
+			return object instanceof TemporalMapKey other && Objects.equals( stamp, other.stamp );
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hashCode( stamp );
+		}
+	}
+
+	@Entity(name = "ArchiveConvertedTemporalPolicyRecord")
+	public static class ConvertedPolicyRecord {
+		@Id
+		Integer id;
+		@Convert(converter = TextToOffsetDateTime.class)
+		String stamp;
+	}
+
+	public static class TextToOffsetDateTime implements AttributeConverter<String, OffsetDateTime> {
+		@Override
+		public OffsetDateTime convertToDatabaseColumn(String value) {
+			return value == null ? null : OffsetDateTime.parse( value );
+		}
+
+		@Override
+		public String convertToEntityAttribute(OffsetDateTime value) {
+			return value == null ? null : value.toString();
+		}
+	}
+
+	@Entity(name = "ArchiveCompanionTemporalPolicyRecord")
+	@Access(AccessType.PROPERTY)
+	public static class CompanionPolicyRecord {
+		private Integer id;
+		@Deprecated
+		private ZonedDateTime stamp;
+
+		@Id
+		public Integer getId() {
+			return id;
+		}
+
+		public void setId(Integer id) {
+			this.id = id;
+		}
+
+		@Column(secondPrecision = 6)
+		@TimeZoneRepresentation(TimeZoneRepresentation.Type.COLUMN)
+		@TemporalPreservationPolicy(TemporalPreservationPolicy.Type.NORMALIZED)
+		public ZonedDateTime getStamp() {
+			return stamp;
+		}
+
+		public void setStamp(ZonedDateTime stamp) {
+			this.stamp = stamp;
+		}
 	}
 }

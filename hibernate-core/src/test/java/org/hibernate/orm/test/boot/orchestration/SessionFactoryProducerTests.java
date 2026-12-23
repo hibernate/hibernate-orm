@@ -1,6 +1,10 @@
 package org.hibernate.orm.test.boot.orchestration;
 
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.Map;
+import org.hibernate.annotations.TemporalPreservationPolicy;
+import org.hibernate.annotations.TimeZoneRepresentation;
 import org.hibernate.orm.test.type.serialization.Amount;
 import org.hibernate.boot.pipeline.internal.settings.SessionFactorySettingsResolver;
 import org.hibernate.boot.pipeline.internal.settings.ResolvedBootstrapSettings;
@@ -15,7 +19,9 @@ import org.hibernate.MappingException;
 import org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProvider;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.internal.SessionFactoryImpl;
+import org.hibernate.testing.jdbc.SQLStatementInspector;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.format.FormatMapper;
 import org.hibernate.type.descriptor.WrapperOptions;
@@ -125,6 +131,145 @@ class SessionFactoryProducerTests {
 				settings, ((ResolvedMappingImplementor) metadata).getResolvedMapping(), scope.getRegistry()
 		) ).isInstanceOf( MappingException.class ).hasMessageContaining( "Java serialization of persistent values is disallowed" );
 		assertThat( PRODUCER_REQUEST ).hasNullValue();
+	}
+
+	@Test
+	@ServiceRegistry(settings = {
+			@Setting(name = MappingSettings.TEMPORAL_PRESERVATION, value = "true"),
+			@Setting(name = "hibernate.hbm2ddl.auto", value = "create-drop")
+	})
+	@BootstrapServiceRegistry(javaServices = @JavaService(role = SessionFactoryProducer.class, impl = CustomSessionFactoryProducer.class))
+	void temporalViolationsRejectBothPathsBeforeProducerAndSchema(ServiceRegistryScope scope) {
+		final var metadata = buildMetadata( scope, UnqualifiedTemporalProducerEntity.class );
+		final var inspector = new SQLStatementInspector();
+		final var settings = SessionFactorySettingsResolver.resolve( new ResolvedBootstrapSettings(
+				Map.of( "hibernate.session_factory.statement_inspector", inspector, "hibernate.hbm2ddl.auto", "create-drop" ), false
+		), scope.getRegistry() );
+		assertThatThrownBy( () -> SessionFactoryPipeline.build(
+				settings, ((ResolvedMappingImplementor) metadata).getResolvedMapping(), scope.getRegistry()
+		) ).isInstanceOf( MappingException.class ).hasMessageContaining( "DateJdbcType" );
+		final var collector = new SessionFactoryOptionsCollector();
+		collector.applyStatementInspector( inspector );
+		assertThatThrownBy( () -> SessionFactoryPipeline.build( metadata, collector ) )
+				.isInstanceOf( MappingException.class ).hasMessageContaining( "DateJdbcType" );
+		assertThat( PRODUCER_REQUEST ).hasNullValue();
+		assertThat( inspector.getSqlQueries() ).isEmpty();
+	}
+
+	@Test
+	@ServiceRegistry(settings = @Setting(name = MappingSettings.TEMPORAL_PRESERVATION, value = "true"))
+	@BootstrapServiceRegistry(javaServices = @JavaService(role = SessionFactoryProducer.class, impl = CustomSessionFactoryProducer.class))
+	void omittedTemporalFlagsReachProducerAsMappingChoices(ServiceRegistryScope scope) {
+		final var metadata = buildMetadata( scope );
+		final var settings = SessionFactorySettingsResolver.resolve( new ResolvedBootstrapSettings( Map.of(), false ), scope.getRegistry() );
+		try ( var factory = SessionFactoryPipeline.build(
+				settings, ((ResolvedMappingImplementor) metadata).getResolvedMapping(), scope.getRegistry()
+		) ) {
+			assertThat( PRODUCER_REQUEST.get().getOptions().isTemporalPreservationEnabled() ).isTrue();
+			assertThat( PRODUCER_REQUEST.get().getOptions().isPreferJavaTimeJdbcTypesEnabled() ).isTrue();
+		}
+	}
+
+	@Test
+	@ServiceRegistry(settings = @Setting(name = MappingSettings.TEMPORAL_PRESERVATION, value = "true"))
+	@BootstrapServiceRegistry(javaServices = @JavaService(role = SessionFactoryProducer.class, impl = CustomSessionFactoryProducer.class))
+	void explicitTemporalFlagsCannotChangeAnExistingMapping(ServiceRegistryScope scope) {
+		final var metadata = buildMetadata( scope );
+		final var settings = SessionFactorySettingsResolver.resolve( new ResolvedBootstrapSettings(
+				Map.of( MappingSettings.TEMPORAL_PRESERVATION, false ), false
+		), scope.getRegistry() );
+		assertThatThrownBy( () -> SessionFactoryPipeline.build(
+				settings, ((ResolvedMappingImplementor) metadata).getResolvedMapping(), scope.getRegistry()
+		) ).isInstanceOf( MappingException.class ).hasMessageContaining( MappingSettings.TEMPORAL_PRESERVATION );
+		try ( var factoryRegistry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.TEMPORAL_PRESERVATION, false ).build() ) {
+			assertThatThrownBy( () -> SessionFactoryPipeline.build( metadata, factoryRegistry, new SessionFactoryOptionsCollector() ) )
+					.isInstanceOf( MappingException.class ).hasMessageContaining( MappingSettings.TEMPORAL_PRESERVATION );
+		}
+		assertThat( PRODUCER_REQUEST ).hasNullValue();
+	}
+
+	@Test
+	@ServiceRegistry(settings = {
+			@Setting(name = MappingSettings.TEMPORAL_PRESERVATION, value = "true"),
+			@Setting(name = MappingSettings.TEMPORAL_PRESERVATION_POLICY, value = "normalized")
+	})
+	@BootstrapServiceRegistry(javaServices = @JavaService(role = SessionFactoryProducer.class, impl = CustomSessionFactoryProducer.class))
+	void incompatibleTemporalPolicyRejectsBeforeProducer(ServiceRegistryScope scope) {
+		final var metadata = buildMetadata( scope, InlineTemporalProducerEntity.class );
+		final var settings = SessionFactorySettingsResolver.resolve( new ResolvedBootstrapSettings(
+				Map.of( MappingSettings.TEMPORAL_PRESERVATION_POLICY, "value" ), false
+		), scope.getRegistry() );
+		assertThatThrownBy( () -> SessionFactoryPipeline.build(
+				settings, ((ResolvedMappingImplementor) metadata).getResolvedMapping(), scope.getRegistry()
+		) ).isInstanceOf( MappingException.class ).hasMessageContaining( "stamp" ).hasMessageContaining( "rebuild" );
+		try ( var factoryRegistry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.TEMPORAL_PRESERVATION_POLICY, "value" ).build() ) {
+			assertThatThrownBy( () -> SessionFactoryPipeline.build( metadata, factoryRegistry, new SessionFactoryOptionsCollector() ) )
+					.isInstanceOf( MappingException.class ).hasMessageContaining( "stamp" ).hasMessageContaining( "rebuild" );
+		}
+		assertThat( PRODUCER_REQUEST ).hasNullValue();
+	}
+
+	@Test
+	@ServiceRegistry(settings = {
+			@Setting(name = MappingSettings.TEMPORAL_PRESERVATION, value = "true"),
+			@Setting(name = MappingSettings.TEMPORAL_PRESERVATION_POLICY, value = "normalized")
+	})
+	@BootstrapServiceRegistry(javaServices = @JavaService(role = SessionFactoryProducer.class, impl = CustomSessionFactoryProducer.class))
+	void effectivelyEquivalentTemporalPoliciesReachBothProducers(ServiceRegistryScope scope) {
+		final var metadata = buildMetadata( scope, FixedTemporalProducerEntity.class );
+		final var settings = SessionFactorySettingsResolver.resolve( new ResolvedBootstrapSettings(
+				Map.of( MappingSettings.TEMPORAL_PRESERVATION_POLICY, "value" ), false
+		), scope.getRegistry() );
+		try ( var factory = SessionFactoryPipeline.build(
+				settings, ((ResolvedMappingImplementor) metadata).getResolvedMapping(), scope.getRegistry()
+		) ) {
+			assertThat( PRODUCER_REQUEST.get().getOptions().isTemporalPreservationEnabled() ).isTrue();
+		}
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.TEMPORAL_PRESERVATION_POLICY, "value" ).build();
+				var factory = SessionFactoryPipeline.build( metadata, registry, new SessionFactoryOptionsCollector() ) ) {
+			assertThat( PRODUCER_REQUEST.get().getOptions().isTemporalPreservationEnabled() ).isTrue();
+		}
+	}
+
+	@Entity(name = "FixedTemporalProducerEntity")
+	static class FixedTemporalProducerEntity {
+		@Id
+		Integer id;
+		@TimeZoneRepresentation(TimeZoneRepresentation.Type.INLINE)
+		@TemporalPreservationPolicy(TemporalPreservationPolicy.Type.NORMALIZED)
+		ZonedDateTime stamp;
+	}
+
+	@Entity(name = "InlineTemporalProducerEntity")
+	static class InlineTemporalProducerEntity {
+		@Id
+		Integer id;
+		@TimeZoneRepresentation(TimeZoneRepresentation.Type.INLINE)
+		ZonedDateTime stamp;
+	}
+
+	@Test
+	@ServiceRegistry(settings = {
+			@Setting(name = MappingSettings.TEMPORAL_PRESERVATION, value = "true"),
+			@Setting(name = MappingSettings.TEMPORAL_PRESERVATION_POLICY, value = "invalid")
+	})
+	@BootstrapServiceRegistry(javaServices = @JavaService(role = SessionFactoryProducer.class, impl = CustomSessionFactoryProducer.class))
+	void invalidEnabledPolicyRejectsEvenWithoutTemporalAttributes(ServiceRegistryScope scope) {
+		final var metadata = buildMetadata( scope );
+		assertThatThrownBy( () -> SessionFactoryPipeline.build( metadata, new SessionFactoryOptionsCollector() ) )
+				.isInstanceOf( MappingException.class ).hasMessageContaining( "expected 'value' or 'normalized'" );
+		assertThat( PRODUCER_REQUEST ).hasNullValue();
+	}
+
+	@Entity(name = "UnqualifiedTemporalProducerEntity")
+	static class UnqualifiedTemporalProducerEntity {
+		@Id
+		Integer id;
+		@JdbcTypeCode(SqlTypes.DATE)
+		LocalDate day;
 	}
 
 	@Entity(name = "SerializedProducerEntity")

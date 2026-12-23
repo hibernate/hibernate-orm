@@ -1,5 +1,8 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
+import org.hibernate.boot.mapping.internal.context.MappingResolutionState;
+import org.hibernate.boot.mapping.spi.MappingRole;
+import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.lang.reflect.Proxy;
 import java.sql.CallableStatement;
@@ -21,6 +24,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import jakarta.persistence.Access;
+import jakarta.persistence.AccessType;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -87,6 +92,80 @@ class TemporalPreservationMappingTests {
 	@Test
 	void supportedRolesAreAccepted() {
 		assertAccepted( ENABLED, SupportedRoles.class );
+	}
+
+	@Test
+	void declarationsUseTheMappedGetterInsteadOfAnAnnotatedBackingField() {
+		assertInvalid( ENABLED, MaskedGetterPolicy.class, "applies only to a value stored as" );
+		assertAccepted( ENABLED, IgnoredFieldPolicy.class );
+		assertAccepted( DISABLED, MaskedGetterPolicy.class );
+	}
+
+	@Test
+	void auxiliaryStorageIsCheckedAfterAnEarlierSuccessfulValidation() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true ).build() ) {
+			final var metadata = (MetadataImplementor) MetadataBuildingHelper.buildMetadata(
+					registry, new MappingSources().addManagedClass( WithLocalDate.class )
+			);
+			final var source = (BasicValue) metadata.getEntityBinding( WithLocalDate.class.getName() ).getProperty( "theValue" ).getValue();
+			addAuxiliaryDate( metadata, "qualified_date", source.requireResolution() );
+			metadata.validate();
+			final var unsupported = MetadataBuildingHelper.buildMetadata(
+					registry, new MappingSources().addManagedClass( WithJavaSqlDate.class )
+			);
+			final var unqualified = (BasicValue) unsupported.getEntityBinding( WithJavaSqlDate.class.getName() ).getProperty( "theValue" ).getValue();
+			final var late = addAuxiliaryDate( metadata, "late_unqualified_date", unqualified.requireResolution() );
+			assertThatThrownBy( metadata::validate ).isInstanceOf( MappingException.class )
+					.hasMessageContaining( "late_unqualified_date" ).hasMessageContaining( "DateJdbcType" );
+			late.setRelationalDeclaration( source, WithLocalDate.class.getName() );
+			source.setRelationalDeclaration( late, WithLocalDate.class.getName() );
+			assertThatThrownBy( metadata::validate ).isInstanceOf( MappingException.class )
+					.hasMessageContaining( "Cyclic canonical relational declaration" );
+		}
+	}
+
+	@Test
+	void auxiliaryStorageUsesItsBoundDeclaration() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true ).build() ) {
+			final var metadata = (MetadataImplementor) MetadataBuildingHelper.buildMetadata(
+					registry, new MappingSources().addManagedClass( WithLocalDate.class )
+			);
+			final var sourceMetadata = MetadataBuildingHelper.buildMetadata(
+					registry, new MappingSources().addManagedClass( MaskedGetterPolicy.class )
+			);
+			final var source = (BasicValue) sourceMetadata.getEntityBinding( MaskedGetterPolicy.class.getName() )
+					.getProperty( "theValue" ).getValue();
+			final var auxiliary = addAuxiliaryDate( metadata, "declared_text", source.requireResolution() );
+			auxiliary.setMemberDetails( source.getMemberDetails() );
+			assertThatThrownBy( metadata::validate ).isInstanceOf( MappingException.class )
+					.hasMessageContaining( "declared_text" ).hasMessageContaining( "applies only to a value stored as" );
+		}
+	}
+
+	@Test
+	void collectionPolicyAppliesToItsTemporalKeyWithoutCheckingItsStringElement() {
+		assertAccepted( ENABLED, WithTemporalKey.class );
+	}
+
+	private static BasicValue addAuxiliaryDate(
+			MetadataImplementor metadata,
+			String name,
+			BasicValue.Resolution<?> resolution) {
+		final var entity = metadata.getEntityBinding( WithLocalDate.class.getName() );
+		final var table = entity.getTable();
+		final var value = new BasicValue( null, table );
+		value.setMappingRole( MappingRole.entity( entity.getEntityName() ).appendAttribute( name ) );
+		final var names = metadata.getDatabase().getJdbcEnvironment().getIdentifierHelper().getPhysicalNameFactory();
+		final var column = new org.hibernate.mapping.Column( names.create( name, false ) );
+		value.addColumn( column );
+		value.applyResolution( resolution, new MappingResolutionState(
+				metadata, metadata.getDatabase(), metadata.getMappingResolutionOptions(), null
+		) );
+		table.addColumn( column );
+		entity.addAuxiliaryColumn( name, column );
+		return value;
 	}
 
 	/// With nothing declared, every part of the value is required, and the
@@ -745,6 +824,61 @@ class TemporalPreservationMappingTests {
 	}
 
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+	@Entity(name = "WithTemporalKey")
+	static class WithTemporalKey {
+		@Id
+		Integer id;
+		@ElementCollection
+		@TimeZoneRepresentation(TimeZoneRepresentation.Type.INLINE)
+		@TemporalPreservationPolicy(TemporalPreservationPolicy.Type.NORMALIZED)
+		Map<OffsetDateTime, String> entries;
+	}
+
+	@Entity(name = "MaskedGetterPolicy")
+	@Access(AccessType.PROPERTY)
+	static class MaskedGetterPolicy {
+		private Integer id;
+		@Deprecated
+		private String theValue;
+
+		@Id
+		public Integer getId() {
+			return id;
+		}
+		public void setId(Integer id) {
+			this.id = id;
+		}
+		@TemporalPreservationPolicy(TemporalPreservationPolicy.Type.NORMALIZED)
+		public String getTheValue() {
+			return theValue;
+		}
+		public void setTheValue(String value) {
+			theValue = value;
+		}
+	}
+
+	@Entity(name = "IgnoredFieldPolicy")
+	@Access(AccessType.PROPERTY)
+	static class IgnoredFieldPolicy {
+		private Integer id;
+		@TemporalPreservationPolicy(TemporalPreservationPolicy.Type.NORMALIZED)
+		private String theValue;
+
+		@Id
+		public Integer getId() {
+			return id;
+		}
+		public void setId(Integer id) {
+			this.id = id;
+		}
+		public String getTheValue() {
+			return theValue;
+		}
+		public void setTheValue(String value) {
+			theValue = value;
+		}
+	}
 
 	@Entity(name = "SupportedRoles")
 	static class SupportedRoles {

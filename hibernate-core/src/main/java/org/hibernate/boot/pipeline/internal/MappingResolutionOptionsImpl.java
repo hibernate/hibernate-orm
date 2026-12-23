@@ -101,6 +101,12 @@ public class MappingResolutionOptionsImpl
 	private final TypeConfiguration typeConfiguration;
 	private final Map<String, Object> mappingSettings;
 	private final JavaSerializationHandling javaSerializationHandling;
+	private final TemporalPreservationSettings temporalPreservationSettings;
+
+	@Override
+	public TemporalPreservationSettings getTemporalPreservationSettings() {
+		return temporalPreservationSettings;
+	}
 
 	@Override
 	public JavaSerializationHandling getJavaSerializationHandling() {
@@ -171,6 +177,7 @@ public class MappingResolutionOptionsImpl
 		this.serviceRegistry = serviceRegistry;
 		this.typeConfiguration = typeConfiguration;
 		mappingSettings = Collections.unmodifiableMap( new HashMap<>( settings ) );
+		temporalPreservationSettings = TemporalPreservationSettings.resolve( mappingSettings );
 		javaSerializationHandling = JavaSerializationHandling.interpret(
 				mappingSettings.get( MappingSettings.JAVA_SERIALIZATION )
 		);

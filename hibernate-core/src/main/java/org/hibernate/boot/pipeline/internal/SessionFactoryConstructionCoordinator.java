@@ -4,9 +4,11 @@ import org.hibernate.boot.mapping.internal.PersistentValueSerialization;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.hibernate.HibernateException;
+import org.hibernate.boot.mapping.internal.TemporalMappingSettings;
 import org.hibernate.boot.pipeline.spi.SessionFactoryConstructionRequest;
 import org.hibernate.boot.pipeline.spi.SessionFactoryProducer;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
@@ -15,6 +17,7 @@ import org.hibernate.boot.pipeline.spi.SessionFactoryConstructionIdentity;
 import org.hibernate.boot.spi.BootstrapContext;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.spi.SessionFactoryOptions;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.cfg.PersistenceSettings;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -46,6 +49,7 @@ public final class SessionFactoryConstructionCoordinator {
 			SessionFactoryOptions options,
 			BootstrapContext bootstrapContext,
 			RuntimeMappingHandoff runtimeMappingHandoff) {
+		TemporalMappingSettings.validateFactory( metadata, resolvedSettings.configurationValues() );
 		final var state = new SessionFactoryConstructionState(
 				metadata,
 				resolvedSettings,
@@ -74,6 +78,25 @@ public final class SessionFactoryConstructionCoordinator {
 			SessionFactoryOptions options,
 			BootstrapContext bootstrapContext,
 			RuntimeMappingHandoff runtimeMappingHandoff) {
+		return buildSessionFactory(
+				metadata,
+				options,
+				bootstrapContext,
+				runtimeMappingHandoff,
+				Map.of(
+						MappingSettings.TEMPORAL_PRESERVATION, options.isTemporalPreservationEnabled(),
+						MappingSettings.JAVA_TIME_USE_DIRECT_JDBC, options.isPreferJavaTimeJdbcTypesEnabled()
+				)
+		);
+	}
+
+	public static SessionFactoryImplementor buildSessionFactory(
+			MetadataImplementor metadata,
+			SessionFactoryOptions options,
+			BootstrapContext bootstrapContext,
+			RuntimeMappingHandoff runtimeMappingHandoff,
+			Map<String, Object> temporalRequest) {
+		TemporalMappingSettings.validateFactory( metadata, temporalRequest );
 		final var state = SessionFactoryConstructionState.legacy(
 				metadata,
 				options,

@@ -71,6 +71,7 @@ import org.hibernate.temporal.TemporalTableStrategy;
 import org.hibernate.resource.transaction.spi.TransactionCoordinatorBuilder;
 import org.hibernate.type.TimeZoneStorageStrategy;
 import org.hibernate.type.descriptor.java.ObjectJavaType;
+import org.hibernate.type.internal.TemporalPreservationSettings;
 
 import jakarta.persistence.CacheRetrieveMode;
 import jakarta.persistence.CacheStoreMode;
@@ -125,6 +126,7 @@ public class SessionFactorySettingsResolver {
 		final var cacheSettings = resolveCacheSettings( configurationValues, context );
 		final var defaultSessionProperties = resolveDefaultSessionProperties( configurationValues );
 		final var mappingPreferences = MappingPreferences.from( context.serviceRegistry() );
+		final var temporal = TemporalPreservationSettings.resolve( configurationValues );
 		return new ResolvedSessionFactorySettings(
 				configurationValues,
 				bootstrapSettings.jpaBootstrap(),
@@ -192,9 +194,10 @@ public class SessionFactorySettingsResolver {
 					mappingPreferences.getPreferredSqlTypeCodeForArray(),
 					resolveDefaultTimeZoneStorageStrategy( configurationValues, context ),
 					asBoolean( configurationValues.get( QuerySettings.QUERY_PASS_PROCEDURE_PARAMETER_NAMES ), false ),
-					mappingPreferences.isPreferJavaTimeJdbcTypesEnabled(),
+					temporal.directJdbcPreferred(),
 					asBoolean( configurationValues.get( MappingSettings.PREFER_LOCALE_LANGUAGE_TAG ), false ),
 					JavaSerializationHandling.interpret( configurationValues.get( MappingSettings.JAVA_SERIALIZATION ) ),
+					temporal,
 					asBoolean( configurationValues.get( QuerySettings.NATIVE_PREFER_JDBC_DATETIME_TYPES ), false ),
 					asBoolean( configurationValues.get( QuerySettings.IN_CLAUSE_PARAMETER_PADDING ), false ),
 					true,

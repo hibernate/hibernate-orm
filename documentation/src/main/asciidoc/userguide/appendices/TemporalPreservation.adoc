@@ -47,6 +47,30 @@ Enabling temporal preservation has three effects.
   A value outside that range is rejected with a `TemporalPreservationException` before it is bound to a statement,
   before it is rendered as a SQL literal, and when it is read from a result.
 
+[[basic-temporal-preservation-settings-and-metadata]]
+=== Resolved mappings and metadata archives
+
+The preservation and direct-JDBC flags are part of the resolved mapping.
+When constructing a factory from an existing mapping, an omitted flag uses the mapping's choice.
+An explicitly incompatible flag requires matching settings or rebuilding the mapping.
+Each factory keeps its effective settings; a later change to shared registry configuration does not change them.
+Direct JDBC preference still depends on the dialect's support for the particular Java Time class.
+
+Temporal declarations are interpreted on the field or getter selected by the mapping's access rules.
+An annotation on an unmapped backing field does not replace the mapped getter's declaration.
+Temporal qualification also covers auxiliary storage contributed without an ordinary persistent attribute.
+Its JDBC representation must meet the same requirements as ordinary temporal storage.
+Known mapping violations are rejected before a custom factory producer is invoked.
+Final column-layout checks remain part of standard factory construction.
+Obtaining a metadata inspection product does not itself request every factory validation check.
+
+An archive retains its temporal mapping choices.
+A consumer which explicitly changes a flag or an applicable selected policy must rebuild the archive from mapping sources.
+An override is accepted when it leaves the applicable selected policies unchanged, for example when a nearer annotation already fixes them.
+Compatibility checks use the effective stored type, including an attribute converter's Java Time output, as well as generic and companion-column mappings.
+The checks apply to compatible existing format-4 archives; the archive format and ORM-version checks retain their meaning.
+Restoring an archive does not change the consumer registry's settings.
+
 [[basic-temporal-preservation-support]]
 === What is supported
 

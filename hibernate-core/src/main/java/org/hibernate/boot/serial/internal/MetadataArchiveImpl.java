@@ -138,6 +138,7 @@ public final class MetadataArchiveImpl implements MetadataArchive {
 					resolutionState,
 					buildingContext
 			);
+			state.metadataState().validateTemporalCompatibility( metadata );
 			final RuntimeMappingHandoffSnapshot runtimeHandoff =
 					state.runtimeMappingHandoffSnapshot().resolveAgainst( metadata );
 			final var restoredMetadata = new ResolvedMappingImplementor( new ResolvedMapping(

@@ -219,6 +219,12 @@ Supply the resolved `JavaSerializationHandling` when calling the incubating reco
 constructor; constructor callers must recompile. Runtime options use this typed
 consumer policy rather than reparsing raw configuration.
 
+The record also includes `temporalPreservationSettings`, following
+`javaSerializationHandling`. Supply the resolved `TemporalPreservationSettings`
+flag pair and recompile direct constructor callers. Its direct-JDBC preference
+must agree with `preferJavaTimeJdbcTypesEnabled`. Factory options and settings
+copies retain the effective temporal snapshot.
+
 `MappingResolutionOptions` now has a default `getJavaSerializationHandling()` accessor.
 Classes implementing both `MappingResolutionOptions` and `SessionFactoryOptions`
 must override it explicitly to resolve their unrelated defaults. The metamodel
@@ -1041,6 +1047,27 @@ while enabling preservation is contradictory and is rejected. Preservation check
 the selected temporal policy and representation instead of silently accepting a
 loss of the required value, offset, or zone information. A supported explicit
 `@TimeZoneAdjustment` becomes part of the resolved mapping.
+
+Temporal declaration checks now use the mapped field or getter, respecting access
+rules. An annotation on an unmapped backing field no longer hides or substitutes
+for the mapped getter's declaration. Qualification checks also cover contributed
+auxiliary temporal storage, including columns outside the built-in auxiliary names.
+Previously missed invalid declarations or unsupported storage may now be rejected.
+
+Completed mappings supply the temporal flags for factory construction. Omitted
+factory choices inherit them; explicitly incompatible flags or effective policies
+require matching settings or rebuilding the mapping. Runtime options retain the
+resolved snapshot when registry configuration changes. Known temporal violations
+are rejected before custom factory producer invocation; final layout checks remain
+part of standard construction. Metadata-only inspection retains its validation
+contract.
+
+Metadata archive format 4 is retained. Compatibility checking includes the effective
+stored temporal type, including converter output and canonical generic storage, and
+companion-column/component collection mappings. This also applies when reading
+compatible earlier format-4 archives. A material policy change requires rebuilding
+the archive; a setting override which leaves the applicable selected policies
+unchanged remains accepted. Restoration does not change shared registry settings.
 
 This section describes changes in behavior that applications should be aware of.
 

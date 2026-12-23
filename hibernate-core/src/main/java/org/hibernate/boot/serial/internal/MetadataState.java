@@ -217,6 +217,10 @@ public final class MetadataState implements Serializable {
 		);
 	}
 
+	void validateTemporalCompatibility(MetadataImpl metadata) {
+		temporalMapping.validateRestored( metadata );
+	}
+
 	private void reattachTableNames() {
 		final var factory = database.getJdbcEnvironment().getIdentifierHelper().getPhysicalNameFactory();
 		final Set<Table> visited = java.util.Collections.newSetFromMap( new IdentityHashMap<>() );

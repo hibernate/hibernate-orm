@@ -17,6 +17,7 @@ import jakarta.annotation.Nullable;
 import jakarta.persistence.CacheRetrieveMode;
 import jakarta.persistence.CacheStoreMode;
 import jakarta.persistence.PessimisticLockScope;
+import org.hibernate.boot.mapping.internal.TemporalMappingSettings;
 import org.hibernate.internal.util.config.ConfigurationHelper;
 import org.hibernate.CacheMode;
 import org.hibernate.CustomEntityDirtinessStrategy;
@@ -236,6 +237,7 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 	private boolean namedQueryStartupCheckingEnabled;
 	private final boolean preferJavaTimeJdbcTypes;
 	private final boolean temporalPreservationEnabled;
+	private final Map<String, Object> temporalSettingsRequest;
 	@Nonnull
 	private final DirectJavaTimeJdbcSupport directJavaTimeJdbcSupport;
 	private final boolean preferNativeEnumTypes;
@@ -338,6 +340,7 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 		// we cannot use context.getConfigurationService() here because it might be missing some settings
 		// (the StandardServiceRegistry passed in here does not need to be the bootstrap service registry)
 		final var configurationService = serviceRegistry.requireService( ConfigurationService.class );
+		temporalSettingsRequest = TemporalMappingSettings.request( configurationService.getSettings() );
 		multiTenancy = serviceRegistry.requireService( MultiTenancy.class );
 
 		final var strategySelector = serviceRegistry.requireService( StrategySelector.class );
@@ -1615,6 +1618,11 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 	@Deprecated(since = "8.0")
 	public boolean isPreferJavaTimeJdbcTypesEnabled() {
 		return preferJavaTimeJdbcTypes;
+	}
+
+	/// Explicit temporal requests captured when these options were constructed.
+	public Map<String, Object> getTemporalSettingsRequest() {
+		return temporalSettingsRequest;
 	}
 
 	@Override

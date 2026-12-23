@@ -182,6 +182,7 @@ public class SessionFactoryOptionsCollector {
 				settings.preferJavaTimeJdbcTypesEnabled(),
 				settings.preferLocaleLanguageTagEnabled(),
 				settings.javaSerializationHandling(),
+				settings.temporalPreservationSettings(),
 				settings.preferJdbcDatetimeTypesInNativeQueriesEnabled(),
 				settings.inClauseParameterPaddingEnabled(),
 				settings.jsonFunctionsEnabled(),

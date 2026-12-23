@@ -4,8 +4,15 @@ import java.util.LinkedHashMap;
 
 import org.hibernate.Interceptor;
 import org.hibernate.HibernateException;
+import org.hibernate.boot.internal.MetadataImpl;
+import org.hibernate.boot.internal.SessionFactoryOptionsBuilder;
 import org.hibernate.boot.pipeline.internal.MappingResolutionOptionsImpl;
 import org.hibernate.boot.internal.SessionFactoryOptionsCollector;
+import org.hibernate.boot.pipeline.internal.MetadataBuildingHelper;
+import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
+import org.hibernate.boot.pipeline.internal.SessionFactoryConstructionCoordinator;
+import org.hibernate.boot.pipeline.internal.SessionFactoryPipeline;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.engine.config.internal.ConfigurationServiceImpl;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.testing.util.ServiceRegistryUtil;
@@ -31,6 +38,7 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.type.SqlTypes;
+import org.hibernate.type.internal.TemporalPreservationSettings;
 
 import org.junit.jupiter.api.Test;
 
@@ -91,6 +99,58 @@ public class SessionFactorySettingsResolverTests {
 						new ResolvedBootstrapSettings( values, false ),
 						registry
 				) ).isInstanceOf( HibernateException.class ).hasMessageContaining( "invalid" );
+			}
+		}
+	}
+
+	@Test
+	void temporalSnapshotsSurviveRegistryMutationInBothFactoryPaths() {
+		for ( var temporal : new TemporalPreservationSettings[] {
+				new TemporalPreservationSettings( false, false ),
+				new TemporalPreservationSettings( false, true ),
+				new TemporalPreservationSettings( true, true )
+		} ) {
+			final var builder = ServiceRegistryUtil.serviceRegistryBuilder().disableAutoClose();
+			final var values = new LinkedHashMap<String, Object>( builder.getSettings() );
+			values.put( MappingSettings.TEMPORAL_PRESERVATION, temporal.preservationEnabled() );
+			values.put( MappingSettings.JAVA_TIME_USE_DIRECT_JDBC, temporal.directJdbcPreferred() );
+			try ( var registry = builder.addService( ConfigurationService.class, new ConfigurationServiceImpl( values ) ).build() ) {
+				final var mapping = ((ResolvedMappingImplementor) MetadataBuildingHelper.buildMetadata( registry, new MappingSources() ))
+						.getResolvedMapping();
+				final var legacyMapping = ((ResolvedMappingImplementor) MetadataBuildingHelper.buildMetadata( registry, new MappingSources() ))
+						.getResolvedMapping();
+				final var legacyMetadata = (MetadataImpl) legacyMapping.metadata();
+				final var legacyOptions = new SessionFactoryOptionsBuilder(
+						registry, legacyMetadata.getBootstrapContext(), legacyMetadata.getMappingResolutionOptions()
+				);
+				final var settings = SessionFactorySettingsResolver.resolve( new ResolvedBootstrapSettings( values, false ), registry );
+				final var observed = settings.withSessionFactoryObservers( new SessionFactoryObserver[0] );
+				final var copy = new SessionFactoryOptionsCollector().applyTo( observed );
+				final var adapter = SessionFactoryOptionsAdapter.create( copy );
+				values.put( MappingSettings.TEMPORAL_PRESERVATION, !temporal.preservationEnabled() );
+				values.put( MappingSettings.JAVA_TIME_USE_DIRECT_JDBC, !temporal.directJdbcPreferred() );
+				assertThat( mapping.metadata().getMappingResolutionOptions().getTemporalPreservationSettings() ).isEqualTo( temporal );
+				assertThat( copy.temporalPreservationSettings() ).isEqualTo( temporal );
+				assertThat( copy.configurationValues() ).containsEntry( MappingSettings.TEMPORAL_PRESERVATION, temporal.preservationEnabled() );
+				assertThat( adapter.isTemporalPreservationEnabled() ).isEqualTo( temporal.preservationEnabled() );
+				assertThat( adapter.isPreferJavaTimeJdbcTypesEnabled() ).isEqualTo( temporal.directJdbcPreferred() );
+				assertThat( adapter.getPreferredSqlTypeCodeForInstant() ).isEqualTo( legacyOptions.getPreferredSqlTypeCodeForInstant() );
+				assertThat( legacyOptions.getTemporalSettingsRequest() )
+						.containsEntry( MappingSettings.TEMPORAL_PRESERVATION, temporal.preservationEnabled() );
+				try ( var factory = SessionFactoryPipeline.build( copy, mapping, registry );
+						var legacy = SessionFactoryConstructionCoordinator.buildSessionFactory(
+								legacyMetadata, legacyOptions, legacyMetadata.getBootstrapContext(), legacyMapping.runtimeMappingHandoff()
+						);
+						var session = factory.openSession();
+						var legacySession = legacy.openSession() ) {
+					assertThat( factory.getWrapperOptions().isTemporalPreservationEnabled() ).isEqualTo( temporal.preservationEnabled() );
+					assertThat( session.isTemporalPreservationEnabled() ).isEqualTo( temporal.preservationEnabled() );
+					assertThat( legacySession.isTemporalPreservationEnabled() ).isEqualTo( temporal.preservationEnabled() );
+					assertThat( legacy.getWrapperOptions().isTemporalPreservationEnabled() ).isEqualTo( temporal.preservationEnabled() );
+					assertThat( factory.getSessionFactoryOptions().isPreferJavaTimeJdbcTypesEnabled() ).isEqualTo( temporal.directJdbcPreferred() );
+				}
+				assertThatThrownBy( () -> copy.withTemporalPreservationSettings( new TemporalPreservationSettings( true, false ) ) )
+						.isInstanceOf( IllegalArgumentException.class );
 			}
 		}
 	}

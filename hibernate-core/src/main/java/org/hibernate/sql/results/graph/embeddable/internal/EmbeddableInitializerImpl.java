@@ -29,9 +29,10 @@ import org.hibernate.sql.results.graph.embeddable.EmbeddableInitializer;
 import org.hibernate.sql.results.graph.embeddable.EmbeddableResultGraphNode;
 import org.hibernate.sql.results.graph.entity.EntityInitializer;
 import org.hibernate.sql.results.graph.internal.AbstractInitializer;
-import org.hibernate.sql.results.spi.CollectionSetter;
+import org.hibernate.sql.results.internal.DefaultValueAssembler;
 import org.hibernate.sql.results.internal.NullValueAssembler;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
+import org.hibernate.sql.results.spi.CollectionSetter;
 
 import jakarta.annotation.Nullable;
 
@@ -136,9 +137,11 @@ public class EmbeddableInitializerImpl
 			final var stateArrayContributor = embeddableMappingType.getFetchable( stateArrayPosition );
 			final var fetch = resultDescriptor.findFetch( stateArrayContributor );
 			final var stateAssembler =
-					fetch == null
-							? new NullValueAssembler<>( stateArrayContributor.getJavaType() )
-							: fetch.createAssembler( this, creationState );
+					fetch != null
+							? fetch.createAssembler( this, creationState )
+							: embeddableMappingType.isAttributeAuditedExcluded( stateArrayPosition )
+									? DefaultValueAssembler.forUnfetchedAttribute( stateArrayContributor.asAttributeMapping() )
+									: new NullValueAssembler<>( stateArrayContributor.getJavaType() );
 
 			if ( concreteEmbeddableTypes.isEmpty() ) {
 				assemblers[0][stateArrayPosition] = stateAssembler;
@@ -517,7 +520,10 @@ public class EmbeddableInitializerImpl
 			final Object contributorValue = assembler == null ? null : assembler.assemble( rowProcessingState );
 			rowState[i] = contributorValue == BATCH_PROPERTY ? null : contributorValue;
 			if ( contributorValue != null ) {
-				stateAllNull = false;
+				// A primitive default supplies no evidence that the embeddable is present.
+				if ( stateAllNull && !( assembler instanceof DefaultValueAssembler ) ) {
+					stateAllNull = false;
+				}
 			}
 			else if ( isPartOfKey ) {
 				// If this is a foreign key and there is a null part, the whole thing has to be turned into null

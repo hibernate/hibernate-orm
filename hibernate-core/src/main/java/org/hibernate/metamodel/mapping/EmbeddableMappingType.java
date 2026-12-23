@@ -41,6 +41,11 @@ public interface EmbeddableMappingType extends ManagedMappingType, SelectableMap
 	@Nonnull
 	EmbeddableRepresentationStrategy getRepresentationStrategy();
 
+	/** Whether this attribute is omitted from the audit table of the containing entity. */
+	default boolean isAttributeAuditedExcluded(int position) {
+		return false;
+	}
+
 	/**
 	 * Returns the {@linkplain EmbeddableDiscriminatorMapping discriminator mapping}
 	 * if this discriminator type is polymorphic, {@code null} otherwise.

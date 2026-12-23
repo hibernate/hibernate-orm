@@ -63,7 +63,7 @@ public record MutationTranslation(
 			assignments = converter.visitSetClause( update.getSetClause() );
 			assigned = entity.getMutationQuerySupport() == null
 					? EMPTY_INT_ARRAY
-					: SqmMutationStrategyHelper.assignedAttributes( update, entity );
+					: SqmMutationStrategyHelper.assignedAttributesForMutationLog( update, entity );
 			final var increment = SqmMutationStrategyHelper.requiresVersionIncrement( update, entity, assigned );
 			converter.addVersionedAssignment( assignments::add, update, increment );
 			version = increment ? assignments.get( assignments.size() - 1 ) : null;

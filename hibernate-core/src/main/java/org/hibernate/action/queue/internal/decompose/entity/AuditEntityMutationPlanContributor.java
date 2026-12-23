@@ -45,7 +45,13 @@ public class AuditEntityMutationPlanContributor implements EntityMutationPlanCon
 			UpdateContext context,
 			Consumer<FlushOperation> operationConsumer) {
 		final var action = context.action();
-		if ( entityAuditSupport.isAuditedUpdate( action.getDirtyFields(), action.hasDirtyCollection() ) ) {
+		if ( entityAuditSupport.isAuditedUpdate(
+				action.getDirtyFields(),
+				action.hasDirtyCollection(),
+				context.previousState(),
+				context.state(),
+				context.session()
+		) ) {
 			operationConsumer.accept( createChangeRecorder(
 					entityPersister, context.ordinalBase(), context.identifier(), context.entity(),
 					(id, session) -> recordChange( id, ModificationType.MOD, session )

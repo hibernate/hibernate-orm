@@ -127,7 +127,8 @@ public class OneToOneSecondPass implements SecondPass {
 		// For a self-reference, the ordinary mappedBy one-to-one can reuse the owning
 		// foreign key descriptor. Adding the same join table again would make its two
 		// opposite join keys indistinguishable during table-reference resolution.
-		if ( otherSideJoin != null && owner != targetEntity ) {
+		// Keep the existing join mapping when an explicit missing-target action must be retained.
+		if ( otherSideJoin != null && ( owner != targetEntity || notFoundAction != null ) ) {
 			//@OneToOne @JoinTable
 			final Join mappedByJoin = buildJoinFromMappedBySide(
 					owner, targetProperty, otherSideJoin

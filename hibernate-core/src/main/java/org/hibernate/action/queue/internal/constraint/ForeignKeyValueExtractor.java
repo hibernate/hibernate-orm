@@ -6,13 +6,16 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import jakarta.annotation.Nullable;
 
 import org.hibernate.action.queue.internal.decompose.entity.EntityDeleteBindPlan;
+import org.hibernate.action.queue.internal.decompose.entity.EntityInsertBindPlan;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
 import org.hibernate.engine.internal.FilteredAssociationState;
+import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.spi.EntityHolder;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AttributeMapping;
@@ -96,6 +99,104 @@ public class ForeignKeyValueExtractor {
 		return values;
 	}
 
+	/// Values of explicitly bound single-column primary-key associations during INSERT.
+	/// An unresolved identifier or column, a generated value, a collection row, or an
+	/// ambiguous mapping must retain the original table-level dependency.
+	public @Nullable Set<List<Object>> extractInsertedKeyValues(ForeignKey foreignKey, List<FlushOperation> operations) {
+		final List<JavaType<Object>> javaTypes = insertJavaTypes( foreignKey );
+		if ( javaTypes == null ) {
+			return null;
+		}
+		final Set<List<Object>> values = new LinkedHashSet<>();
+		final var key = ColumnKey.from( foreignKey.keyColumns().getSelectable( 0 ) );
+		for ( FlushOperation operation : operations ) {
+			if ( !( operation.getBindPlan() instanceof EntityInsertBindPlan bindPlan ) ) {
+				return null;
+			}
+			if ( foreignKey.nullKeyEntityNames().contains( bindPlan.getEntityPersister().getEntityName() ) ) {
+				continue;
+			}
+			if ( bindPlan.requiresMatchedRow() ) {
+				return null;
+			}
+			final var attributes = bindPlan.getTableDescriptor().attributes();
+			int matchingIndex = -1;
+			for ( int i = 0; i < attributes.size(); i++ ) {
+				final var attribute = attributes.get( i );
+				for ( int j = 0; j < attribute.getJdbcTypeCount(); j++ ) {
+					final var selectable = attribute.getSelectable( j );
+					if ( selectable.isInsertable() && key.equals( ColumnKey.from( selectable ) ) ) {
+						if ( matchingIndex >= 0
+								|| !( attribute instanceof ToOneAttributeMapping toOne )
+								|| toOne.getSideNature() != ForeignKeyDescriptor.Nature.KEY
+								|| !toOne.isReferenceToPrimaryKey()
+								|| toOne.getReferencedPropertyName() != null
+								|| attribute.getGenerator() != null
+								|| attribute.getJdbcTypeCount() != 1
+								|| operation.getJdbcOperation().findValueDescriptor(
+										selectable.getSelectionExpression(), ParameterUsage.SET ) == null ) {
+							return null;
+						}
+						matchingIndex = i;
+					}
+				}
+			}
+			if ( matchingIndex < 0 ) {
+				return null;
+			}
+			final var attribute = attributes.get( matchingIndex );
+			final Object value = bindPlan.writtenValue( matchingIndex, session );
+			if ( value == null || value == LazyPropertyInitializer.UNFETCHED_PROPERTY ) {
+				return null;
+			}
+			final List<ColumnValue> columns = new ArrayList<>( 1 );
+			attribute.decompose( value, (index, jdbcValue, selectable) -> columns.add(
+					new ColumnValue( jdbcValue, javaType( selectable ) ) ), session );
+			if ( columns.size() != 1 || columns.get( 0 ).value() == null
+					|| !addValues( columns, javaTypes, values ) ) {
+				return null;
+			}
+		}
+		return values;
+	}
+
+	/// Known primary-key values from INSERTs; unknown/generated identifiers retain all edges.
+	public @Nullable Set<List<Object>> extractInsertedTargetValues(ForeignKey foreignKey, List<FlushOperation> operations) {
+		final List<JavaType<Object>> javaTypes = insertJavaTypes( foreignKey );
+		if ( javaTypes == null ) {
+			return null;
+		}
+		final Set<List<Object>> values = new LinkedHashSet<>();
+		for ( FlushOperation operation : operations ) {
+			final Set<List<Object>> row = new LinkedHashSet<>();
+			if ( !( operation.getBindPlan() instanceof EntityInsertBindPlan bindPlan )
+					|| operation.getJdbcOperation().findValueDescriptor(
+							foreignKey.targetColumns().getSelectable( 0 ).getSelectionExpression(), ParameterUsage.SET ) == null
+					|| !addIdentifierValues( bindPlan.getEntityPersister(), bindPlan.getEntityId(),
+							foreignKey.targetColumns(), javaTypes, row )
+					|| row.isEmpty() ) {
+				return null;
+			}
+			values.addAll( row );
+		}
+		return values;
+	}
+
+	private static @Nullable List<JavaType<Object>> insertJavaTypes(ForeignKey foreignKey) {
+		if ( !foreignKey.isAssociation() || foreignKey.targetType() != ForeignKey.TargetType.PRIMARY_KEY
+				|| foreignKey.keyColumns().getJdbcTypeCount() != 1 ) {
+			return null;
+		}
+		final List<JavaType<Object>> javaTypes = javaTypes( foreignKey );
+		if ( javaTypes == null ) {
+			return null;
+		}
+		// Restrict this optimization to types with unambiguous equality, independent of collation.
+		final Class<?> type = javaTypes.get( 0 ).getJavaTypeClass();
+		return type == UUID.class || type == Long.class || type == Integer.class
+				|| type == Short.class || type == Byte.class ? javaTypes : null;
+	}
+
 	/// The Java types of the key columns, or `null` when a target column has another one.
 	@SuppressWarnings("unchecked")
 	private static @Nullable List<JavaType<Object>> javaTypes(ForeignKey foreignKey) {
@@ -120,13 +221,21 @@ public class ForeignKeyValueExtractor {
 			SelectableMappings columns,
 			List<JavaType<Object>> javaTypes,
 			Set<List<Object>> values) {
-		final Object id = bindPlan.getEntityId();
+		return addIdentifierValues( bindPlan.getEntityPersister(), bindPlan.getEntityId(), columns, javaTypes, values );
+	}
+
+	private boolean addIdentifierValues(
+			EntityPersister persister,
+			Object id,
+			SelectableMappings columns,
+			List<JavaType<Object>> javaTypes,
+			Set<List<Object>> values) {
 		if ( id == null ) {
 			return false;
 		}
 		// by column name: another entity mapping the table may order its identifier differently
 		final Map<ColumnKey, ColumnValue> valuesByColumn = new HashMap<>();
-		for ( EntityTableMapping tableMapping : bindPlan.getEntityPersister().getTableMappings() ) {
+		for ( EntityTableMapping tableMapping : persister.getTableMappings() ) {
 			tableMapping.getKeyMapping().breakDownKeyJdbcValues(
 					id,
 					(value, keyColumn) -> valuesByColumn.put(

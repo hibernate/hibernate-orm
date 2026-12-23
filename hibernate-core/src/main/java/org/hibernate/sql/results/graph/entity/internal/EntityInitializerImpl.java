@@ -85,6 +85,7 @@ import jakarta.annotation.Nullable;
 
 import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
 import static org.hibernate.engine.internal.CacheHelper.putFromLoad;
+import static org.hibernate.engine.internal.CacheHelper.usingCache;
 import static org.hibernate.engine.internal.CacheHelper.writingToCache;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asPersistentAttributeInterceptable;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isPersistentAttributeInterceptable;
@@ -938,6 +939,20 @@ public class EntityInitializerImpl
 						&& persistenceContext.getLoadContexts().findLoadingCollectionEntry( collectionKey ) == null ) {
 					// A cascaded refresh reuses the managed entity instead of invoking the root refresh listener.
 					// Remove its initialized element collection before the collection initializer resolves its wrapper.
+					final var collectionPersister = collectionEntry.getLoadedPersister();
+					usingCache( collectionPersister, cache -> {
+						final Object cacheKey = cache.generateCacheKey(
+								collectionKey.getKey(),
+								collectionPersister,
+								session.getFactory(),
+								session.getTenantIdentifier()
+						);
+						final var lock = cache.lockItem( eventSource, cacheKey, null );
+						cache.remove( eventSource, cacheKey );
+						eventSource.getActionQueue().registerCallback(
+								(success, s) -> cache.unlockItem( s, cacheKey, lock )
+						);
+					} );
 					new EvictVisitor( eventSource, entity ).evictCollection( collection, collectionType );
 				}
 			}

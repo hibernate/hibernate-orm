@@ -442,6 +442,7 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 		//also natively supports ANSI-style substring()
 		functionFactory.position();
 		functionFactory.trim1();
+		functionFactory.lowerUpper( true );
 		functionFactory.concat_pipeOperator();
 		functionFactory.nowCurdateCurtime();
 		functionFactory.sysdate();

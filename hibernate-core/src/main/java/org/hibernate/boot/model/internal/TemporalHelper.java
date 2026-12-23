@@ -18,6 +18,7 @@ import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.CheckConstraint;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Collection;
+import org.hibernate.mapping.JoinedSubclass;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.PrimaryKey;
 import org.hibernate.mapping.RootClass;
@@ -288,7 +289,8 @@ public class TemporalHelper {
 			}
 		}
 		if ( primaryKey.getColumnSpan() > 0 ) {
-			if ( entity.isVersioned() ) {
+			// A joined subclass table does not contain the version column of the root.
+			if ( entity.isVersioned() && !( entity instanceof JoinedSubclass ) ) {
 				final var versionProperty = entity.getVersion();
 				if ( versionProperty != null ) {
 					addColumnsByName( primaryKey, historyTable, versionProperty.getValue().getColumns() );

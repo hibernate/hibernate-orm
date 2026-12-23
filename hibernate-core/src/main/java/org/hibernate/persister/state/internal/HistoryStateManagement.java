@@ -106,10 +106,12 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 			@Nonnull EntityPersister persister,
 			@Nonnull RowRestrictionCollector restrictions) {
 		// the open revision of an instance is the row of the history table whose period of validity has not ended
-		restrictions.addAuxiliaryNullRestriction(
-				persister.getIdentifierTableMapping().getTableName(),
-				castNonNull( persister.getTemporalMapping() ).getEndingColumnMapping()
-		);
+		final var temporal = castNonNull( persister.getTemporalMapping() );
+		for ( var table : persister.getTableMappings() ) {
+			if ( !temporal.getCopiedColumns( table.getTableName() ).isEmpty() ) {
+				restrictions.addAuxiliaryNullRestriction( table.getTableName(), temporal.getEndingColumnMapping() );
+			}
+		}
 	}
 
 

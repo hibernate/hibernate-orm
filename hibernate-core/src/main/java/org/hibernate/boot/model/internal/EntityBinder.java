@@ -353,7 +353,7 @@ public class EntityBinder {
 					classDetails.getDirectAnnotationUsage( Temporal.HistoryPartitioning.class ),
 					context
 			);
-			if ( inheritanceType == InheritanceType.TABLE_PER_CLASS
+			if ( ( inheritanceType == InheritanceType.TABLE_PER_CLASS || inheritanceType == InheritanceType.JOINED )
 					&& context.getTemporalTableStrategy() == HISTORY_TABLE ) {
 				context.getMetadataCollector().addSecondPass( (OptionalDeterminationSecondPass) ignored ->
 						TemporalHelper.bindSubclassHistoryTables( rootClass, context ) );

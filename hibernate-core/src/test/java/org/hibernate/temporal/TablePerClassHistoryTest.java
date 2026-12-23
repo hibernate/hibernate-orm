@@ -131,6 +131,30 @@ class TablePerClassHistoryTest {
 		}
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21517")
+	@SessionFactory
+	@ServiceRegistry(settings = {
+			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
+			@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "HISTORY_TABLE")
+	})
+	void inheritedExcludedAttribute(SessionFactoryScope scope) {
+		try {
+			final var inserted = scope.fromTransaction( session -> {
+				final var report = new Report( 1, "draft" );
+				report.note = "before";
+				session.persist( report );
+				return session.getCurrentChangesetIdentifier();
+			} );
+			scope.inTransaction( session -> session.find( Report.class, 1 ).note = "after" );
+			withHistoryAt( scope, inserted, session ->
+					assertThat( session.find( Report.class, 1 ).note ).isEqualTo( "after" ) );
+		}
+		finally {
+			scope.dropData();
+		}
+	}
+
 	private void bulkMutations(SessionFactoryScope scope) {
 		try {
 			final var before = scope.fromTransaction( session -> {
@@ -315,6 +339,8 @@ class TablePerClassHistoryTest {
 	static abstract class Document {
 		@Id
 		Integer id;
+		@Temporal.Excluded
+		String note;
 	}
 
 	@Entity(name = "PublishedDocument")

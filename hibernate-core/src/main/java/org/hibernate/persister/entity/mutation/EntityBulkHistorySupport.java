@@ -263,11 +263,11 @@ public class EntityBulkHistorySupport extends EntityBulkChangeSupport {
 		}
 		final var temporalMapping = (TemporalMappingImpl) persister.getTemporalMapping();
 		if ( temporalMapping != null ) {
-			final var currentTable = persister.getIdentifierTableMapping();
-			final String historyTableName = temporalMapping.getTableName();
+			final var currentTable = persister.getMappedTableDetails();
+			final String historyTableName = temporalMapping.resolveTableName( currentTable.getTableName() );
 			if ( tableNames.add( historyTableName ) ) {
 				final List<String> keyColumns = new ArrayList<>();
-				currentTable.getKeyMapping().forEachKeyColumn( (position, key) -> keyColumns.add( key.getColumnName() ) );
+				currentTable.getKeyDetails().forEachKeyColumn( (position, key) -> keyColumns.add( key.getColumnName() ) );
 				final var copiedColumns = temporalMapping.getCopiedColumns( currentTable.getTableName() );
 				final List<String> refreshedColumns = new ArrayList<>( copiedColumns );
 				refreshedColumns.removeAll( keyColumns );

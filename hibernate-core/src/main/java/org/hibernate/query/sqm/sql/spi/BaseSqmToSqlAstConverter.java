@@ -5824,7 +5824,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private void registerProjectionUsageFromDescriptor(TableGroup tableGroup, CollectionPart descriptor) {
 		if ( descriptor instanceof EntityCollectionPart entityCollectionPart ) {
 			final var entityMappingType = entityCollectionPart.getEntityMappingType();
-			registerEntityNameUsage( tableGroup, EntityNameUse.PROJECTION, entityMappingType.getEntityName(), true );
+			final var partTableGroup = ( (PluralTableGroup) tableGroup ).getTableGroup( descriptor.getNature() );
+			registerEntityNameUsage( partTableGroup, EntityNameUse.PROJECTION, entityMappingType.getEntityName(), true );
 		}
 	}
 
@@ -10473,8 +10474,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 			if ( fetch != null && fetch.getTiming() == FetchTiming.IMMEDIATE ) {
 				if ( fetchable instanceof TableGroupJoinProducer ) {
-					if ( joined && fetchable instanceof PluralAttributeMapping ) {
+					if ( joined && fetchable instanceof PluralAttributeMapping collection ) {
 						containsCollectionFetches = true;
+						if ( collection.getIndexDescriptor() instanceof EntityCollectionPart key ) {
+							registerProjectionUsageFromDescriptor( fromClauseIndex.getTableGroup( fetchablePath ), key );
+						}
 					}
 					if ( joinedTableGroup != null ) {
 						final var actualTableGroup =

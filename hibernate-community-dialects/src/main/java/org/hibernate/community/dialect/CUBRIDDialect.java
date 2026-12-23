@@ -113,6 +113,7 @@ import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 import org.hibernate.query.common.TemporalUnit;
 import org.hibernate.query.sqm.CastType;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
+import org.hibernate.query.sqm.produce.function.FunctionParameterType;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
@@ -616,14 +617,17 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 		functionFactory.log2();
 		functionFactory.log10();
 		functionFactory.pi();
-		//CUBRID's rand() returns an integer; drand() returns a double in [0,1) like HQL rand()
-		functionContributions.getFunctionRegistry().namedDescriptorBuilder( "rand", "drand" )
-				.setArgumentCountBetween( 0, 1 )
-				.setInvariantType(
-						functionContributions.getTypeConfiguration().getBasicTypeRegistry()
-								.resolve( StandardBasicTypes.DOUBLE ) )
-				.setUseParenthesesWhenNoArgs( true )
-				.register();
+		//CUBRID's rand() returns an integer, and drand() returns the same value for every row of a statement.
+		//Use a pattern, since a named function reports its SQL name and core only recognizes 'rand' as random
+		functionContributions.getFunctionRegistry().registerNullaryUnaryPattern(
+				"rand",
+				functionContributions.getTypeConfiguration().getBasicTypeRegistry()
+						.resolve( StandardBasicTypes.DOUBLE ),
+				"drandom()",
+				"drandom(?1)",
+				FunctionParameterType.INTEGER,
+				functionContributions.getTypeConfiguration()
+		);
 		functionFactory.radians();
 		functionFactory.degrees();
 		functionFactory.systimestamp();

@@ -84,6 +84,7 @@ import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hibernate.testing.orm.domain.gambit.EntityOfBasics.Gender.FEMALE;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -638,6 +639,17 @@ public class FunctionTests {
 			assertThat( values.get( 0 ), greaterThanOrEqualTo( 0.0 ) );
 			assertThat( values.get( 0 ), lessThanOrEqualTo( values.get( 1 ) ) );
 			assertThat( values.get( 1 ), lessThanOrEqualTo( 1.0 ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
+	@RequiresDialect(CUBRIDDialect.class)
+	public void testRandForEachRow(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			var values = session.createQuery( "select rand() from SimpleEntity", Double.class ).getResultList();
+			assertEquals( 2, values.size() );
+			assertNotEquals( values.get( 0 ), values.get( 1 ) );
 		} );
 	}
 

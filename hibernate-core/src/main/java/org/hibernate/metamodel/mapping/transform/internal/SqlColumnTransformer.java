@@ -74,6 +74,10 @@ public final class SqlColumnTransformer implements SqlColumnValueTransformer {
 		return transformer;
 	}
 
+	public @Nullable String getReadTemplate() {
+		return readTemplate;
+	}
+
 	@Override
 	public @Nullable Equality getEqualityComparison() {
 		return equality;

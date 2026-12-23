@@ -132,6 +132,29 @@ class EncryptedEntityQueryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)
+	void orderedUnionOfEntities(SessionFactoryScope scope) {
+		final var union = "(select d from EncryptedDocument d union all select d from EncryptedDocument d)";
+		scope.inTransaction( session -> assertThat(
+				session.createSelectionQuery( union + " order by title, id", Document.class ).getResultList()
+		).hasSize( 6 ).allMatch( EncryptedEntityQueryTest::isDecrypted ) );
+		// An ordering of a query group refers to a selected column by its position
+		assertRejected( scope, union + " order by secret", null );
+		assertRejected( scope, union + " order by extra", null );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void orderedNestedQuery(SessionFactoryScope scope) {
+		assertRejected(
+				scope,
+				"(select d from EncryptedDocument d order by d.id fetch first 2 rows only) order by secret",
+				null
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void embeddableWithoutItsEntity(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertThat(
 				session.createSelectionQuery( "select d.details from EncryptedDocument d", Details.class )

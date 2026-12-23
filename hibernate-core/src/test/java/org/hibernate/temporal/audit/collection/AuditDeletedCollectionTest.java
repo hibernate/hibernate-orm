@@ -92,6 +92,9 @@ class AuditDeletedCollectionTest {
 						"select label from DeletedCollectionItem i right join i.labels label "
 								+ "where i.id = 1 and changesetId(i) = :revision", String.class )
 						.setParameter( "revision", deletion ).getResultList() );
+				assertEquals( List.of(), session.createSelectionQuery(
+						"select label from DeletedCollectionItem i right join i.labels label "
+								+ "where i.id is null and label = 'removed'", String.class ).getResultList() );
 			}
 		}
 	}

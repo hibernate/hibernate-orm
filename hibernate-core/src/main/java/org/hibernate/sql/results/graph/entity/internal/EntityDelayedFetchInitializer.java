@@ -35,6 +35,9 @@ import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCH
 import static org.hibernate.internal.log.LoggingHelper.toLoggableString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
 import static org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl.determineConcreteEntityDescriptor;
+import static org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl.hasCascadeRefresh;
+import static org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl.hasCascadeRefreshParents;
+import static org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl.secondaryLoad;
 import static org.hibernate.sql.results.graph.entity.internal.OwnerChangeset.resolveAtOwnerChangeset;
 
 /**
@@ -50,6 +53,7 @@ public class EntityDelayedFetchInitializer
 	private final boolean isPartOfKey;
 	private final ToOneAttributeMapping referencedModelPart;
 	private final boolean selectByUniqueKey;
+	private final boolean affectedByRefreshCascade;
 	private final DomainResultAssembler<?> identifierAssembler;
 	private final @Nullable BasicResultAssembler<?> discriminatorAssembler;
 	private final boolean keyIsEager;
@@ -82,6 +86,7 @@ public class EntityDelayedFetchInitializer
 		this.navigablePath = fetchedNavigable;
 		this.referencedModelPart = referencedModelPart;
 		this.selectByUniqueKey = selectByUniqueKey;
+		affectedByRefreshCascade = hasCascadeRefresh( referencedModelPart ) && hasCascadeRefreshParents( parent );
 
 		isPartOfKey = Initializer.isPartOfKey( fetchedNavigable, parent );
 		identifierAssembler = keyResult.createResultAssembler( this, creationState );
@@ -268,10 +273,14 @@ public class EntityDelayedFetchInitializer
 					instance = UNFETCHED_PROPERTY;
 				}
 				else {
-					instance = concreteDescriptor.loadByUniqueKey(
-							uniqueKeyPropertyName,
-							data.entityIdentifier,
-							session
+					instance = secondaryLoad(
+							affectedByRefreshCascade,
+							session,
+							() -> concreteDescriptor.loadByUniqueKey(
+									uniqueKeyPropertyName,
+									data.entityIdentifier,
+									session
+							)
 					);
 
 					// If the entity was not in the Persistence Context, but was found now,

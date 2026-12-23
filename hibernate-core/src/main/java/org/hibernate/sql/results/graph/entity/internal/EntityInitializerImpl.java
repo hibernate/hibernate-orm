@@ -47,6 +47,7 @@ import org.hibernate.metamodel.mapping.AttributeMetadata;
 import org.hibernate.metamodel.mapping.CompositeIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.ModelPart;
+import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.internal.EntityCollectionPart;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.persister.entity.EntityPersister;
@@ -244,7 +245,8 @@ public class EntityInitializerImpl
 		this.isResultInitializer = isResultInitializer;
 
 		referencedModelPart = resultDescriptor.getEntityValuedModelPart();
-		affectedByRefreshCascade = hasCascadeRefresh( referencedModelPart );
+		affectedByRefreshCascade = hasCascadeRefresh( referencedModelPart )
+				&& hasCascadeRefreshParents( parent );
 		entityDescriptor = (EntityPersister) referencedModelPart.getEntityMappingType();
 
 		final String rootEntityName = entityDescriptor.getRootEntityName();
@@ -518,7 +520,7 @@ public class EntityInitializerImpl
 				: new NullValueAssembler<>( javaType );
 	}
 
-	private static boolean hasCascadeRefresh(EntityValuedModelPart referencedModelPart) {
+	static boolean hasCascadeRefresh(EntityValuedModelPart referencedModelPart) {
 		final AttributeMetadata cascadeStyle;
 		if ( referencedModelPart instanceof ToOneAttributeMapping toOneAttributeMapping ) {
 			cascadeStyle = toOneAttributeMapping.getAttributeMetadata();
@@ -530,6 +532,40 @@ public class EntityInitializerImpl
 			return false;
 		}
 		return cascadeStyle.getCascadeStyle().doCascade( CascadingActions.REFRESH );
+	}
+
+	public static boolean hasCascadeRefreshParents(@Nullable InitializerParent<?> parent) {
+		// A cascading association cannot restart refresh after a non-cascading ancestor.
+		while ( parent != null && !parent.isResultInitializer() ) {
+			final var modelPart = parent.getInitializedPart();
+			if ( modelPart instanceof EntityValuedModelPart entityPart ) {
+				if ( !hasCascadeRefresh( entityPart ) ) {
+					return false;
+				}
+			}
+			else if ( modelPart instanceof PluralAttributeMapping pluralPart
+					&& !pluralPart.getAttributeMetadata().getCascadeStyle().doCascade( CascadingActions.REFRESH ) ) {
+				return false;
+			}
+			parent = parent.getParent();
+		}
+		return true;
+	}
+
+	/**
+	 * Performs a secondary load of an association. The load starts a new
+	 * initializer tree, which cannot see that a refresh does not cascade to
+	 * the association, so in that case it is performed outside the refresh
+	 * fetch profile.
+	 */
+	public static <T> T secondaryLoad(
+			boolean affectedByRefreshCascade,
+			SharedSessionContractImplementor session,
+			Supplier<T> loader) {
+		return affectedByRefreshCascade
+				? loader.get()
+				: session.getLoadQueryInfluencers()
+						.withoutInternalFetchProfile( CascadingFetchProfile.REFRESH, loader );
 	}
 
 	private static ImmutableBitSet[] toBitSetArray(BitSet[] lazySets) {

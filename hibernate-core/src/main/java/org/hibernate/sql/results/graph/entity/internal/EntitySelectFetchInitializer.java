@@ -32,6 +32,9 @@ import jakarta.persistence.EntityNotFoundException;
 
 import static org.hibernate.internal.log.LoggingHelper.toLoggableString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl.hasCascadeRefresh;
+import static org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl.hasCascadeRefreshParents;
+import static org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl.secondaryLoad;
 import static org.hibernate.sql.results.graph.entity.internal.OwnerChangeset.resolveAtOwnerChangeset;
 
 /**
@@ -48,6 +51,7 @@ public class EntitySelectFetchInitializer<Data extends EntitySelectFetchInitiali
 	protected final DomainResultAssembler<?> keyAssembler;
 	protected final ToOneAttributeMapping toOneMapping;
 	protected final boolean affectedByFilter;
+	private final boolean affectedByRefreshCascade;
 	protected final boolean keyIsEager;
 	protected final boolean hasLazySubInitializer;
 	protected final FetchOptions fetchOptions;
@@ -87,6 +91,7 @@ public class EntitySelectFetchInitializer<Data extends EntitySelectFetchInitiali
 		this.concreteDescriptor = concreteDescriptor;
 		this.affectedByFilter = affectedByFilter;
 		this.fetchOptions = fetchOptions;
+		affectedByRefreshCascade = hasCascadeRefresh( toOneMapping ) && hasCascadeRefreshParents( parent );
 
 		isPartOfKey = Initializer.isPartOfKey( fetchedNavigable, parent );
 		keyAssembler = keyResult.createResultAssembler( this, creationState );
@@ -431,8 +436,12 @@ public class EntitySelectFetchInitializer<Data extends EntitySelectFetchInitiali
 	}
 
 	protected <T> T withFetchOptions(SharedSessionContractImplementor session, Supplier<T> action) {
-		return session.getLoadQueryInfluencers()
-				.withFetchOptions( session, fetchOptions, action);
+		return secondaryLoad(
+				affectedByRefreshCascade,
+				session,
+				() -> session.getLoadQueryInfluencers()
+						.withFetchOptions( session, fetchOptions, action )
+		);
 	}
 
 }

@@ -1,5 +1,6 @@
 package org.hibernate.dialect;
 
+import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.dialect.sql.ast.spi.OptionalTableUpdateOperationRequest;
 import org.hibernate.dialect.sql.ast.spi.PredicateSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
@@ -35,6 +36,7 @@ import org.hibernate.query.common.TemporalUnit;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
 import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
+import org.hibernate.service.ServiceRegistry;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.dialect.sql.ast.spi.ValuesListSupport;
@@ -49,7 +51,9 @@ import org.hibernate.type.descriptor.jdbc.JdbcType;
 import jakarta.persistence.TemporalType;
 
 
+import static org.hibernate.type.SqlTypes.BOOLEAN;
 import static org.hibernate.type.SqlTypes.ROWID;
+import static org.hibernate.type.SqlTypes.SMALLINT;
 import static org.hibernate.type.SqlTypes.TIMESTAMP_WITH_TIMEZONE;
 import static org.hibernate.type.SqlTypes.TIME_WITH_TIMEZONE;
 
@@ -111,6 +115,7 @@ public class DB2zDialect extends DB2Dialect implements TemporalOperationSupport 
 	@SPI({ USE, IMPLEMENT })
 	protected String columnType(int sqlTypeCode) {
 		return switch ( sqlTypeCode ) {
+			case BOOLEAN -> "smallint";
 			// See https://www.ibm.com/support/knowledgecenter/SSEPEK_10.0.0/wnew/src/tpc/db2z_10_timestamptimezone.html
 			case TIME_WITH_TIMEZONE, TIMESTAMP_WITH_TIMEZONE -> "timestamp with time zone";
 			default -> super.columnType( sqlTypeCode );
@@ -122,12 +127,20 @@ public class DB2zDialect extends DB2Dialect implements TemporalOperationSupport 
 		return PredicateSupport.builder( super.getPredicateSupport() )
 				.capability( PredicateSupport.Capability.EXPRESSION_PLACEMENT, false )
 				.capability( PredicateSupport.Capability.BOOLEAN_EXPRESSION, false )
+				.capability( PredicateSupport.Capability.TRUTHNESS, false )
 				.build();
 	}
 
 	@Override
 	public void appendBooleanValueString(SqlAppender appender, boolean bool) {
 		appender.appendSql( bool ? '1' : '0' );
+	}
+
+	@Override
+	public void contributeTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
+		super.contributeTypes( typeContributions, serviceRegistry );
+		final var jdbcTypeRegistry = typeContributions.getTypeConfiguration().getJdbcTypeRegistry();
+		jdbcTypeRegistry.addDescriptor( BOOLEAN, jdbcTypeRegistry.getDescriptor( SMALLINT ) );
 	}
 
 	@Override

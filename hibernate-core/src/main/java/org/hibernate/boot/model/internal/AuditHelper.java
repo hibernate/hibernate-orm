@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import org.hibernate.AnnotationException;
 import org.hibernate.HibernateException;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.Audited;
@@ -421,6 +422,44 @@ public final class AuditHelper {
 			enableAudit( collection, middleAuditTable, changesetIdColumn, modificationTypeColumn );
 			addTransactionEndColumns( auditTable, collection, middleAuditTable, context );
 		} );
+	}
+
+	/**
+	 * Check that the audit log of the child records the foreign key of a {@code @OneToMany}
+	 * which is {@code mappedBy} the child, or has a read-only join column, since there is no
+	 * other record of the membership of the collection.
+	 */
+	static void checkForeignKeyAudited(
+			@Nonnull Collection collection,
+			@Nonnull PersistentClass child,
+			@Nonnull MetadataBuildingContext context) {
+		if ( child.getRootClass().getStateManagementType() == AuditStateManagement.class ) {
+			// Runs after the audit tables of the child are built, since their second passes
+			// were added when the entity was bound
+			context.getMetadataCollector().addSecondPass( (OptionalDeterminationSecondPass) ignored -> {
+				final var auditTable = auditTable( child, collection.getCollectionTable() );
+				if ( auditTable != null ) {
+					for ( var column : collection.getKey().getColumns() ) {
+						if ( auditTable.getColumn( column ) == null ) {
+							throw new AnnotationException( "Audited collection '" + collection.getRole()
+									+ "' has a foreign key column '" + column.getName()
+									+ "' which is not audited by the associated entity '" + child.getEntityName()
+									+ "' (audit the attribute of the associated entity which maps the column,"
+									+ " or annotate the collection '@Audited.Excluded')" );
+						}
+					}
+				}
+			} );
+		}
+	}
+
+	private static @Nullable Table auditTable(@Nonnull PersistentClass entity, @Nonnull Table table) {
+		for ( var current = entity; current != null; current = current.getSuperclass() ) {
+			if ( current.getTable() == table && current.getAuxiliaryTable() != null ) {
+				return current.getAuxiliaryTable();
+			}
+		}
+		return null;
 	}
 
 	/**

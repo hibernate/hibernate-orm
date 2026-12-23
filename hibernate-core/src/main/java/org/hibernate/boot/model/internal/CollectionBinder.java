@@ -1734,6 +1734,7 @@ public abstract class CollectionBinder {
 		if ( isAudited( auditOverride ) ) {
 			// A read-only join column, like mappedBy, reads membership from the child.
 			if ( collection.isInverse() || hasReadOnlyJoinColumns() ) {
+				AuditHelper.checkForeignKeyAudited( collection, associatedClass, buildingContext );
 				if ( collection instanceof IndexedCollection indexed ) {
 					collectionTable.addAuditedInverseCollection( indexed );
 				}

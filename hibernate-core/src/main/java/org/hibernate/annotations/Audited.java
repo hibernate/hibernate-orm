@@ -112,6 +112,11 @@ public @interface Audited {
 	 * entity instance. The audit log table does not contain
 	 * columns mapped by excluded attributes, unless an
 	 * {@link Override @Audited.Override} audits them.
+	 * <p>
+	 * If the foreign key of a one-to-many association is
+	 * excluded, a collection which is {@code mappedBy} the
+	 * excluded attribute, or has a read-only join column,
+	 * has no history, and must also be excluded.
 	 */
 	@Documented
 	@Target({FIELD, METHOD})

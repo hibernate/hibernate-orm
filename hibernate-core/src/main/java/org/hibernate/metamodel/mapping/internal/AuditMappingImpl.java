@@ -41,6 +41,7 @@ import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.ExistsPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Junction;
 import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
@@ -375,6 +376,75 @@ public class AuditMappingImpl implements AuditMapping {
 		);
 	}
 
+	/**
+	 * A deleted owner snapshot contains its collection state at deletion. A collection
+	 * DEL row at an earlier revision must still be excluded, as must removals from a
+	 * surviving owner at the current revision.
+	 */
+	private Predicate collectionDeletionRestriction(
+			PluralAttributeMapping collectionDescriptor, TableReference collectionReference,
+			TableAuditInfo info, Expression ownerRevision, SqlAliasBaseGenerator aliases) {
+		final var ordinaryRows = excludeDeletions( collectionReference, info.modificationTypeMapping );
+		final var owner = collectionDescriptor.getCollectionDescriptor().getOwnerEntityPersister()
+				.getRootEntityDescriptor();
+		final var auditMapping = owner.getAuditMapping();
+		final var key = collectionDescriptor.getKeyDescriptor();
+		final String ownerTable = owner.getIdentifierTableDetails().getTableName();
+		// Only correlate a foreign key to the owner's audited primary-key columns.
+		// Property-ref and tenant-partitioned mappings need their own correlation.
+		if ( auditMapping == null || owner.getTenantIdMapping() != null
+				|| !key.getTargetTable().equals( ownerTable ) ) {
+			return ordinaryRows;
+		}
+		final var ownerType = auditMapping.getModificationTypeMapping( ownerTable );
+		if ( ownerType == null ) {
+			return ordinaryRows;
+		}
+		final var ownerKeys = collectEntityKeySelectables( owner );
+		final var targetColumns = new ArrayList<SelectableMapping>();
+		final var keyColumns = new ArrayList<SelectableMapping>();
+		key.visitTargetSelectables( (index, selectable) -> targetColumns.add( selectable ) );
+		key.visitKeySelectables( (index, selectable) -> keyColumns.add( selectable ) );
+		if ( ownerKeys.isEmpty() || ownerKeys.size() != targetColumns.size()
+				|| keyColumns.size() != targetColumns.size() ) {
+			return ordinaryRows;
+		}
+		for ( int i = 0; i < ownerKeys.size(); i++ ) {
+			final var target = targetColumns.get( i );
+			if ( target.isFormula() || keyColumns.get( i ).isFormula()
+					|| !target.getSelectionExpression().equals( ownerKeys.get( i ).getSelectionExpression() ) ) {
+				return ordinaryRows;
+			}
+		}
+		final var ownerRef = new NamedTableReference(
+				auditMapping.resolveTableName( ownerTable ),
+				aliases.createSqlAliasBase( SUBQUERY_ALIAS_STEM ).generateNewAlias()
+		);
+		final var query = new QuerySpec( false, 1 );
+		query.getFromClause().addRoot( new StandardTableGroup(
+				true, new NavigablePath( "deleted-owner" ), owner,
+				ownerRef.getIdentificationVariable(), ownerRef, null, null
+		) );
+		final var revision = new ColumnReference( ownerRef, auditMapping.getChangesetIdMapping( ownerTable ) );
+		query.getSelectClause().addSqlSelection( new SqlSelectionImpl( revision ) );
+		for ( int i = 0; i < ownerKeys.size(); i++ ) {
+			query.applyPredicate( new ComparisonPredicate(
+					new ColumnReference( ownerRef, targetColumns.get( i ) ),
+					EQUAL,
+					new ColumnReference( collectionReference, keyColumns.get( i ) )
+			) );
+		}
+		query.applyPredicate( new ComparisonPredicate( revision, EQUAL, ownerRevision ) );
+		query.applyPredicate( new ComparisonPredicate( revision, EQUAL,
+				new ColumnReference( collectionReference, info.changesetIdMapping ) ) );
+		query.applyPredicate( new ComparisonPredicate( new ColumnReference( ownerRef, ownerType ), EQUAL,
+				new JdbcLiteral<>( ModificationType.DEL, ownerType.getJdbcMapping() ) ) );
+		final var restriction = new Junction( Junction.Nature.DISJUNCTION );
+		restriction.add( ordinaryRows );
+		restriction.add( new ExistsPredicate( query, false, null ) );
+		return restriction;
+	}
+
 	private AggregateFunctionExpression buildMaxExpression(ColumnReference expression) {
 		return new SelfRenderingAggregateFunctionSqlAstExpression<>(
 				MAX,
@@ -504,9 +574,14 @@ public class AuditMappingImpl implements AuditMapping {
 			applyPredicate( collectionDescriptor, rowRestrictions, tableGroup, aliases, influencers );
 		}
 		else {
-			applyAtRevision( collectionDescriptor, collectionDescriptor.getCollectionDescriptor().getTableName(),
-					collectCollectionRowKeySelectables(), tableGroup, ownerRevision,
-					rowRestrictions, ownerRestrictions, aliases );
+			final var info = resolveInfo( collectionDescriptor.getCollectionDescriptor().getTableName() );
+			final var reference = tableGroup.resolveTableReference( info.auditTableName );
+			ownerRestrictions.accept( createRestriction( collectionDescriptor, reference,
+					collectCollectionRowKeySelectables(), aliases, info, ownerRevision, true ) );
+			if ( info.modificationTypeMapping != null ) {
+				rowRestrictions.accept( collectionDeletionRestriction( collectionDescriptor, reference,
+						info, ownerRevision, aliases ) );
+			}
 		}
 	}
 
@@ -553,9 +628,15 @@ public class AuditMappingImpl implements AuditMapping {
 			@Nonnull LoadQueryInfluencers influencers) {
 		if ( hasTemporalPredicate( influencers ) ) {
 			final var info = resolveInfo( collectionDescriptor.getCollectionDescriptor().getTableName() );
-			predicateConsumer.accept( createRestriction( collectionDescriptor, tableGroup.resolveTableReference( info.auditTableName ),
-					collectCollectionRowKeySelectables(), sqlAliasBaseGenerator, info,
-					resolveDefaultUpperBound( info ), false ) );
+			final var reference = tableGroup.resolveTableReference( info.auditTableName );
+			final var upperBound = resolveDefaultUpperBound( info );
+			final boolean historicalOwner = influencers.isAllChangesetsSession();
+			predicateConsumer.accept( createRestriction( collectionDescriptor, reference,
+					collectCollectionRowKeySelectables(), sqlAliasBaseGenerator, info, upperBound, historicalOwner ) );
+			if ( historicalOwner && info.modificationTypeMapping != null ) {
+				predicateConsumer.accept( collectionDeletionRestriction( collectionDescriptor, reference,
+						info, upperBound, sqlAliasBaseGenerator ) );
+			}
 		}
 	}
 

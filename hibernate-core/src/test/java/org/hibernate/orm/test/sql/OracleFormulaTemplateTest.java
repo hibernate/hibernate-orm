@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.sql;
 
 import org.hibernate.dialect.OracleDialect;
+import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.sql.Template;
 import org.hibernate.type.spi.TypeConfiguration;
 
@@ -8,6 +9,7 @@ import org.hibernate.testing.orm.junit.JiraKey;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 @JiraKey( "HHH-21107" )
 class OracleFormulaTemplateTest {
@@ -25,6 +27,16 @@ class OracleFormulaTemplateTest {
 		assertTemplate( "t.systimestamp", "t.systimestamp" );
 		assertTemplate( "SYSTIMESTAMP(6)", "SYSTIMESTAMP(6)" );
 		assertTemplate( "upper(name)", "upper({@}.name)" );
+	}
+
+	@Test
+	void keepsBareFunctionRecognitionSeparateFromColumnNames() {
+		final var oracle = new OracleDialect();
+		assertFalse( oracle.getKeywords().contains( "systimestamp" ) );
+		assertEquals( "{@}.SYSTIMESTAMP",
+				Template.renderTransformerReadFragment( "SYSTIMESTAMP", oracle, "SYSTIMESTAMP" ) );
+		assertEquals( "{@}.systimestamp", Template.renderWhereStringTemplate(
+				"systimestamp", new PostgreSQLDialect(), new TypeConfiguration() ) );
 	}
 
 	private static void assertTemplate(String sql, String expected) {

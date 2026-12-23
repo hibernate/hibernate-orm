@@ -26,6 +26,7 @@ import org.hibernate.dialect.sequence.internal.NoSequenceSupport;
 import org.hibernate.dialect.sequence.spi.SequenceSupport;
 import org.hibernate.dialect.sql.ast.internal.DB2iSqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.OptionalTableUpdateOperationRequest;
+import org.hibernate.dialect.sql.ast.spi.PredicateSupport;
 import org.hibernate.engine.jdbc.dialect.spi.DialectResolutionInfo;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
@@ -36,6 +37,7 @@ import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
 import org.hibernate.dialect.type.spi.TemporalPreservation;
 import org.hibernate.sql.exec.spi.JdbcOperation;
+import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractors;
@@ -104,6 +106,25 @@ public class DB2iDialect extends DB2Dialect {
 	@SPI({ IMPLEMENT, SUPPLY })
 	protected DatabaseVersion getMinimumSupportedVersion() {
 		return MINIMUM_VERSION;
+	}
+
+	@Override
+	public PredicateSupport getPredicateSupport() {
+		final boolean nativeBoolean = getVersion().isSameOrAfter( 7, 5 );
+		return PredicateSupport.builder( super.getPredicateSupport() )
+				.capability( PredicateSupport.Capability.EXPRESSION_PLACEMENT, nativeBoolean )
+				.capability( PredicateSupport.Capability.BOOLEAN_EXPRESSION, nativeBoolean )
+				.build();
+	}
+
+	@Override
+	public void appendBooleanValueString(SqlAppender appender, boolean bool) {
+		if ( getVersion().isBefore( 7, 5 ) ) {
+			appender.appendSql( bool ? '1' : '0' );
+		}
+		else {
+			super.appendBooleanValueString( appender, bool );
+		}
 	}
 
 	@Override

@@ -1820,7 +1820,7 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 				if ( found != null ) {
 					return new SqmAliasedNodeRef(
 							sqmPosition,
-							found.get( identifierText ).getNavigablePath(),
+							found.getNavigablePath().append( identifierText ),
 							nodeBuilder.getIntegerType(),
 							nodeBuilder
 					);

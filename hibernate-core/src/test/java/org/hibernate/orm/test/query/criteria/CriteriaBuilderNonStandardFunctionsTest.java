@@ -11,7 +11,6 @@ import java.util.Date;
 import java.util.List;
 
 import jakarta.persistence.criteria.ParameterExpression;
-import org.hibernate.community.dialect.CUBRIDDialect;
 import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerDialect;
@@ -24,6 +23,7 @@ import org.hibernate.testing.orm.domain.StandardDomainModel;
 import org.hibernate.testing.orm.domain.gambit.EntityOfBasics;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
@@ -157,9 +157,9 @@ public class CriteriaBuilderNonStandardFunctionsTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFormat.class)
 	@SkipForDialect(dialectClass = SpannerDialect.class, reason = "Spanner FORMAT_DATE does not support time specifiers for DATE types")
-	@SkipForDialect(dialectClass = CUBRIDDialect.class, reason = "CUBRID to_char rejects a DATE value with time-format tokens")
 	public void testFormatWithJavaUtilDate(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			HibernateCriteriaBuilder cb = session.getCriteriaBuilder();

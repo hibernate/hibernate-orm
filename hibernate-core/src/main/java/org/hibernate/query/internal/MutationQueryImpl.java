@@ -358,6 +358,13 @@ public class MutationQueryImpl<T>
 		final var entityDomainType = deleteStatement.getTarget().getModel();
 		final String entityName = entityDomainType.getHibernateEntityName();
 		final var persister = mutationTarget( entityName );
+		// A polymorphic delete must also remove secondary rows mapped only by subclasses.
+		if ( persister.getSubclassTableSpan() > 1 ) {
+			final var strategy = persister.getSqmMultiTableDeleteStrategy();
+			if ( strategy != null ) {
+				return new MultiTableDeleteQueryPlan( deleteStatement, domainParameterXref, strategy );
+			}
+		}
 		final var direct = ReturningMutationQueryPlan.tryBuild( persister, deleteStatement, domainParameterXref );
 		if ( direct != null ) {
 			return direct;

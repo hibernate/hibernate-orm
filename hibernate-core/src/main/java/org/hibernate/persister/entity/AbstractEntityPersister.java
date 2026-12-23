@@ -6032,7 +6032,8 @@ public abstract class AbstractEntityPersister
 			creationProcess.registerInitializationCallback(
 					"Entity(" + getEntityName() + ") `sqmMultiTableMutationStrategy` interpretation",
 					() -> {
-						if ( !hasMultipleTables() && !SqmMutationStrategyHelper.hasCollectionTableDeletes( this )
+						if ( !hasMultipleTables() && getSubclassTableSpan() == 1
+								&& !SqmMutationStrategyHelper.hasCollectionTableDeletes( this )
 								&& resolveMutationQuerySupport( creationProcess.getCreationContext() ) == null ) {
 							return true;
 						}

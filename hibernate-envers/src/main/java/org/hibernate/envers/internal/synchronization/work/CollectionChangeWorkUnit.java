@@ -66,8 +66,7 @@ public class CollectionChangeWorkUnit extends AbstractAuditWorkUnit implements A
 
 	@Override
 	public AuditWorkUnit merge(ModWorkUnit second) {
-		mergeCollectionModifiedData( second.getData() );
-		return second;
+		return second.merge( this );
 	}
 
 	@Override

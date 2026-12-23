@@ -22,6 +22,7 @@ import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.testing.jdbc.CollectingStatementObserver;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -71,7 +72,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 				AbstractMutationStrategyIdTest.Cat.class
 		}
 )
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 public abstract class AbstractMutationStrategyIdTest {
 
 	@BeforeEach
@@ -123,15 +124,137 @@ public abstract class AbstractMutationStrategyIdTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-3352")
 	public void testUpdate(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
 			int updateCount = session.createMutationQuery( "update Person set name = :name where employed = :employed" )
 					.setParameter( "name", "John Doe" )
 					.setParameter( "employed", true )
 					.executeUpdate();
 
 			assertThat( updateCount ).isEqualTo( entityCount() );
+			assertDirectUpdate( observer );
+
+			observer.clear();
+			assertThat( session.createMutationQuery( "update Person set name = 'Everyone'" ).executeUpdate() )
+					.isEqualTo( 2 * entityCount() );
+			assertDirectUpdate( observer );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-3352")
+	void updateWithTreatRestriction(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThat( session.createMutationQuery(
+					"update Person p set p.name = 'Fellow' where treat(p as Engineer).fellow = true"
+			).executeUpdate() ).isEqualTo( entityCount() / 2 );
+			assertThat( session.createSelectionQuery(
+					"select count(*) from Engineer where fellow = true and name = 'Fellow'",
+					Long.class
+			).getSingleResult() ).isEqualTo( entityCount() / 2 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-3352")
+	void updateWithTreatInDisjunction(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			// The doctor matches only the second branch of the disjunction.
+			assertThat( session.createMutationQuery(
+					"update Person p set p.name = 'Staff' where treat(p as Engineer).fellow = true or p.id = 1"
+			).executeUpdate() ).isEqualTo( entityCount() / 2 + 1 );
+			assertThat( session.find( Doctor.class, 1 ).getName() ).isEqualTo( "Staff" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-3352")
+	void updateJoiningTreatedRoot(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThat( session.createMutationQuery(
+					"update Vehicle v join treat(v as Truck).drivers d set v.name = 'Delivery' where d = 'a'"
+			).executeUpdate() ).isOne();
+			assertThat( session.createSelectionQuery(
+					"select id from Vehicle where name = 'Delivery'",
+					Integer.class
+			).getResultList() ).containsExactly( 1 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-3352")
+	void updateRestrictedByJoin(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			// The join alone restricts the update, even though neither SET nor WHERE refers to the clinic.
+			assertThat( session.createMutationQuery(
+					"update Person p join Clinic c on c.id = p.id set p.name = 'Staff'"
+			).executeUpdate() ).isEqualTo( 2 );
+			assertThat( session.createSelectionQuery(
+					"select id from Person where name = 'Staff' order by id",
+					Integer.class
+			).getResultList() ).containsExactly( 1, 2 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-3352")
+	void updateWithMultipleMatchingJoinRows(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			// Both phone numbers belong to the same clinic.
+			assertThat( session.createMutationQuery(
+					"update Clinic c join c.phones p set c.name = 'Hospital' where p in ('222', '333')"
+			).executeUpdate() ).isOne();
+			assertThat( session.createSelectionQuery(
+					"select name from Clinic order by id",
+					String.class
+			).getResultList() ).containsExactly( "Clinic", "Hospital" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-3352")
+	void updateWithOptionalSecondaryTable(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var observer = scope.getCollectingStatementObserver();
+			final var update = session.createMutationQuery( "update Clinic set name = lower(name) where id = :id" );
+			for ( int id = 1; id <= 2; id++ ) {
+				observer.clear();
+				assertThat( update.setParameter( "id", id ).executeUpdate() ).isOne();
+				assertDirectUpdate( observer );
+			}
+			// A restriction on the secondary table still needs the join.
+			assertThat( session.createMutationQuery(
+					"update Clinic set name = 'Hospital' where name = 'clinic' and city = :city"
+			).setParameter( "city", "Berlin" ).executeUpdate() ).isOne();
+			assertThat( session.createSelectionQuery(
+					"select name from Clinic order by id",
+					String.class
+			).getResultList() )
+					.containsExactly( "clinic", "Hospital" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-3352")
+	void updateInheritedAttributeOfSubclass(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThat( session.createMutationQuery( "update Engineer set name = 'Engineer'" ).executeUpdate() )
+					.isEqualTo( entityCount() );
+			assertThat( session.createSelectionQuery(
+					"select count(*) from Doctor where name is not null",
+					Long.class
+			).getSingleResult() ).isZero();
+		} );
+	}
+
+	private static void assertDirectUpdate(CollectingStatementObserver observer) {
+		observer.assertQueries().hasSize( 1 );
+		observer.assertQuery( 0 ).startsWithIgnoringCase( "update " )
+				.doesNotContainIgnoringCase( "select " )
+				.doesNotContainIgnoringCase( " join " );
 	}
 
 	@Test
@@ -681,6 +804,8 @@ public abstract class AbstractMutationStrategyIdTest {
 
 		@Id
 		private Integer id;
+
+		private String name;
 
 		public Vehicle() {
 		}

@@ -2,7 +2,6 @@ package org.hibernate.query.sqm.mutation.internal.cte;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.relational.QualifiedNameParser;
@@ -17,7 +16,6 @@ import org.hibernate.query.sqm.mutation.internal.DeleteHandler;
 import org.hibernate.query.sqm.mutation.internal.MultiTableSqmMutationConverter;
 import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
 import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
-import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.sql.ast.spi.query.MutationStatement;
 import org.hibernate.sql.ast.spi.query.cte.CteColumn;
 import org.hibernate.sql.ast.spi.query.cte.CteContainer;
@@ -25,11 +23,11 @@ import org.hibernate.sql.ast.spi.query.cte.CteStatement;
 import org.hibernate.sql.ast.spi.query.cte.CteTable;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
-import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
+import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 
 import static org.hibernate.query.sqm.mutation.internal.MatchingIdSelectionHelper.matchingIdColumn;
@@ -59,8 +57,9 @@ public class CteDeleteHandler extends AbstractCteMutationHandler implements Dele
 			CteContainer statement,
 			CteStatement idSelectCte,
 			MultiTableSqmMutationConverter sqmConverter,
-			Map<SqmParameter<?>, List<JdbcParameter>> parameterResolutions,
-			SessionFactoryImplementor factory) {
+			List<Assignment> assignments,
+			SessionFactoryImplementor factory
+	) {
 		final TableGroup mutatingTableGroup = sqmConverter.getMutatingTableGroup();
 		final var entityDescriptor = (EntityMappingType) mutatingTableGroup.getModelPart();
 		SqmMutationStrategyHelper.visitCollectionTables(

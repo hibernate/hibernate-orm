@@ -9,13 +9,11 @@ import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.metamodel.mapping.EntityMappingType;
-import org.hibernate.metamodel.mapping.MappingModelExpressible;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer.Equality;
 import org.hibernate.metamodel.model.domain.EntityDomainType;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
-import org.hibernate.query.spi.QueryParameterImplementor;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.spi.NodeBuilder;
 import org.hibernate.query.sqm.spi.SqmQuerySource;
@@ -23,14 +21,12 @@ import org.hibernate.query.sqm.internal.CacheableSqmInterpretation;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter;
 import org.hibernate.query.sqm.internal.SqmUtil;
-import org.hibernate.query.sqm.spi.SqmParameterMappingModelResolutionAccess;
 import org.hibernate.query.sqm.sql.spi.SqmTranslation;
 import org.hibernate.query.sqm.sql.spi.SqmTranslator;
 import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
 import org.hibernate.query.sqm.tree.spi.SqmDeleteOrUpdateStatement;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
 import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
-import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.from.SqmFromClause;
 import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectClause;
@@ -63,8 +59,8 @@ import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.ast.spi.transform.ExpressionReplacementWalker;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
-import org.hibernate.sql.exec.spi.JdbcParametersList;
 import org.hibernate.sql.exec.spi.JdbcSelect;
+import org.hibernate.sql.results.graph.DomainResult;
 import org.hibernate.sql.results.graph.basic.BasicResult;
 import org.hibernate.sql.results.internal.RowTransformerArrayImpl;
 import org.hibernate.sql.results.internal.RowTransformerSingularReturnImpl;
@@ -77,7 +73,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.function.UnaryOperator;
 
 import jakarta.annotation.Nullable;
@@ -115,6 +110,16 @@ public class MatchingIdSelectionHelper {
 			boolean queryRoot,
 			@Nullable Predicate restriction
 	) {
+		return createMatchingIdSelection( entity, group, queryRoot, restriction, null );
+	}
+
+	private static QuerySpec createMatchingIdSelection(
+			EntityMappingType entity,
+			TableGroup group,
+			boolean queryRoot,
+			@Nullable Predicate restriction,
+			@Nullable List<DomainResult<?>> results
+	) {
 		final var query = new QuerySpec( queryRoot, 1 );
 		query.getFromClause().addRoot( group );
 		query.getSelectClause().makeDistinct( group.hasRealJoins() );
@@ -123,7 +128,13 @@ public class MatchingIdSelectionHelper {
 					group.getNavigablePath(),
 					selectable.getContainingTableExpression()
 			);
-			final var column = matchingIdColumn( table, selectable );
+			// The inline strategy needs the domain value when reading the ID back into Java.
+			final var column = results == null
+					? matchingIdColumn( table, selectable )
+					: new ColumnReference( table, selectable );
+			if ( results != null ) {
+				results.add( new BasicResult<>( index, null, column.getJdbcMapping() ) );
+			}
 			query.getSelectClause().addSqlSelection( new SqlSelectionImpl( index, column ) );
 		} );
 		query.applyPredicate( restriction );
@@ -193,10 +204,21 @@ public class MatchingIdSelectionHelper {
 		// FOR UPDATE cannot be applied to DISTINCT. Deduplicate after locking,
 		// retaining all projections, including the statement id and assignments.
 		query.getSelectClause().makeDistinct( false );
+		final var locked = derivedTable( query, factory );
 		final var distinct = new QuerySpec( query.isRoot(), 1 );
-		distinct.getFromClause().addRoot( derivedTable( query, factory ) );
+		distinct.getFromClause().addRoot( locked );
 		distinct.getSelectClause().makeDistinct( true );
-		distinct.getSelectClause().addSqlSelection( Star.INSTANCE );
+		// The inline strategy reads these columns via JDBC, so each needs a result position and type.
+		final var table = locked.getPrimaryTableReference();
+		final var selections = query.getSelectClause().getSqlSelections();
+		for ( int i = 0; i < selections.size(); i++ ) {
+			final var column = new ColumnReference(
+					table,
+					table.getColumnNames().get( i ),
+					selections.get( i ).getExpressionType().getSingleJdbcMapping()
+			);
+			distinct.getSelectClause().addSqlSelection( new SqlSelectionImpl( i, column ) );
+		}
 		return distinct;
 	}
 
@@ -544,16 +566,6 @@ public class MatchingIdSelectionHelper {
 				restriction
 		);
 
-		targetEntityDescriptor.getEntityPersister().applyBaseRestrictions(
-				idSelectionQuery::applyPredicate,
-				mutatingTableGroup,
-				true,
-				executionContext.getSession().getLoadQueryInfluencers().getEnabledFilters(),
-				false,
-				null,
-				sqmConverter
-		);
-
 		final var factory = executionContext.getSession().getFactory();
 		final var kind = sqmStatement instanceof SqmDeleteStatement<?> ? MutationKind.DELETE : MutationKind.UPDATE;
 		final var locking = factory.getJdbcServices().getDialect().getLockingSupport();
@@ -642,7 +654,70 @@ public class MatchingIdSelectionHelper {
 						)
 				);
 		final SqmTranslation<SelectStatement> translation = translator.translate();
-		final var original = translation.getSqlAst();
+		final var parameters = new MutationTranslation.Parameters(
+				domainParameterXref,
+				SqmUtil.generateJdbcParamsXref( domainParameterXref, translator ),
+				translation.getSqmParameterMappingModelTypeResolutions()
+		);
+		return createMatchingIdsSelect(
+				sqmMutationStatement,
+				translation.getSqlAst(),
+				parameters,
+				executionContext,
+				firstJdbcParameterBindingsConsumer,
+				optionalTableKeys
+		);
+	}
+
+	public static CacheableSqmInterpretation<SelectStatement, JdbcSelect> createMatchingIdsSelect(
+			MutationTranslation translation,
+			DomainQueryExecutionContext context,
+			MutableObject<JdbcParameterBindings> firstBindings,
+			List<SelectableMapping> optionalTableKeys
+	) {
+		final var converter = translation.converter();
+		final var entity = converter.getMutatingEntityDescriptor();
+		final var group = converter.getMutatingTableGroup();
+		// Assigning an inherited attribute can introduce a join to the root.
+		// Avoid locking the root when the subclass alone supplies the keys and restriction.
+		final var joins = group.getTableReferenceJoins();
+		final var idGroup = optionalTableKeys.isEmpty()
+				&& group.getTableGroupJoins().isEmpty() && group.getNestedTableGroupJoins().isEmpty()
+				&& joins.size() == 1 && joins.get( 0 ).getJoinedTableReference().getTableExpression()
+						.equals( entity.getEntityPersister().getRootTableName() )
+				&& group.getPrimaryTableReference() instanceof NamedTableReference primary
+				&& !( primary instanceof UnionTableReference )
+				&& primary.getTableExpression().equals( entity.getIdentifierMapping().getContainingTableExpression() )
+				&& ColumnReferenceCheckingSqlAstWalker.canUseDirectRestriction( primary, translation.restriction() )
+					? physicalTable( group, primary, context.getSession().getFactory() )
+					: group;
+		final var results = new ArrayList<DomainResult<?>>();
+		final var query = createMatchingIdSelection(
+				entity,
+				idGroup,
+				true,
+				translation.restriction(),
+				results
+		);
+		return createMatchingIdsSelect(
+				translation.statement(),
+				new SelectStatement( query, results ),
+				translation.parameters(),
+				context,
+				firstBindings,
+				optionalTableKeys
+		);
+	}
+
+	private static CacheableSqmInterpretation<SelectStatement, JdbcSelect> createMatchingIdsSelect(
+			SqmDeleteOrUpdateStatement<?> sqmMutationStatement,
+			SelectStatement original,
+			MutationTranslation.Parameters parameters,
+			DomainQueryExecutionContext executionContext,
+			MutableObject<JdbcParameterBindings> firstJdbcParameterBindingsConsumer,
+			List<SelectableMapping> optionalTableKeys
+	) {
+		final var factory = executionContext.getSession().getFactory();
 		final var query = original.getQuerySpec();
 		final var results = optionalTableKeys.isEmpty()
 				? original.getDomainResultDescriptors()
@@ -666,28 +741,14 @@ public class MatchingIdSelectionHelper {
 				.getSqlAstTranslatorFactory()
 				.buildTranslator( new SqlAstTranslationRequest.Select( factory, selection ) );
 
-		final Map<QueryParameterImplementor<?>, Map<SqmParameter<?>, List<JdbcParametersList>>> jdbcParamsXref =
-				SqmUtil.generateJdbcParamsXref( domainParameterXref, translator );
-		final JdbcParameterBindings jdbcParameterBindings = SqmUtil.createJdbcParameterBindings(
-				executionContext.getQueryParameterBindings(),
-				domainParameterXref,
-				jdbcParamsXref,
-				new SqmParameterMappingModelResolutionAccess() {
-					@Override @SuppressWarnings("unchecked")
-					public <T> MappingModelExpressible<T> getResolvedMappingModelType(SqmParameter<T> parameter) {
-						return (MappingModelExpressible<T>) translation.getSqmParameterMappingModelTypeResolutions()
-								.get( parameter );
-					}
-				}
-				,
-				executionContext.getSession()
-		);
+		final var jdbcParameterBindings = parameters.bind( executionContext );
 		firstJdbcParameterBindingsConsumer.set( jdbcParameterBindings );
 		return new CacheableSqmInterpretation<>(
 				selection,
 				sqlAstSelectTranslator.translate( jdbcParameterBindings, executionContext.getQueryOptions() ),
-				jdbcParamsXref,
-				translation.getSqmParameterMappingModelTypeResolutions()
+				parameters.jdbcParamsXref(),
+				parameters.mappingTypes(),
+				parameters.xref()
 		);
 	}
 

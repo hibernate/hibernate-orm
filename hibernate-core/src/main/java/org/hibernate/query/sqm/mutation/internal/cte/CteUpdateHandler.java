@@ -21,9 +21,8 @@ import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.query.sqm.mutation.internal.MultiTableSqmMutationConverter;
+import org.hibernate.query.sqm.mutation.internal.MutationTranslation;
 import org.hibernate.query.sqm.mutation.internal.UpdateHandler;
-import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
-import org.hibernate.query.sqm.tree.spi.update.SqmSetClause;
 import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
@@ -33,7 +32,6 @@ import org.hibernate.sql.ast.spi.query.cte.CteStatement;
 import org.hibernate.sql.ast.spi.query.cte.CteTable;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
-import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
@@ -73,15 +71,24 @@ public class CteUpdateHandler extends AbstractCteMutationHandler implements Upda
 		super( cteTable, sqmStatement, domainParameterXref, strategy, sessionFactory, context, firstJdbcParameterBindingsConsumer );
 	}
 
+	CteUpdateHandler(
+			CteTable cteTable,
+			MutationTranslation translation,
+			DomainQueryExecutionContext context,
+			MutableObject<JdbcParameterBindings> firstBindings
+	) {
+		super( cteTable, translation, context, firstBindings );
+	}
+
 	@Override
 	protected void addDmlCtes(
 			CteContainer statement,
 			CteStatement idSelectCte,
 			MultiTableSqmMutationConverter sqmConverter,
-			Map<SqmParameter<?>, List<JdbcParameter>> parameterResolutions,
-			SessionFactoryImplementor factory) {
+			List<Assignment> assignments,
+			SessionFactoryImplementor factory
+	) {
 		final TableGroup updatingTableGroup = sqmConverter.getMutatingTableGroup();
-		final SqmUpdateStatement<?> updateStatement = (SqmUpdateStatement<?>) getSqmStatement();
 		final EntityMappingType entityDescriptor = getEntityDescriptor();
 
 		final EntityPersister entityPersister = entityDescriptor.getEntityPersister();
@@ -96,16 +103,6 @@ public class CteUpdateHandler extends AbstractCteMutationHandler implements Upda
 				hierarchyRootTableName
 		);
 		assert hierarchyRootTableReference != null;
-
-		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-		// visit the set-clause using our special converter, collecting
-		// information about the assignments
-		final SqmSetClause setClause = updateStatement.getSetClause();
-		final List<Assignment> assignments = sqmConverter.visitSetClause( setClause );
-		for ( Map.Entry<SqmParameter<?>, List<List<JdbcParameter>>> entry : sqmConverter.getJdbcParamsBySqmParam().entrySet() ) {
-			parameterResolutions.put( entry.getKey(), entry.getValue().get( entry.getValue().size() - 1 ) );
-		}
-		sqmConverter.addVersionedAssignment( assignments::add, updateStatement, requireVersionIncrement );
 
 		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 		// cross-reference the TableReference by alias.  The TableGroup already

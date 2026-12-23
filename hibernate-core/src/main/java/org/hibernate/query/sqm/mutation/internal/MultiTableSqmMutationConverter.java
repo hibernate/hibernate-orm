@@ -10,9 +10,9 @@ import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.query.sqm.sql.spi.BaseSqmToSqlAstConverter;
 import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
 import org.hibernate.query.sqm.sql.internal.SqlAstProcessingStateImpl;
+import org.hibernate.query.sqm.tree.spi.SqmDeleteOrUpdateStatement;
 import org.hibernate.query.sqm.tree.spi.SqmDmlStatement;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
-import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
 import org.hibernate.query.sqm.tree.spi.from.SqmRoot;
 import org.hibernate.query.sqm.tree.spi.predicate.SqmWhereClause;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationContext;
@@ -21,6 +21,8 @@ import org.hibernate.sql.ast.spi.query.SqlAstTreeHelper;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
+import org.hibernate.sql.ast.spi.query.predicate.PredicateCollector;
+import org.hibernate.sql.ast.spi.translation.Clause;
 
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.rowRestriction;
 
@@ -110,8 +112,14 @@ public class MultiTableSqmMutationConverter extends BaseSqmToSqlAstConverter<Sta
 			);
 		}
 		getFromClauseIndex().register( sqmRoot, mutatingTableGroup );
-		if ( statement instanceof SqmDeleteStatement<?> ) {
-			consumeJoins( sqmRoot, getFromClauseIndex(), mutatingTableGroup );
+		if ( statement instanceof SqmDeleteOrUpdateStatement<?> ) {
+			getCurrentClauseStack().push( Clause.FROM );
+			try {
+				consumeJoins( sqmRoot, getFromClauseIndex(), mutatingTableGroup );
+			}
+			finally {
+				getCurrentClauseStack().pop();
+			}
 		}
 	}
 
@@ -142,6 +150,21 @@ public class MultiTableSqmMutationConverter extends BaseSqmToSqlAstConverter<Sta
 	@Override
 	public Predicate visitWhereClause(@Nullable SqmWhereClause whereClause) {
 		return SqlAstTreeHelper.combinePredicates( super.visitWhereClause( whereClause ), discriminatorPredicate );
+	}
+
+	public @Nullable Predicate visitRestriction(@Nullable SqmWhereClause whereClause) {
+		final var restrictions = new PredicateCollector( visitWhereClause( whereClause ) );
+		mutatingEntityDescriptor.getEntityPersister().applyBaseRestrictions(
+				restrictions,
+				mutatingTableGroup,
+				true,
+				getLoadQueryInfluencers().getEnabledFilters(),
+				false,
+				null,
+				this
+		);
+		pruneTableGroupJoins();
+		return restrictions.getPredicate();
 	}
 
 }

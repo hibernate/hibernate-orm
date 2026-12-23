@@ -1225,19 +1225,19 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				throw new SemanticException( "User-defined version types not supported for increment option", (String) null );
 			}
 
-			currentClauseStack.push( Clause.SET );
 			final var versionMapping = persister.getVersionMapping();
-			final var targetColumnReferences = BasicValuedPathInterpretation.from(
-					(SqmBasicValuedSimplePath<?>)
-							SqmExpressionHelper.get( sqmStatement.getRoot(),
-									versionMapping.getPartName() ),
-					this,
-					jpaQueryComplianceEnabled
-			).getColumnReferences();
-			currentClauseStack.pop();
-			assert targetColumnReferences.size() == 1;
-
-			final var versionColumn = targetColumnReferences.get( 0 );
+			final var versionPath = (SqmBasicValuedSimplePath<?>)
+					SqmExpressionHelper.get( sqmStatement.getRoot(), versionMapping.getPartName() );
+			final ColumnReference versionColumn;
+			currentClauseStack.push( Clause.SET );
+			try {
+				// Visit the path like an explicit assignment so we retain the join to the table declaring the version.
+				versionColumn = visitBasicValuedPath( versionPath ).getColumnReference();
+			}
+			finally {
+				currentClauseStack.pop();
+			}
+			assert versionColumn != null;
 			final var value =
 					versionMapping.getJdbcMapping().getJdbcType().isTemporal()
 							? new VersionTypeSeedParameterSpecification( versionMapping )
@@ -3974,7 +3974,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		final var sqmTreats = sqmFrom.getSqmTreats();
 		if ( !sqmTreats.isEmpty() ) {
-			final var queryPartProcessingState = getSqlAstQueryPartProcessingState();
+			if ( !( getCurrentProcessingState() instanceof SqlAstQueryPartProcessingState queryPartProcessingState ) ) {
+				// In a mutation, a treat in the restriction applies only where it occurs.
+				// Still consume any explicit joins declared on the treated path.
+				for ( var sqmTreat : sqmTreats ) {
+					consumeExplicitJoins( sqmTreat, getActualTableGroup( lhsTableGroup, sqmTreat ) );
+				}
+				return;
+			}
 			queryPartProcessingState.registerTreatedFrom( sqmFrom );
 			// If a SqmFrom is used anywhere even though treats exists,
 			// the treats are context dependent and hence we need to downgrade TREAT entity uses to EXPRESSION.

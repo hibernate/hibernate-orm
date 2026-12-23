@@ -361,6 +361,8 @@ class EntityGraphOnJoinedEntityPaginationTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void firstResult(SessionFactoryScope scope) {
 		assertPage( scope, query -> query.setFirstResult( 3 ), 3, Integer.MAX_VALUE );
 	}
@@ -372,7 +374,9 @@ class EntityGraphOnJoinedEntityPaginationTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void paginatesInDerivedTable(SessionFactoryScope scope) {
 		final var inspector = scope.getCollectingStatementInspector();
 		for ( var testCase : CASES ) {

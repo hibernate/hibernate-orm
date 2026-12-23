@@ -32,7 +32,6 @@ import org.hibernate.sql.ast.spi.query.expression.AggregateFunctionExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.JdbcLiteral;
-import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpression;
 import org.hibernate.sql.ast.spi.query.from.LazyTableGroup;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
@@ -54,7 +53,6 @@ import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
 import jakarta.annotation.Nullable;
 
-import static org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard.currentInstantExpression;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.internal.CurrentState.ownerRevision;
 import static java.util.Collections.singletonList;
@@ -129,7 +127,6 @@ public class AuditMappingImpl implements AuditMapping {
 
 	private final JdbcMapping jdbcMapping;
 	private final BasicType<?> changesetIdBasicType;
-	@Nullable private final String currentTimestampFunctionName;
 	private final FunctionRenderer maxFunctionDescriptor;
 	private final AuditStrategy auditStrategy;
 
@@ -180,17 +177,6 @@ public class AuditMappingImpl implements AuditMapping {
 		jdbcMapping = tableAuditInfoMap.values().iterator().next().changesetIdMapping().getJdbcMapping();
 		changesetIdBasicType = (BasicType<?>) jdbcMapping;
 
-		final var dialect = sessionFactory.getJdbcServices().getDialect();
-		currentTimestampFunctionName =
-				sessionFactory.getChangesetCoordinator().useServerTimestamp( dialect )
-						? currentInstantExpression(
-								dialect,
-								jdbcMapping,
-								sessionFactory.getSessionFactoryOptions().isTemporalPreservationEnabled(),
-								"the changeset of " + entityMappingType.getEntityName()
-						)
-						: null;
-
 		maxFunctionDescriptor = resolveMaxFunction( sessionFactory );
 	}
 
@@ -207,7 +193,6 @@ public class AuditMappingImpl implements AuditMapping {
 		this.auditStrategy = elementMapping.auditStrategy;
 		this.jdbcMapping = elementMapping.jdbcMapping;
 		this.changesetIdBasicType = elementMapping.changesetIdBasicType;
-		this.currentTimestampFunctionName = elementMapping.currentTimestampFunctionName;
 		this.maxFunctionDescriptor = elementMapping.maxFunctionDescriptor;
 	}
 
@@ -317,10 +302,11 @@ public class AuditMappingImpl implements AuditMapping {
 		return jdbcMapping;
 	}
 
-	private Expression resolveDefaultUpperBound(TableAuditInfo info) {
-		return currentTimestampFunctionName != null
-				? new SelfRenderingSqlFragmentExpression( currentTimestampFunctionName, jdbcMapping )
-				: new TemporalJdbcParameter( info.changesetIdMapping );
+	/**
+	 * The changeset the session reads at.
+	 */
+	private static Expression resolveDefaultUpperBound(TableAuditInfo info) {
+		return new TemporalJdbcParameter( info.changesetIdMapping );
 	}
 
 	@Nonnull

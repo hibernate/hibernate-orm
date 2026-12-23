@@ -127,6 +127,47 @@ class CascadeRefreshElementCollectionTest {
 				.containsExactlyInAnyOrder( "first", "second" ) );
 	}
 
+	@Test
+	void refreshMultipleChildrenIncludingReadOnlyChild(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final Folder folder = session.find( Folder.class, 1L );
+			folder.documents.get( 0 ).commits.add( "older" );
+			final Document other = new Document();
+			other.id = 2L;
+			other.folder = folder;
+			other.commits.add( "other-first" );
+			other.commits.add( "other-older" );
+			folder.documents.add( other );
+			session.persist( other );
+		} );
+		scope.inTransaction( session -> {
+			final Folder folder = session.find( Folder.class, 1L );
+			assertThat( folder.documents ).hasSize( 2 );
+			final Document first = session.find( Document.class, 1L );
+			final Document other = session.find( Document.class, 2L );
+			assertThat( first.commits ).containsExactlyInAnyOrder( "first", "older" );
+			assertThat( other.commits ).containsExactlyInAnyOrder( "other-first", "other-older" );
+			session.setReadOnly( first, true );
+			scope.inTransaction( updater -> {
+				updater.find( Document.class, 1L ).commits.add( "second" );
+				updater.find( Document.class, 2L ).commits.add( "other-second" );
+			} );
+
+			session.refresh( folder );
+
+			assertThat( folder.documents ).containsExactlyInAnyOrder( first, other );
+			assertThat( first.commits ).containsExactlyInAnyOrder( "first", "older", "second" );
+			assertThat( other.commits ).containsExactlyInAnyOrder( "other-first", "other-older", "other-second" );
+			session.flush();
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.find( Document.class, 1L ).commits )
+					.containsExactlyInAnyOrder( "first", "older", "second" );
+			assertThat( session.find( Document.class, 2L ).commits )
+					.containsExactlyInAnyOrder( "other-first", "other-older", "other-second" );
+		} );
+	}
+
 	private static void insertSecondCommit(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.find( Document.class, 1L ).commits.add( "second" ) );
 	}

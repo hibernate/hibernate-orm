@@ -43,13 +43,29 @@ public class HasChangedOneToManyManualFlush extends AbstractModifiedFlagsEntityT
 			em.flush();
 			referenced.setData( "Revision 2.1" );
 			em.getTransaction().commit();
+
+			// A subsequent scalar-only revision must not inherit the collection flag.
+			em.getTransaction().begin();
+			referenced.setData( "Revision 3" );
+			em.getTransaction().commit();
+
+			// Also exercise a collection change before the first scalar modification.
+			em.getTransaction().begin();
+			final var another = new SetRefIngEntity( 2, "Revision 4", referenced );
+			em.persist( another );
+			referenced.getReffering().add( another );
+			em.flush();
+			referenced.setData( "Revision 4" );
+			em.flush();
+			referenced.setData( "Revision 4.1" );
+			em.getTransaction().commit();
 		} );
 
 		scope.inEntityManager( em -> {
 			final var auditReader = AuditReaderFactory.get( em );
-			assertEquals( makeList( 1, 2 ), extractRevisionNumbers(
+			assertEquals( makeList( 1, 2, 3, 4 ), extractRevisionNumbers(
 					queryForPropertyHasChanged( auditReader, SetRefEdEntity.class, 1, "data" ) ) );
-			assertEquals( makeList( 1, 2 ), extractRevisionNumbers(
+			assertEquals( makeList( 1, 2, 4 ), extractRevisionNumbers(
 					queryForPropertyHasChanged( auditReader, SetRefEdEntity.class, 1, "reffering" ) ) );
 		} );
 	}

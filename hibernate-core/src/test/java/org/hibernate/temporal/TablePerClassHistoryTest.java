@@ -44,6 +44,9 @@ import static org.hibernate.cfg.StateManagementSettings.TEMPORAL_TABLE_STRATEGY;
 		TablePerClassHistoryTest.PublishedDocument.class,
 		TablePerClassHistoryTest.Report.class
 })
+// The class-level domain model is also built with these settings, and not every
+// dialect which defaults to NATIVE is able to exclude a column from versioning
+@ServiceRegistry(settings = @Setting(name = TEMPORAL_TABLE_STRATEGY, value = "HISTORY_TABLE"))
 @JiraKey("HHH-21277")
 @SkipForDialect(dialectClass = MariaDBDialect.class, majorVersion = 10, minorVersion = 11, versionMatchMode = VersionMatchMode.OLDER, reason = "See https://jira.mariadb.org/browse/MDEV-39230")
 class TablePerClassHistoryTest {

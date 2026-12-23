@@ -4,14 +4,22 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
+import org.hibernate.Hibernate;
 import org.hibernate.annotations.Audited;
+import org.hibernate.annotations.Filter;
+import org.hibernate.annotations.FilterDef;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.audit.AuditLog;
 import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -27,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 
@@ -66,6 +75,7 @@ class AuditUnidirectionalOneToManyJoinColumnTest {
 	// Property update scenario (IDs 20-29)
 	private int revUpdCreate; // Department(20) + Employee(20)
 	private int revUpdMod;    // update Employee(20) name only
+	private int revRestricted;
 
 	@BeforeClassTemplate
 	void initData(SessionFactoryScope scope) {
@@ -151,6 +161,58 @@ class AuditUnidirectionalOneToManyJoinColumnTest {
 			emp.name = "Upd Alice v2";
 		} );
 		revUpdMod = currentTxId;
+
+		sf.inTransaction( session -> {
+			var department = new Department( 30L, "Sales" );
+			var visible = new Employee( 30L, "Carol" );
+			var hidden = new Employee( 31L, "Hidden" );
+			session.persist( visible );
+			session.persist( hidden );
+			department.employees.add( visible );
+			department.employees.add( hidden );
+			session.persist( department );
+		} );
+		revRestricted = currentTxId;
+	}
+
+	@AfterClassTemplate
+	void cleanUp(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void restrictionOnEmployee(SessionFactoryScope scope) {
+		try ( var session = scope.getSessionFactory().withOptions().atChangeset( revRestricted ).openSession() ) {
+			var department = session.find( Department.class, 30L );
+			assertEquals( List.of( "Carol" ), department.employees.stream().map( e -> e.name ).toList() );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void filterOnEmployees(SessionFactoryScope scope) {
+		try ( var session = scope.getSessionFactory().withOptions().atChangeset( revAdd ).openSession() ) {
+			session.enableFilter( "excludeBob" );
+			var employees = session.find( Department.class, 1L ).employees;
+			assertEquals( 1, Hibernate.size( employees ) );
+			assertFalse( Hibernate.isInitialized( employees ) );
+			assertEquals( List.of( "Alice" ), employees.stream().map( e -> e.name ).toList() );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInSelect.class)
+	void filteredCollectionSize(SessionFactoryScope scope) {
+		try ( var session = scope.getSessionFactory().withOptions().atChangeset( revAdd ).openSession() ) {
+			session.enableFilter( "excludeBob" );
+			var size = session.createSelectionQuery(
+					"select size(d.employees) from Department d where d.id = 1",
+					Integer.class
+			).getSingleResult();
+			assertEquals( 1, size );
+		}
 	}
 
 	// --- Write side verification ---
@@ -315,12 +377,14 @@ class AuditUnidirectionalOneToManyJoinColumnTest {
 
 	@Audited
 	@Entity(name = "Department")
+	@FilterDef(name = "excludeBob")
 	static class Department {
 		@Id
 		long id;
 		String name;
 		@OneToMany
 		@JoinColumn(name = "department_id")
+		@Filter(name = "excludeBob", condition = "name <> 'Bob'")
 		List<Employee> employees = new ArrayList<>();
 
 		Department() {
@@ -334,6 +398,7 @@ class AuditUnidirectionalOneToManyJoinColumnTest {
 
 	@Audited
 	@Entity(name = "Employee")
+	@SQLRestriction("name <> 'Hidden'")
 	static class Employee {
 		@Id
 		long id;

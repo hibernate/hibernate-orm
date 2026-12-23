@@ -13,6 +13,8 @@ import org.hibernate.query.sqm.spi.SqmStatementAccess;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.domain.StandardDomainModel;
+import org.hibernate.testing.orm.domain.gambit.Component;
+import org.hibernate.testing.orm.domain.gambit.EntityOfComposites;
 import org.hibernate.testing.orm.domain.gambit.EntityOfLists;
 import org.hibernate.testing.orm.domain.gambit.EntityWithManyToOneSelfReference;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -329,6 +331,33 @@ public class SetOperationTest {
 							Integer.class
 					).list();
 					assertThat( list.size(), is( 1 ) );
+				}
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21525")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)
+	public void testUnionAllOrderByEmbeddable(SessionFactoryScope scope) {
+		scope.inTransaction(
+				session -> {
+					session.persist( new EntityOfComposites( 1, new Component( 2, 2L, 2, "second", null ) ) );
+					session.persist( new EntityOfComposites( 2, new Component( 1, 1L, 1, "first", null ) ) );
+				}
+		);
+		final String union = "(select e from EntityOfComposites e union all select e from EntityOfComposites e)";
+		scope.inSession(
+				session -> {
+					assertThat(
+							session.createQuery( union + " order by component", EntityOfComposites.class )
+									.list().stream().map( EntityOfComposites::getId ).toList(),
+							is( List.of( 2, 2, 1, 1 ) )
+					);
+					assertThat(
+							session.createQuery( union + " order by component desc, id", EntityOfComposites.class )
+									.list().stream().map( EntityOfComposites::getId ).toList(),
+							is( List.of( 1, 1, 2, 2 ) )
+					);
 				}
 		);
 	}

@@ -4,6 +4,7 @@ import org.hibernate.dialect.DB2Dialect;
 import org.hibernate.dialect.DB2iDialect;
 import org.hibernate.dialect.DB2zDialect;
 import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.sql.ast.internal.DB2iSqlAstTranslator;
 import org.hibernate.dialect.sql.ast.internal.DB2zSqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.DB2SqlAstTranslator;
@@ -18,6 +19,7 @@ import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpres
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
+import org.hibernate.sql.ast.spi.query.predicate.BooleanExpressionPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
@@ -47,10 +49,42 @@ class DB2PredicateRenderingTest {
 
 	@Test
 	void db2iEmulatesSelectedPredicate() {
-		final var dialect = new DB2iDialect();
+		final var dialect = new DB2iDialect( DatabaseVersion.make( 7, 4 ) );
 		final var translator = new DB2iSqlAstTranslator<JdbcSelect>( request( dialect ), dialect.getVersion() );
 
 		assertEmulated( translator );
+	}
+
+	@Test
+	void db2i75RendersNativePredicate() {
+		final var dialect = new DB2iDialect( DatabaseVersion.make( 7, 5 ) );
+		final var translator = new DB2iSqlAstTranslator<JdbcSelect>( request( dialect ), dialect.getVersion() );
+
+		assertThat( sql( translator ) ).startsWith( "selectcount(*)>0from" )
+				.endsWith( "wherew.id>0" );
+	}
+
+	@Test
+	void db2zEmulatesBooleanWhereExpression() {
+		final var dialect = new DB2zDialect();
+		assertThat( sql( new DB2zSqlAstTranslator<>( request( dialect, false ), dialect.getVersion() ) ) )
+				.endsWith( "where(w.active=1)" );
+		assertThat( sql( new DB2zSqlAstTranslator<>( request( dialect, true ), dialect.getVersion() ) ) )
+				.endsWith( "where(w.active=0)" );
+	}
+
+	@Test
+	void db2iPreservesNativeBooleanWhereExpressionOnlyOn75AndLater() {
+		final var legacy = new DB2iDialect( DatabaseVersion.make( 7, 4 ) );
+		final var modern = new DB2iDialect( DatabaseVersion.make( 7, 5 ) );
+		assertThat( sql( new DB2iSqlAstTranslator<>( request( legacy, false ), legacy.getVersion() ) ) )
+				.endsWith( "where(w.active=1)" );
+		assertThat( sql( new DB2iSqlAstTranslator<>( request( legacy, true ), legacy.getVersion() ) ) )
+				.endsWith( "where(w.active=0)" );
+		assertThat( sql( new DB2iSqlAstTranslator<>( request( modern, false ), modern.getVersion() ) ) )
+				.endsWith( "wherew.active" );
+		assertThat( sql( new DB2iSqlAstTranslator<>( request( modern, true ), modern.getVersion() ) ) )
+				.endsWith( "wherenot(w.active)" );
 	}
 
 	@Test
@@ -71,6 +105,10 @@ class DB2PredicateRenderingTest {
 	}
 
 	private static SqlAstTranslationRequest.Select request(Dialect dialect) {
+		return request( dialect, null );
+	}
+
+	private static SqlAstTranslationRequest.Select request(Dialect dialect, Boolean negated) {
 		final var factory = mock( SessionFactoryImplementor.class, RETURNS_DEEP_STUBS );
 		final var types = new TypeConfiguration();
 		when( factory.getTypeConfiguration() ).thenReturn( types );
@@ -87,8 +125,14 @@ class DB2PredicateRenderingTest {
 		query.getSelectClause().addSqlSelection( new SqlSelectionImpl( 0, new ComparisonPredicate(
 				new SelfRenderingSqlFragmentExpression( "count(*)", longType ),
 				ComparisonOperator.GREATER_THAN, zero, booleanType ) ) );
-		query.applyPredicate( new ComparisonPredicate( new SelfRenderingSqlFragmentExpression( "w.id", longType ),
-				ComparisonOperator.GREATER_THAN, zero, booleanType ) );
+		if ( negated == null ) {
+			query.applyPredicate( new ComparisonPredicate( new SelfRenderingSqlFragmentExpression( "w.id", longType ),
+					ComparisonOperator.GREATER_THAN, zero, booleanType ) );
+		}
+		else {
+			query.applyPredicate( new BooleanExpressionPredicate(
+					new SelfRenderingSqlFragmentExpression( "w.active", booleanType ), negated, booleanType ) );
+		}
 		return new SqlAstTranslationRequest.Select( factory, new SelectStatement( query ) );
 	}
 }

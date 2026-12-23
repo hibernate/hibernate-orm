@@ -3,6 +3,9 @@ package org.hibernate.cache.spi.support;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+
 import org.hibernate.cache.cfg.spi.CollectionDataCachingConfig;
 import org.hibernate.cache.cfg.spi.DomainDataRegionBuildingContext;
 import org.hibernate.cache.cfg.spi.DomainDataRegionConfig;
@@ -38,6 +41,7 @@ import static org.hibernate.cache.spi.SecondLevelCacheLogger.L2CACHE_LOGGER;
 public class DomainDataRegionTemplate extends AbstractDomainDataRegion {
 
 	private final DomainDataStorageAccess storageAccess;
+	private final ReadWriteLock storageLock = new ReentrantReadWriteLock();
 
 	public DomainDataRegionTemplate(
 			@Nonnull DomainDataRegionConfig regionConfig,
@@ -57,6 +61,19 @@ public class DomainDataRegionTemplate extends AbstractDomainDataRegion {
 	@Nonnull
 	public DomainDataStorageAccess getCacheStorageAccess() {
 		return storageAccess;
+	}
+
+	/**
+	 * The lock shared by every {@code READ_WRITE} access to this region, since
+	 * they share the storage, and the lock on the whole region is stored under
+	 * one key. A subclass which creates its own {@code READ_WRITE} access should
+	 * pass it this lock.
+	 *
+	 * @since 8.1
+	 */
+	@Nonnull
+	protected ReadWriteLock getStorageLock() {
+		return storageLock;
 	}
 
 
@@ -94,6 +111,7 @@ public class DomainDataRegionTemplate extends AbstractDomainDataRegion {
 				this,
 				getEffectiveKeysFactory(),
 				getCacheStorageAccess(),
+				getStorageLock(),
 				accessConfig
 		);
 	}
@@ -152,6 +170,7 @@ public class DomainDataRegionTemplate extends AbstractDomainDataRegion {
 				this,
 				getEffectiveKeysFactory(),
 				getCacheStorageAccess(),
+				getStorageLock(),
 				accessConfig
 		);
 	}
@@ -205,6 +224,7 @@ public class DomainDataRegionTemplate extends AbstractDomainDataRegion {
 				this,
 				getEffectiveKeysFactory(),
 				getCacheStorageAccess(),
+				getStorageLock(),
 				accessConfig
 		);
 	}

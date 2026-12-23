@@ -1,5 +1,11 @@
 package org.hibernate.orm.test.cache;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 
@@ -10,8 +16,15 @@ import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
 import org.hibernate.annotations.NaturalId;
 import org.hibernate.annotations.NaturalIdCache;
+import org.hibernate.cache.cfg.spi.DomainDataRegionBuildingContext;
+import org.hibernate.cache.cfg.spi.DomainDataRegionConfig;
+import org.hibernate.cache.internal.DefaultCacheKeysFactory;
+import org.hibernate.cache.spi.DomainDataRegion;
+import org.hibernate.cache.spi.support.DomainDataRegionImpl;
 import org.hibernate.cfg.CacheSettings;
 import org.hibernate.dialect.lock.spi.Operation;
+import org.hibernate.testing.cache.CachingRegionFactory;
+import org.hibernate.testing.cache.MapStorageAccessImpl;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.PermitsReadWhileWriteUncommitted;
@@ -26,6 +39,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -37,11 +51,23 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /// Writes which do not go through an entity in a stateful session
 /// must not let another transaction read or store stale or uncommitted
 /// state in a `READ_WRITE` cache.
-@DomainModel(annotatedClasses = { CacheWriteIsolationTest.Item.class, CacheWriteIsolationTest.NamedItem.class })
+@DomainModel(annotatedClasses = {
+		CacheWriteIsolationTest.Item.class,
+		CacheWriteIsolationTest.NamedItem.class,
+		CacheWriteIsolationTest.SharedRegionItem.class,
+		CacheWriteIsolationTest.OtherSharedRegionItem.class
+})
 @SessionFactory
-@ServiceRegistry(settings = @Setting(name = CacheSettings.USE_SECOND_LEVEL_CACHE, value = "true"))
+@ServiceRegistry(settings = {
+		@Setting(name = CacheSettings.USE_SECOND_LEVEL_CACHE, value = "true"),
+		@Setting(name = CacheSettings.CACHE_REGION_FACTORY,
+				value = "org.hibernate.orm.test.cache.CacheWriteIsolationTest$EvictionHookRegionFactory")
+})
 class CacheWriteIsolationTest {
 	private static final String UPDATE = "update CachedItem set quantity = 20 where id = 1";
+
+	/// Runs on the thread which evicts a region, after the eviction.
+	private static final ThreadLocal<Runnable> AFTER_EVICTION = new ThreadLocal<>();
 
 	@BeforeEach
 	void setUp(SessionFactoryScope scope) {
@@ -221,6 +247,63 @@ class CacheWriteIsolationTest {
 		checkResolvesToSecondItem( scope );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21496")
+	void sharedRegionStaysLockedWhileEvicted(SessionFactoryScope scope) {
+		var factory = scope.getSessionFactory();
+		var persister = factory.getMappingMetamodel().getEntityDescriptor( SharedRegionItem.class );
+		var cache = persister.getCacheAccessStrategy();
+		scope.inTransaction( reader -> {
+			// This transaction began before either bulk update completed,
+			// so it must not store anything it loaded in the shared region.
+			scope.inTransaction( writer ->
+					writer.createMutationQuery( "update SharedRegionItem set quantity = 2" ).executeUpdate() );
+			var key = cache.generateCacheKey( 1, persister, factory, null );
+			var evicted = new CountDownLatch( 1 );
+			var putting = new AtomicBoolean();
+			var putDone = new AtomicBoolean();
+			var readerThread = Thread.currentThread();
+			// The other entity's bulk update evicts the shared region when it completes.
+			var otherWriter = CompletableFuture.runAsync( () -> {
+				AFTER_EVICTION.set( () -> {
+					evicted.countDown();
+					// Keep the region evicted until the put has happened or is waiting for the lock.
+					awaitCondition( () -> putDone.get()
+							|| putting.get() && readerThread.getState() == Thread.State.WAITING );
+				} );
+				try {
+					scope.inTransaction( writer ->
+							writer.createMutationQuery( "update OtherSharedRegionItem set quantity = 2" )
+									.executeUpdate() );
+				}
+				finally {
+					AFTER_EVICTION.remove();
+				}
+			} );
+			try {
+				assertTrue( evicted.await( 10, SECONDS ) );
+				putting.set( true );
+				var put = cache.putFromLoad( reader, key, "stale", null );
+				putDone.set( true );
+				otherWriter.get( 10, SECONDS );
+				assertFalse( put );
+			}
+			catch (Exception e) {
+				throw new RuntimeException( e );
+			}
+		} );
+	}
+
+	private static void awaitCondition(BooleanSupplier condition) {
+		var deadline = System.nanoTime() + SECONDS.toNanos( 10 );
+		while ( !condition.getAsBoolean() ) {
+			if ( System.nanoTime() > deadline ) {
+				throw new AssertionError( "Timed out waiting for the competing transaction" );
+			}
+			Thread.onSpinWait();
+		}
+	}
+
 	private static void checkResolvesToSecondItem(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var found = session.bySimpleNaturalId( NamedItem.class ).load( "a" );
@@ -252,6 +335,49 @@ class CacheWriteIsolationTest {
 		Item(Integer id, int quantity) {
 			this.id = id;
 			this.quantity = quantity;
+		}
+	}
+
+	@Entity(name = "SharedRegionItem")
+	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE, region = "shared")
+	static class SharedRegionItem {
+		@Id
+		Integer id;
+		int quantity;
+	}
+
+	@Entity(name = "OtherSharedRegionItem")
+	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE, region = "shared")
+	static class OtherSharedRegionItem {
+		@Id
+		Integer id;
+		int quantity;
+	}
+
+	/// Lets a test act while a region is evicted, before a lock is stored in it again.
+	public static class EvictionHookRegionFactory extends CachingRegionFactory {
+		@Override
+		@Nonnull
+		public DomainDataRegion buildDomainDataRegion(
+				@Nonnull DomainDataRegionConfig regionConfig,
+				@Nonnull DomainDataRegionBuildingContext buildingContext) {
+			var storage = new MapStorageAccessImpl() {
+				@Override
+				public void evictData() {
+					super.evictData();
+					var hook = AFTER_EVICTION.get();
+					if ( hook != null ) {
+						hook.run();
+					}
+				}
+			};
+			return new DomainDataRegionImpl(
+					regionConfig,
+					this,
+					storage,
+					DefaultCacheKeysFactory.INSTANCE,
+					buildingContext
+			);
 		}
 	}
 

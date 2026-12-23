@@ -1,6 +1,8 @@
 package org.hibernate.cache.spi.support;
 
 import java.util.Comparator;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -29,7 +31,21 @@ public class EntityReadWriteAccess extends AbstractReadWriteAccess implements En
 			@Nonnull CacheKeysFactory keysFactory,
 			@Nonnull DomainDataStorageAccess storageAccess,
 			@Nonnull EntityDataCachingConfig entityAccessConfig) {
-		super( domainDataRegion, storageAccess );
+		this( domainDataRegion, keysFactory, storageAccess, new ReentrantReadWriteLock(), entityAccessConfig );
+	}
+
+	/**
+	 * @param storageLock A lock shared by every access to the given storage
+	 *
+	 * @since 8.1
+	 */
+	public EntityReadWriteAccess(
+			@Nonnull DomainDataRegion domainDataRegion,
+			@Nonnull CacheKeysFactory keysFactory,
+			@Nonnull DomainDataStorageAccess storageAccess,
+			@Nonnull ReadWriteLock storageLock,
+			@Nonnull EntityDataCachingConfig entityAccessConfig) {
+		super( domainDataRegion, storageAccess, storageLock );
 		this.keysFactory = keysFactory;
 		final var versionComparatorAccess =
 				entityAccessConfig.getVersionComparatorAccess();

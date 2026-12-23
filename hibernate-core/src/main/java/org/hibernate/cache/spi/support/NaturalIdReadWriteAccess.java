@@ -4,6 +4,8 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.util.Comparator;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import org.hibernate.cache.cfg.spi.NaturalIdDataCachingConfig;
 import org.hibernate.cache.spi.CacheKeysFactory;
@@ -28,7 +30,21 @@ public class NaturalIdReadWriteAccess extends AbstractReadWriteAccess implements
 			@Nonnull CacheKeysFactory keysFactory,
 			@Nonnull DomainDataStorageAccess storageAccess,
 			@Nonnull NaturalIdDataCachingConfig naturalIdDataCachingConfig) {
-		super( region, storageAccess );
+		this( region, keysFactory, storageAccess, new ReentrantReadWriteLock(), naturalIdDataCachingConfig );
+	}
+
+	/**
+	 * @param storageLock A lock shared by every access to the given storage
+	 *
+	 * @since 8.1
+	 */
+	public NaturalIdReadWriteAccess(
+			@Nonnull DomainDataRegion region,
+			@Nonnull CacheKeysFactory keysFactory,
+			@Nonnull DomainDataStorageAccess storageAccess,
+			@Nonnull ReadWriteLock storageLock,
+			@Nonnull NaturalIdDataCachingConfig naturalIdDataCachingConfig) {
+		super( region, storageAccess, storageLock );
 		this.keysFactory = keysFactory;
 	}
 

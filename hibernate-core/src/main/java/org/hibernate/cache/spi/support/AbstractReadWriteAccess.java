@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import org.hibernate.cache.spi.DomainDataRegion;
@@ -31,14 +32,29 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 
 	private final UUID uuid = UUID.randomUUID();
 	private final AtomicLong nextLockId = new AtomicLong();
-	private final ReentrantReadWriteLock reentrantReadWriteLock = new ReentrantReadWriteLock();
-	private final Lock readLock = reentrantReadWriteLock.readLock();
-	private final Lock writeLock = reentrantReadWriteLock.writeLock();
+	private final Lock readLock;
+	private final Lock writeLock;
 
 	protected AbstractReadWriteAccess(
 			@Nonnull DomainDataRegion domainDataRegion,
 			@Nonnull DomainDataStorageAccess storageAccess) {
+		this( domainDataRegion, storageAccess, new ReentrantReadWriteLock() );
+	}
+
+	/**
+	 * @param storageLock A lock shared by every access to the given storage.
+	 * Every key, including the key of the lock on the whole region, must be
+	 * read and written under the same lock.
+	 *
+	 * @since 8.1
+	 */
+	protected AbstractReadWriteAccess(
+			@Nonnull DomainDataRegion domainDataRegion,
+			@Nonnull DomainDataStorageAccess storageAccess,
+			@Nonnull ReadWriteLock storageLock) {
 		super( domainDataRegion, storageAccess );
+		readLock = storageLock.readLock();
+		writeLock = storageLock.writeLock();
 	}
 
 	@Nullable

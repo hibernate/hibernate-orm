@@ -393,7 +393,8 @@ public class AuditMappingImpl implements AuditMapping {
 		// Only correlate a foreign key to the owner's audited primary-key columns.
 		// Property-ref and tenant-partitioned mappings need their own correlation.
 		if ( auditMapping == null || owner.getTenantIdMapping() != null
-				|| !key.getTargetTable().equals( ownerTable ) ) {
+				|| !key.getTargetTable().equals( ownerTable )
+				|| !key.getKeyTable().equals( collectionDescriptor.getCollectionDescriptor().getTableName() ) ) {
 			return ordinaryRows;
 		}
 		final var ownerType = auditMapping.getModificationTypeMapping( ownerTable );
@@ -579,7 +580,9 @@ public class AuditMappingImpl implements AuditMapping {
 			ownerRestrictions.accept( createRestriction( collectionDescriptor, reference,
 					collectCollectionRowKeySelectables(), aliases, info, ownerRevision, true ) );
 			if ( info.modificationTypeMapping != null ) {
-				rowRestrictions.accept( collectionDeletionRestriction( collectionDescriptor, reference,
+				// This restriction also references the owner revision, so it belongs
+				// outside a preserved collection operand.
+				ownerRestrictions.accept( collectionDeletionRestriction( collectionDescriptor, reference,
 						info, ownerRevision, aliases ) );
 			}
 		}

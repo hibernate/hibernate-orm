@@ -1730,11 +1730,10 @@ public abstract class CollectionBinder {
 						: foreignJoinColumns.getTable();
 		collection.setCollectionTable( collectionTable );
 
-		// For @OneToMany @JoinColumn on an @Audited entity, create a middle audit table
-		// to track collection membership changes (same approach as @ManyToMany / @JoinTable)
 		final var auditOverride = auditOverride();
 		if ( isAudited( auditOverride ) ) {
-			if ( collection.isInverse() ) {
+			// A read-only join column, like mappedBy, reads membership from the child.
+			if ( collection.isInverse() || hasReadOnlyJoinColumns() ) {
 				if ( collection instanceof IndexedCollection indexed ) {
 					collectionTable.addAuditedInverseCollection( indexed );
 				}
@@ -1759,6 +1758,11 @@ public abstract class CollectionBinder {
 		if ( !collection.isInverse() && !collection.getKey().isNullable() ) {
 			createOneToManyBackref( oneToMany );
 		}
+	}
+
+	private boolean hasReadOnlyJoinColumns() {
+		return foreignJoinColumns.getJoinColumns().stream()
+				.noneMatch( column -> column.isInsertable() || column.isUpdatable() );
 	}
 
 	private void createOneToManyBackref(org.hibernate.mapping.OneToMany oneToMany) {

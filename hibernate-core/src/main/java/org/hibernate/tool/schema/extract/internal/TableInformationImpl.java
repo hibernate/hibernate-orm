@@ -1,7 +1,10 @@
 package org.hibernate.tool.schema.extract.internal;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -32,8 +35,9 @@ public class TableInformationImpl implements TableInformation {
 	private final boolean quotedColumnNamesCaseSensitive;
 
 	private PrimaryKeyInformation primaryKey;
-	private Map<Identifier, ForeignKeyInformation> foreignKeys;
-	private Map<Identifier, IndexInformation> indexes;
+	// not keyed by name, since names may differ only in case, and foreign keys may be unnamed
+	private List<ForeignKeyInformation> foreignKeys;
+	private List<IndexInformation> indexes;
 	// keyed case-insensitively
 	private final Map<Identifier, ColumnInformation> columns = new HashMap<>();
 	// keyed by the exact name, since a table may have distinct
@@ -54,7 +58,7 @@ public class TableInformationImpl implements TableInformation {
 	/**
 	 * @param quotedColumnNamesCaseSensitive whether the database is known to compare
 	 * quoted column names case-sensitively, so that a quoted column name only matches
-	 * a column with exactly that name
+	 * a column with exactly that name; likewise for the names of indexes and foreign keys
 	 *
 	 * @since 8.1
 	 */
@@ -122,15 +126,13 @@ public class TableInformationImpl implements TableInformation {
 
 	@Override
 	public @Nonnull Iterable<ForeignKeyInformation> getForeignKeys() {
-		return foreignKeys().values();
+		return foreignKeys();
 	}
 
-	protected Map<Identifier, ForeignKeyInformation> foreignKeys() {
+	protected List<ForeignKeyInformation> foreignKeys() {
 		if ( foreignKeys == null ) {
-			final Map<Identifier, ForeignKeyInformation> result = new HashMap<>();
-			for ( var foreignKeyInformation : extractor.getForeignKeys( this ) ) {
-				result.put( foreignKeyInformation.getForeignKeyIdentifier(), foreignKeyInformation );
-			}
+			final List<ForeignKeyInformation> result = new ArrayList<>();
+			extractor.getForeignKeys( this ).forEach( result::add );
 			foreignKeys = result;
 		}
 		return foreignKeys;
@@ -138,24 +140,49 @@ public class TableInformationImpl implements TableInformation {
 
 	@Override
 	public @Nullable ForeignKeyInformation getForeignKey(@Nonnull Identifier fkIdentifier) {
-		return foreignKeys().get( new Identifier(
-				identifierHelper.toMetaDataObjectName( fkIdentifier ),
-				false
-		)  );
+		return findByName( foreignKeys(), ForeignKeyInformation::getForeignKeyIdentifier, fkIdentifier );
+	}
+
+	/**
+	 * Find the object with exactly the given name, or else the only one whose name
+	 * differs just in case. There is no such fallback for a quoted name if the database
+	 * is known to compare quoted names case-sensitively. If several names differ just in
+	 * case, the database evidently distinguishes them, and the given name is none of them.
+	 */
+	private <T> @Nullable T findByName(
+			List<T> objects,
+			Function<T, Identifier> identifierOf,
+			Identifier mappedIdentifier) {
+		final String name = identifierHelper.toMetaDataObjectName( mappedIdentifier );
+		T candidate = null;
+		boolean ambiguous = false;
+		for ( var object : objects ) {
+			final var identifier = identifierOf.apply( object );
+			if ( identifier != null ) {
+				if ( identifier.getText().equals( name ) ) {
+					return object;
+				}
+				else if ( identifier.getText().equalsIgnoreCase( name ) ) {
+					ambiguous = candidate != null;
+					candidate = object;
+				}
+			}
+		}
+		return ambiguous || mappedIdentifier.isQuoted() && quotedColumnNamesCaseSensitive
+				? null
+				: candidate;
 	}
 
 	@Override
 	public @Nonnull Iterable<IndexInformation> getIndexes() {
-		return indexes().values();
+		return indexes();
 	}
 
-	protected Map<Identifier, IndexInformation> indexes() {
+	protected List<IndexInformation> indexes() {
 		if ( indexes == null ) {
-			final Map<Identifier, IndexInformation> indexMap = new HashMap<>();
-			for ( var index : extractor.getIndexes( this ) ) {
-				indexMap.put( index.getIndexIdentifier(), index );
-			}
-			this.indexes = indexMap;
+			final List<IndexInformation> result = new ArrayList<>();
+			extractor.getIndexes( this ).forEach( result::add );
+			indexes = result;
 		}
 		return indexes;
 	}
@@ -168,10 +195,7 @@ public class TableInformationImpl implements TableInformation {
 
 	@Override
 	public @Nullable IndexInformation getIndex(@Nonnull Identifier indexName) {
-		return indexes().get( new Identifier(
-				identifierHelper.toMetaDataObjectName( indexName ),
-				false
-		) );
+		return findByName( indexes(), IndexInformation::getIndexIdentifier, indexName );
 	}
 
 	@Override

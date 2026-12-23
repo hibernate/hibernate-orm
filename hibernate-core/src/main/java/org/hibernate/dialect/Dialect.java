@@ -3120,7 +3120,7 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	/// Schema tooling looks up a mapped column in the extracted metadata by its exact
 	/// name first. If no column has exactly that name, it falls back to a column whose
 	/// name differs only in case, unless the mapped name is quoted and this method
-	/// returns `true`.
+	/// returns `true`. The same applies to the names of indexes and foreign keys.
 	///
 	/// The default implementation returns `false`, preserving that fallback, since
 	/// [DatabaseMetaData#supportsMixedCaseQuotedIdentifiers()] cannot be relied on for

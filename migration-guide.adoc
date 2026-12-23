@@ -114,6 +114,13 @@ Subclasses of `AbstractInformationExtractorImpl` which supply their own index re
 If a column is absent, the corresponding property of the extracted indexes is unknown.
 In particular, without `NON_UNIQUE`, validation does not accept an index with a different name as the backing index of a unique key.
 
+[[unique-key-validation-spi]]
+=== Unique keys suppressed by a dialect
+
+`UniqueDelegate.shouldValidateUniqueKey()` has been added, so that schema validation does not require a unique key which the dialect deliberately does not create, such as one on a nullable column on Sybase.
+It returns `true` by default.
+A custom `UniqueDelegate` which suppresses unique keys should override it, but not one which merely cannot add them with `alter table`.
+
 [[schema-validation-columns-spi]]
 === Columns of extracted tables
 
@@ -233,6 +240,13 @@ Schema tooling now resolves a quoted column name to a column with exactly that n
 On databases known to compare quoted column names case-sensitively, H2 (unless configured with `CASE_INSENSITIVE_IDENTIFIERS`), HSQLDB, PostgreSQL, Oracle, and Db2, a quoted column name no longer matches a column whose name differs only in case, so schema validation reports it as missing.
 On other databases, such a column is still matched, as before.
 Dialects may declare that quoted column names are compared case-sensitively by overriding `Dialect.areQuotedColumnNamesCaseSensitive()`.
+
+The quoted names of indexes and foreign keys are now resolved in the same way, by schema validation and by `hibernate.hbm2ddl.auto=update`.
+
+In addition, the quotes of an explicitly quoted index name are now preserved in the generated DDL on every database.
+Previously, some dialects, such as those for PostgreSQL, ignored them, so an index mapped with the name `{backtick}Role{backtick}` was created as `role`.
+Such an existing index no longer matches the mapping: validation reports it as missing, and `update` creates another index with the quoted name.
+To keep using the existing index, remove the quotes from the mapping or rename the index.
 
 [[schema-validation-problems]]
 === Schema validation reports every difference

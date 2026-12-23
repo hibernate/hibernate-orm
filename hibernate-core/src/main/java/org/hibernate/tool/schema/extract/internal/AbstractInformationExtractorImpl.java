@@ -1203,7 +1203,8 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 		final Identifier catalog = tableName.getCatalogName();
 		final Identifier schema = tableName.getSchemaName();
 
-		final Map<Identifier, IndexInformationImpl.Builder> builders = new HashMap<>();
+		// keyed by the exact name, since distinct quoted names may differ only in case
+		final Map<String, IndexInformationImpl.Builder> builders = new HashMap<>();
 		try {
 			processIndexInfoResultSet(
 					catalog == null ? "" : catalog.getText(),
@@ -1254,18 +1255,25 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 		return indexes;
 	}
 
+	/**
+	 * The name of an extracted object exactly as reported by the database, unlike
+	 * {@link Identifier#equals}, which is case-insensitive for unquoted identifiers.
+	 */
+	private static @Nullable String exactName(@Nullable Identifier identifier) {
+		return identifier == null ? null : identifier.getText();
+	}
+
+	private static boolean hasSameExactName(@Nullable Identifier first, @Nullable Identifier second) {
+		return Objects.equals( exactName( first ), exactName( second ) );
+	}
+
 	private static IndexInformationImpl.Builder indexInformationBuilder(
-			Map<Identifier, IndexInformationImpl.Builder> builders,
+			Map<String, IndexInformationImpl.Builder> builders,
 			Identifier indexIdentifier) {
-		final var builder = builders.get( indexIdentifier );
-		if ( builder == null ) {
-			final var newBuilder = IndexInformationImpl.builder( indexIdentifier );
-			builders.put( indexIdentifier, newBuilder );
-			return newBuilder;
-		}
-		else {
-			return builder;
-		}
+		return builders.computeIfAbsent(
+				exactName( indexIdentifier ),
+				name -> IndexInformationImpl.builder( indexIdentifier )
+		);
 	}
 
 	@Override
@@ -1365,7 +1373,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				indexesInformation.getIndexesInformation( tableInformation.getName().getTableName().getText() );
 		if ( indexes != null ) {
 			for ( var index : indexes ) {
-				if ( indexIdentifier.equals( index.getIndexIdentifier() ) ) {
+				if ( hasSameExactName( indexIdentifier, index.getIndexIdentifier() ) ) {
 					return index;
 				}
 			}
@@ -1551,12 +1559,14 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 		final Identifier schema = tableName.getSchemaName();
 		final String catalogFilter = catalog == null ? "" : catalog.getText();
 		final String schemaFilter = schema == null ? "" : schema.getText();
-		final Map<Identifier, ForeignKeyBuilder> builders = new HashMap<>();
+		// keyed by the exact name, since distinct quoted names may differ only in case
+		final Map<String, ForeignKeyBuilder> builders = new HashMap<>();
+		final List<ForeignKeyInformation> unnamedForeignKeys = new ArrayList<>();
 		try {
 			final String table = tableInformation.getName().getTableName().getText();
 			processImportedKeysResultSet( catalogFilter, schemaFilter, table,
 					resultSet -> {
-						process( tableInformation, resultSet, builders );
+						process( tableInformation, resultSet, builders, unnamedForeignKeys );
 						return null;
 					} );
 			if ( foreignKeyMetadataPolicy.mode()
@@ -1569,7 +1579,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 						schemaFilter,
 						table,
 						resultSet -> {
-							process( tableInformation, resultSet, builders );
+							process( tableInformation, resultSet, builders, unnamedForeignKeys );
 							return null;
 						}
 				);
@@ -1585,6 +1595,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 		for ( var foreignKeyBuilder : builders.values() ) {
 			foreignKeys.add( foreignKeyBuilder.build() );
 		}
+		foreignKeys.addAll( unnamedForeignKeys );
 		return foreignKeys;
 	}
 
@@ -1615,6 +1626,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 	protected NameSpaceForeignKeysInformation extractNameSpaceForeignKeysInformation(ResultSet resultSet)
 			throws SQLException {
 		final var foreignKeysInformation = new NameSpaceForeignKeysInformation( getIdentifierHelper() );
+		final var unnamedRows = new UnnamedForeignKeys();
 
 		while ( resultSet.next() ) {
 			final var tableInformation = getTableInformation(
@@ -1624,7 +1636,10 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 			);
 			final Identifier foreignKeyIdentifier =
 					toIdentifier( resultSet.getString( getResultSetForeignKeyLabel() ) );
-			final var foreignKey = getOrCreateForeignKeyInformation( foreignKeysInformation, foreignKeyIdentifier, tableInformation );
+			final var foreignKey =
+					foreignKeyIdentifier == null
+							? null
+							: getOrCreateForeignKeyInformation( foreignKeysInformation, foreignKeyIdentifier, tableInformation );
 			final var primaryKeyTableInformation =
 					extractionContext.getDatabaseObjectAccess()
 							.locateTableInformation( extractPrimaryKeyTableName( resultSet ) );
@@ -1637,14 +1652,25 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 						toIdentifier( resultSet.getString( getResultSetForeignKeyColumnNameLabel() ) );
 				final Identifier pkColumnIdentifier =
 						toIdentifier( resultSet.getString( getResultSetPrimaryKeyColumnNameLabel() ) );
-				((List<ForeignKeyInformation.ColumnReferenceMapping>) foreignKey.getColumnReferenceMappings()).add(
-						new ColumnReferenceMappingImpl(
-							tableInformation.getColumn( foreignKeyColumnIdentifier ),
-							primaryKeyTableInformation.getColumn( pkColumnIdentifier )
-						)
+				final var mapping = new ColumnReferenceMappingImpl(
+						tableInformation.getColumn( foreignKeyColumnIdentifier ),
+						primaryKeyTableInformation.getColumn( pkColumnIdentifier )
 				);
+				if ( foreignKey == null ) {
+					unnamedRows.addRow(
+							tableInformation,
+							primaryKeyTableInformation,
+							resultSet.getInt( getResultSetColumnPositionColumn() ),
+							mapping
+					);
+				}
+				else {
+					((List<ForeignKeyInformation.ColumnReferenceMapping>) foreignKey.getColumnReferenceMappings())
+							.add( mapping );
+				}
 			}
 		}
+		unnamedRows.forEach( foreignKeysInformation::addForeignKeyInformation );
 		return foreignKeysInformation;
 	}
 
@@ -1656,7 +1682,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				foreignKeysInformation.getForeignKeysInformation( tableInformation.getName().getTableName().getText() );
 		if ( foreignKeys != null ) {
 			for ( var foreignKey : foreignKeys ) {
-				if ( foreignKeyIdentifier.equals( foreignKey.getForeignKeyIdentifier() ) ) {
+				if ( hasSameExactName( foreignKeyIdentifier, foreignKey.getForeignKeyIdentifier() ) ) {
 					return foreignKey;
 				}
 			}
@@ -1669,13 +1695,18 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 	private void process(
 			TableInformation tableInformation,
 			ResultSet resultSet,
-			Map<Identifier, ForeignKeyBuilder> fkBuilders)
+			Map<String, ForeignKeyBuilder> fkBuilders,
+			List<ForeignKeyInformation> unnamedForeignKeys)
 					throws SQLException {
+		final var unnamedRows = new UnnamedForeignKeys();
 		while ( resultSet.next() ) {
 			// IMPL NOTE: The builder is mainly used to collect the column reference mappings
 			final Identifier foreignKeyIdentifier =
 					toIdentifier( resultSet.getString( getResultSetForeignKeyLabel() ) );
-			final var foreignKeyBuilder = getForeignKeyBuilder( fkBuilders, foreignKeyIdentifier );
+			final var foreignKeyBuilder =
+					foreignKeyIdentifier == null
+							? null
+							: getForeignKeyBuilder( fkBuilders, foreignKeyIdentifier );
 			final var primaryKeyTableInformation =
 					extractionContext.getDatabaseObjectAccess()
 							.locateTableInformation( extractPrimaryKeyTableName( resultSet ) );
@@ -1688,23 +1719,31 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 						toIdentifier( resultSet.getString( getResultSetForeignKeyColumnNameLabel() ) );
 				final Identifier pkColumnIdentifier =
 						toIdentifier( resultSet.getString( getResultSetPrimaryKeyColumnNameLabel() ) );
-				foreignKeyBuilder.addColumnMapping(
-						tableInformation.getColumn( foreignKeyColumnIdentifier ),
-						primaryKeyTableInformation.getColumn( pkColumnIdentifier )
-				);
+				final var referencingColumn = tableInformation.getColumn( foreignKeyColumnIdentifier );
+				final var referencedColumn = primaryKeyTableInformation.getColumn( pkColumnIdentifier );
+				if ( foreignKeyBuilder == null ) {
+					unnamedRows.addRow(
+							tableInformation,
+							primaryKeyTableInformation,
+							resultSet.getInt( getResultSetColumnPositionColumn() ),
+							new ColumnReferenceMappingImpl( referencingColumn, referencedColumn )
+					);
+				}
+				else {
+					foreignKeyBuilder.addColumnMapping( referencingColumn, referencedColumn );
+				}
 			}
 
 		}
+		unnamedRows.forEach( (table, foreignKey) -> unnamedForeignKeys.add( foreignKey ) );
 	}
 
 	private ForeignKeyBuilder getForeignKeyBuilder(
-			Map<Identifier, ForeignKeyBuilder> builders, Identifier foreignKeyIdentifier) {
-		var foreignKeyBuilder = builders.get( foreignKeyIdentifier );
-		if ( foreignKeyBuilder == null ) {
-			foreignKeyBuilder = generateForeignKeyBuilder( foreignKeyIdentifier );
-			builders.put( foreignKeyIdentifier, foreignKeyBuilder );
-		}
-		return foreignKeyBuilder;
+			Map<String, ForeignKeyBuilder> builders, Identifier foreignKeyIdentifier) {
+		return builders.computeIfAbsent(
+				exactName( foreignKeyIdentifier ),
+				name -> generateForeignKeyBuilder( foreignKeyIdentifier )
+		);
 	}
 
 	private ForeignKeyBuilder generateForeignKeyBuilder(Identifier fkIdentifier) {

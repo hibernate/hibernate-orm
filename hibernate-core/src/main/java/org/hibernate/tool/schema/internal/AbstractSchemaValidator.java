@@ -4,7 +4,6 @@ import org.hibernate.boot.Metadata;
 import org.hibernate.boot.model.relational.Namespace;
 import org.hibernate.boot.model.relational.QualifiedTableName;
 import org.hibernate.boot.model.relational.Sequence;
-import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
@@ -14,7 +13,6 @@ import org.hibernate.mapping.ForeignKey;
 import org.hibernate.mapping.Index;
 import org.hibernate.mapping.Selectable;
 import org.hibernate.mapping.Table;
-import org.hibernate.mapping.UniqueKey;
 import org.hibernate.tool.schema.NullabilityValidation;
 import org.hibernate.tool.schema.extract.spi.ColumnInformation;
 import org.hibernate.tool.schema.extract.spi.DatabaseInformation;
@@ -53,6 +51,7 @@ import static org.hibernate.cfg.SchemaToolingSettings.UNIQUE_KEY_VALIDATION;
 import static org.hibernate.tool.schema.internal.ColumnDefinitions.hasMatchingLength;
 import static org.hibernate.tool.schema.internal.ColumnDefinitions.hasMatchingType;
 import static org.hibernate.tool.schema.internal.Helper.buildDatabaseInformation;
+import static org.hibernate.tool.schema.internal.Helper.indexIdentifier;
 import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
 
 /**
@@ -672,7 +671,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		for ( var index : table.getIndexes().values() ) {
 			if ( index.getSelectables().stream().anyMatch( Selectable::isFormula ) ) {
 				// check the named index if validation of the mapped index skipped it
-				final var named = tableInformation.getIndex( metadata.getDatabase().toIdentifier( index.getName() ) );
+				final var named = tableInformation.getIndex( indexIdentifier( index, metadata ) );
 				if ( named != null && !validation.accountedIndexes.contains( named )
 						&& compareIndex( index, named, tableInformation, true ) == IndexMatch.MATCH ) {
 					validation.accountedIndexes.add( named );
@@ -962,7 +961,6 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 
 		table.getIndexes().forEach((rawName,index) -> {
 			assert StringHelper.isNotEmpty( rawName );
-			assert Objects.equals( rawName, index.getName() );
 			if ( validationType == ConstraintValidationType.NONE ) {
 				return;
 			}
@@ -970,8 +968,8 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				return;
 			}
 
-			var name = metadata.getDatabase().toIdentifier( rawName );
-			final IndexInformation indexInformation = tableInformation.getIndex( name );
+			final var name = indexIdentifier( index, metadata );
+			final var indexInformation = tableInformation.getIndex( name );
 
 			if ( indexInformation == null ) {
 				reportProblem(
@@ -1026,13 +1024,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			ExecutionOptions options,
 			Dialect dialect) {
 		var validationType = constraintValidationType( UNIQUE_KEY_VALIDATION, options );
-		// renders the DDL schema migration would execute to add a missing unique key
-		final var database = metadata.getDatabase();
-		final var migrationContext = SqlStringGenerationContextImpl.fromConfigurationMapForMigration(
-				database.getJdbcEnvironment(),
-				database,
-				options.getConfigurationValues()
-		);
+		final var uniqueDelegate = dialect.getUniqueDelegate();
 
 		table.getUniqueKeys().forEach( (rawName, uk) -> {
 			assert StringHelper.isNotEmpty( rawName );
@@ -1061,14 +1053,16 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				);
 				return;
 			}
-			if ( !isCreatedByDialect( uk, metadata, dialect, migrationContext ) ) {
+			if ( !uniqueDelegate.shouldValidateUniqueKey( uk ) ) {
+				// the dialect deliberately does not create the unique key
 				return;
 			}
 
 			// the order of the columns does not affect uniqueness
 			assert uk.getColumns().size() == uk.getColumnSpan();
 			final var columnNames = sorted( columnNames( uk.getColumns(), tableInformation ) );
-			final var namedIndex = tableInformation.getIndex( name );
+			// like the DDL which creates a unique key, do not apply global quoting
+			final var namedIndex = tableInformation.getIndex( toIdentifier( rawName ) );
 			final var backingIndex = findBackingIndex( tableInformation, namedIndex, columnNames );
 			if ( backingIndex != null ) {
 				accountForIndex( backingIndex );
@@ -1085,22 +1079,6 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				);
 			}
 		} );
-	}
-
-	/**
-	 * Whether the dialect creates the unique key at all: a dialect which cannot provide
-	 * Hibernate's semantics for {@code null} values may skip a unique key on a nullable
-	 * column, as Sybase does.
-	 */
-	private static boolean isCreatedByDialect(
-			UniqueKey uniqueKey,
-			Metadata metadata,
-			Dialect dialect,
-			SqlStringGenerationContext migrationContext
-	) {
-		return !dialect.getUniqueDelegate()
-				.getAlterTableToAddUniqueKeyCommand( uniqueKey, metadata, migrationContext )
-				.isEmpty();
 	}
 
 	protected void validateSequence(Sequence sequence, SequenceInformation sequenceInformation) {

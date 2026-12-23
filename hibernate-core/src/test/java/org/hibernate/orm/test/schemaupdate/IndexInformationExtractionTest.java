@@ -83,13 +83,13 @@ class IndexInformationExtractionTest {
 			when( databaseAccess.locateTableInformation( any() ) ).thenReturn( table );
 
 			final var rows = mock( ResultSet.class );
-			when( rows.next() ).thenReturn( true, true, true, true, true, true, false );
+			when( rows.next() ).thenReturn( true, true, true, true, true, true, true, true, false );
 			when( rows.getShort( "TYPE" ) ).thenReturn( DatabaseMetaData.tableIndexOther );
 			when( rows.getString( "TABLE_NAME" ) ).thenReturn( "books" );
 			when( rows.getString( "INDEX_NAME" ) )
-					.thenReturn( "normal", "expression", "mixed", "mixed", "mixed", "named_expression" );
+					.thenReturn( "normal", "expression", "mixed", "mixed", "mixed", "named_expression", "Role", "role" );
 			when( rows.getString( "COLUMN_NAME" ) )
-					.thenReturn( "title", null, "title", null, "author", "lower(title)" );
+					.thenReturn( "title", null, "title", null, "author", "lower(title)", "title", "author" );
 			when( jdbcMetadata.getIndexInfo( anyString(), anyString(), nullable( String.class ), eq( false ), eq( true ) ) )
 					.thenReturn( rows );
 
@@ -98,11 +98,15 @@ class IndexInformationExtractionTest {
 					: extractor.getIndexes( table );
 			final var byName = new HashMap<String, IndexInformation>();
 			indexes.forEach( index -> byName.put( index.getIndexIdentifier().getText(), index ) );
-			assertThat( byName ).containsOnlyKeys( "normal", "expression", "mixed", "named_expression" );
+			assertThat( byName )
+					.containsOnlyKeys( "normal", "expression", "mixed", "named_expression", "Role", "role" );
 			assertThat( byName.get( "normal" ).getIndexedColumns() ).containsExactly( title );
 			assertThat( byName.get( "expression" ).getIndexedColumns() ).containsExactly( (ColumnInformationImpl) null );
 			assertThat( byName.get( "mixed" ).getIndexedColumns() ).containsExactly( title, null, author );
 			assertThat( byName.get( "named_expression" ).getIndexedColumns() ).containsExactly( (ColumnInformationImpl) null );
+			// distinct quoted names which differ only in case
+			assertThat( byName.get( "Role" ).getIndexedColumns() ).containsExactly( title );
+			assertThat( byName.get( "role" ).getIndexedColumns() ).containsExactly( author );
 		}
 	}
 

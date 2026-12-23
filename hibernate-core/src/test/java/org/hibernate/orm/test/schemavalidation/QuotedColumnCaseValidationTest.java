@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataSources;
@@ -37,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hibernate.cfg.JdbcSettings.URL;
 import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_JDBC_METADATA_EXTRACTOR_STRATEGY;
+import static org.hibernate.cfg.SchemaToolingSettings.INDEX_VALIDATION;
 
 /// Tests that schema validation resolves a quoted mapped column whose name differs only
 /// in case from the existing column according to how the database compares quoted column
@@ -101,9 +103,20 @@ public class QuotedColumnCaseValidationTest {
 		).doesNotThrowAnyException() );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialect(H2Dialect.class)
+	void validationFindsQuotedIndexDifferingInCaseOnCaseInsensitiveH2() {
+		final String url = "jdbc:h2:mem:quoted_index_case;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1";
+		withRegistry( url, registry -> assertThatCode(
+				() -> validate( registry, LowerCaseIndex.class, UpperCaseIndex.class )
+		).doesNotThrowAnyException() );
+	}
+
 	private void withRegistry(String url, Consumer<StandardServiceRegistry> test) {
 		final var builder = ServiceRegistryUtil.serviceRegistryBuilder()
-				.applySetting( HBM2DDL_JDBC_METADATA_EXTRACTOR_STRATEGY, strategy );
+				.applySetting( HBM2DDL_JDBC_METADATA_EXTRACTOR_STRATEGY, strategy )
+				.applySetting( INDEX_VALIDATION, "all" );
 		if ( url != null ) {
 			builder.applySetting( URL, url );
 		}
@@ -144,6 +157,24 @@ public class QuotedColumnCaseValidationTest {
 		@Id
 		private Long id;
 		@Column(name = "`Code`")
+		private String code;
+	}
+
+	@Entity(name = "LowerCaseIndex")
+	@Table(name = "quoted_index_case", indexes = @Index(name = "`code_idx`", columnList = "code"))
+	public static class LowerCaseIndex {
+		@Id
+		private Long id;
+		@Column(name = "code")
+		private String code;
+	}
+
+	@Entity(name = "UpperCaseIndex")
+	@Table(name = "quoted_index_case", indexes = @Index(name = "`Code_Idx`", columnList = "code"))
+	public static class UpperCaseIndex {
+		@Id
+		private Long id;
+		@Column(name = "code")
 		private String code;
 	}
 }

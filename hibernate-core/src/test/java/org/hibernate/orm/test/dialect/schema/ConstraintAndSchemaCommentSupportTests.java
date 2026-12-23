@@ -17,10 +17,15 @@ import org.hibernate.dialect.schema.spi.CommentRequest;
 import org.hibernate.dialect.schema.spi.CommentTarget;
 import org.hibernate.dialect.schema.spi.ExistenceCheckPlacement;
 import org.hibernate.dialect.schema.spi.SchemaCommentSupports;
+import org.hibernate.dialect.unique.spi.DelegatingUniqueDelegate;
 import org.hibernate.dialect.unique.spi.UniqueDelegates;
 import org.hibernate.dialect.unique.spi.UniqueKeyRepresentation;
 import org.hibernate.dialect.unique.spi.UniqueKeyRepresentationRequest;
+import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Table;
+import org.hibernate.mapping.UniqueKey;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 
 import org.junit.jupiter.api.Test;
 
@@ -265,6 +270,40 @@ class ConstraintAndSchemaCommentSupportTests {
 		assertEquals( UniqueKeyRepresentation.CONSTRAINT, UniqueDelegates.none().representation( simple ) );
 		assertSame( UniqueDelegates.none(), UniqueDelegates.none() );
 		assertThrows( NullPointerException.class, () -> UniqueDelegates.alterTable( null ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validatesUniqueKeysUnlessDeliberatelySuppressed() {
+		final var nullable = uniqueKey( true );
+		final var notNull = uniqueKey( false );
+		for ( var delegate : List.of(
+				UniqueDelegates.alterTable( dialect ),
+				UniqueDelegates.createTable( dialect ),
+				UniqueDelegates.nullableIndex( dialect ),
+				UniqueDelegates.alwaysIndex( dialect )
+		) ) {
+			assertTrue( delegate.shouldValidateUniqueKey( nullable ) );
+			assertTrue( delegate.shouldValidateUniqueKey( notNull ) );
+		}
+		assertFalse( UniqueDelegates.none().shouldValidateUniqueKey( notNull ) );
+		final var skipNullable = UniqueDelegates.skipNullable( dialect );
+		assertFalse( skipNullable.shouldValidateUniqueKey( nullable ) );
+		assertTrue( skipNullable.shouldValidateUniqueKey( notNull ) );
+		final var decorator = new DelegatingUniqueDelegate( skipNullable ) {
+		};
+		assertFalse( decorator.shouldValidateUniqueKey( nullable ) );
+		assertTrue( decorator.shouldValidateUniqueKey( notNull ) );
+	}
+
+	private static UniqueKey uniqueKey(boolean nullable) {
+		final var column = new Column( "code" );
+		column.setNullable( nullable );
+		final var table = new Table( "test", "orders" );
+		table.addColumn( column );
+		final var uniqueKey = table.getOrCreateUniqueKey( "orders_code_uk" );
+		uniqueKey.addColumn( column );
+		return uniqueKey;
 	}
 
 	private static CommentRequest request(CommentTarget target) {

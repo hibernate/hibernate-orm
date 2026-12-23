@@ -339,7 +339,7 @@ public abstract class AbstractSchemaMigrator implements SchemaMigrator {
 			if ( !isEmpty( index.getName() ) ) {
 				final var existingIndex =
 						tableInformation != null
-								? findMatchingIndex( index, tableInformation )
+								? findMatchingIndex( index, tableInformation, metadata )
 								: null;
 				if ( existingIndex == null ) {
 					applySqlStrings(
@@ -354,8 +354,8 @@ public abstract class AbstractSchemaMigrator implements SchemaMigrator {
 		}
 	}
 
-	private IndexInformation findMatchingIndex(Index index, TableInformation tableInformation) {
-		return tableInformation.getIndex( Identifier.toIdentifier( index.getName() ) );
+	private IndexInformation findMatchingIndex(Index index, TableInformation tableInformation, Metadata metadata) {
+		return tableInformation.getIndex( Helper.indexIdentifier( index, metadata ) );
 	}
 
 	protected void applyUniqueKeys(

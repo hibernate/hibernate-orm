@@ -274,6 +274,50 @@ class AuditInverseJoinTableTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void inverseForeignKeyInCorrelatedJoinPredicate(SessionFactoryScope scope) {
+		final var first = change( scope, session -> {
+			final var desk = new Desk( 1 );
+			session.persist( desk );
+			session.persist( new Desk( 2 ) );
+			session.persist( new Clerk( 11, desk ) );
+		} );
+		final var moved = change(
+				scope,
+				session -> session.find( Clerk.class, 11 ).desk = session.find( Desk.class, 2 )
+		);
+
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			final var query = """
+					select changesetId(c), d.id
+					from Clerk c left join c.desk d on %s
+					order by changesetId(c)
+					""";
+			for ( var predicate : List.of(
+					"exists (select 1 from Clerk x where x.id = fk(d.clerk))",
+					"exists (select 1 where fk(d.clerk) = c.id)",
+					"c.id in (select x.id from Clerk x where x.id = fk(d.clerk))",
+					"(select max(x.id) from Clerk x where x.id = fk(d.clerk)) = c.id",
+					"exists (select 1 from Clerk x join x.desk y on exists"
+							+ " (select 1 from Clerk z where z.id = fk(d.clerk) and z.id = fk(y.clerk)))"
+			) ) {
+				assertEquals(
+						List.of( row( first, 1 ), row( moved, 2 ) ),
+						rows( session, query.formatted( predicate ) ),
+						predicate
+				);
+			}
+			assertEquals(
+					List.of( row( first, null ), row( moved, null ) ),
+					rows(
+							session,
+							query.formatted( "exists (select 1 from Clerk x where x.id = fk(d.clerk) and x.id = 12)" )
+					)
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
 	void inverseJoinFromCollectionElementUsesTeamChangeset(SessionFactoryScope scope) {
 		final var first = change( scope, session -> {
 			final var team = new Team( 1 );
@@ -317,6 +361,18 @@ class AuditInverseJoinTableTest {
 							"""
 							select changesetId(t), d.id
 							from Team t left join t.desks d on fk(d.clerk) = 11
+							order by changesetId(t)
+							"""
+					)
+			);
+			assertEquals(
+					List.of( row( first, 1 ), row( vacant, null ) ),
+					rows(
+							session,
+							"""
+							select changesetId(t), d.id
+							from Team t left join t.desks d
+								on exists (select 1 from Clerk x where x.id = fk(d.clerk))
 							order by changesetId(t)
 							"""
 					)

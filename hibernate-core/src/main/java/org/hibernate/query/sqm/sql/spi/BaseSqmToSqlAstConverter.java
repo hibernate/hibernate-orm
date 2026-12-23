@@ -587,6 +587,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private SqlAstProcessingState lastPoppedProcessingState;
 	private FromClauseIndex lastPoppedFromClauseIndex;
 	private SqmJoin<?, ?> currentlyProcessingJoin;
+	private final Stack<NavigablePath> enclosingJoinPaths = new StandardStack<>();
 	protected Predicate additionalRestrictions;
 
 	private final Stack<Clause> currentClauseStack = new StandardStack<>();
@@ -5575,10 +5576,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		final var toOneMapping = (ToOneAttributeMapping) subPart;
 		final var fkDescriptor = toOneMapping.getForeignKeyDescriptor();
 		final var fkKeyPart = fkDescriptor.getPart( toOneMapping.getSideNature() );
-		if ( currentlyProcessingJoin != null
-				&& toOneMapping.hasJoinTable()
+		if ( toOneMapping.hasJoinTable()
 				&& getLoadQueryInfluencers().isAllRevisions()
-				&& currentlyProcessingJoin.getNavigablePath().isParentOrEqual( lhs.getNavigablePath() ) ) {
+				&& isInJoinPredicate( lhs.getNavigablePath() ) ) {
 			final var key = inverseJoinTableKey( toOnePath, tableGroup, toOneMapping, fkKeyPart );
 			if ( key != null ) {
 				return key;
@@ -5608,6 +5608,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 			return new SqlTuple( tupleElements, compositeFkPart );
 		}
+	}
+
+	private boolean isInJoinPredicate(NavigablePath path) {
+		return currentlyProcessingJoin != null && currentlyProcessingJoin.getNavigablePath().isParentOrEqual( path )
+			|| enclosingJoinPaths.findCurrentFirst( join -> join.isParentOrEqual( path ) ? join : null ) != null;
 	}
 
 	/// An inverse join table that needs the owner's revision may be joined after this
@@ -8258,16 +8263,26 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	@Override
 	public SelectStatement visitSubQueryExpression(SqmSubQuery<?> sqmSubQuery) {
-		// The only purpose for tracking the current join is to
-		// Reset the current join for subqueries because in there, we won't add nested joins
 		final var oldJoin = currentlyProcessingJoin;
 		final var oldCteContainer = cteContainer;
-		currentlyProcessingJoin = null;
-		final var cteContainer = this.visitCteContainer( sqmSubQuery );
-		final var queryPart = visitQueryPart( sqmSubQuery.getQueryPart() );
-		currentlyProcessingJoin = oldJoin;
-		this.cteContainer = oldCteContainer;
-		return new SelectStatement( cteContainer, queryPart, emptyList() );
+		if ( oldJoin != null ) {
+			// Implicit joins belong to the subquery, but a correlated path may still
+			// refer to a table whose ON clause we are translating.
+			enclosingJoinPaths.push( oldJoin.getNavigablePath() );
+			currentlyProcessingJoin = null;
+		}
+		try {
+			final var cteContainer = visitCteContainer( sqmSubQuery );
+			final var queryPart = visitQueryPart( sqmSubQuery.getQueryPart() );
+			return new SelectStatement( cteContainer, queryPart, emptyList() );
+		}
+		finally {
+			if ( oldJoin != null ) {
+				enclosingJoinPaths.pop();
+			}
+			currentlyProcessingJoin = oldJoin;
+			cteContainer = oldCteContainer;
+		}
 	}
 
 	@Override

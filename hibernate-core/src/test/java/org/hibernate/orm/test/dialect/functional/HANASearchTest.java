@@ -123,7 +123,7 @@ public class HANASearchTest {
 					session.flush();
 
 					Query<Object[]> legacyQuery = session.createQuery( "select b, snippets(t), highlighted(t), score() from " + ENTITY_NAME
-																		+ " b where not contains(b.t, 'string')", Object[].class );
+																		+ " b where not (contains(b.t, 'string'))", Object[].class );
 
 					Object[] result = legacyQuery.getSingleResult();
 					SearchEntity retrievedEntity = (SearchEntity) result[0];

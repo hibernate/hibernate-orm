@@ -453,6 +453,7 @@ import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
 import static org.hibernate.boot.model.internal.AuditHelper.isFetchableAuditExcluded;
 import static org.hibernate.boot.model.process.internal.InferredBasicValueResolver.resolveSqlTypeIndicators;
+import static org.hibernate.dialect.sql.ast.spi.PredicateSupport.Capability.EXPRESSION_PLACEMENT;
 import static org.hibernate.dialect.sql.ast.spi.SetOperationSupport.Capability.UNION_IN_SUBQUERY;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
 import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
@@ -9221,6 +9222,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	private Predicate toBooleanExpressionPredicate(Expression lhs, ComparisonOperator operator, Expression rhs) {
+		if ( lhs instanceof GroupedPredicate left && rhs instanceof GroupedPredicate right
+				&& ( operator == ComparisonOperator.EQUAL || operator == ComparisonOperator.NOT_EQUAL )
+				&& !getDialect().getPredicateSupport().supports( EXPRESSION_PLACEMENT ) ) {
+			return new ComparisonPredicate( predicateValue( left ), operator, predicateValue( right ), getBooleanType() );
+		}
+
 		final Boolean rhsLiteral = booleanLiteralValue( rhs );
 		if ( lhs instanceof Predicate predicate && rhsLiteral != null ) {
 			return toBooleanExpressionPredicate( predicate, operator, rhsLiteral );
@@ -9232,6 +9239,16 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 
 		return null;
+	}
+
+	private CaseSearchedExpression predicateValue(Predicate predicate) {
+		final var booleanType = getBooleanType();
+		final var result = new CaseSearchedExpression( booleanType );
+		result.when( predicate, new QueryLiteral<>( true, booleanType ) );
+		result.when( negateBooleanExpressionPredicate( predicate ), new QueryLiteral<>( false, booleanType ) );
+		// A comparison must distinguish UNKNOWN from FALSE, even under outer negation.
+		result.otherwise( new QueryLiteral<>( null, booleanType ) );
+		return result;
 	}
 
 	private static Boolean booleanLiteralValue(Expression expression) {

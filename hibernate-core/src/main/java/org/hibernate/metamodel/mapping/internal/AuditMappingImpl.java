@@ -12,6 +12,7 @@ import org.hibernate.audit.AuditStrategy;
 import org.hibernate.audit.ModificationType;
 import org.hibernate.audit.internal.AuditEntityLoaderImpl;
 import org.hibernate.audit.spi.AuditEntityLoader;
+import org.hibernate.dialect.OracleDialect;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.mapping.Collection;
@@ -43,6 +44,7 @@ import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.ExistsPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Junction;
 import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
@@ -393,8 +395,6 @@ public class AuditMappingImpl implements AuditMapping {
 		subQuerySpec.getFromClause().addRoot( subTableGroup );
 
 		final var changesetId = new ColumnReference( subTableReference, info.changesetIdMapping );
-		subQuerySpec.getSelectClause()
-				.addSqlSelection( new SqlSelectionImpl( buildMaxExpression( changesetId ) ) );
 
 		// Subquery WHERE: id columns match + REV <= upperBound
 		final var subPredicate = new Junction( Junction.Nature.CONJUNCTION );
@@ -408,11 +408,21 @@ public class AuditMappingImpl implements AuditMapping {
 		subPredicate.add( new ComparisonPredicate( changesetId, LESS_THAN_OR_EQUAL, upperBound ) );
 		subQuerySpec.applyPredicate( subPredicate );
 
-		return new ComparisonPredicate(
-				new ColumnReference( tableReference, info.changesetIdMapping ),
-				EQUAL,
-				new SelectStatement( subQuerySpec )
-		);
+		final var revision = new ColumnReference( tableReference, info.changesetIdMapping );
+		if ( upperBound instanceof ColumnReference
+				&& sessionFactory.getJdbcServices().getDialect() instanceof OracleDialect ) {
+			// Oracle rejects REV = (select max(...)) in a correlated outer join (ORA-01799).
+			// Keep the row at or before the bound if no later row also satisfies it.
+			subPredicate.add( new ComparisonPredicate( changesetId, GREATER_THAN, revision ) );
+			subQuerySpec.getSelectClause().addSqlSelection( new SqlSelectionImpl( changesetId ) );
+			return Predicate.combinePredicates(
+					new ComparisonPredicate( revision, LESS_THAN_OR_EQUAL, upperBound ),
+					new ExistsPredicate( subQuerySpec, true, null )
+			);
+		}
+		subQuerySpec.getSelectClause()
+				.addSqlSelection( new SqlSelectionImpl( buildMaxExpression( changesetId ) ) );
+		return new ComparisonPredicate( revision, EQUAL, new SelectStatement( subQuerySpec ) );
 	}
 
 	private boolean usesValidityStrategy(TableAuditInfo info) {

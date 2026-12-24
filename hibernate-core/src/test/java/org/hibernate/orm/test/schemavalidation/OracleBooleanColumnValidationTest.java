@@ -5,8 +5,11 @@ import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Table;
 import org.hibernate.tool.schema.extract.internal.ColumnInformationImpl;
 import org.hibernate.tool.schema.internal.ColumnDefinitions;
+import org.hibernate.tool.schema.internal.GroupedSchemaValidatorImpl;
+import org.hibernate.tool.schema.spi.SchemaManagementException;
 
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
@@ -26,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DomainModel(annotatedClasses = OracleBooleanColumnValidationTest.TestEntity.class)
 class OracleBooleanColumnValidationTest {
 	private static final OracleDialect DIALECT = new OracleDialect( DatabaseVersion.make( 23 ) );
+	private static final TestValidator VALIDATOR = new TestValidator();
 
 	@Test
 	void validatesLegacyNumberBoolean(DomainModelScope scope) {
@@ -49,6 +53,17 @@ class OracleBooleanColumnValidationTest {
 		assertTrue( matches( scope.getDomainModel(), INTEGER, "number(10,0)", NUMERIC, "NUMBER", 1, 0 ) );
 	}
 
+	@Test
+	void doesNotChangeMigrationTypeMatching(DomainModelScope scope) {
+		final var column = new Column( "flag" );
+		column.setSqlTypeCode( BOOLEAN );
+		column.setSqlType( "boolean" );
+		assertFalse( ColumnDefinitions.hasMatchingType(
+				column, new ColumnInformationImpl( null, Identifier.toIdentifier( "flag" ), NUMERIC, "NUMBER", 1, 0, false ),
+				scope.getDomainModel(), DIALECT
+		) );
+	}
+
 	private static boolean matches(
 			MetadataImplementor metadata,
 			int expectedType,
@@ -69,7 +84,23 @@ class OracleBooleanColumnValidationTest {
 				scale,
 				false
 		);
-		return ColumnDefinitions.hasMatchingType( column, information, metadata, DIALECT );
+		return VALIDATOR.matches( column, information, metadata );
+	}
+
+	private static class TestValidator extends GroupedSchemaValidatorImpl {
+		TestValidator() {
+			super( null, null );
+		}
+
+		boolean matches(Column column, ColumnInformationImpl information, MetadataImplementor metadata) {
+			try {
+				validateColumnType( new Table( "orm", "test_entity" ), column, information, metadata, DIALECT );
+				return true;
+			}
+			catch (SchemaManagementException e) {
+				return false;
+			}
+		}
 	}
 
 	@Entity(name = "TestEntity")

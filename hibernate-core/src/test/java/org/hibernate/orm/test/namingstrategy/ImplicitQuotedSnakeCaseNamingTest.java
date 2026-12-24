@@ -1,0 +1,82 @@
+package org.hibernate.orm.test.namingstrategy;
+
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.model.naming.ImplicitNamingStrategyJpaCompliantImpl;
+import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl;
+import org.hibernate.cfg.MappingSettings;
+import org.hibernate.dialect.H2Dialect;
+
+import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.RequiresDialect;
+import org.hibernate.testing.util.ServiceRegistryUtil;
+import org.junit.jupiter.api.Test;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+@BaseUnitTest
+@JiraKey("HHH-19954")
+@RequiresDialect(H2Dialect.class)
+class ImplicitQuotedSnakeCaseNamingTest {
+	@Test
+	void globallyQuotedImplicitName() {
+		assertTableName( User.class, true, false, "user", true );
+	}
+
+	@Test
+	void automaticallyQuotedKeyword() {
+		assertTableName( User.class, false, true, "user", true );
+	}
+
+	@Test
+	void unquotedImplicitName() {
+		assertTableName( CustomerOrder.class, false, false, "customer_order", false );
+	}
+
+	@Test
+	void explicitlyQuotedName() {
+		assertTableName( ExplicitTable.class, true, true, "Preserve_Case", true );
+	}
+
+	private static void assertTableName(
+			Class<?> entityClass,
+			boolean globallyQuoted,
+			boolean autoQuoteKeyword,
+			String expectedName,
+			boolean expectedQuoted) {
+		try (var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.GLOBALLY_QUOTED_IDENTIFIERS, globallyQuoted )
+				.applySetting( MappingSettings.KEYWORD_AUTO_QUOTING_ENABLED, autoQuoteKeyword )
+				.applySetting( MappingSettings.PHYSICAL_NAMING_STRATEGY, PhysicalNamingStrategySnakeCaseImpl.class )
+				.applySetting( MappingSettings.IMPLICIT_NAMING_STRATEGY, ImplicitNamingStrategyJpaCompliantImpl.class )
+				.build()) {
+			final var metadata = new MetadataSources( registry ).addAnnotatedClass( entityClass ).buildMetadata();
+			final var table = metadata.getEntityBinding( entityClass.getName() ).getTable();
+			assertEquals( expectedName, table.getName() );
+			assertEquals( expectedQuoted, table.isQuoted() );
+		}
+	}
+
+	@Entity
+	static class User {
+		@Id
+		Long id;
+	}
+
+	@Entity
+	static class CustomerOrder {
+		@Id
+		Long id;
+	}
+
+	@Entity
+	@Table(name = "`Preserve_Case`")
+	static class ExplicitTable {
+		@Id
+		Long id;
+	}
+}

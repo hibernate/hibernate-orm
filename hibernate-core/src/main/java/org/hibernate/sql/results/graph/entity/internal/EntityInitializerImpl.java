@@ -571,15 +571,7 @@ public class EntityInitializerImpl
 			if ( data.getState() == State.MISSING ) {
 				return null;
 			}
-			if ( data.entityKey == null ) {
-				final Object id = identifierAssembler.assemble( rowProcessingState );
-				if ( id == null ) {
-					setMissing( data );
-					return null;
-				}
-				resolveEntityKey( data, id );
-			}
-			return data.entityKey;
+			return getOrResolveEntityKey( data );
 		}
 		finally {
 			final var initializer = identifierAssembler.getInitializer();
@@ -910,6 +902,26 @@ public class EntityInitializerImpl
 		}
 	}
 
+	private @Nullable EntityKey getOrResolveEntityKey(EntityInitializerData data) {
+		if ( data.entityKey != null ) {
+			return data.entityKey;
+		}
+		assert identifierAssembler != null;
+		final var rowProcessingState = data.getRowProcessingState();
+		final var id = identifierAssembler.assemble( rowProcessingState );
+		if ( id == null ) {
+			setMissing( data );
+			return null;
+		}
+		if ( uniqueKeyTargets != null ) {
+			for ( var target : uniqueKeyTargets ) {
+				target.initializeForIdentifier( rowProcessingState );
+			}
+		}
+		resolveEntityKey( data, id );
+		return data.entityKey;
+	}
+
 	private void initializeForIdentifier(RowProcessingState rowProcessingState) {
 		final var holder = getData( rowProcessingState ).entityHolder;
 		// Two paths can resolve the same instance. Only the initializer which
@@ -928,11 +940,6 @@ public class EntityInitializerImpl
 			assert concreteDescriptor != null;
 		}
 		final var rowProcessingState = data.getRowProcessingState();
-		if ( uniqueKeyTargets != null ) {
-			for ( var target : uniqueKeyTargets ) {
-				target.initializeForIdentifier( rowProcessingState );
-			}
-		}
 		if ( auditChangesetIdAssembler != null ) {
 			final Object changesetId = auditChangesetIdAssembler.assemble( rowProcessingState );
 			if ( changesetId != null ) {
@@ -1333,19 +1340,14 @@ public class EntityInitializerImpl
 			final var session = rowProcessingState.getSession();
 			final var persistenceContext = session.getPersistenceContextInternal();
 			data.setState( State.RESOLVED );
-			if ( data.entityKey == null ) {
-				assert identifierAssembler != null;
-				final Object id = identifierAssembler.assemble( rowProcessingState );
-				if ( id == null ) {
-					setMissing( data );
-					return;
-				}
-				resolveEntityKey( data, id );
+			final var entityKey = getOrResolveEntityKey( data );
+			if ( entityKey == null ) {
+				return;
 			}
 			data.entityHolder =
 					persistenceContext
 							.claimEntityHolderIfPossible(
-									data.entityKey,
+									entityKey,
 									null,
 									rowProcessingState.getJdbcValuesSourceProcessingState(),
 									this

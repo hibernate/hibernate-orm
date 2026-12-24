@@ -24,6 +24,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -38,12 +39,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 				OneToManyEmbeddableId.Parent.class,
 				OneToManyEmbeddableId.FirstChild.class,
 				OneToManyEmbeddableId.SecondChild.class,
+				OneToManyEmbeddableId.SiblingLink.class,
 		}
 )
 @SessionFactory
 @RequiresDialectFeature( feature = DialectFeatureChecks.SupportsNumericPrimaryKey.class )
 public class OneToManyEmbeddableId {
 	private static final BigDecimal FIRST_CHILD_CODE = new BigDecimal( 2 );
+	private static final BigDecimal SIBLING_CODE = BigDecimal.valueOf( 3 );
 
 	@BeforeAll
 	public static void init(SessionFactoryScope scope) {
@@ -54,9 +57,14 @@ public class OneToManyEmbeddableId {
 					SecondChild secondChild = new SecondChild( firstChild, BigDecimal.TEN, "Al" );
 					firstChild.addChild( secondChild );
 					firstChild.details.notes.add( "note" );
+					final var sibling = new FirstChild( parent, BigDecimal.TEN, SIBLING_CODE );
+					final var link = new SiblingLink();
+					link.id = new SiblingLinkId( firstChild, sibling );
 					session.persist( parent );
 					session.persist( firstChild );
 					session.persist( secondChild );
+					session.persist( sibling );
+					session.persist( link );
 				}
 		);
 	}
@@ -108,6 +116,22 @@ public class OneToManyEmbeddableId {
 			assertThat( parent.getCode() ).isEqualByComparingTo( FIRST_CHILD_CODE );
 			assertThat( parent.codeAssignments ).isOne();
 			assertThat( session.find( SecondChild.class, child.id ) ).isSameAs( child );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchBothUniqueKeyTargets(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var link = session.createSelectionQuery(
+					"from SiblingLink l join fetch l.id.source join fetch l.id.target",
+					SiblingLink.class
+			).getSingleResult();
+			assertThat( link.id.source().getCode() ).isEqualByComparingTo( FIRST_CHILD_CODE );
+			assertThat( link.id.target().getCode() ).isEqualByComparingTo( SIBLING_CODE );
+			assertThat( link.id.source().codeAssignments ).isOne();
+			assertThat( link.id.target().codeAssignments ).isOne();
+			assertThat( session.find( SiblingLink.class, link.id ) ).isSameAs( link );
 		} );
 	}
 
@@ -217,6 +241,23 @@ public class OneToManyEmbeddableId {
 			this.bigDecimalNum = bigDecimalNum;
 			this.parent = parent;
 		}
+	}
+
+	@Entity(name = "SiblingLink")
+	static class SiblingLink {
+		@EmbeddedId
+		SiblingLinkId id;
+	}
+
+	@Embeddable
+	record SiblingLinkId(
+			@ManyToOne
+			@JoinColumn(name = "source_code", referencedColumnName = "FIRST_CHILD_CODE")
+			FirstChild source,
+			@ManyToOne
+			@JoinColumn(name = "target_code", referencedColumnName = "FIRST_CHILD_CODE")
+			FirstChild target
+	) implements Serializable {
 	}
 
 	@Entity(name = "SecondChild")

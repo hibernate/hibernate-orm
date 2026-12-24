@@ -26,6 +26,7 @@ import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.PostgresPlusDialect;
 import org.hibernate.dialect.SQLServerDialect;
+import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
@@ -113,6 +114,7 @@ public class FilterParameterTests extends AbstractStatefulStatelessFilterTest {
 			"underscore, _"
 	})
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21522")
+	@SkipForDialect(dialectClass = SpannerDialect.class, reason = "GoogleSQL uses backslash escaping, but the filter parser only understands doubled quotes")
 	public void testParameterName(String filterName, String parameterName) {
 		scope.inTransaction( session -> {
 			session.disableFilter( "subDepartmentFilter" );

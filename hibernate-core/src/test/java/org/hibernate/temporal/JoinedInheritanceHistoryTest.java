@@ -20,8 +20,10 @@ import jakarta.persistence.Version;
 import org.hibernate.Session;
 import org.hibernate.annotations.Temporal;
 import org.hibernate.dialect.MariaDBDialect;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -253,6 +255,7 @@ class JoinedInheritanceHistoryTest {
 			@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "SINGLE_TABLE")
 	})
 	@DomainModel(annotatedClasses = { Document.class, Report.class, AnnualReport.class, Publisher.class })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsPrimaryKeyUpdate.class)
 	void singleTableThreeLevels(SessionFactoryScope scope) {
 		checkThreeLevels( scope );
 	}
@@ -266,6 +269,7 @@ class JoinedInheritanceHistoryTest {
 			@Setting(name = FLUSH_QUEUE_TYPE, value = "legacy")
 	})
 	@DomainModel(annotatedClasses = { Document.class, Report.class, AnnualReport.class, Publisher.class })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsPrimaryKeyUpdate.class)
 	void singleTableThreeLevelsLegacy(SessionFactoryScope scope) {
 		checkThreeLevels( scope );
 	}

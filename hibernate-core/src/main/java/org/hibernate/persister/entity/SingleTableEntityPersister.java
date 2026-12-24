@@ -444,7 +444,7 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 			}
 			else {
 				// and apply the parameter
-				tableInsertBuilder.addColumnAssignment( getDiscriminatorMapping() );
+				tableInsertBuilder.addColumnAssignment( getDiscriminatorWriteMapping() );
 			}
 		}
 	}
@@ -453,7 +453,7 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 	public void bindDiscriminatorForInsert(@Nonnull JdbcValueBindings jdbcValueBindings) {
 		if ( discriminatorInsertable ) {
 			if ( discriminatorValue != DiscriminatorValue.Special.NULL ) {
-				jdbcValueBindings.bindAssignment( -1, castNonNull( discriminatorValue ).value(),  getDiscriminatorMapping() );
+				jdbcValueBindings.bindAssignment( -1, castNonNull( discriminatorValue ).value(),  getDiscriminatorWriteMapping() );
 			}
 		}
 	}
@@ -464,9 +464,12 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 			if ( discriminatorValue == DiscriminatorValue.Special.NULL ) {
 				tableDeleteBuilder.addNullRestriction( getDiscriminatorMapping() );
 			}
+			else if ( discriminatorValue == DiscriminatorValue.Special.NOT_NULL ) {
+				addNotNullDiscriminatorRestriction( tableDeleteBuilder );
+			}
 			else {
 				// and apply the parameter
-				tableDeleteBuilder.addNonKeyRestriction( getDiscriminatorMapping() );
+				tableDeleteBuilder.addNonKeyRestriction( getDiscriminatorWriteMapping() );
 			}
 		}
 	}
@@ -477,8 +480,10 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 
 	@Override
 	public void bindDiscriminatorForDelete(@Nonnull JdbcValueBindings jdbcValueBindings) {
-		if ( needsDiscriminatorForDelete() && discriminatorValue != DiscriminatorValue.Special.NULL ) {
-			jdbcValueBindings.bindRestriction( -1, castNonNull( discriminatorValue ).value(),  getDiscriminatorMapping() );
+		if ( needsDiscriminatorForDelete()
+				&& discriminatorValue != DiscriminatorValue.Special.NULL
+				&& discriminatorValue != DiscriminatorValue.Special.NOT_NULL ) {
+			jdbcValueBindings.bindRestriction( -1, castNonNull( discriminatorValue ).value(),  getDiscriminatorWriteMapping() );
 		}
 	}
 

@@ -2633,7 +2633,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 				: new ValueBindJpaCriteriaParameter<>( collectionType, value, this );
 	}
 
-	private <E> SqmExpression<? extends Collection<?>> collectionValue(
+	private <E> List<SqmExpression<?>> collectionContainsArguments(
 			Collection<E> value, SqmExpression<E> typeInferenceSource) {
 		if ( value instanceof List<?> list
 				&& typeInferenceSource instanceof SqmLiteral<?> literal
@@ -2643,11 +2643,15 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			if ( !isCompatibleEnumList( list, elementType ) ) {
 				throw new FunctionArgumentException( "Collection elements do not match the enum literal type" );
 			}
-			return enumListValue( list, elementType );
+			// An untyped scalar literal would inherit the collection type during SQL AST conversion.
+			return asList( enumListValue( list, elementType ), new SqmLiteral<>( enumValue, elementType, this ) );
 		}
-		return inlineValue( value )
-				? collectionLiteral( value.toArray() )
-				: collectionValueParameter( value, typeInferenceSource );
+		return asList(
+				inlineValue( value )
+						? collectionLiteral( value.toArray() )
+						: collectionValueParameter( value, typeInferenceSource ),
+				typeInferenceSource
+		);
 	}
 
 	@Nonnull
@@ -5960,7 +5964,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nonnull Collection<E> collection,
 			@Nonnull Expression<E> elementExpression) {
 		return isTrue( getFunctionDescriptor( "array_contains" ).generateSqmExpression(
-				asList( collectionValue( collection, (SqmExpression<E>) elementExpression ), (SqmExpression<?>) elementExpression ),
+				collectionContainsArguments( collection, (SqmExpression<E>) elementExpression ),
 				null,
 				queryEngine
 		) );
@@ -5996,7 +6000,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nonnull Collection<E> collection,
 			@Nonnull Expression<E> elementExpression) {
 		return isTrue( getFunctionDescriptor( "array_contains_nullable" ).generateSqmExpression(
-				asList( collectionValue( collection, (SqmExpression<E>) elementExpression ), (SqmExpression<?>) elementExpression ),
+				collectionContainsArguments( collection, (SqmExpression<E>) elementExpression ),
 				null,
 				queryEngine
 		) );

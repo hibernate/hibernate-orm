@@ -2704,6 +2704,21 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 	}
 
 	@Override
+	public SqmPredicate visitPredicateComparison(HqlParser.PredicateComparisonContext ctx) {
+		if ( creationOptions.useStrictJpaCompliance() ) {
+			throw new StrictJpaComplianceViolation( StrictJpaComplianceViolation.Type.PREDICATE_COMPARISON );
+		}
+		final var left = new SqmGroupedPredicate( (SqmPredicate) ctx.predicate( 0 ).accept( this ), nodeBuilder() );
+		final var right = new SqmGroupedPredicate( (SqmPredicate) ctx.predicate( 1 ).accept( this ), nodeBuilder() );
+		return new SqmComparisonPredicate(
+				left,
+				ctx.EQUAL() != null ? ComparisonOperator.EQUAL : ComparisonOperator.NOT_EQUAL,
+				right,
+				nodeBuilder()
+		);
+	}
+
+	@Override
 	public SqmPredicate visitBinaryExpressionPredicate(HqlParser.BinaryExpressionPredicateContext ctx) {
 		final var firstSymbol = ((TerminalNode) ctx.getChild( 1 )).getSymbol();
 		final boolean negated;

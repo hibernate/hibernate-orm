@@ -58,9 +58,34 @@ class BooleanPredicateEqualityTest {
 		} );
 	}
 
+	@Test
+	void testNullablePredicatesUnderNegation(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var unequal = new Item();
+			unequal.id = 2L;
+			unequal.number = 2;
+			session.persist( unequal );
+			var equal = new Item();
+			equal.id = 3L;
+			equal.number = 0;
+			session.persist( equal );
+		} );
+		scope.inTransaction( session -> assertThat( session.createQuery(
+				"from BooleanEqualityItem i where not ((i.number > 1) = (3 > 4))", Item.class
+		).getResultList() ).extracting( item -> item.id ).containsExactly( 2L ) );
+	}
+
+	@Test
+	void testPredicateInequality(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThat( session.createQuery(
+				"from BooleanEqualityItem where (1 < 2) <> (3 > 4)", Item.class
+		).getResultList() ).extracting( item -> item.id ).containsExactly( 1L ) );
+	}
+
 	@Entity(name = "BooleanEqualityItem")
 	public static class Item {
 		@Id
 		Long id;
+		Integer number;
 	}
 }

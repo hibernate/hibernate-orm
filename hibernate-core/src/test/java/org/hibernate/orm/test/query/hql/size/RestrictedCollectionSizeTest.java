@@ -21,16 +21,21 @@ import org.hibernate.annotations.FilterJoinTable;
 import org.hibernate.annotations.SQLJoinTableRestriction;
 import org.hibernate.annotations.SQLRestriction;
 
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -120,6 +125,68 @@ public class RestrictedCollectionSizeTest {
 			assertEquals( List.of( 2 ), session.createSelectionQuery( hql, Integer.class )
 					.setParameter( "item", session.getReference( Item.class, 30 + n ) ).getResultList() );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21550")
+	void innerAndLeftJoinsExcludeHiddenItems(SessionFactoryScope scope) {
+		assertCollectionJoin( scope, "inner", new Object[] { 2, 31 } );
+		assertCollectionJoin(
+				scope,
+				"left",
+				new Object[] { 1, null },
+				new Object[] { 2, 31 },
+				new Object[] { 3, null }
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21550")
+	void leftJoinProjectsVisibleElementState(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var rows = session.createSelectionQuery(
+					"select h.id, i.kind from Holder h left join h.manyToManyRestricted i",
+					Object[].class
+			).getResultList();
+			assertThat( rows ).containsExactlyInAnyOrder(
+					new Object[] { 1, null },
+					new Object[] { 2, "visible" },
+					new Object[] { 3, null }
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21550")
+	void restrictedLeftJoinsKeepSeparateConditions(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var rows = session.createSelectionQuery(
+					"""
+							select h.id, a.id, b.kind from Holder h
+							left join h.manyToManyRestricted a on a.id = :visible
+							left join h.manyToManyRestricted b on b.id = :hidden
+							""",
+					Object[].class
+			).setParameter( "visible", 31 ).setParameter( "hidden", 11 ).getResultList();
+			assertThat( rows ).containsExactlyInAnyOrder(
+					new Object[] { 1, null, null },
+					new Object[] { 2, 31, null },
+					new Object[] { 3, null, null }
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21550")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	void rightJoinPreservesVisibleItemsOutsideTheCollection(SessionFactoryScope scope) {
+		assertCollectionJoin( scope, "right", new Object[] { 2, 31 }, new Object[] { null, 30 } );
+	}
+
+	private static void assertCollectionJoin(SessionFactoryScope scope, String joinType, Object[]... expected) {
+		final var hql = "select h.id, i.id from Holder h " + joinType + " join h.manyToManyRestricted i";
+		scope.inSession( session -> assertThat( session.createSelectionQuery( hql, Object[].class ).getResultList() )
+				.containsExactlyInAnyOrder( expected ) );
 	}
 
 	private static List<Integer> ids(SessionFactoryScope scope, String hql) {

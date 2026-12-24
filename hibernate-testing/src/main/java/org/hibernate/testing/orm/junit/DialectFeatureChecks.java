@@ -200,6 +200,35 @@ abstract public class DialectFeatureChecks {
 		}
 	}
 
+	public static class SupportsUuidGeneration implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return functionName( dialect ) != null;
+		}
+
+		// A zero-argument SQL function that generates a fresh UUID for each row.
+		public static @Nullable String functionName(Dialect dialect) {
+			if ( dialect instanceof SybaseASEDialect || dialect instanceof SQLServerDialect ) {
+				return "newid";
+			}
+			if ( dialect instanceof H2Dialect ) {
+				return "random_uuid";
+			}
+			if ( dialect instanceof HSQLDialect || dialect instanceof MySQLDialect ) {
+				return "uuid";
+			}
+			if ( dialect instanceof OracleDialect ) {
+				return "sys_guid";
+			}
+			if ( dialect instanceof CockroachDialect
+					|| dialect instanceof PostgreSQLDialect && !( dialect instanceof SpannerPostgreSQLDialect )
+						&& dialect.getVersion().isSameOrAfter( 13 ) ) {
+				return "gen_random_uuid";
+			}
+			return null;
+		}
+	}
+
 	public static class RowLevelSecurity implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
 			return dialect.getRowLevelSecurity().supportsRowLevelSecurity();

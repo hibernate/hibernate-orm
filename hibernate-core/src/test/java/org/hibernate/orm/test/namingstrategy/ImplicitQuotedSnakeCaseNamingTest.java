@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.namingstrategy;
 
 import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.ImplicitNamingStrategyJpaCompliantImpl;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl;
 import org.hibernate.cfg.MappingSettings;
@@ -12,8 +13,10 @@ import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.Test;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,6 +50,18 @@ class ImplicitQuotedSnakeCaseNamingTest {
 		assertTableName( ExplicitTable.class, true, true, "Preserve_Case", true );
 	}
 
+	@Test
+	void automaticallyQuotedExplicitTableName() {
+		assertTableName( ExplicitUnquotedTable.class, true, false, "explicit_order", true );
+	}
+
+	@Test
+	void manuallyQuotedIdentifierWithoutExplicitNameFlag() {
+		final var strategy = new PhysicalNamingStrategySnakeCaseImpl();
+		final var quoted = Identifier.toIdentifier( "ManualCase", true );
+		assertEquals( quoted, strategy.toPhysicalTableName( quoted, null ) );
+	}
+
 	private static void assertTableName(
 			Class<?> entityClass,
 			boolean globallyQuoted,
@@ -60,9 +75,16 @@ class ImplicitQuotedSnakeCaseNamingTest {
 				.applySetting( MappingSettings.IMPLICIT_NAMING_STRATEGY, ImplicitNamingStrategyJpaCompliantImpl.class )
 				.build()) {
 			final var metadata = new MetadataSources( registry ).addAnnotatedClass( entityClass ).buildMetadata();
-			final var table = metadata.getEntityBinding( entityClass.getName() ).getTable();
+			final var binding = metadata.getEntityBinding( entityClass.getName() );
+			final var table = binding.getTable();
 			assertEquals( expectedName, table.getName() );
 			assertEquals( expectedQuoted, table.isQuoted() );
+			if ( entityClass == ExplicitUnquotedTable.class ) {
+				final var secondary = binding.getProperty( "secondaryValue" ).getValue().getTable();
+				assertEquals( "secondary_detail", secondary.getName() );
+				assertEquals( true, secondary.isQuoted() );
+				assertEquals( "PreserveColumn", binding.getProperty( "secondaryValue" ).getValue().getColumns().get( 0 ).getName() );
+			}
 		}
 	}
 
@@ -76,6 +98,17 @@ class ImplicitQuotedSnakeCaseNamingTest {
 	static class CustomerOrder {
 		@Id
 		Long id;
+	}
+
+	@Entity
+	@Table(name = "ExplicitOrder")
+	@SecondaryTable(name = "SecondaryDetail")
+	static class ExplicitUnquotedTable {
+		@Id
+		Long id;
+
+		@Column(name = "PreserveColumn", table = "SecondaryDetail")
+		String secondaryValue;
 	}
 
 	@Entity

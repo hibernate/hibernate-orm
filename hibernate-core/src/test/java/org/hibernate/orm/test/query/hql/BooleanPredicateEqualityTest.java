@@ -63,19 +63,19 @@ class BooleanPredicateEqualityTest {
 		scope.inTransaction( session -> {
 			var unequal = new Item();
 			unequal.id = 2L;
-			unequal.number = 2;
+			unequal.amount = 2;
 			session.persist( unequal );
 			var equal = new Item();
 			equal.id = 3L;
-			equal.number = 0;
+			equal.amount = 0;
 			session.persist( equal );
 		} );
 		scope.inTransaction( session -> {
 			assertThat( session.createQuery(
-					"from BooleanEqualityItem i where not ((i.number > 1) = (3 > 4))", Item.class
+					"from BooleanEqualityItem i where not ((i.amount > 1) = (3 > 4))", Item.class
 			).getResultList() ).extracting( item -> item.id ).containsExactly( 2L );
 			assertThat( session.createQuery(
-					"from BooleanEqualityItem i where not ((i.number > :threshold) = (:low > 4))", Item.class
+					"from BooleanEqualityItem i where not ((i.amount > :threshold) = (:low > 4))", Item.class
 			).setParameter( "threshold", 1 ).setParameter( "low", 3 )
 					.getResultList() ).extracting( item -> item.id ).containsExactly( 2L );
 		} );
@@ -92,6 +92,6 @@ class BooleanPredicateEqualityTest {
 	public static class Item {
 		@Id
 		Long id;
-		Integer number;
+		Integer amount;
 	}
 }

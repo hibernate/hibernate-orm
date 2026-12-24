@@ -9588,6 +9588,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	@Override
 	public Predicate visitInListPredicate(SqmInListPredicate<?> predicate) {
 		final var listExpressions = predicate.getListExpressions();
+		if ( statement.getQuerySource() == SqmQuerySource.CRITERIA
+				&& listExpressions.size() == 1
+				&& listExpressions.get( 0 ) instanceof SqmSubQuery<?> subQueryExpression ) {
+			return visitInSubQueryPredicate( predicate.getTestExpression(), subQueryExpression, predicate.isNegated() );
+		}
 		final var association = foreignKeyForInList( predicate );
 		if ( listExpressions.size() == 1 && listExpressions.get( 0 ) instanceof SqmParameter<?> single
 				&& single.allowMultiValuedBinding() ) {
@@ -10078,8 +10083,13 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	@Override
 	public InSubQueryPredicate visitInSubQueryPredicate(SqmInSubQueryPredicate<?> predicate) {
-		final var testExpression = predicate.getTestExpression();
-		final var subQueryExpression = predicate.getSubQueryExpression();
+		return visitInSubQueryPredicate( predicate.getTestExpression(), predicate.getSubQueryExpression(), predicate.isNegated() );
+	}
+
+	private InSubQueryPredicate visitInSubQueryPredicate(
+			SqmExpression<?> testExpression,
+			SqmSubQuery<?> subQueryExpression,
+			boolean negated) {
 		final Integer selected = subQueryExpression.getTupleLength();
 		if ( SqmExpressionHelper.isCompositeTemporal( testExpression )
 				&& selected != null
@@ -10114,7 +10124,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 									: testMapping;
 						}
 				),
-				predicate.isNegated(),
+				negated,
 				getBooleanType()
 		);
 		checkInstantsAreComparable( inSubQueryPredicate.getTestExpression(), inSubQueryPredicate.getSubQuery() );

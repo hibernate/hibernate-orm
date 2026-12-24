@@ -2,11 +2,13 @@ package org.hibernate.orm.test.query;
 
 import java.util.List;
 
+import org.hibernate.dialect.HSQLDialect;
 import org.hibernate.testing.orm.domain.gambit.BasicEntity;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,6 +70,7 @@ class CriteriaInSubqueryMultivaluedTest {
 	}
 
 	@Test
+	@SkipForDialect(dialectClass = HSQLDialect.class, reason = "HSQLDB rejects a scalar subquery mixed with other IN-list values")
 	void mixedScalarSubqueryAndLiteralControl(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var cb = session.getCriteriaBuilder();

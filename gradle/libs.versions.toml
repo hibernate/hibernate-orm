@@ -116,7 +116,7 @@ asciidoctorj = "3.1.0"
 # Compilation (static checks)
 jetbrainsAnnotations = "26.1.0"
 jspecify = "1.0.1"
-errorprone = "2.53.0"
+errorprone = "2.54.0"
 nullaway = "0.14.4"
 ## For custom NullAway LibraryModels
 guava = "33.8.0-jre"

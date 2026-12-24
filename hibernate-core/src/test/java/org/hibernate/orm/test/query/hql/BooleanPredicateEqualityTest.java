@@ -70,9 +70,15 @@ class BooleanPredicateEqualityTest {
 			equal.number = 0;
 			session.persist( equal );
 		} );
-		scope.inTransaction( session -> assertThat( session.createQuery(
-				"from BooleanEqualityItem i where not ((i.number > 1) = (3 > 4))", Item.class
-		).getResultList() ).extracting( item -> item.id ).containsExactly( 2L ) );
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"from BooleanEqualityItem i where not ((i.number > 1) = (3 > 4))", Item.class
+			).getResultList() ).extracting( item -> item.id ).containsExactly( 2L );
+			assertThat( session.createQuery(
+					"from BooleanEqualityItem i where not ((i.number > :threshold) = (:low > 4))", Item.class
+			).setParameter( "threshold", 1 ).setParameter( "low", 3 )
+					.getResultList() ).extracting( item -> item.id ).containsExactly( 2L );
+		} );
 	}
 
 	@Test

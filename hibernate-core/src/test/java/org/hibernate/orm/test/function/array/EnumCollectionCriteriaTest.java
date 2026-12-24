@@ -1,9 +1,12 @@
 package org.hibernate.orm.test.function.array;
 
+import java.time.DayOfWeek;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
+import org.hibernate.query.sqm.produce.function.FunctionArgumentException;
 import org.hibernate.query.sqm.spi.NodeBuilder;
 import org.hibernate.testing.jdbc.SharedDriverManagerTypeCacheClearingIntegrator;
 import org.hibernate.testing.orm.junit.BootstrapServiceRegistry;
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @JiraKey("HHH-19294")
 @DomainModel(annotatedClasses = EntityWithArrays.class)
@@ -110,6 +114,60 @@ class EnumCollectionCriteriaTest {
 			cq.where( cb.collectionContains( root.<Collection<Label>>get( "theLabels" ), cb.literal( Label.A ) ) );
 			assertThat( session.createQuery( cq ).getResultList() )
 					.extracting( EntityWithArrays::getId ).containsExactly( 1L );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsArrayConcat.class)
+	void concatenatePreservesListOrderAndDuplicates(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final NodeBuilder cb = (NodeBuilder) session.getCriteriaBuilder();
+			final var cq = cb.createTupleQuery();
+			final var root = cq.from( EntityWithArrays.class );
+			cq.multiselect( cb.collectionConcat( List.of( Label.C, Label.A, Label.C ), root.<Set<Label>>get( "theLabels" ) ) );
+			cq.where( cb.equal( root.get( "id" ), 2L ) );
+			final var result = session.createQuery( cq ).getSingleResult().get( 0 );
+			assertEquals( List.of( Label.C, Label.A, Label.C, Label.B ), result );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsArrayIncludes.class)
+	void includeReverseAndEmptyList(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final NodeBuilder cb = (NodeBuilder) session.getCriteriaBuilder();
+			final var cq = cb.createQuery( EntityWithArrays.class );
+			final var root = cq.from( EntityWithArrays.class );
+			cq.where( cb.collectionIncludes( List.of( Label.B ), root.<Set<Label>>get( "theLabels" ) ) );
+			assertThat( session.createQuery( cq ).getResultList() )
+					.extracting( EntityWithArrays::getId ).containsExactly( 2L );
+			cq.where( cb.collectionIncludes( root.<Set<Label>>get( "theLabels" ), List.<Label>of() ) );
+			assertThat( session.createQuery( cq ).getResultList() )
+					.extracting( EntityWithArrays::getId ).containsExactlyInAnyOrder( 1L, 2L );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsArrayContains.class)
+	void containsNullListElement(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final NodeBuilder cb = (NodeBuilder) session.getCriteriaBuilder();
+			final var cq = cb.createQuery( EntityWithArrays.class );
+			final var root = cq.from( EntityWithArrays.class );
+			cq.where( cb.equal( root.get( "id" ), 1L ), cb.collectionContains( Arrays.asList( Label.A, null ), cb.literal( Label.A ) ) );
+			assertThat( session.createQuery( cq ).getResultList() )
+					.extracting( EntityWithArrays::getId ).containsExactly( 1L );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsArrayContains.class)
+	@SuppressWarnings({"rawtypes", "unchecked"})
+	void rejectsIncompatibleLiteralCollection(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final NodeBuilder cb = (NodeBuilder) session.getCriteriaBuilder();
+			assertThrows( FunctionArgumentException.class,
+					() -> cb.collectionContains( (List) List.of( DayOfWeek.MONDAY ), cb.literal( Label.A ) ) );
 		} );
 	}
 }

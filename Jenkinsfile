@@ -20,14 +20,11 @@ stage('Configure') {
 	requireApprovalForPullRequest 'hibernate'
 
 	// Most environments have been moved to GitHub Actions (ci.yml / nightly.yml).
-	// This Jenkinsfile retains only:
-	// - s390x (architecture-specific hardware)
-	// - Label-triggered tests requiring Jenkins infrastructure
-	//   (HANA Cloud lockable resource)
-	//   CockroachDB: Dedicated Jenkins worker node
-	this.environments = [
-		new BuildEnvironment( tagPrefix: 'Semeru ', node: 's390x' )
-	];
+	// This Jenkinsfile retains only label-triggered tests requiring Jenkins infrastructure
+	// (HANA Cloud lockable resource)
+	// CockroachDB: Dedicated Jenkins worker node
+	// s390x runs on a self-hosted GitHub Actions runner (ci.yml).
+	this.environments = [];
 
 	if ( env.CHANGE_ID ) {
 		if ( pullRequest.labels.contains( 'cockroachdb' ) ) {
@@ -206,7 +203,7 @@ void ciBuild(buildEnv, String args) {
 			}
 		}
 	}
-	else if ( buildEnv.node != 's390x' ) { // We couldn't get the code below to work on s390x for some reason.
+	else {
 		// Pull request: we can't pass credentials to the build, since we'd be exposing secrets to e.g. tests.
 		// We do the build first, then publish the build scan separately.
 		tryFinally({

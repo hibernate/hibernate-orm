@@ -286,6 +286,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Reclaim Disk Space
+        # Entries on dedicated self-hosted runners: don't wipe their filesystem.
+        if: ${{ !matrix.self-hosted }}
         run: .github/ci-prerequisites.sh
       - name: Compute entry label
         run: |
@@ -326,7 +328,7 @@ jobs:
       - name: Set up Gradle JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: 'temurin'
+          distribution: ${{ matrix.java-distribution || 'temurin' }}
           java-version: ${{ env.GRADLE_JAVA_VERSION }}
 
       # --- Caching (restore-only: initial build saves the cache) ---

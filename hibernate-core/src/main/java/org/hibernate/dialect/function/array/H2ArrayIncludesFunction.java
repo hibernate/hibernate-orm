@@ -56,7 +56,7 @@ public class H2ArrayIncludesFunction extends AbstractArrayIncludesFunction {
 		sqlAppender.append( ")>=t.i" );
 		sqlAppender.append( " except " );
 		sqlAppender.append( "select " );
-		haystackExpression.accept( walker );
+		walker.render( haystackExpression, SqlAstNodeRenderingMode.NO_PLAIN_PARAMETER );
 		sqlAppender.append( "[t.i] from system_range(1," );
 		sqlAppender.append( Integer.toString( maximumArraySize ) );
 		sqlAppender.append( ") t(i) where array_length(" );

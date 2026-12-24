@@ -9,6 +9,7 @@ import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.type.BasicPluralType;
 import org.hibernate.type.spi.TypeConfiguration;
 
@@ -54,7 +55,7 @@ public class ArrayContainsOperatorFunction extends ArrayContainsUnnestFunction {
 			else {
 				haystackExpression.accept( walker );
 				sqlAppender.append( "@>" );
-				if ( needsArrayCasting( needleExpression ) ) {
+				if ( needsArrayCasting( haystackExpression, needleExpression ) ) {
 					sqlAppender.append( "cast(array[" );
 					needleExpression.accept( walker );
 					sqlAppender.append( "] as " );
@@ -73,8 +74,12 @@ public class ArrayContainsOperatorFunction extends ArrayContainsUnnestFunction {
 		}
 	}
 
-	private static boolean needsArrayCasting(Expression elementExpression) {
+	private static boolean needsArrayCasting(Expression arrayExpression, Expression elementExpression) {
 		// PostgreSQL doesn't do implicit conversion between text[] and varchar[], so we need casting
-		return elementExpression.getExpressionType().getSingleJdbcMapping().getJdbcType().isString();
+		return elementExpression.getExpressionType().getSingleJdbcMapping().getJdbcType().isString()
+				|| elementExpression instanceof Literal
+						&& arrayExpression.getExpressionType() != null
+						&& arrayExpression.getExpressionType().getSingleJdbcMapping() instanceof BasicPluralType<?, ?> pluralType
+						&& pluralType.getElementType().getJavaTypeDescriptor().getJavaTypeClass().isEnum();
 	}
 }

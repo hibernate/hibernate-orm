@@ -1408,7 +1408,7 @@ The operands should be of the same type.
 
 As an HQL extension, equality (`=`) and inequality (`<>` or `!=`) may also compare two predicates, each enclosed in parentheses.
 The comparison evaluates to unknown if either predicate evaluates to unknown. This syntax is not available with strict JPA query compliance enabled.
-On dialects which cannot use predicates as scalar expressions, Hibernate emulates the predicate values using `case`; this may evaluate a predicate more than once.
+On dialects without native Boolean predicate comparisons, Hibernate emulates the predicate values using `case`; this may evaluate a predicate more than once.
 
 [source, hql]
 ----

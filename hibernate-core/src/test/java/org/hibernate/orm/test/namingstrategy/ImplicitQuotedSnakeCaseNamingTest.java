@@ -33,6 +33,11 @@ class ImplicitQuotedSnakeCaseNamingTest {
 	}
 
 	@Test
+	void globallyQuotedCamelCaseName() {
+		assertTableName( CustomerOrder.class, true, false, "customer_order", true );
+	}
+
+	@Test
 	void unquotedImplicitName() {
 		assertTableName( CustomerOrder.class, false, false, "customer_order", false );
 	}
@@ -61,13 +66,13 @@ class ImplicitQuotedSnakeCaseNamingTest {
 		}
 	}
 
-	@Entity
+	@Entity(name = "User")
 	static class User {
 		@Id
 		Long id;
 	}
 
-	@Entity
+	@Entity(name = "CustomerOrder")
 	static class CustomerOrder {
 		@Id
 		Long id;

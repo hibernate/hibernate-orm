@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 
 import jakarta.annotation.Nonnull;
 import jakarta.persistence.criteria.BooleanExpression;
+import jakarta.persistence.criteria.From;
 import org.hibernate.Internal;
 import org.hibernate.metamodel.mapping.CollectionPart;
 import org.hibernate.metamodel.model.domain.EmbeddableDomainType;
@@ -37,6 +38,7 @@ import org.hibernate.query.sqm.tree.spi.SqmJoinType;
 import org.hibernate.query.sqm.tree.spi.SqmNode;
 import org.hibernate.query.sqm.tree.spi.SqmRenderContext;
 import org.hibernate.query.sqm.tree.spi.SqmVisitableNode;
+import org.hibernate.query.sqm.tree.spi.domain.AbstractSqmFrom;
 import org.hibernate.query.sqm.tree.spi.domain.SqmBasicValuedSimplePath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmEmbeddedValuedSimplePath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmElementAggregateFunction;
@@ -1055,6 +1057,19 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 		}
 		getFromClause().addRoot( (SqmRoot<?>) root );
 		return this;
+	}
+
+	@Internal
+	@Nonnull
+	public <X, Y> SqmFrom<X, Y> correlate(@Nonnull From<X, Y> parentFrom) {
+		if ( parentFrom instanceof AbstractSqmFrom<X, Y> sqmFrom ) {
+			final var correlated = sqmFrom.createCorrelation();
+			addRoot( correlated.getCorrelatedRoot() );
+			return correlated;
+		}
+		else {
+			throw new IllegalArgumentException( "Cannot correlate from node [" + parentFrom + "]" );
+		}
 	}
 
 	@Override

@@ -10,7 +10,6 @@ import jakarta.persistence.MappedSuperclass;
 
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.cfg.SchemaToolingSettings;
-import org.hibernate.testing.orm.junit.FailureExpected;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 
@@ -26,9 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class GenericInheritedAttributeConverterTest {
 
 	@Test
-	@FailureExpected(jiraKey = "HHH-13913", reason = "Converter is not auto-applied to the inherited type-variable field")
 	void testAutoAppliedConverterForInheritedTypeVariable() {
-		// Build inside the test so FailureExpected can capture the bootstrap failure.
 		try (var registry = ServiceRegistryUtil.serviceRegistryBuilder()
 				.applySetting( SchemaToolingSettings.HBM2DDL_AUTO, "create-drop" )
 				.build()) {

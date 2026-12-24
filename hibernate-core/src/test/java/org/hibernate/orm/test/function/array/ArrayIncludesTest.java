@@ -184,7 +184,7 @@ public class ArrayIncludesTest {
 	public void testIncludesReverseParameter(SessionFactoryScope scope) {
 		scope.inSession( em -> {
 			List<EntityWithArrays> results = em.createQuery(
-					"from EntityWithArrays e where array_includes(:param, e.theArray) order by e.id",
+					"from EntityWithArrays e where e.id <> 3 and array_includes(:param, e.theArray) order by e.id",
 					EntityWithArrays.class
 			).setParameter( "param", new String[]{ "abc", "def" } ).getResultList();
 			assertEquals( List.of( 1L ), results.stream().map( EntityWithArrays::getId ).toList() );

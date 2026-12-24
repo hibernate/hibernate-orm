@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.hibernate.annotations.Audited;
+import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.AuditedTest;
@@ -84,6 +85,17 @@ class AuditServerTimestampTest {
 		try (var session = factory.withOptions().asOf( beforeRemoval ).openSession()) {
 			assertEquals( "updated", session.find( Child.class, 1 ).parent.name );
 			assertEquals( 1, session.find( Parent.class, 1 ).children.size() );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	void testAuditLogFind(SessionFactoryScope scope) {
+		try (var auditLog = AuditLogFactory.create( scope.getSessionFactory() )) {
+			assertEquals( "original", auditLog.find( Child.class, 1, (Object) beforeUpdate ).parent.name );
+			assertEquals( "updated", auditLog.find( Child.class, 1, (Object) beforeRemoval ).parent.name );
+			assertEquals( 1, auditLog.find( Parent.class, 1, (Object) beforeRemoval ).children.size() );
 		}
 	}
 

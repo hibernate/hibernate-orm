@@ -33,6 +33,7 @@ import static org.hibernate.internal.util.collections.CollectionHelper.combine;
 import static org.hibernate.dialect.sql.ast.spi.NullOrderingSupport.Capability.NULLS_FIRST_LAST;
 import static org.hibernate.query.internal.NullsHelper.isDefaultOrdering;
 import static org.hibernate.query.sqm.SetOperator.EXCEPT_ALL;
+import static org.hibernate.query.sqm.SetOperator.UNION;
 import static org.hibernate.query.sqm.SetOperator.UNION_ALL;
 import static org.hibernate.dialect.sql.ast.spi.SetOperationSupport.Capability.DUPLICATE_SELECT_ITEMS;
 import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.INNER;
@@ -255,11 +256,10 @@ public final class FullJoinEmulation {
 				emptyList(),
 				false
 		);
-		return new FullJoinEmulationPlan(
-				new QueryGroup( querySpec.isRoot(), UNION_ALL,
-						branches.stream().map( FullJoinEmulationBranch::querySpec ).toList() ),
-				branches
-		);
+		// Disjoint join rows may still project the same values across branches.
+		final var operator = querySpec.getSelectClause().isDistinct() ? UNION : UNION_ALL;
+		final var parts = branches.stream().map( FullJoinEmulationBranch::querySpec ).toList();
+		return new FullJoinEmulationPlan( new QueryGroup( querySpec.isRoot(), operator, parts ), branches );
 	}
 
 	private FullJoinEmulationBranch createFullJoinEmulationBranch(

@@ -9,6 +9,8 @@ import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.loader.ast.internal.LoaderSelectBuilder;
+import org.hibernate.loader.ast.internal.SingleIdEntityLoaderStandardImpl;
+import org.hibernate.loader.ast.spi.SingleIdEntityLoader;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.query.spi.QueryOptions;
@@ -29,18 +31,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Loads a snapshot at the requested changeset using the ordinary entity loader.
+ * Loads a snapshot at the requested changeset using the standard single-id loader.
  * If the entity no longer exists and deletions are requested, a separate query
  * retrieves its last recorded state.
  */
 public class AuditEntityLoaderImpl implements AuditEntityLoader {
 	private final EntityMappingType entityMappingType;
+	private final SingleIdEntityLoader<?> snapshotLoader;
 	private final SelectableMapping revMapping;
 	private final JdbcParametersList jdbcParams;
 	private final JdbcSelect includingDeletions;
 
 	public AuditEntityLoaderImpl(EntityMappingType entityMappingType, SessionFactoryImplementor sessionFactory) {
 		this.entityMappingType = entityMappingType;
+
+		// A custom query can read the current table, and a batch loader can return
+		// a deleted snapshot already held in the audit session.
+		final var influencers = new LoadQueryInfluencers( sessionFactory );
+		snapshotLoader = new SingleIdEntityLoaderStandardImpl<>( entityMappingType, influencers );
 
 		final var auditMapping = entityMappingType.getAuditMapping();
 		final var revTableName = entityMappingType.getEntityPersister().getTableName();
@@ -49,7 +57,6 @@ public class AuditEntityLoaderImpl implements AuditEntityLoader {
 		// Build SQL AST: SELECT ... WHERE id = ? AND REV = (SELECT MAX(REV) ... WHERE REV <= ?)
 		// Uses ALL_CHANGESETS so LoaderSelectBuilder doesn't add its own temporal restriction,
 		// then applies the audit mapping's restriction with our own JDBC parameter.
-		final var influencers = new LoadQueryInfluencers( sessionFactory );
 		influencers.setTemporalIdentifier( AuditLog.ALL_CHANGESETS );
 		final var paramsBuilder = JdbcParametersList.newBuilder();
 		final var sqlAliasBaseManager = new SqlAliasBaseManager();
@@ -99,10 +106,9 @@ public class AuditEntityLoaderImpl implements AuditEntityLoader {
 			SharedSessionContractImplementor session
 	) {
 		// Associations may have changed since the entity's last audit row.
-		final var persister = entityMappingType.getEntityPersister();
 		final var snapshot = session.getLoadQueryInfluencers().withTemporalIdentifier(
 				changesetId,
-				() -> persister.load( id, null, LockOptions.NONE, session, true )
+				() -> snapshotLoader.load( id, LockOptions.NONE, true, session )
 		);
 		return snapshot == null && includeDeletions
 				? loadIncludingDeletions( id, changesetId, session )

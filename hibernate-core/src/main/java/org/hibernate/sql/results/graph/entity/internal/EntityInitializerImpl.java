@@ -2,6 +2,8 @@ package org.hibernate.sql.results.graph.entity.internal;
 
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
@@ -45,6 +47,7 @@ import org.hibernate.loader.ast.spi.CascadingFetchProfile;
 import org.hibernate.metamodel.mapping.AttributeMetadata;
 import org.hibernate.metamodel.mapping.CompositeIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
+import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.internal.EntityCollectionPart;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
@@ -111,6 +114,7 @@ public class EntityInitializerImpl
 	private final boolean affectedByFilter;
 	private final boolean affectedByRefreshCascade;
 	private final boolean isPartOfKey;
+	private @Nullable Set<EntityInitializerImpl> uniqueKeyTargets;
 	private final boolean isResultInitializer;
 	private final boolean currentState;
 	private final boolean hasKeyManyToOne;
@@ -260,6 +264,9 @@ public class EntityInitializerImpl
 		fetchOptions = resultDescriptor.getFetchOptions();
 		currentState = resultDescriptor.readsCurrentState();
 		isPartOfKey = Initializer.isPartOfKey( navigablePath, parent );
+		if ( isPartOfKey && referencedModelPart instanceof ToOneAttributeMapping association ) {
+			registerUniqueKeyTarget( parent, association );
+		}
 		// If the parent already has previous row reuse enabled, we can skip that here
 		previousRowReuse = !isPreviousRowReuse( parent ) && (
 				// If this entity domain result contains a collection join fetch, this usually means that the entity data is
@@ -278,7 +285,8 @@ public class EntityInitializerImpl
 		else {
 			identifierAssembler = identifierFetch.createAssembler( this, creationState );
 			final var initializer = identifierAssembler.getInitializer();
-			hasKeyManyToOne = initializer != null && initializer.isLazyCapable();
+			// A circular fetch can refer back to a unique key without a lazy initializer.
+			hasKeyManyToOne = uniqueKeyTargets != null || initializer != null && initializer.isLazyCapable();
 		}
 
 		assert entityDescriptor.hasSubclasses() == (discriminatorFetch != null)
@@ -885,6 +893,46 @@ public class EntityInitializerImpl
 			}
 		}
 	}
+
+	/**
+	 * Register the target of a to-one in a composite identifier. A primary key is
+	 * available as soon as the target is resolved, but hashing a unique key also
+	 * requires its state. The target may be the owner of a fetched collection.
+	 */
+	public void registerUniqueKeyTarget(InitializerParent<?> parent, ToOneAttributeMapping association) {
+		if ( association.getSideNature() == ForeignKeyDescriptor.Nature.KEY
+				&& !association.isReferenceToPrimaryKey()
+				&& Initializer.findOwningEntityInitializer( parent ) instanceof EntityInitializerImpl owner ) {
+			if ( owner.uniqueKeyTargets == null ) {
+				owner.uniqueKeyTargets = new HashSet<>();
+			}
+			owner.uniqueKeyTargets.add( this );
+		}
+	}
+
+	private void initializeForIdentifier(RowProcessingState rowProcessingState) {
+		final var holder = getData( rowProcessingState ).entityHolder;
+		// Two paths can resolve the same instance. Only the initializer which
+		// claimed it for this row has the state needed to hydrate it.
+		if ( holder != null
+				&& holder.getJdbcValuesProcessingState() == rowProcessingState.getJdbcValuesSourceProcessingState()
+				&& holder.getEntityInitializer() instanceof EntityInitializerImpl owner ) {
+			owner.initializeUniqueKeyTarget( owner.getData( rowProcessingState ) );
+		}
+	}
+
+	private void initializeUniqueKeyTarget(EntityInitializerData data) {
+		if ( data.getState() == State.RESOLVED ) {
+			final var rowProcessingState = data.getRowProcessingState();
+			for ( var initializer : subInitializers[data.concreteDescriptor.getSubclassId()] ) {
+				if ( initializer != null && initializer.getData( rowProcessingState ).getState() == State.KEY_RESOLVED ) {
+					initializer.resolveInstance( rowProcessingState );
+				}
+			}
+			initializeInstance( data );
+		}
+	}
+
 	protected void resolveEntityKey(EntityInitializerData data, Object id) {
 		var concreteDescriptor = data.concreteDescriptor;
 		if ( concreteDescriptor == null ) {
@@ -892,6 +940,11 @@ public class EntityInitializerImpl
 			assert concreteDescriptor != null;
 		}
 		final var rowProcessingState = data.getRowProcessingState();
+		if ( uniqueKeyTargets != null ) {
+			for ( var target : uniqueKeyTargets ) {
+				target.initializeForIdentifier( rowProcessingState );
+			}
+		}
 		if ( auditChangesetIdAssembler != null ) {
 			final Object changesetId = auditChangesetIdAssembler.assemble( rowProcessingState );
 			if ( changesetId != null ) {

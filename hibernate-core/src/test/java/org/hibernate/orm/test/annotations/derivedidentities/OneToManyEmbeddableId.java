@@ -1,5 +1,7 @@
 package org.hibernate.orm.test.annotations.derivedidentities;
 
+import jakarta.persistence.Access;
+import jakarta.persistence.AccessType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -10,10 +12,12 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -49,6 +53,42 @@ public class OneToManyEmbeddableId {
 					session.persist( secondChild );
 				}
 		);
+	}
+
+	@AfterAll
+	void cleanup(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchAssignsUniqueKeyOnce(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var parent = session.createSelectionQuery(
+					"from FirstChild f join fetch f.children",
+					FirstChild.class
+			).getSingleResult();
+			assertThat( parent.codeAssignments ).isOne();
+			assertThat( parent.getCode() ).isEqualByComparingTo( FIRST_CHILD_CODE );
+			assertThat( parent.getChildren().get( 0 ).id.firstChild ).isSameAs( parent );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchReusesSelectedUniqueKeyTarget(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var row = session.createSelectionQuery(
+					"select f, s from FirstChild f join f.children s join fetch s.id.firstChild",
+					Object[].class
+			).getSingleResult();
+			final var parent = (FirstChild) row[0];
+			final var child = (SecondChild) row[1];
+			assertThat( child.id.firstChild ).isSameAs( parent );
+			assertThat( parent.getCode() ).isEqualByComparingTo( FIRST_CHILD_CODE );
+			assertThat( parent.codeAssignments ).isOne();
+			assertThat( session.find( SecondChild.class, child.id ) ).isSameAs( child );
+		} );
 	}
 
 	@Test
@@ -95,8 +135,19 @@ public class OneToManyEmbeddableId {
 		@EmbeddedId
 		private FirstChildId id;
 
+		private transient BigDecimal code;
+		private transient int codeAssignments;
+
+		@Access(AccessType.PROPERTY)
 		@Column(name = "FIRST_CHILD_CODE")
-		private BigDecimal code;
+		public BigDecimal getCode() {
+			return code;
+		}
+
+		public void setCode(BigDecimal code) {
+			this.code = code;
+			codeAssignments++;
+		}
 
 		@OneToMany(mappedBy = "id.firstChild")
 		private List<SecondChild> children = new ArrayList<>();

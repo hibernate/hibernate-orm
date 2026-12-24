@@ -13,6 +13,7 @@ import org.hibernate.audit.ModificationType;
 import org.hibernate.audit.internal.AuditEntityLoaderImpl;
 import org.hibernate.audit.spi.AuditEntityLoader;
 import org.hibernate.dialect.OracleDialect;
+import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.mapping.Collection;
@@ -409,9 +410,11 @@ public class AuditMappingImpl implements AuditMapping {
 		subQuerySpec.applyPredicate( subPredicate );
 
 		final var revision = new ColumnReference( tableReference, info.changesetIdMapping );
+		final var dialect = sessionFactory.getJdbcServices().getDialect();
 		if ( upperBound instanceof ColumnReference
-				&& sessionFactory.getJdbcServices().getDialect() instanceof OracleDialect ) {
+				&& ( dialect instanceof OracleDialect || dialect instanceof SybaseASEDialect ) ) {
 			// Oracle rejects REV = (select max(...)) in a correlated outer join (ORA-01799).
+			// Sybase ASE can drop unmatched rows of the enclosing left join.
 			// Keep the row at or before the bound if no later row also satisfies it.
 			subPredicate.add( new ComparisonPredicate( changesetId, GREATER_THAN, revision ) );
 			subQuerySpec.getSelectClause().addSqlSelection( new SqlSelectionImpl( changesetId ) );

@@ -315,16 +315,20 @@ class AuditInverseJoinTableTest {
 						predicate
 				);
 			}
+			for ( var predicate : List.of(
+					"exists (select 1 from d.clerk a where a.id = 12)",
+					"12 in (select a.id from d.clerk a)",
+					"exists (select 1 from Clerk x where x.id = fk(d.clerk) and x.id = 12)"
+			) ) {
+				assertEquals(
+						List.of( row( first, null ), row( moved, null ) ),
+						rows( session, query.formatted( predicate ) ),
+						predicate
+				);
+			}
 			assertEquals(
-					List.of( row( first, null ), row( moved, null ) ),
-					rows( session, query.formatted( "exists (select 1 from d.clerk a where a.id = 12)" ) )
-			);
-			assertEquals(
-					List.of( row( first, null ), row( moved, null ) ),
-					rows(
-							session,
-							query.formatted( "exists (select 1 from Clerk x where x.id = fk(d.clerk) and x.id = 12)" )
-					)
+					List.of( row( first, 1 ), row( moved, null ) ),
+					rows( session, query.formatted( "exists (select 1 from d.clerk a where a.id = 11 and d.id = 1)" ) )
 			);
 		} );
 	}

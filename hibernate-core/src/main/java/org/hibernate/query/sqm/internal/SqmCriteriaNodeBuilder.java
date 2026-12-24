@@ -2639,7 +2639,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 				&& typeInferenceSource instanceof SqmLiteral<?> literal
 				&& typeInferenceSource.getNodeType() == null
 				&& literal.getLiteralValue() instanceof Enum<?> enumValue ) {
-			final var elementType = resolveInferredType( enumValue );
+			final BasicType<Enum<?>> elementType = resolveInferredType( enumValue );
 			if ( !isCompatibleEnumList( list, elementType ) ) {
 				throw new FunctionArgumentException( "Collection elements do not match the enum literal type" );
 			}

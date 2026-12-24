@@ -146,7 +146,7 @@ class CacheStoreRefreshTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21492")
 	void refreshCollectionViaFetchOption(EntityManagerFactoryScope scope) {
-		scope.inTransaction( em -> executeUpdate( em, "update CacheItemHolder_tags set tag_name = 'new'" ) );
+		scope.inTransaction( em -> executeUpdate( em, "update CacheItemHolder_tags set tag_name = 'new' where 1=1" ) );
 		scope.inTransaction( em -> {
 			var graph = em.createEntityGraph( Holder.class );
 			graph.addAttributeNode( "tags" ).addOption( CacheStoreMode.REFRESH );

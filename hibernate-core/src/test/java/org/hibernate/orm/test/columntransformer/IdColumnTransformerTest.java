@@ -176,7 +176,7 @@ class IdColumnTransformerTest {
 		final var observer = scope.getCollectingStatementObserver();
 		scope.inTransaction( session -> {
 			if ( !hasDetails ) {
-				assertThat( session.createNativeMutationQuery( "delete from book_details" ).executeUpdate() ).isEqualTo( 1 );
+				assertThat( session.createNativeMutationQuery( "delete from book_details where 1=1" ).executeUpdate() ).isEqualTo( 1 );
 			}
 			observer.clear();
 			assertThat( session.createMutationQuery( "update Book set title = 'Revised', summary = 'Edited' where id = 3" )

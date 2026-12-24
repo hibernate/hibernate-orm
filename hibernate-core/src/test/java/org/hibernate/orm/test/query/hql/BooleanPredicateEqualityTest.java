@@ -4,7 +4,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 
 import org.hibernate.testing.orm.junit.DomainModel;
-import org.hibernate.testing.orm.junit.FailureExpected;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -36,7 +35,6 @@ class BooleanPredicateEqualityTest {
 	}
 
 	@Test
-	@FailureExpected(jiraKey = "HHH-11472", reason = "HQL comparisons do not accept predicates as operands")
 	void testEqualPredicates(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertThat( session.createQuery(
 				"from BooleanEqualityItem where (1 > 2) = (3 > 4)", Item.class
@@ -44,7 +42,6 @@ class BooleanPredicateEqualityTest {
 	}
 
 	@Test
-	@FailureExpected(jiraKey = "HHH-11472", reason = "HQL comparisons do not accept predicates as operands")
 	void testDifferentPredicates(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertThat( session.createQuery(
 				"from BooleanEqualityItem where (1 < 2) = (3 > 4)", Item.class

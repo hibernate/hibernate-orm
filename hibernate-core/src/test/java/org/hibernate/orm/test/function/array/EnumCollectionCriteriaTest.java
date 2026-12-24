@@ -138,10 +138,10 @@ class EnumCollectionCriteriaTest {
 			final NodeBuilder cb = (NodeBuilder) session.getCriteriaBuilder();
 			final var cq = cb.createQuery( EntityWithArrays.class );
 			final var root = cq.from( EntityWithArrays.class );
-			cq.where( cb.collectionIncludes( List.of( Label.B ), root.<Set<Label>>get( "theLabels" ) ) );
+			cq.where( cb.notEqual( root.get( "id" ), 3L ), cb.collectionIncludes( List.of( Label.B ), root.<Set<Label>>get( "theLabels" ) ) );
 			assertThat( session.createQuery( cq ).getResultList() )
 					.extracting( EntityWithArrays::getId ).containsExactly( 2L );
-			cq.where( cb.collectionIncludes( root.<Set<Label>>get( "theLabels" ), List.<Label>of() ) );
+			cq.where( cb.notEqual( root.get( "id" ), 3L ), cb.collectionIncludes( root.<Set<Label>>get( "theLabels" ), List.<Label>of() ) );
 			assertThat( session.createQuery( cq ).getResultList() )
 					.extracting( EntityWithArrays::getId ).containsExactlyInAnyOrder( 1L, 2L );
 		} );

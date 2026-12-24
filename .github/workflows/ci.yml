@@ -19,6 +19,11 @@ on:
       - 'dependabot/maven/build-dependencies-**'
       - 'dependabot/github_actions/workflow-actions-**'
   workflow_dispatch:
+    inputs:
+      quarkus:
+        description: Run Quarkus compatibility tests
+        type: boolean
+        default: false
 
 permissions: { }
 
@@ -117,3 +122,13 @@ jobs:
             "rdbms": "base-database-service-26ai" }
         ]
     secrets: inherit
+
+  quarkus:
+    # Downstream JVM and native builds are expensive; run them only on explicit request.
+    if: inputs.quarkus || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'quarkus'))
+    uses: ./.github/workflows/quarkus.yml
+    permissions:
+      contents: read
+    with:
+      quarkus-branch: '4.0'
+      quarkus-java-version: '21'

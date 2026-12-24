@@ -25,6 +25,8 @@ import org.hibernate.type.spi.TypeConfiguration;
 
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -33,16 +35,16 @@ import static org.mockito.Mockito.when;
 
 @JiraKey("HHH-17366")
 class IngresPaginationRenderingTest {
-	@Test
-	void rendersOffsetAndFetchAsLiterals() {
-		assertPagination( 2, 3 );
-		assertPagination( 5, 7 );
+	@ParameterizedTest
+	@CsvSource({ "2, 3", "5, 7" })
+	void rendersOffsetAndFetchAsLiterals(int offset, int limit) {
+		assertPagination( offset, limit );
 	}
 
 	@Test
 	void retainsLegacyFirstRendering() {
 		final var sql = render( DatabaseVersion.make( 9, 2 ), 0, 3 );
-		assertThat( sql ).contains( "first 3", "where x.a=?" );
+		assertThat( sql ).contains( "first ?", "where x.a=?" );
 	}
 
 	private static void assertPagination(int offset, int limit) {

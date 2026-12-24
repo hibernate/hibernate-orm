@@ -30,13 +30,25 @@ public class ArrayHelper {
 				&& pluralType.getElementType().getJavaTypeDescriptor().getJavaTypeClass().isEnum()
 				&& ( !emptyOnly || isEmpty( literal.getLiteralValue() ) ) ) {
 			sqlAppender.append( "cast(" );
-			walker.render( expression, renderingMode );
+			render( expression, walker, renderingMode );
 			sqlAppender.append( " as " );
 			sqlAppender.append( DdlTypeHelper.getCastTypeName(
 					pluralType,
 					walker.getSessionFactory().getTypeConfiguration()
 			) );
 			sqlAppender.append( ')' );
+		}
+		else {
+			render( expression, walker, renderingMode );
+		}
+	}
+
+	private static void render(
+			Expression expression,
+			SqlAstTranslator<?> walker,
+			SqlAstNodeRenderingMode renderingMode) {
+		if ( renderingMode == SqlAstNodeRenderingMode.DEFAULT ) {
+			expression.accept( walker );
 		}
 		else {
 			walker.render( expression, renderingMode );

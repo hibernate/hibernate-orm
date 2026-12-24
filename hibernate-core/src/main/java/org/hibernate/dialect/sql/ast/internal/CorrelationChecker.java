@@ -1,5 +1,7 @@
 package org.hibernate.dialect.sql.ast.internal;
 
+import java.util.Set;
+
 import org.hibernate.Internal;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
 import org.hibernate.sql.ast.spi.SqlAstNode;
@@ -9,15 +11,17 @@ import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 
+import static java.util.Collections.singleton;
+
 /**
- * A walker that checks if a SQL AST node contains a subquery that references a specific table alias.
+ * A walker that checks if a SQL AST node contains a subquery that references any of the given table aliases.
  *
  * @author Yoobin Yoon
  */
 @Internal
 public class CorrelationChecker extends AbstractSqlAstWalker {
 
-	private final String targetAlias;
+	private final Set<String> targetAliases;
 	private boolean inSubquery = false;
 
 	private static class CorrelationException extends RuntimeException {
@@ -27,9 +31,9 @@ public class CorrelationChecker extends AbstractSqlAstWalker {
 		}
 	}
 
-	public static boolean hasCorrelation(SqlAstNode node, String targetAlias) {
+	public static boolean hasCorrelation(SqlAstNode node, Set<String> targetAliases) {
 		try {
-			node.accept( new CorrelationChecker( targetAlias ) );
+			node.accept( new CorrelationChecker( targetAliases ) );
 			return false;
 		}
 		catch (CorrelationException ex) {
@@ -38,14 +42,14 @@ public class CorrelationChecker extends AbstractSqlAstWalker {
 	}
 
 	public static boolean hasCorrelation(MutationStatement statement, String targetAlias) {
+		final var visitor = new CorrelationChecker( singleton( targetAlias ) );
 		try {
 			if ( statement instanceof DeleteStatement deleteStatement ) {
 				if ( deleteStatement.getRestriction() != null ) {
-					deleteStatement.getRestriction().accept( new CorrelationChecker( targetAlias ) );
+					deleteStatement.getRestriction().accept( visitor );
 				}
 			}
 			else if ( statement instanceof UpdateStatement updateStatement ) {
-				final CorrelationChecker visitor = new CorrelationChecker( targetAlias );
 				if ( updateStatement.getAssignments() != null ) {
 					for ( var assignment : updateStatement.getAssignments() ) {
 						assignment.getAssignedValue().accept( visitor );
@@ -62,8 +66,8 @@ public class CorrelationChecker extends AbstractSqlAstWalker {
 		}
 	}
 
-	private CorrelationChecker(String targetAlias) {
-		this.targetAlias = targetAlias;
+	private CorrelationChecker(Set<String> targetAliases) {
+		this.targetAliases = targetAliases;
 	}
 
 	@Override
@@ -76,7 +80,7 @@ public class CorrelationChecker extends AbstractSqlAstWalker {
 
 	@Override
 	public void visitColumnReference(ColumnReference columnReference) {
-		if ( inSubquery && targetAlias.equals( columnReference.getQualifier() ) ) {
+		if ( inSubquery && targetAliases.contains( columnReference.getQualifier() ) ) {
 			throw new CorrelationException();
 		}
 		super.visitColumnReference( columnReference );

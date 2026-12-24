@@ -231,6 +231,48 @@ public class CorrelatedPathJoinTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	public void subqueryInJoinPredicateRefersToOuterRoot(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			assertRendered(
+					session,
+					List.of( 1 ),
+					"""
+					select p.id from Parent p where exists (
+						select 1 from Item i join i.parent q
+							on exists (select 1 from Item x where x.parent = p and x.parent = q)
+						where i.id = 1
+					) order by p.id
+					"""
+			);
+			assertRendered(
+					session,
+					List.of( 2, 3 ),
+					"""
+					select p.id from Parent p where exists (
+						select 1 from Item i left join i.parent q
+							on exists (select 1 from Item x where x.parent = p and x.parent = q)
+						where i.id = 1 and q.id is null
+					) order by p.id
+					"""
+			);
+			// Only the second table of the outer query is referenced by the subquery in ON.
+			assertRendered(
+					session,
+					List.of( 3 ),
+					"""
+					select a.id from Parent p join p.items a where exists (
+						select 1 from Item i left join i.parent q
+							on exists (select 1 from Item x where x.id = a.id and x.parent = q)
+						where i.id = 1 and q.id is null
+					) order by a.id
+					"""
+			);
+		} );
+	}
+
+	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	public void leftJoinOfOuterToOnePath(SessionFactoryScope scope) {
 		scope.inSession( session -> assertRendered( session, List.of( 1, 2, 3 ), """

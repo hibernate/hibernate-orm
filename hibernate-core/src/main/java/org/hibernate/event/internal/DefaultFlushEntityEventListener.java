@@ -26,6 +26,7 @@ import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.Type;
 
 import java.util.Arrays;
+import java.util.stream.IntStream;
 
 import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asManagedEntity;
@@ -364,10 +365,51 @@ public class DefaultFlushEntityEventListener implements FlushEntityEventListener
 		//give the Interceptor a chance to modify property values
 		final boolean intercepted = invokeInterceptor( event );
 		//now we might need to recalculate the dirtyProperties array
-		if ( intercepted && event.isDirtyCheckPossible() ) {
-			dirtyCheck( event );
+		if ( event.isDirtyCheckPossible() ) {
+			if ( intercepted ) {
+				dirtyCheck( event );
+			}
+			else if ( hasPreUpdateCallbacks( event ) ) {
+				dirtyCheckAfterPreUpdateCallbacks( event );
+			}
 		}
 		return intercepted;
+	}
+
+	/**
+	 * A {@link jakarta.persistence.PreUpdate @PreUpdate} callback may change a value in place,
+	 * for example a field of an embedded value. Comparing the values before and after the
+	 * callback can't detect that, since they're the same instance, so the dirty check is
+	 * repeated after the callback. Otherwise an update which only writes the dirty columns
+	 * (lazy attributes, {@link org.hibernate.annotations.DynamicUpdate @DynamicUpdate})
+	 * would miss the change.
+	 * <p>
+	 * The properties which were dirty before the callbacks stay dirty: the update was already
+	 * decided, and a callback may also undo a change in place.
+	 */
+	private void dirtyCheckAfterPreUpdateCallbacks(@Nonnull FlushEntityEvent event) {
+		final int[] dirtyBeforeCallbacks = event.getDirtyProperties();
+		dirtyCheck( event );
+		event.setDirtyProperties( union( dirtyBeforeCallbacks, event.getDirtyProperties() ) );
+	}
+
+	@Nullable
+	private static int[] union(@Nullable int[] first, @Nullable int[] second) {
+		if ( first == null ) {
+			return second;
+		}
+		else if ( second == null ) {
+			return first;
+		}
+		else {
+			return IntStream.concat( Arrays.stream( first ), Arrays.stream( second ) ).distinct().sorted().toArray();
+		}
+	}
+
+	private static boolean hasPreUpdateCallbacks(@Nonnull FlushEntityEvent event) {
+		final var entry = event.getEntityEntry();
+		return entry.getStatus() != Status.DELETED
+			&& entry.getPersister().getEntityCallbacks().hasRegisteredCallbacks( CallbackType.PRE_UPDATE );
 	}
 
 	protected boolean invokeInterceptor(@Nonnull FlushEntityEvent event) {

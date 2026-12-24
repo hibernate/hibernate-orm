@@ -65,7 +65,7 @@ public class NormalizingIdentifierHelperImpl implements IdentifierHelper {
 			return identifier;
 		}
 		else if ( mustQuote( identifier ) ) {
-			return Identifier.toIdentifier( identifier.getText(), true );
+			return identifier.automaticallyQuoted();
 		}
 		else {
 			return identifier;

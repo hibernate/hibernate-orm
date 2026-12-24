@@ -3,13 +3,16 @@ package org.hibernate.orm.test.annotations.derivedidentities;
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import org.hibernate.Hibernate;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -23,7 +26,9 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -48,6 +53,7 @@ public class OneToManyEmbeddableId {
 					FirstChild firstChild = new FirstChild( parent, BigDecimal.ONE, FIRST_CHILD_CODE );
 					SecondChild secondChild = new SecondChild( firstChild, BigDecimal.TEN, "Al" );
 					firstChild.addChild( secondChild );
+					firstChild.details.notes.add( "note" );
 					session.persist( parent );
 					session.persist( firstChild );
 					session.persist( secondChild );
@@ -71,6 +77,20 @@ public class OneToManyEmbeddableId {
 			assertThat( parent.codeAssignments ).isOne();
 			assertThat( parent.getCode() ).isEqualByComparingTo( FIRST_CHILD_CODE );
 			assertThat( parent.getChildren().get( 0 ).id.firstChild ).isSameAs( parent );
+			assertThat( parent.details.notes ).containsExactly( "note" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchCollectionInsideEmbeddable(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var parent = session.createSelectionQuery(
+					"from FirstChild f join fetch f.children join fetch f.details.notes",
+					FirstChild.class
+			).getSingleResult();
+			assertThat( Hibernate.isInitialized( parent.details.notes ) ).isTrue();
+			assertThat( parent.details.notes ).containsExactly( "note" );
 		} );
 	}
 
@@ -130,10 +150,19 @@ public class OneToManyEmbeddableId {
 		}
 	}
 
+	@Embeddable
+	public static class Details {
+		@ElementCollection
+		private Set<String> notes = new HashSet<>();
+	}
+
 	@Entity(name = "FirstChild")
 	public static class FirstChild {
 		@EmbeddedId
 		private FirstChildId id;
+
+		@Embedded
+		private Details details = new Details();
 
 		private transient BigDecimal code;
 		private transient int codeAssignments;

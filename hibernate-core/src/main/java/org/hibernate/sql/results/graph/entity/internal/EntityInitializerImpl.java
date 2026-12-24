@@ -917,19 +917,7 @@ public class EntityInitializerImpl
 		if ( holder != null
 				&& holder.getJdbcValuesProcessingState() == rowProcessingState.getJdbcValuesSourceProcessingState()
 				&& holder.getEntityInitializer() instanceof EntityInitializerImpl owner ) {
-			owner.initializeUniqueKeyTarget( owner.getData( rowProcessingState ) );
-		}
-	}
-
-	private void initializeUniqueKeyTarget(EntityInitializerData data) {
-		if ( data.getState() == State.RESOLVED ) {
-			final var rowProcessingState = data.getRowProcessingState();
-			for ( var initializer : subInitializers[data.concreteDescriptor.getSubclassId()] ) {
-				if ( initializer != null && initializer.getData( rowProcessingState ).getState() == State.KEY_RESOLVED ) {
-					initializer.resolveInstance( rowProcessingState );
-				}
-			}
-			initializeInstance( data );
+			owner.initializeInstance( rowProcessingState );
 		}
 	}
 

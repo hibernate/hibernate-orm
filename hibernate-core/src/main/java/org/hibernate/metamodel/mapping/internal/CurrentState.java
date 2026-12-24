@@ -149,10 +149,9 @@ public final class CurrentState {
 					&& !temporalMapping.readsHistoryAtOwnerRevision( creationState.getLoadQueryInfluencers() ) ) {
 				return null;
 			}
-			final var revision =
-					entityPart instanceof ToOneAttributeMapping || entityPart instanceof EntityCollectionPart
-							? ownerRevision( owner.getNavigablePath(), creationState )
-							: null;
+			// A correlated association materialized as a local root still has the
+			// original association path, even though its model part is now an entity.
+			final var revision = ownerRevision( owner.getNavigablePath(), creationState );
 			if ( revision != null ) {
 				return revision;
 			}

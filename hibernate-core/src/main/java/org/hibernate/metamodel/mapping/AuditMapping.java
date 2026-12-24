@@ -43,6 +43,11 @@ public interface AuditMapping extends AuxiliaryMapping {
 	@Nonnull
 	SelectableMapping getChangesetIdMapping(@Nonnull String originalTableName);
 
+	/** Whether the join table's history belongs to the other side of a one-to-one. */
+	default boolean isInverseJoinTable(@Nonnull EntityMappingType entity, @Nonnull String tableName) {
+		return false;
+	}
+
 	/**
 	 * Get the modification type selectable mapping for the given original table,
 	 * or {@code null} if the table does not carry a modification type column.

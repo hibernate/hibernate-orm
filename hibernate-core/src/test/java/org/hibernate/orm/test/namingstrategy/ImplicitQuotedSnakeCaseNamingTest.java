@@ -1,9 +1,11 @@
 package org.hibernate.orm.test.namingstrategy;
 
+import org.hibernate.MappingException;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.ImplicitNamingStrategyJpaCompliantImpl;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl;
+import org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.H2Dialect;
 
@@ -20,6 +22,9 @@ import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @BaseUnitTest
 @JiraKey("HHH-19954")
@@ -62,6 +67,52 @@ class ImplicitQuotedSnakeCaseNamingTest {
 		assertEquals( quoted, strategy.toPhysicalTableName( quoted, null ) );
 	}
 
+	@Test
+	void mixedQuotingMustNotSilentlyShareDifferentPhysicalTables() {
+		assertConflictingTables( CustomerOrder.class, DeliberatelyQuotedCustomerOrder.class );
+		assertConflictingTables( DeliberatelyQuotedCustomerOrder.class, CustomerOrder.class );
+	}
+
+	@Test
+	void mixedQuotingCanShareTheSamePhysicalTable() {
+		try (var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.GLOBALLY_QUOTED_IDENTIFIERS, true )
+				.applySetting( MappingSettings.PHYSICAL_NAMING_STRATEGY, PhysicalNamingStrategyStandardImpl.class )
+				.build()) {
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( CustomerOrder.class )
+					.addAnnotatedClass( DeliberatelyQuotedCustomerOrder.class )
+					.buildMetadata();
+			assertSame( metadata.getEntityBinding( CustomerOrder.class.getName() ).getTable(),
+					metadata.getEntityBinding( DeliberatelyQuotedCustomerOrder.class.getName() ).getTable() );
+		}
+	}
+
+	@Test
+	void deliberateQuotesStillUseSubclassHook() {
+		final var strategy = new PhysicalNamingStrategySnakeCaseImpl() {
+			@Override
+			protected Identifier quotedIdentifier(Identifier name) {
+				return Identifier.toIdentifier( "CustomQuoted", true );
+			}
+		};
+		assertEquals( Identifier.toIdentifier( "CustomQuoted", true ),
+				strategy.toPhysicalTableName( Identifier.toIdentifier( "CustomerOrder", true ), null ) );
+	}
+
+	private static void assertConflictingTables(Class<?> first, Class<?> second) {
+		try (var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.GLOBALLY_QUOTED_IDENTIFIERS, true )
+				.applySetting( MappingSettings.PHYSICAL_NAMING_STRATEGY, PhysicalNamingStrategySnakeCaseImpl.class )
+				.build()) {
+			final var exception = assertThrows( MappingException.class, () -> new MetadataSources( registry )
+					.addAnnotatedClass( first )
+					.addAnnotatedClass( second )
+					.buildMetadata() );
+			assertTrue( exception.getMessage().contains( "Conflicting physical table names" ) );
+		}
+	}
+
 	private static void assertTableName(
 			Class<?> entityClass,
 			boolean globallyQuoted,
@@ -82,7 +133,7 @@ class ImplicitQuotedSnakeCaseNamingTest {
 			if ( entityClass == ExplicitUnquotedTable.class ) {
 				final var secondary = binding.getProperty( "secondaryValue" ).getValue().getTable();
 				assertEquals( "secondary_detail", secondary.getName() );
-				assertEquals( true, secondary.isQuoted() );
+				assertTrue( secondary.isQuoted() );
 				assertEquals( "PreserveColumn", binding.getProperty( "secondaryValue" ).getValue().getColumns().get( 0 ).getName() );
 			}
 		}
@@ -96,6 +147,13 @@ class ImplicitQuotedSnakeCaseNamingTest {
 
 	@Entity(name = "CustomerOrder")
 	static class CustomerOrder {
+		@Id
+		Long id;
+	}
+
+	@Entity
+	@Table(name = "`CustomerOrder`")
+	static class DeliberatelyQuotedCustomerOrder {
 		@Id
 		Long id;
 	}

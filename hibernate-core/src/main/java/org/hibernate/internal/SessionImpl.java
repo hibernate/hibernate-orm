@@ -173,8 +173,10 @@ import static org.hibernate.jpa.HibernateHints.HINT_JDBC_BATCH_SIZE;
 import static org.hibernate.jpa.HibernateHints.HINT_READ_ONLY;
 import static org.hibernate.jpa.LegacySpecHints.HINT_JAVAEE_FETCH_GRAPH;
 import static org.hibernate.jpa.LegacySpecHints.HINT_JAVAEE_LOAD_GRAPH;
+import static org.hibernate.jpa.LegacySpecHints.HINT_JAVAEE_LOCK_TIMEOUT;
 import static org.hibernate.jpa.SpecHints.HINT_SPEC_FETCH_GRAPH;
 import static org.hibernate.jpa.SpecHints.HINT_SPEC_LOAD_GRAPH;
+import static org.hibernate.jpa.SpecHints.HINT_SPEC_LOCK_TIMEOUT;
 import static org.hibernate.jpa.internal.util.CacheModeHelper.interpretCacheMode;
 import static org.hibernate.jpa.internal.util.ConfigurationHelper.getBoolean;
 import static org.hibernate.jpa.internal.util.FlushModeTypeHelper.getFlushModeType;
@@ -2398,9 +2400,10 @@ public class SessionImpl
 	}
 
 	private void applyTimeout(List<FindOption> options, Map<String, Object> properties) {
-		var lockTimeout = Timeouts.lockTimeoutFromHints( properties );
-		if ( lockTimeout != null ) {
-			options.add( lockTimeout );
+		// only override the session and factory lock timeout if a lock timeout hint is given
+		if ( properties.get( HINT_SPEC_LOCK_TIMEOUT ) != null
+				|| properties.get( HINT_JAVAEE_LOCK_TIMEOUT ) != null ) {
+			options.add( Timeouts.lockTimeoutFromHints( properties ) );
 		}
 //		else {
 //			var timeout = Timeouts.statementTimeoutFromHints( properties );

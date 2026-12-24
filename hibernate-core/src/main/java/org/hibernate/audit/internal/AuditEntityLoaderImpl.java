@@ -4,7 +4,6 @@ import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
 import org.hibernate.LockOptions;
 import org.hibernate.audit.AuditLog;
-import org.hibernate.audit.ModificationType;
 import org.hibernate.audit.spi.AuditEntityLoader;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -14,9 +13,6 @@ import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseManager;
-import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
-import org.hibernate.sql.ast.spi.query.expression.JdbcLiteral;
-import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.exec.internal.BaseExecutionContext;
 import org.hibernate.sql.exec.internal.CallbackImpl;
@@ -32,19 +28,15 @@ import org.hibernate.sql.results.spi.ListResultsConsumer;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.hibernate.query.sqm.ComparisonOperator.NOT_EQUAL;
-
 /**
- * Pre-built SQL AST load plan for {@code AuditLog.find()}.
- * <p>
- * Two {@link JdbcSelect} variants are built at construction time:
- * one excluding deletions ({@code REVTYPE <> DEL}), one including all.
+ * Loads a snapshot at the requested changeset using the ordinary entity loader.
+ * If the entity no longer exists and deletions are requested, a separate query
+ * retrieves its last recorded state.
  */
 public class AuditEntityLoaderImpl implements AuditEntityLoader {
 	private final EntityMappingType entityMappingType;
 	private final SelectableMapping revMapping;
 	private final JdbcParametersList jdbcParams;
-	private final JdbcSelect excludingDeletions;
 	private final JdbcSelect includingDeletions;
 
 	public AuditEntityLoaderImpl(EntityMappingType entityMappingType, SessionFactoryImplementor sessionFactory) {
@@ -52,12 +44,10 @@ public class AuditEntityLoaderImpl implements AuditEntityLoader {
 
 		final var auditMapping = entityMappingType.getAuditMapping();
 		final var revTableName = entityMappingType.getEntityPersister().getTableName();
-		final var revTypeTableName = entityMappingType.getIdentifierTableDetails().getTableName();
 		this.revMapping = auditMapping.getChangesetIdMapping( revTableName );
-		final var revTypeMapping = auditMapping.getModificationTypeMapping( revTypeTableName );
 
 		// Build SQL AST: SELECT ... WHERE id = ? AND REV = (SELECT MAX(REV) ... WHERE REV <= ?)
-		// Uses ALL_REVISIONS so LoaderSelectBuilder doesn't add its own temporal restriction,
+		// Uses ALL_CHANGESETS so LoaderSelectBuilder doesn't add its own temporal restriction,
 		// then applies the audit mapping's restriction with our own JDBC parameter.
 		final var influencers = new LoadQueryInfluencers( sessionFactory );
 		influencers.setTemporalIdentifier( AuditLog.ALL_CHANGESETS );
@@ -96,31 +86,27 @@ public class AuditEntityLoaderImpl implements AuditEntityLoader {
 				true // includeDeletions: no REVTYPE filter
 		) );
 
-		// Translate once: including deletions (no REVTYPE filter)
 		this.jdbcParams = paramsBuilder.build();
 		this.includingDeletions = translate( sqlAst, sessionFactory );
-
-		// Add REVTYPE <> DEL predicate and translate again: excluding deletions
-		// (REVTYPE may be null for JOINED subclass tables where it only exists on root)
-		if ( revTypeMapping != null ) {
-			final var revTypeTableRef = rootTableGroup.resolveTableReference( navPath, revTypeTableName );
-			querySpec.applyPredicate( new ComparisonPredicate(
-					new ColumnReference( revTypeTableRef, revTypeMapping ),
-					NOT_EQUAL,
-					new JdbcLiteral<>( ModificationType.DEL, revTypeMapping.getJdbcMapping() )
-			) );
-		}
-		this.excludingDeletions = translate( sqlAst, sessionFactory );
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <T> T find(
 			Object id,
 			Object changesetId,
 			boolean includeDeletions,
-			SharedSessionContractImplementor session) {
-		final var select = includeDeletions ? includingDeletions : excludingDeletions;
-		return execute( select, id, changesetId, session );
+			SharedSessionContractImplementor session
+	) {
+		// Associations may have changed since the entity's last audit row.
+		final var persister = entityMappingType.getEntityPersister();
+		final var snapshot = session.getLoadQueryInfluencers().withTemporalIdentifier(
+				changesetId,
+				() -> persister.load( id, null, LockOptions.NONE, session, true )
+		);
+		return snapshot == null && includeDeletions
+				? loadIncludingDeletions( id, changesetId, session )
+				: (T) snapshot;
 	}
 
 	private static JdbcSelect translate(SelectStatement sqlAst, SessionFactoryImplementor sessionFactory) {
@@ -130,13 +116,7 @@ public class AuditEntityLoaderImpl implements AuditEntityLoader {
 				.translate( null, QueryOptions.NONE );
 	}
 
-	// --- execution ---
-
-	private <T> T execute(
-			JdbcSelect select,
-			Object id,
-			Object changesetId,
-			SharedSessionContractImplementor session) {
+	private <T> T loadIncludingDeletions(Object id, Object changesetId, SharedSessionContractImplementor session) {
 		final var bindings = new JdbcParameterBindingsImpl( jdbcParams.size() );
 		int offset = bindings.registerParametersForEachJdbcValue(
 				id, 0,
@@ -150,7 +130,7 @@ public class AuditEntityLoaderImpl implements AuditEntityLoader {
 
 		final var callback = new CallbackImpl();
 		final List<T> list = session.getJdbcServices().getJdbcSelectExecutor().list(
-				select,
+				includingDeletions,
 				bindings,
 				new BaseExecutionContext( session ) {
 					@Override

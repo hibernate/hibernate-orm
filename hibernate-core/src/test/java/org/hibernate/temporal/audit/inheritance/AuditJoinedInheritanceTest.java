@@ -15,6 +15,7 @@ import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
@@ -205,6 +206,21 @@ class AuditJoinedInheritanceTest {
 		try (var s = sf.withOptions().atChangeset( revDelete ).openSession()) {
 			assertThat( s.find( SportsCar.class, 1L ) ).isNull();
 			assertThat( s.find( Truck.class, 2L ) ).isNotNull();
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void testFindIncludingDeletions(SessionFactoryScope scope) {
+		try (var auditLog = AuditLogFactory.create( scope.getSessionFactory() )) {
+			for ( var type : List.of( SportsCar.class, Car.class, Vehicle.class ) ) {
+				assertThat( auditLog.find( type, 1L, revDelete ) ).isNull();
+				assertThat( auditLog.find( type, 1L, revDelete, true ) )
+						.isInstanceOfSatisfying( SportsCar.class, car -> {
+							assertThat( car.name ).isEqualTo( "Sports Car" );
+							assertThat( car.seatCount ).isEqualTo( 2 );
+						} );
+			}
 		}
 	}
 

@@ -353,6 +353,45 @@ class AuditInverseJoinTableTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
+	void leftJoinFromCorrelatedPathUsesOwnerChangeset(SessionFactoryScope scope) {
+		teamDeskHistory( scope );
+		// A later desk revision must not produce another match in the subquery.
+		change( scope, session -> session.find( Desk.class, 1 ).name = "renamed" );
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			assertEquals(
+					List.of( row( "first", 2 ), row( "moved", 1 ) ),
+					rows(
+							session,
+							"""
+							select t.name, d.id from Team t left join t.desks d
+							on exists (
+								select 1 from t.desks x left join d.clerk a
+								where x.id = d.id and a.id is null
+							)
+							order by changesetId(t)
+							"""
+					)
+			);
+			assertEquals(
+					List.of( row( 11, 1 ), row( 11, 2 ) ),
+					rows(
+							session,
+							"""
+							select c.id, d.id from Clerk c left join c.desk d
+							on 1 = (
+								select count(*) from c.desk x left join d.clerk a
+								where x.id = d.id and a.id = c.id and changesetId(a) = changesetId(c)
+							)
+							order by changesetId(c)
+							"""
+					)
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
 	void inverseAssociationInUnionOperands(SessionFactoryScope scope) {
 		teamDeskHistory( scope );

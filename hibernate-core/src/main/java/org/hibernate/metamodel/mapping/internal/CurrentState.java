@@ -14,6 +14,7 @@ import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.from.AuxiliaryTableReference;
 import org.hibernate.sql.ast.spi.query.from.PluralTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 
@@ -159,10 +160,13 @@ public final class CurrentState {
 			final var auditMapping = entityMappingType.getAuditMapping();
 			if ( auditMapping != null ) {
 				final String table = entityMappingType.getMappedTableDetails().getTableName();
-				return new ColumnReference(
-						owner.resolveTableReference( auditMapping.resolveTableName( table ) ),
-						auditMapping.getChangesetIdMapping( table )
-				);
+				final var reference = owner.resolveTableReference( auditMapping.resolveTableName( table ) );
+				// A correlated root can represent an association from the outer query.
+				if ( reference instanceof AuxiliaryTableReference primary
+						&& primary.getOwnerRevision() instanceof ColumnReference inherited ) {
+					return inherited;
+				}
+				return new ColumnReference( reference, auditMapping.getChangesetIdMapping( table ) );
 			}
 		}
 		return null;

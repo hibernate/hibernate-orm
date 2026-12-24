@@ -343,6 +343,7 @@ import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.expression.TrimSpecification;
 import org.hibernate.sql.ast.spi.query.expression.UnaryOperation;
 import org.hibernate.sql.ast.spi.query.expression.UnparsedNumericLiteral;
+import org.hibernate.sql.ast.spi.query.from.AuxiliaryTableReference;
 import org.hibernate.sql.ast.spi.query.from.CorrelatedPluralTableGroup;
 import org.hibernate.sql.ast.spi.query.from.CorrelatedTableGroup;
 import org.hibernate.sql.ast.spi.query.from.EmbeddableFunctionTableGroup;
@@ -3474,6 +3475,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						)
 				);
 			}
+			if ( getLoadQueryInfluencers().isAllRevisions() ) {
+				correlateAuditSnapshot( entityDescriptor, getActualTableGroup( parentTableGroup, from ), tableGroup );
+			}
 			currentQuerySpec.getFromClause().addRoot( tableGroup );
 		}
 		fromClauseIndex.register( from, tableGroup );
@@ -3483,6 +3487,28 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		else {
 			consumeExplicitJoins( from, tableGroup );
+		}
+	}
+
+	private void correlateAuditSnapshot(EntityPersister entity, TableGroup parent, TableGroup local) {
+		final var auditMapping = entity.getAuditMapping();
+		if ( auditMapping != null
+				&& local.getPrimaryTableReference() instanceof AuxiliaryTableReference root
+				&& parent.getPrimaryTableReference() instanceof AuxiliaryTableReference outer ) {
+			// The identifier and revision together identify the outer row. Its associations
+			// may be read at a later revision inherited from the owner of that row.
+			final var revision = auditMapping.getChangesetIdMapping( entity.getTableName() );
+			additionalRestrictions = combinePredicates(
+					additionalRestrictions,
+					new ComparisonPredicate(
+							new ColumnReference( outer, revision ),
+							ComparisonOperator.EQUAL,
+							new ColumnReference( root, revision )
+					)
+			);
+			if ( outer.getOwnerRevision() != null ) {
+				root.setOwnerRevision( outer.getOwnerRevision() );
+			}
 		}
 	}
 

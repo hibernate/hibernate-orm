@@ -533,11 +533,14 @@ public class TableBinder {
 			String subselect,
 			InFlightMetadataCollector.EntityTableXref denormalizedSuperTableXref,
 			InFlightMetadataCollector metadataCollector) {
+		// The collector normalizes the identifier again. Do not turn normalization
+		// into an explicitly delimited name on this round trip.
+		final String name = logicalName.isAutomaticallyQuoted() ? logicalName.getText() : logicalName.render();
 		if ( denormalizedSuperTableXref != null ) {
 			return metadataCollector.addDenormalizedTable(
 					schema,
 					catalog,
-					logicalName.render(),
+					name,
 					isAbstract,
 					subselect,
 					denormalizedSuperTableXref.getPrimaryTable(),
@@ -548,7 +551,7 @@ public class TableBinder {
 			return metadataCollector.addTable(
 					schema,
 					catalog,
-					logicalName.render(),
+					name,
 					subselect,
 					isAbstract,
 					buildingContext,

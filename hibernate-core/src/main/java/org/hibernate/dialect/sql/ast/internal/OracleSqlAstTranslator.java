@@ -85,6 +85,12 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 	}
 
 	@Override
+	protected NestedJoinCorrelation getNestedJoinCorrelation() {
+		// Prevent Oracle from merging the lateral query back into a join that loses matching rows.
+		return NestedJoinCorrelation.LATERAL_WITH_OFFSET;
+	}
+
+	@Override
 	@SPI({ SPI.Role.IMPLEMENT, SPI.Role.SUPPLY })
 	protected SelectItemReferenceStrategy getGroupBySelectItemReferenceStrategy() {
 		return getDialect().getVersion().isSameOrAfter( 23 )

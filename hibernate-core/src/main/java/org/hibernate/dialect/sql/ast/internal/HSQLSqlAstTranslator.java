@@ -50,6 +50,12 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 	}
 
 	@Override
+	protected NestedJoinCorrelation getNestedJoinCorrelation() {
+		// HSQLDB loses the outer reference when the enclosing query joins multiple tables.
+		return NestedJoinCorrelation.LATERAL;
+	}
+
+	@Override
 	protected String renderFromClauseRoot(TableGroup root, String separator) {
 		if ( !separator.isEmpty() && root.isInitialized() && !root.isVirtual()
 				&& containsRightOrFullJoin( root.getTableGroupJoins() ) && followsCorrelatedPath( root ) ) {

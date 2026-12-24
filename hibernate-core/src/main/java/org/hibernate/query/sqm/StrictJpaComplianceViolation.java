@@ -33,6 +33,7 @@ public class StrictJpaComplianceViolation extends SemanticException {
 		FQN_ENTITY_NAME( "use of FQN for entity name" ),
 		NON_ENTITY_NAME( "use of class or interface FQN for entity name" ),
 		IMPLICIT_TREAT( "use of implicit treat" ),
+		PREDICATE_COMPARISON( "comparison of predicate values" ),
 		MIXED_POSITIONAL_NAMED_PARAMETERS( "mix of positional and named parameters" ),
 		;
 

@@ -453,6 +453,7 @@ import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
 import static org.hibernate.boot.model.internal.AuditHelper.isFetchableAuditExcluded;
 import static org.hibernate.boot.model.process.internal.InferredBasicValueResolver.resolveSqlTypeIndicators;
+import static org.hibernate.dialect.sql.ast.spi.PredicateSupport.Capability.BOOLEAN_EXPRESSION;
 import static org.hibernate.dialect.sql.ast.spi.PredicateSupport.Capability.EXPRESSION_PLACEMENT;
 import static org.hibernate.dialect.sql.ast.spi.SetOperationSupport.Capability.UNION_IN_SUBQUERY;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
@@ -9224,7 +9225,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private Predicate toBooleanExpressionPredicate(Expression lhs, ComparisonOperator operator, Expression rhs) {
 		if ( lhs instanceof GroupedPredicate left && rhs instanceof GroupedPredicate right
 				&& ( operator == ComparisonOperator.EQUAL || operator == ComparisonOperator.NOT_EQUAL )
-				&& !getDialect().getPredicateSupport().supports( EXPRESSION_PLACEMENT ) ) {
+				&& !( getDialect().getPredicateSupport().supports( EXPRESSION_PLACEMENT )
+						&& getDialect().getPredicateSupport().supports( BOOLEAN_EXPRESSION ) ) ) {
 			return new ComparisonPredicate( predicateValue( left ), operator, predicateValue( right ), getBooleanType() );
 		}
 

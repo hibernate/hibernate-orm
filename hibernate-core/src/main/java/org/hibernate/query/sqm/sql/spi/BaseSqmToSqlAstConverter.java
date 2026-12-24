@@ -342,6 +342,7 @@ import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.expression.TrimSpecification;
 import org.hibernate.sql.ast.spi.query.expression.UnaryOperation;
 import org.hibernate.sql.ast.spi.query.expression.UnparsedNumericLiteral;
+import org.hibernate.sql.ast.spi.query.from.AuxiliaryTableReference;
 import org.hibernate.sql.ast.spi.query.from.CorrelatedPluralTableGroup;
 import org.hibernate.sql.ast.spi.query.from.CorrelatedTableGroup;
 import org.hibernate.sql.ast.spi.query.from.EmbeddableFunctionTableGroup;
@@ -3488,6 +3489,22 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						)
 				);
 			}
+			// In a history query a correlated root identifies a particular row,
+			// even when other revisions have the same entity identifier.
+			if ( getLoadQueryInfluencers().isAllRevisions() && entityDescriptor.getAuditMapping() != null
+					&& tableGroup.getPrimaryTableReference() instanceof AuxiliaryTableReference local
+					&& getActualTableGroup( parentTableGroup, from ).getPrimaryTableReference()
+							instanceof AuxiliaryTableReference outer ) {
+				final var revision = entityDescriptor.getAuditMapping().getChangesetIdMapping( entityDescriptor.getTableName() );
+				additionalRestrictions = combinePredicates(
+						additionalRestrictions,
+						new ComparisonPredicate(
+								new ColumnReference( local, revision ),
+								ComparisonOperator.EQUAL,
+								new ColumnReference( outer, revision )
+						)
+				);
+			}
 			currentQuerySpec.getFromClause().addRoot( tableGroup );
 		}
 		fromClauseIndex.register( from, tableGroup );
@@ -4751,6 +4768,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	private void prepareForSelection(SqmPath<?> selectionPath) {
+		if ( selectionPath instanceof SqmFkExpression<?> ) {
+			// visitFkExpression prepares the owner. Joining the association here would
+			// discard rows whose target is missing or hidden by a restriction.
+			return;
+		}
 		// Don't create joins for plural part paths as that will be handled through a
 		// cardinality-preserving mechanism in visitIndexAggregateFunction/visitElementAggregateFunction
 		final var path =
@@ -5574,6 +5596,28 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 		final var toOneMapping = (ToOneAttributeMapping) subPart;
 		final var fkDescriptor = toOneMapping.getForeignKeyDescriptor();
+		final var keyPath = fkExpression.getNavigablePath();
+		var target = findTableGroupOnCurrentFromClause( keyPath );
+		if ( target == null ) {
+			final var owner = getActualTableGroup( tableGroup, toOnePath );
+			final var join = toOneMapping.createInverseKeyLookup( toOnePath.getNavigablePath(), owner, this );
+			if ( join != null ) {
+				target = join.getJoinedGroup();
+				// A join added here would be out of scope in ON. A correlated owner
+				// cannot introduce a left join into the current query either.
+				if ( currentlyProcessingJoin != null || !owner.canUseLeftJoins()
+						|| findTableGroupOnCurrentFromClause( lhs.getNavigablePath() ) == null ) {
+					return selectKey( fkDescriptor.getTargetPart(), target, join.getPredicate() );
+				}
+				owner.addTableGroupJoin( join );
+				// Reuse the lookup for fk() only, independently of any association join.
+				getFromClauseIndex().registerTableGroup( keyPath, target );
+			}
+		}
+		if ( target != null ) {
+			final var key = fkDescriptor.getTargetPart();
+			return createExpression( target, keyPath.append( key.getPartName() ), key, fkExpression );
+		}
 		final var tableReference = tableGroup.resolveTableReference( toOneMapping.getContainingTableExpression() );
 
 		final var fkKeyPart = fkDescriptor.getPart( toOneMapping.getSideNature() );

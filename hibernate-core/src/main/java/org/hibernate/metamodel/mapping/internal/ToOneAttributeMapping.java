@@ -37,6 +37,7 @@ import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityAssociationMapping;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
+import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.ManagedMappingType;
@@ -79,7 +80,9 @@ import org.hibernate.sql.ast.spi.query.from.TableGroupJoinProducer;
 import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
+import org.hibernate.sql.ast.spi.query.predicate.GroupedPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
+import org.hibernate.sql.ast.spi.query.predicate.PredicateCollector;
 import org.hibernate.sql.results.graph.AssemblerCreationState;
 import org.hibernate.sql.results.graph.DomainResult;
 import org.hibernate.sql.results.graph.DomainResultAssembler;
@@ -189,6 +192,7 @@ public class ToOneAttributeMapping
 	private String identifyingColumnsTableExpression;
 	private boolean canUseParentTableGroup;
 	private @Nullable EmbeddableValuedModelPart circularFetchModelPart;
+	private @Nullable ToOneAttributeMapping auditOwner;
 
 	private final TemporalTableStrategy temporalTableStrategy;
 	/**
@@ -218,6 +222,7 @@ public class ToOneAttributeMapping
 		sideNature = original.sideNature;
 		identifyingColumnsTableExpression = original.identifyingColumnsTableExpression;
 		canUseParentTableGroup = original.canUseParentTableGroup;
+		auditOwner = original.auditOwner;
 		temporalTableStrategy = original.temporalTableStrategy;
 	}
 
@@ -913,6 +918,7 @@ public class ToOneAttributeMapping
 		assert identifyingColumnsTableExpression != null;
 		this.foreignKeyDescriptor = foreignKeyDescriptor;
 		this.sideNature = sideNature;
+		auditOwner = resolveAuditOwner();
 
 		// We can only use the parent table group if
 		// 		* the FK is located there
@@ -1012,6 +1018,22 @@ public class ToOneAttributeMapping
 
 	public boolean hasJoinTable() {
 		return hasJoinTable;
+	}
+
+	/**
+	 * The join table is versioned with the owning entity. Keep the association
+	 * itself since its foreign key might still be awaiting initialization.
+	 */
+	private @Nullable ToOneAttributeMapping resolveAuditOwner() {
+		if ( hasJoinTable && bidirectionalAttributePath != null ) {
+			final var entity = findContainingEntityMapping();
+			final var audit = entity == null ? null : entity.getAuditMapping();
+			if ( audit != null && audit.isInverseJoinTable( entity, identifyingColumnsTableExpression )
+					&& entityMappingType.findByPath( bidirectionalAttributePath ) instanceof ToOneAttributeMapping owning ) {
+				return owning;
+			}
+		}
+		return null;
 	}
 
 	@Nonnull
@@ -2095,7 +2117,7 @@ public class ToOneAttributeMapping
 							// it is important to check if the predicate has user defined bits in it
 							// and only if it doesn't, we can reuse the join
 							if ( tableGroupJoin.getNavigablePath().pathsMatch( fetchablePath )
-									&& isSimpleJoinPredicate( tableGroupJoin.getPredicate() ) ) {
+									&& isDefaultJoinPredicate( tableGroupJoin.getPredicate() ) ) {
 								leftJoined = tableGroupJoin.getJoinedGroup();
 							}
 					}
@@ -2298,6 +2320,19 @@ public class ToOneAttributeMapping
 	}
 
 	@Override
+	public boolean isDefaultJoinPredicate(Predicate predicate) {
+		return predicate instanceof InverseAuditJoinPredicate || isSimpleJoinPredicate( predicate );
+	}
+
+	// Keep the key and snapshot restrictions together. Adding an ON condition
+	// or a filter makes the whole predicate a conjunction instead.
+	private static final class InverseAuditJoinPredicate extends GroupedPredicate {
+		private InverseAuditJoinPredicate(Predicate predicate) {
+			super( predicate );
+		}
+	}
+
+	@Override
 	public boolean containsTableReference(String tableExpression) {
 		return getEntityMappingType().containsTableReference( tableExpression );
 	}
@@ -2405,100 +2440,270 @@ public class ToOneAttributeMapping
 			}
 		}
 
-		final var lazyTableGroup = createRootTableGroupJoin(
-				navigablePath,
-				lhs,
-				explicitSourceAlias,
-				explicitSqlAliasBase,
-				requestedJoinType,
-				fetched,
-				null,
-				creationState
-		);
-
-		final var join = new TableGroupJoin(
-				navigablePath,
-				// Avoid checking for nested joins in here again,
-				// since this is already done in createRootTableGroupJoin
-				// and simply rely on the canUseInnerJoins flag instead
-				// for override the join type to LEFT
-				requestedJoinType == null && !lazyTableGroup.canUseInnerJoins()
-						? SqlAstJoinType.LEFT
-						: joinType,
-				lazyTableGroup
-		);
-		final var lhsTableReference = lhs.resolveTableReference(
-				navigablePath,
-				this,
-				identifyingColumnsTableExpression
-		);
-		final var targetRead = targetRead( lhs, navigablePath, creationState );
-
-		lazyTableGroup.setTableGroupInitializerCallback(
-				tableGroup -> {
-					final TableReference targetTableReference;
-					final TableReference keyTableReference;
-					if ( sideNature == ForeignKeyDescriptor.Nature.TARGET ) {
-						targetTableReference = lhsTableReference;
-						keyTableReference = tableGroup.resolveTableReference( foreignKeyDescriptor.getKeyTable() );
-						registerJoinedTableEntityNameUsage( lazyTableGroup, foreignKeyDescriptor.getKeyTable(), creationState );
-					}
-					else {
-						targetTableReference = tableGroup.resolveTableReference( foreignKeyDescriptor.getTargetTable() );
-						keyTableReference = lhsTableReference;
-						registerJoinedTableEntityNameUsage( lazyTableGroup, foreignKeyDescriptor.getTargetTable(), creationState );
-					}
-
-					join.applyPredicate( foreignKeyDescriptor.generateJoinPredicate(
-							targetTableReference,
-							keyTableReference,
-							creationState
-					) );
-
-					// Note specifically we only apply `@Filter` restrictions that are applyToLoadByKey = true
-					// to make the behavior consistent with lazy loading of an association
-					final var associatedEntityMappingType = getAssociatedEntityMappingType();
-					if ( associatedEntityMappingType.getEntityPersister().hasFilterForLoadByKey() ) {
-						associatedEntityMappingType.applyBaseRestrictions(
-								join::applyPredicate,
-								lazyTableGroup,
-								true,
-								creationState.getLoadQueryInfluencers().getEnabledFilters(),
-								true,
-								null,
-								creationState
-						);
-					}
-					associatedEntityMappingType.applyWhereRestrictions(
-							join::applyPredicate,
-							lazyTableGroup,
-							true,
-							creationState
-					);
-					applyAssociationRestrictions( join::applyPredicate, lazyTableGroup, creationState );
-					if ( associatedEntityMappingType.getSuperMappingType() != null
-							&& !creationState.supportsEntityNameUsage() ) {
-						associatedEntityMappingType.applyDiscriminator( null, null, tableGroup, creationState );
-					}
-
-					final var auxiliaryMapping =
-							associatedEntityMappingType.getAuxiliaryMapping();
-					if ( auxiliaryMapping != null ) {
-						targetRead.read( creationState.getLoadQueryInfluencers(), () -> auxiliaryMapping.applyPredicate(
-								associatedEntityMappingType,
-								join::applyPredicate,
-								lazyTableGroup,
-								navigablePath,
-								creationState
-						) );
-					}
-				}
-		);
-
+		final var join = new ToOneJoin( navigablePath, lhs, creationState )
+				.createJoin( explicitSourceAlias, explicitSqlAliasBase, requestedJoinType, fetched );
 		if ( forceJoinInitialization ) {
-			lazyTableGroup.getPrimaryTableReference();
+			join.getJoinedGroup().getPrimaryTableReference();
 		}
 		return join;
+	}
+
+	@Override
+	public LazyTableGroup createRootTableGroupJoin(
+			NavigablePath navigablePath,
+			TableGroup lhs,
+			@Nullable String explicitSourceAlias,
+			@Nullable SqlAliasBase explicitSqlAliasBase,
+			@Nullable SqlAstJoinType requestedJoinType,
+			boolean fetched,
+			@Nullable Consumer<Predicate> predicateConsumer,
+			SqlAstCreationState creationState) {
+		return new ToOneJoin( navigablePath, lhs, creationState )
+				.createTableGroup(
+						explicitSourceAlias,
+						explicitSqlAliasBase,
+						requestedJoinType,
+						fetched,
+						predicateConsumer
+				);
+	}
+
+	/**
+	 * In a history query the inverse key is a lookup at the snapshot revision.
+	 * A missing link must yield a null key without filtering the source row.
+	 */
+	public @Nullable TableGroupJoin createInverseKeyLookup(
+			NavigablePath path,
+			TableGroup lhs,
+			SqlAstCreationState creationState
+	) {
+		if ( auditOwner == null ) {
+			return null;
+		}
+		final var join = new ToOneJoin( path, lhs, creationState );
+		if ( join.inverseKey == null ) {
+			return null;
+		}
+		// fk() reads the link at the owner's revision even when a filter or
+		// SQL restriction hides the associated entity.
+		final var predicate = new PredicateCollector();
+		final var target = join.createTableGroup( null, null, SqlAstJoinType.LEFT, false, predicate );
+		return new TableGroupJoin( path, SqlAstJoinType.LEFT, target, predicate.getPredicate() );
+	}
+
+	private final class ToOneJoin {
+		private final NavigablePath navigablePath;
+		private final TableGroup lhs;
+		private final SqlAstCreationState creationState;
+		private final TargetRead targetRead;
+		private final @Nullable ForeignKeyDescriptor inverseKey;
+
+		private ToOneJoin(NavigablePath navigablePath, TableGroup lhs, SqlAstCreationState creationState) {
+			this.navigablePath = navigablePath;
+			this.lhs = lhs;
+			this.creationState = creationState;
+			targetRead = targetRead( lhs, navigablePath, creationState );
+			inverseKey = auditOwner != null && targetRead != TargetRead.CURRENT
+					&& creationState.getLoadQueryInfluencers().isAllRevisions()
+					? auditOwner.getForeignKeyDescriptor()
+					: null;
+		}
+
+		private TableGroupJoin createJoin(
+				@Nullable String explicitSourceAlias,
+				@Nullable SqlAliasBase explicitSqlAliasBase,
+				@Nullable SqlAstJoinType requestedJoinType,
+				boolean fetched
+		) {
+			final var lazyTableGroup = createTableGroup(
+					explicitSourceAlias,
+					explicitSqlAliasBase,
+					requestedJoinType,
+					fetched,
+					null
+			);
+			final var join = new TableGroupJoin(
+					navigablePath,
+					requestedJoinType != null ? requestedJoinType
+							: lazyTableGroup.canUseInnerJoins() ? SqlAstJoinType.INNER : SqlAstJoinType.LEFT,
+					lazyTableGroup
+			);
+			final var lhsTableReference = lhs.resolveTableReference(
+					navigablePath,
+					ToOneAttributeMapping.this,
+					lhsTable()
+			);
+
+			lazyTableGroup.setTableGroupInitializerCallback(
+					tableGroup -> {
+						final var key = createJoinPredicate( lhsTableReference, lazyTableGroup );
+						if ( inverseKey == null ) {
+							join.applyPredicate( key );
+						}
+						else {
+							final var predicate = new PredicateCollector( key );
+							applyAuxiliaryPredicate( lazyTableGroup, predicate );
+							join.applyPredicate( new InverseAuditJoinPredicate( predicate.getPredicate() ) );
+						}
+
+						// Note specifically we only apply `@Filter` restrictions that are applyToLoadByKey = true
+						// to make the behavior consistent with lazy loading of an association
+						final var associatedEntityMappingType = getAssociatedEntityMappingType();
+						if ( associatedEntityMappingType.getEntityPersister().hasFilterForLoadByKey() ) {
+							associatedEntityMappingType.applyBaseRestrictions(
+									join::applyPredicate,
+									lazyTableGroup,
+									true,
+									creationState.getLoadQueryInfluencers().getEnabledFilters(),
+									true,
+									null,
+									creationState
+							);
+						}
+						associatedEntityMappingType.applyWhereRestrictions(
+								join::applyPredicate,
+								lazyTableGroup,
+								true,
+								creationState
+						);
+						applyAssociationRestrictions( join::applyPredicate, lazyTableGroup, creationState );
+						if ( associatedEntityMappingType.getSuperMappingType() != null
+								&& !creationState.supportsEntityNameUsage() ) {
+							associatedEntityMappingType.applyDiscriminator( null, null, tableGroup, creationState );
+						}
+
+						if ( inverseKey == null ) {
+							applyAuxiliaryPredicate( lazyTableGroup, join::applyPredicate );
+						}
+					}
+			);
+			return join;
+		}
+
+		private LazyTableGroup createTableGroup(
+				@Nullable String explicitSourceAlias,
+				@Nullable SqlAliasBase explicitSqlAliasBase,
+				@Nullable SqlAstJoinType requestedJoinType,
+				boolean fetched,
+				@Nullable Consumer<Predicate> predicateConsumer
+		) {
+			final var sqlAliasBase = SqlAliasBase.from(
+					explicitSqlAliasBase,
+					explicitSourceAlias,
+					ToOneAttributeMapping.this,
+					creationState.getSqlAliasBaseGenerator()
+			);
+
+			final boolean canUseInnerJoin;
+			final var currentlyProcessingJoinType =
+					creationState instanceof SqmToSqlAstConverter sqmToSqlAstConverter
+							? sqmToSqlAstConverter.getCurrentlyProcessingJoinType()
+							: null;
+			if ( currentlyProcessingJoinType != null && currentlyProcessingJoinType != SqlAstJoinType.INNER ) {
+				// Don't change the join type though, as that has implications for eager initialization of a LazyTableGroup
+				canUseInnerJoin = false;
+			}
+			else {
+				canUseInnerJoin = determineSqlJoinType( lhs, requestedJoinType, fetched ) == SqlAstJoinType.INNER;
+			}
+
+			// An explicit correlation is a local root. Its paths must resolve
+			// against the target mapping, even for an aggregate of its id.
+			final boolean correlated = requestedJoinType != null && isCorrelated();
+			final var lazyTableGroup = new LazyTableGroup(
+					canUseInnerJoin,
+					navigablePath,
+					fetched,
+					() -> createTableGroupInternal(
+							canUseInnerJoin,
+							navigablePath,
+							fetched,
+							null,
+							sqlAliasBase,
+							targetRead,
+							creationState
+					),
+					// The inverse key belongs to the target's join table. Keep the
+					// association mapping for fetches but never read the parent's key.
+					inverseKey == null ? ToOneAttributeMapping.this : (producer, path, part) -> false,
+					correlated ? entityMappingType : ToOneAttributeMapping.this,
+					explicitSourceAlias,
+					sqlAliasBase,
+					creationState.getCreationContext()
+							.getSessionFactory(),
+					lhs
+			);
+
+			if ( predicateConsumer != null ) {
+				final var lhsTableReference = lhs.resolveTableReference( navigablePath, lhsTable() );
+				lazyTableGroup.setTableGroupInitializerCallback(
+						tableGroup -> predicateConsumer.accept( createJoinPredicate( lhsTableReference, tableGroup ) )
+				);
+
+				if ( fetched || inverseKey != null ) {
+					applyAuxiliaryPredicate( lazyTableGroup, predicateConsumer );
+				}
+			}
+
+			if ( correlated || inverseKey != null ) {
+				// Force initialization of the underlying table group join to retain cardinality
+				lazyTableGroup.getPrimaryTableReference();
+			}
+			else {
+				initializeIfNeeded( lhs, requestedJoinType, lazyTableGroup );
+			}
+
+			return lazyTableGroup;
+		}
+
+		private boolean isCorrelated() {
+			var parent = lhs;
+			while ( parent.getModelPart() instanceof EmbeddableValuedModelPart ) {
+				final var path = parent.getNavigablePath();
+				parent = creationState.getFromClauseAccess().findTableGroup( path.getParent() );
+				if ( parent == null ) {
+					// A delayed collection's foreign key need not have a registered parent.
+					assert path.getLocalName().equals( ForeignKeyDescriptor.PART_NAME )
+						|| path.getLocalName().equals( ForeignKeyDescriptor.TARGET_PART_NAME );
+					return false;
+				}
+			}
+			return parent instanceof CorrelatedTableGroup;
+		}
+
+		private String lhsTable() {
+			return inverseKey == null ? identifyingColumnsTableExpression : inverseKey.getTargetTable();
+		}
+
+		private Predicate createJoinPredicate(TableReference source, TableGroup target) {
+			final var descriptor = inverseKey == null ? foreignKeyDescriptor : inverseKey;
+			final boolean keyOnTarget = inverseKey != null || sideNature == ForeignKeyDescriptor.Nature.TARGET;
+			final String table = keyOnTarget ? descriptor.getKeyTable() : descriptor.getTargetTable();
+			final var rhs = target.resolveTableReference( table );
+			registerJoinedTableEntityNameUsage( target, table, creationState );
+			if ( inverseKey != null ) {
+				final var owner = CurrentState.associationOwner( lhs, creationState );
+				if ( owner != null ) {
+					registerJoinedTableEntityNameUsage( owner, inverseKey.getTargetTable(), creationState );
+				}
+			}
+			return keyOnTarget
+					? descriptor.generateJoinPredicate( source, rhs, creationState )
+					: descriptor.generateJoinPredicate( rhs, source, creationState );
+		}
+
+		private void applyAuxiliaryPredicate(LazyTableGroup target, Consumer<Predicate> consumer) {
+			final var auxiliaryMapping = getAssociatedEntityMappingType().getAuxiliaryMapping();
+			if ( auxiliaryMapping != null ) {
+				targetRead.read( creationState.getLoadQueryInfluencers(), () -> auxiliaryMapping.applyPredicate(
+						getAssociatedEntityMappingType(),
+						consumer,
+						target,
+						navigablePath,
+						creationState
+				) );
+			}
+		}
 	}
 
 	private static boolean tryUpgradeMapKeyJoin(
@@ -2590,11 +2795,14 @@ public class ToOneAttributeMapping
 	 * table group's primary table reference, which is never pruned. Registering a use for it would be
 	 * pointless and harmful, since it would suppress narrowing to a concrete subtype.
 	 */
-	private void registerJoinedTableEntityNameUsage(
+	private static void registerJoinedTableEntityNameUsage(
 			TableGroup tableGroup,
 			String tableExpression,
 			SqlAstCreationState creationState) {
-		final var associatedEntityMappingType = getAssociatedEntityMappingType();
+		if ( !( tableGroup.getModelPart() instanceof EntityValuedModelPart entityPart ) ) {
+			return;
+		}
+		final var associatedEntityMappingType = entityPart.getEntityMappingType();
 		if ( tableExpression.equals( associatedEntityMappingType.getEntityPersister().getTableName() ) ) {
 			return;
 		}
@@ -2623,127 +2831,6 @@ public class ToOneAttributeMapping
 		else {
 			return SqlAstJoinType.INNER;
 		}
-	}
-
-	@Override
-	public LazyTableGroup createRootTableGroupJoin(
-			NavigablePath navigablePath,
-			TableGroup lhs,
-			@Nullable String explicitSourceAlias,
-			@Nullable SqlAliasBase explicitSqlAliasBase,
-			@Nullable SqlAstJoinType requestedJoinType,
-			boolean fetched,
-			@Nullable Consumer<Predicate> predicateConsumer,
-			SqlAstCreationState creationState) {
-		final var sqlAliasBase = SqlAliasBase.from(
-				explicitSqlAliasBase,
-				explicitSourceAlias,
-				this,
-				creationState.getSqlAliasBaseGenerator()
-		);
-
-		final boolean canUseInnerJoin;
-		final var currentlyProcessingJoinType =
-				creationState instanceof SqmToSqlAstConverter sqmToSqlAstConverter
-						? sqmToSqlAstConverter.getCurrentlyProcessingJoinType()
-						: null;
-		if ( currentlyProcessingJoinType != null && currentlyProcessingJoinType != SqlAstJoinType.INNER ) {
-			// Don't change the join type though, as that has implications for eager initialization of a LazyTableGroup
-			canUseInnerJoin = false;
-		}
-		else {
-			canUseInnerJoin = determineSqlJoinType( lhs, requestedJoinType, fetched ) == SqlAstJoinType.INNER;
-		}
-
-		TableGroup realParentTableGroup = lhs;
-		final var fromClauseAccess = creationState.getFromClauseAccess();
-		while ( realParentTableGroup.getModelPart() instanceof EmbeddableValuedModelPart ) {
-			final var parentNavigablePath = realParentTableGroup.getNavigablePath();
-			final var tableGroup = fromClauseAccess.findTableGroup( parentNavigablePath.getParent() );
-			if ( tableGroup == null ) {
-				assert parentNavigablePath.getLocalName().equals( ForeignKeyDescriptor.PART_NAME )
-					|| parentNavigablePath.getLocalName().equals( ForeignKeyDescriptor.TARGET_PART_NAME );
-				// Might happen that we don't register a table group for the collection role if this is a
-				// foreign key part and the collection is delayed. We can just break out in this case though,
-				// since the realParentTableGroup is only relevant if this association is actually joined,
-				// which it is not, because this is part of the target FK
-				realParentTableGroup = null;
-				break;
-			}
-			realParentTableGroup = tableGroup;
-		}
-
-		final TableGroupProducer tableGroupProducer;
-		if ( requestedJoinType != null && realParentTableGroup instanceof CorrelatedTableGroup ) {
-			// If the parent is a correlated table group, and we're explicitly joining, we can't refer to columns of the
-			// table in the outer query, because the context in which a column is used could be an aggregate function.
-			// Using a parent column in such a case would lead to an error if the parent query lacks a proper group by
-			tableGroupProducer = entityMappingType;
-		}
-		else {
-			tableGroupProducer = this;
-		}
-
-		final var targetRead = targetRead( lhs, navigablePath, creationState );
-		final var lazyTableGroup = new LazyTableGroup(
-				canUseInnerJoin,
-				navigablePath,
-				fetched,
-				() -> createTableGroupInternal(
-						canUseInnerJoin,
-						navigablePath,
-						fetched,
-						null,
-						sqlAliasBase,
-						targetRead,
-						creationState
-				),
-				this,
-				tableGroupProducer,
-				explicitSourceAlias,
-				sqlAliasBase,
-				creationState.getCreationContext()
-						.getSessionFactory(),
-				lhs
-		);
-
-		if ( predicateConsumer != null ) {
-			final var lhsTableReference =
-					lhs.resolveTableReference( navigablePath, identifyingColumnsTableExpression );
-			lazyTableGroup.setTableGroupInitializerCallback(
-					tableGroup -> predicateConsumer.accept(
-							foreignKeyDescriptor.generateJoinPredicate(
-									sideNature == ForeignKeyDescriptor.Nature.TARGET ? lhsTableReference : tableGroup.getPrimaryTableReference(),
-									sideNature == ForeignKeyDescriptor.Nature.TARGET ? tableGroup.getPrimaryTableReference() : lhsTableReference,
-									creationState
-							)
-					)
-			);
-
-			if ( fetched ) {
-				final var auxiliaryMapping =
-						getAssociatedEntityMappingType().getAuxiliaryMapping();
-				if ( auxiliaryMapping != null ) {
-					targetRead.read( creationState.getLoadQueryInfluencers(), () -> auxiliaryMapping.applyPredicate(
-							getAssociatedEntityMappingType(),
-							predicateConsumer,
-							lazyTableGroup,
-							navigablePath,
-							creationState
-					) );
-				}
-			}
-		}
-
-		if ( requestedJoinType != null && realParentTableGroup instanceof CorrelatedTableGroup ) {
-			// Force initialization of the underlying table group join to retain cardinality
-			lazyTableGroup.getPrimaryTableReference();
-		}
-		else {
-			initializeIfNeeded( lhs, requestedJoinType, lazyTableGroup );
-		}
-
-		return lazyTableGroup;
 	}
 
 	@Override

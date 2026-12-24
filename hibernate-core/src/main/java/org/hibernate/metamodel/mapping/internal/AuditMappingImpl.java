@@ -30,6 +30,7 @@ import org.hibernate.sql.ast.spi.creation.SqlAliasBaseGenerator;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
 import org.hibernate.sql.ast.spi.query.expression.AggregateFunctionExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.expression.Every;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.JdbcLiteral;
 import org.hibernate.sql.ast.spi.query.from.LazyTableGroup;
@@ -41,6 +42,7 @@ import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.ExistsPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Junction;
 import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
@@ -57,8 +59,10 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.internal.CurrentState.ownerRevision;
 import static java.util.Collections.singletonList;
 import static org.hibernate.audit.AuditStrategy.VALIDITY;
+import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.JOIN_PREDICATE_CORRELATION;
 import static org.hibernate.query.sqm.ComparisonOperator.EQUAL;
 import static org.hibernate.query.sqm.ComparisonOperator.GREATER_THAN;
+import static org.hibernate.query.sqm.ComparisonOperator.LESS_THAN;
 import static org.hibernate.query.sqm.ComparisonOperator.LESS_THAN_OR_EQUAL;
 import static org.hibernate.query.sqm.ComparisonOperator.NOT_EQUAL;
 
@@ -333,8 +337,8 @@ public class AuditMappingImpl implements AuditMapping {
 	/**
 	 * Build the temporal restriction predicate.
 	 * <p>
-	 * For the default strategy:
-	 * {@code REV = (SELECT MAX(REV) ... WHERE REV <= upperBound) AND REVTYPE <> 2}
+	 * For the default strategy, choose the latest revision at or before the
+	 * upper bound, then exclude deleted rows.
 	 * <p>
 	 * For the validity strategy:
 	 * {@code REV <= upperBound AND (REVEND > upperBound OR REVEND IS NULL) AND REVTYPE <> 2}
@@ -378,10 +382,8 @@ public class AuditMappingImpl implements AuditMapping {
 		subQuerySpec.getFromClause().addRoot( subTableGroup );
 
 		final var changesetId = new ColumnReference( subTableReference, info.changesetIdMapping );
-		subQuerySpec.getSelectClause()
-				.addSqlSelection( new SqlSelectionImpl( buildMaxExpression( changesetId ) ) );
 
-		// Subquery WHERE: id columns match + REV <= upperBound
+		// Consider revisions of the same row.
 		final var subPredicate = new Junction( Junction.Nature.CONJUNCTION );
 		for ( var selectableMapping : keySelectables ) {
 			subPredicate.add( new ComparisonPredicate(
@@ -390,14 +392,35 @@ public class AuditMappingImpl implements AuditMapping {
 					new ColumnReference( tableReference, selectableMapping )
 			) );
 		}
+		final var revision = new ColumnReference( tableReference, info.changesetIdMapping );
+		if ( upperBound instanceof ColumnReference ) {
+			// Keep the latest row as of the owner's revision. A scalar max
+			// comparison is not portable in a correlated outer join.
+			subPredicate.add( new ComparisonPredicate( changesetId, GREATER_THAN, revision ) );
+			subQuerySpec.getSelectClause().addSqlSelection( new SqlSelectionImpl( changesetId ) );
+			final Predicate noLaterRevision;
+			final var dialect = sessionFactory.getJdbcServices().getDialect();
+			if ( dialect.getSubquerySupport().supports( JOIN_PREDICATE_CORRELATION ) ) {
+				subPredicate.add( new ComparisonPredicate( changesetId, LESS_THAN_OR_EQUAL, upperBound ) );
+				subQuerySpec.applyPredicate( subPredicate );
+				noLaterRevision = new ExistsPredicate( subQuerySpec, true, null );
+			}
+			else {
+				// Keep the outer column outside the subquery. The bound
+				// must precede every later revision of the same row.
+				subQuerySpec.applyPredicate( subPredicate );
+				final var laterRevisions = new Every( new SelectStatement( subQuerySpec ), null );
+				noLaterRevision = new ComparisonPredicate( upperBound, LESS_THAN, laterRevisions );
+			}
+			return Predicate.combinePredicates(
+					new ComparisonPredicate( revision, LESS_THAN_OR_EQUAL, upperBound ),
+					noLaterRevision
+			);
+		}
 		subPredicate.add( new ComparisonPredicate( changesetId, LESS_THAN_OR_EQUAL, upperBound ) );
 		subQuerySpec.applyPredicate( subPredicate );
-
-		return new ComparisonPredicate(
-				new ColumnReference( tableReference, info.changesetIdMapping ),
-				EQUAL,
-				new SelectStatement( subQuerySpec )
-		);
+		subQuerySpec.getSelectClause().addSqlSelection( new SqlSelectionImpl( buildMaxExpression( changesetId ) ) );
+		return new ComparisonPredicate( revision, EQUAL, new SelectStatement( subQuerySpec ) );
 	}
 
 	private boolean usesValidityStrategy(TableAuditInfo info) {
@@ -685,9 +708,8 @@ public class AuditMappingImpl implements AuditMapping {
 			final String primaryTable = entityMappingType.getMappedTableDetails().getTableName();
 			final var primaryInfo = resolveInfo( primaryTable );
 			final var joinedInfo = resolveInfo( originalTableName );
-			final var inverseTableInfo = joinedInfo.inverseTableInfo();
-			if ( inverseTableInfo != null
-					&& ( !inverseTableInfo.owned() || isInverseTable( entityMappingType, originalTableName ) ) ) {
+			final var inverseTableInfo = inverseTableInfo( entityMappingType, originalTableName );
+			if ( inverseTableInfo != null ) {
 				applyInverseTablePredicate( tableReferenceJoin, joinedInfo, inverseTableInfo.owner(),
 						hasTemporalPredicate( influencers )
 								? resolveDefaultUpperBound( joinedInfo )
@@ -711,10 +733,24 @@ public class AuditMappingImpl implements AuditMapping {
 		}
 	}
 
+	@Override
+	public boolean isInverseJoinTable(@Nonnull EntityMappingType entity, @Nonnull String tableName) {
+		final var inverse = inverseTableInfo( entity, tableName );
+		return inverse != null && inverse.owner() != null;
+	}
+
+	private @Nullable InverseTableInfo inverseTableInfo(EntityMappingType entity, String tableName) {
+		final var info = tableAuditInfoMap.get( tableName );
+		final var inverse = info == null ? null : info.inverseTableInfo();
+		return inverse != null && ( !inverse.owned() || isInverseTable( entity, tableName ) ) ? inverse : null;
+	}
+
 	private static boolean isInverseTable(EntityMappingType entityMappingType, String tableName) {
-		for ( var table : entityMappingType.getEntityPersister().getTableMappings() ) {
-			if ( table.getTableName().equals( tableName ) ) {
-				return table.isInverse();
+		final var persister = entityMappingType.getEntityPersister();
+		final var tableNames = persister.getTableNames();
+		for ( int i = 0; i < tableNames.length; i++ ) {
+			if ( tableNames[i].equals( tableName ) ) {
+				return persister.isInverseTable( i );
 			}
 		}
 		return false;
@@ -726,11 +762,8 @@ public class AuditMappingImpl implements AuditMapping {
 	 * and leaves out the row which records the removal of the owning entity, since it
 	 * still refers to the unowned side.
 	 * <p>
-	 * In an all-revisions query, the given revision is that of the unowned side itself,
-	 * even if the unowned side is reached by an association from a later revision of
-	 * another entity. The revision of that entity cannot be used here, since it is out of
-	 * scope when the table group of the unowned side is rendered as a nested join, as it
-	 * is when it is outer joined, or joined through a collection table.
+	 * When navigating the association in an all-revisions query,
+	 * {@link ToOneAttributeMapping} joins the table on the owning side instead.
 	 */
 	private void applyInverseTablePredicate(
 			TableReferenceJoin tableReferenceJoin,

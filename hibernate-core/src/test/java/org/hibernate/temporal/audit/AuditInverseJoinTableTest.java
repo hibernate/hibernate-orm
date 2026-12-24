@@ -10,10 +10,13 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapKey;
 import jakarta.persistence.OneToMany;
@@ -27,6 +30,7 @@ import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -36,21 +40,27 @@ import org.hibernate.testing.orm.junit.Setting;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import static jakarta.persistence.FetchType.LAZY;
 import static org.hibernate.cfg.StateManagementSettings.CHANGESET_ID_SUPPLIER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 /// The history of an association with a join table is recorded in the audit
 /// table of the join table, by the changesets which modify the owning side.
 /// The unowned side reads it there, even though it was not itself modified.
 @JiraKey("HHH-21531")
 @AuditedTest
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 @DomainModel(annotatedClasses = {
 		AuditInverseJoinTableTest.Team.class,
 		AuditInverseJoinTableTest.Player.class,
 		AuditInverseJoinTableTest.Desk.class,
 		AuditInverseJoinTableTest.Clerk.class,
+		AuditInverseJoinTableTest.CompositeDesk.class,
+		AuditInverseJoinTableTest.CompositeClerk.class,
 		AuditInverseJoinTableTest.Room.class,
 		AuditInverseJoinTableTest.Badge.class,
 		AuditInverseJoinTableTest.Locker.class,
@@ -172,6 +182,455 @@ class AuditInverseJoinTableTest {
 				session -> session.find( Player.class, 12 ).team = session.find( Team.class, 1 ) ) );
 		changesets.add( change( scope, session -> session.remove( session.find( Player.class, 12 ) ) ) );
 		return changesets;
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void nestedInverseJoinUsesClerkChangeset(SessionFactoryScope scope) {
+		final var first = change( scope, session -> {
+			final var desk = new Desk( 1 );
+			session.persist( desk );
+			session.persist( new Desk( 2 ) );
+			session.persist( new Clerk( 11, desk ) );
+		} );
+		final var moved = change(
+				scope,
+				session -> session.find( Clerk.class, 11 ).desk = session.find( Desk.class, 2 )
+		);
+		final var unassigned = change( scope, session -> session.find( Clerk.class, 11 ).desk = null );
+
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			assertEquals(
+					List.of( row( first, 11, 1, 11 ), row( moved, 11, 2, 11 ) ),
+					rows(
+							session,
+							"""
+							select changesetId(c), c.id, d.id, a.id
+							from Clerk c join c.desk d left join d.clerk a
+							order by changesetId(c)
+							"""
+					)
+			);
+			assertEquals(
+					List.of( row( first, 1, 11 ), row( moved, 2, 11 ), row( unassigned, null, null ) ),
+					rows(
+							session,
+							"""
+							select changesetId(c), d.id, a.id
+							from Clerk c left join c.desk d left join d.clerk a
+							order by changesetId(c)
+							"""
+					)
+			);
+			assertEquals(
+					List.of( row( first, 1, 11 ), row( moved, 2, 11 ), row( unassigned, null, null ) ),
+					rows(
+							session,
+							"""
+							select changesetId(c), d.id, a.id
+							from Clerk c left join c.desk d on fk(d.clerk) = c.id
+							left join d.clerk a
+							order by changesetId(c)
+							"""
+					)
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void inverseFetchUsesEffectiveChangeset(SessionFactoryScope scope) {
+		change( scope, session -> {
+			final var team = new Team( 5 );
+			team.name = "first";
+			final var desk = new Desk( 1 );
+			desk.name = "original";
+			final var clerk = new Clerk( 11, desk );
+			clerk.team = team;
+			session.persist( team );
+			session.persist( desk );
+			session.persist( clerk );
+		} );
+		change( scope, session -> session.find( Team.class, 5 ).name = "second" );
+		change( scope, session -> session.find( Desk.class, 1 ).name = "renamed" );
+
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			final var desks = session.createSelectionQuery(
+					"from Desk d left join fetch d.clerk order by changesetId(d)",
+					Desk.class
+			).getResultList();
+			assertEquals( 2, desks.size() );
+			assertSame( desks.get( 0 ), desks.get( 0 ).clerk.desk );
+			assertSame( desks.get( 1 ), desks.get( 1 ).clerk.desk );
+		} );
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			final var desks = session.createSelectionQuery(
+					"""
+					from Desk d left join fetch d.clerk c left join fetch c.team
+					order by changesetId(d)
+					""",
+					Desk.class
+			).getResultList();
+			assertEquals( 2, desks.size() );
+			assertEquals( "first", desks.get( 0 ).clerk.team.name );
+			assertEquals( "second", desks.get( 1 ).clerk.team.name );
+		} );
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"2, from Desk d left join fetch d.clerk",
+			"2, select d from Desk d left join d.clerk c",
+			"4, select d from Desk d left join d.clerk c on c.id = 12 where c.id is null"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void inverseJoinReusedForFetch(int joins, String hql, SessionFactoryScope scope) {
+		change( scope, session -> {
+			final var desk = new Desk( 1 );
+			session.persist( desk );
+			session.persist( new Clerk( 11, desk ) );
+		} );
+		final var observer = scope.getCollectingStatementObserver();
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			observer.clear();
+			final var desk = session.createSelectionQuery( hql, Desk.class ).getSingleResult();
+			assertEquals( 11, desk.clerk.id );
+			// Each association needs the clerk history and its join table.
+			// Only a user restriction requires a separate join for the fetch.
+			observer.assertQuery( 0 ).containsToken( " join ", joins );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void inverseForeignKeyInJoinPredicate(SessionFactoryScope scope) {
+		final var first = change( scope, session -> {
+			final var desk = new Desk( 1 );
+			final var other = new Desk( 2 );
+			session.persist( desk );
+			session.persist( other );
+			session.persist( new Desk( 3 ) );
+			session.persist( new Clerk( 11, desk ) );
+			session.persist( new Clerk( 12, other ) );
+		} );
+		final var moved = change(
+				scope,
+				session -> session.find( Clerk.class, 11 ).desk = session.find( Desk.class, 3 )
+		);
+
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			assertEquals(
+					List.of( row( first, 11, 1 ), row( first, 12, null ), row( moved, 11, 3 ) ),
+					rows(
+							session,
+							"""
+							select changesetId(c), c.id, d.id
+							from Clerk c left join c.desk d on fk(d.clerk) = 11
+							order by changesetId(c), c.id
+							"""
+					)
+			);
+			assertEquals(
+					List.of( row( first, 11, 1 ), row( moved, 11, 3 ) ),
+					rows(
+							session,
+							"""
+							select changesetId(c), c.id, d.id
+							from Clerk c join c.desk d on fk(d.clerk) = 11
+							order by changesetId(c)
+							"""
+					)
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void inverseAssociationInCorrelatedJoinPredicate(SessionFactoryScope scope) {
+		final var first = change( scope, session -> {
+			final var desk = new Desk( 1 );
+			session.persist( desk );
+			session.persist( new Desk( 2 ) );
+			session.persist( new Clerk( 11, desk ) );
+		} );
+		final var moved = change(
+				scope,
+				session -> session.find( Clerk.class, 11 ).desk = session.find( Desk.class, 2 )
+		);
+
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			final var query = """
+					select changesetId(c), d.id
+					from Clerk c left join c.desk d on %s
+					order by changesetId(c)
+					""";
+			for ( var predicate : List.of(
+					"exists (select 1 from d.clerk a where a.id = 11)",
+					"exists (select 1 from Clerk x where x.id = d.clerk.id)",
+					"exists (select 1 from d.clerk a where a.id = d.clerk.id and d.clerk.name is null)",
+					"c.id in (select a.id from d.clerk a)",
+					"(select max(x.id) from Clerk x where x = d.clerk) = c.id",
+					"exists (select 1 from Clerk x where x.id = fk(d.clerk))",
+					"exists (select 1 where fk(d.clerk) = c.id)",
+					"c.id in (select x.id from Clerk x where x.id = fk(d.clerk))",
+					"(select max(x.id) from Clerk x where x.id = fk(d.clerk)) = c.id",
+					"exists (select 1 from Clerk x join x.desk y on exists"
+							+ " (select 1 from Clerk z where z.id = fk(d.clerk) and z.id = fk(y.clerk)))"
+			) ) {
+				assertEquals(
+						List.of( row( first, 1 ), row( moved, 2 ) ),
+						rows( session, query.formatted( predicate ) ),
+						predicate
+				);
+			}
+			for ( var predicate : List.of(
+					"exists (select 1 from d.clerk a where a.id = 12)",
+					"12 in (select a.id from d.clerk a)",
+					"exists (select 1 from Clerk x where x.id = fk(d.clerk) and x.id = 12)"
+			) ) {
+				assertEquals(
+						List.of( row( first, null ), row( moved, null ) ),
+						rows( session, query.formatted( predicate ) ),
+						predicate
+				);
+			}
+			assertEquals(
+					List.of( row( first, 1 ), row( moved, null ) ),
+					rows( session, query.formatted( "exists (select 1 from d.clerk a where a.id = 11 and d.id = 1)" ) )
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
+	void correlatedLeftJoinPreservesVacantDesk(SessionFactoryScope scope) {
+		teamDeskHistory( scope );
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			final var query = """
+					select t.name, d.id from Team t left join t.desks d
+					on exists (select 1 from Clerk x left join d.clerk a %s)
+					order by changesetId(t)
+					""";
+			assertEquals(
+					List.of( row( "first", 2 ), row( "moved", 1 ) ),
+					rows( session, query.formatted( "where a.id is null" ) )
+			);
+			assertEquals(
+					List.of( row( "first", 1 ), row( "moved", 2 ) ),
+					rows( session, query.formatted( "on a.id = x.id where a.id is not null" ) )
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
+	void leftJoinFromCorrelatedPathUsesOwnerChangeset(SessionFactoryScope scope) {
+		teamDeskHistory( scope );
+		// A later desk revision must not produce another match in the subquery.
+		change( scope, session -> session.find( Desk.class, 1 ).name = "renamed" );
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			assertEquals(
+					List.of( row( "first", 2 ), row( "moved", 1 ) ),
+					rows(
+							session,
+							"""
+							select t.name, d.id from Team t left join t.desks d
+							on exists (
+								select 1 from t.desks x left join d.clerk a
+								where x.id = d.id and a.id is null
+							)
+							order by changesetId(t)
+							"""
+					)
+			);
+			assertEquals(
+					List.of( row( 11, 1 ), row( 11, 2 ) ),
+					rows(
+							session,
+							"""
+							select c.id, d.id from Clerk c left join c.desk d
+							on 1 = (
+								select count(*) from c.desk x left join d.clerk a
+								where x.id = d.id and a.id = c.id and changesetId(a) = changesetId(c)
+							)
+							order by changesetId(c)
+							"""
+					)
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	void inverseAssociationInUnionOperands(SessionFactoryScope scope) {
+		teamDeskHistory( scope );
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			final var query = """
+					select t.name, d.id from Team t left join t.desks d
+					on 11 in (%s union all select b.id from d.clerk b)
+					order by changesetId(t), d.id
+					""";
+			for ( var firstOperand : List.of(
+					"select a.id from Clerk a where a.id = 12",
+					"select a.id from d.clerk a where a.id = 12"
+			) ) {
+				assertEquals(
+						List.of( row( "first", 1 ), row( "moved", 2 ) ),
+						rows( session, query.formatted( firstOperand ) ),
+						firstOperand
+				);
+			}
+			// The second operand's correlation must not restrict the first operand.
+			assertEquals(
+					List.of( row( "first", 1 ), row( "first", 2 ), row( "moved", 1 ), row( "moved", 2 ) ),
+					rows( session, query.formatted( "select a.id from Clerk a" ) )
+			);
+		} );
+	}
+
+	private static void teamDeskHistory(SessionFactoryScope scope) {
+		change( scope, session -> {
+			final var team = new Team( 1 );
+			team.name = "first";
+			final var first = new Desk( 1 );
+			final var second = new Desk( 2 );
+			session.persist( first );
+			session.persist( second );
+			team.desks.add( first );
+			team.desks.add( second );
+			session.persist( team );
+			session.persist( new Clerk( 11, first ) );
+		} );
+		change( scope, session -> {
+			session.find( Clerk.class, 11 ).desk = session.find( Desk.class, 2 );
+			session.find( Team.class, 1 ).name = "moved";
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void compositeInverseAssociationInCorrelatedJoinPredicate(SessionFactoryScope scope) {
+		change( scope, session -> {
+			final var desk = new CompositeDesk();
+			desk.id = 1;
+			session.persist( desk );
+			final var clerk = new CompositeClerk();
+			clerk.id = new ClerkKey( 11, 12 );
+			clerk.desk = desk;
+			session.persist( clerk );
+		} );
+
+		at( scope, AuditLog.ALL_CHANGESETS, session -> assertEquals(
+				List.of( row( 11, 1 ) ),
+				rows(
+						session,
+						"""
+						select c.id.badgeNumber, d.id
+						from CompositeClerk c left join c.desk d
+							on exists (select 1 from d.clerk a where a.id = c.id)
+						"""
+				)
+		) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void inverseJoinTracksChangesToTheOwningRow(SessionFactoryScope scope) {
+		teamDeskHistory( scope );
+		final var renamed = change( scope, session -> session.find( Clerk.class, 11 ).name = "renamed" );
+		final var occupied = change( scope, session -> session.find( Team.class, 1 ).name = "occupied" );
+		final var vacant = change( scope, session -> {
+			final var clerk = session.find( Clerk.class, 11 );
+			clerk.desk.clerk = null;
+			session.remove( clerk );
+			session.find( Team.class, 1 ).name = "vacant";
+		} );
+
+		at( scope, AuditLog.ALL_CHANGESETS, session -> assertEquals(
+				List.of( row( occupied, 11, renamed, "renamed" ), row( vacant, null, null, null ) ),
+				rows(
+						session,
+						"""
+						select changesetId(t), fk(d.clerk), changesetId(c), c.name
+						from Team t join t.desks d left join d.clerk c
+						where d.id = 2 and t.name in ('occupied', 'vacant')
+						order by changesetId(t)
+						"""
+				)
+		) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void inverseJoinFromCollectionElementUsesTeamChangeset(SessionFactoryScope scope) {
+		final var first = change( scope, session -> {
+			final var team = new Team( 1 );
+			final var desk = new Desk( 1 );
+			session.persist( desk );
+			team.desks.add( desk );
+			session.persist( team );
+			session.persist( new Clerk( 11, desk ) );
+		} );
+		final var vacant = change( scope, session -> {
+			session.find( Clerk.class, 11 ).desk = null;
+			session.find( Team.class, 1 ).name = "renamed";
+		} );
+
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			assertEquals(
+					List.of( row( first, 1, 11 ), row( vacant, 1, null ) ),
+					rows(
+							session,
+							"""
+							select changesetId(t), d.id, c.id
+							from Team t left join t.desks d left join d.clerk c
+							order by changesetId(t)
+							"""
+					)
+			);
+			assertEquals(
+					List.of( row( first, 1, 11 ) ),
+					rows(
+							session,
+							"""
+							select changesetId(t), d.id, c.id
+							from Team t left join t.desks d join d.clerk c
+							"""
+					)
+			);
+			final var query = """
+					select changesetId(t), d.id
+					from Team t left join t.desks d on %s
+					order by changesetId(t)
+					""";
+			for ( var predicate : List.of(
+					"fk(d.clerk) = 11",
+					"exists (select 1 from Clerk x where x.id = fk(d.clerk))",
+					"exists (select 1 from d.clerk a where a.id = 11)",
+					"exists (select 1 from Clerk x where x.id = d.clerk.id)",
+					"11 in (select a.id from d.clerk a)"
+			) ) {
+				assertEquals(
+						List.of( row( first, 1 ), row( vacant, null ) ),
+						rows( session, query.formatted( predicate ) ),
+						predicate
+				);
+			}
+			for ( var predicate : List.of(
+					"fk(d.clerk) is null",
+					"exists (select 1 from Clerk x where fk(d.clerk) is null)",
+					"not exists (select 1 from d.clerk a)"
+			) ) {
+				assertEquals(
+						List.of( row( first, null ), row( vacant, 1 ) ),
+						rows( session, query.formatted( predicate ) ),
+						predicate
+				);
+			}
+		} );
 	}
 
 	@Test
@@ -376,6 +835,8 @@ class AuditInverseJoinTableTest {
 		@OneToMany(mappedBy = "team")
 		@MapKey(name = "id")
 		Map<Integer, Player> byId = new HashMap<>();
+		@ManyToMany
+		Set<Desk> desks = new HashSet<>();
 
 		Team() {
 		}
@@ -426,6 +887,8 @@ class AuditInverseJoinTableTest {
 	static class Clerk {
 		@Id int id;
 		String name;
+		@ManyToOne(fetch = LAZY)
+		Team team;
 		@OneToOne
 		@JoinTable(name = "desk_clerk",
 				joinColumns = @JoinColumn(name = "clerk_id"),
@@ -439,6 +902,32 @@ class AuditInverseJoinTableTest {
 			this.id = id;
 			this.desk = desk;
 		}
+	}
+
+	@Entity(name = "CompositeDesk")
+	@Audited
+	static class CompositeDesk {
+		@Id int id;
+		@OneToOne(mappedBy = "desk")
+		CompositeClerk clerk;
+	}
+
+	@Embeddable
+	record ClerkKey(int badgeNumber, int branchId) {
+	}
+
+	@Entity(name = "CompositeClerk")
+	@Audited
+	static class CompositeClerk {
+		@EmbeddedId ClerkKey id;
+		@OneToOne
+		@JoinTable(name = "composite_desk_clerk",
+				joinColumns = {
+						@JoinColumn(name = "clerk_num", referencedColumnName = "badgeNumber"),
+						@JoinColumn(name = "clerk_branch", referencedColumnName = "branchId")
+				},
+				inverseJoinColumns = @JoinColumn(name = "desk_id"))
+		CompositeDesk desk;
 	}
 
 	@Entity(name = "Room")

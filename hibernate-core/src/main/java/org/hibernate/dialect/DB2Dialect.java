@@ -1026,6 +1026,7 @@ public class DB2Dialect extends Dialect implements CurrentTemporalSupport, Tempo
 	public SubquerySupport getSubquerySupport() {
 		return SubquerySupport.builder()
 				.feature( SubquerySupport.Feature.EXISTS_IN_SELECT, false )
+				.feature( SubquerySupport.Feature.JOIN_PREDICATE_CORRELATION, false )
 				.features( SubquerySupport.Feature.OFFSET, SubquerySupport.Feature.LATERAL )
 				.build();
 	}

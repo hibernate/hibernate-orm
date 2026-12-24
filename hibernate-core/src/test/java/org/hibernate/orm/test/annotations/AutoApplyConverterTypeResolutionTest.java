@@ -8,8 +8,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import jakarta.persistence.AttributeConverter;
 
 import org.hibernate.boot.model.convert.internal.AttributeConverterManager;
+import org.hibernate.boot.model.convert.internal.AutoApplicableConverterDescriptorStandardImpl;
 import org.hibernate.boot.model.convert.internal.ConverterDescriptors;
 import org.hibernate.boot.model.convert.spi.ConverterDescriptor;
+import org.hibernate.boot.model.convert.spi.RegisteredConversion;
+import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.MemberDetails;
 
@@ -17,6 +20,7 @@ import org.hibernate.testing.orm.junit.JiraKey;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 @JiraKey("HHH-16129")
@@ -47,6 +51,60 @@ class AutoApplyConverterTypeResolutionTest {
 		assertEquals( 1, count.get() );
 	}
 
+	@Test
+	void resolveDifferentInheritedTypesIndependently() throws Exception {
+		final var count = new AtomicInteger();
+		final var expected = registerConverters();
+		assertSame( expected, manager.findAutoApplyConverterForAttribute( member( "value", count ), null ) );
+		assertEquals( IntegerConverter.class, manager.findAutoApplyConverterForAttribute(
+				member( "value", count, IntegerFields.class ), null ).getAttributeConverterClass() );
+		assertEquals( 2, count.get() );
+	}
+
+	@Test
+	void preserveCustomMatcherOverride() throws Exception {
+		final var count = new AtomicInteger();
+		final var invocations = new AtomicInteger();
+		final var delegate = ConverterDescriptors.of( LongConverter.class, true, false );
+		final var customMatcher = new AutoApplicableConverterDescriptorStandardImpl( delegate ) {
+			@Override
+			public ConverterDescriptor<?,?> getAutoAppliedConverterDescriptorForAttribute(
+					MemberDetails memberDetails, MetadataBuildingContext context) {
+				invocations.incrementAndGet();
+				return delegate;
+			}
+		};
+		final var custom = (ConverterDescriptor<?,?>) Proxy.newProxyInstance(
+				ConverterDescriptor.class.getClassLoader(), new Class<?>[] { ConverterDescriptor.class },
+				(proxy, method, args) -> method.getName().equals( "getAutoApplyDescriptor" )
+						? customMatcher
+						: method.invoke( delegate, args )
+		);
+		manager.addConverter( custom );
+		assertSame( custom, manager.findAutoApplyConverterForAttribute( member( "value", count ), null ) );
+		assertEquals( 1, invocations.get() );
+		assertEquals( 0, count.get() );
+	}
+
+	@Test
+	void bypassDoesNotResolveType() throws Exception {
+		final var count = new AtomicInteger();
+		manager.addConverter( ConverterDescriptors.of( StringConverter.class, false, false ) );
+		assertNull( manager.findAutoApplyConverterForAttribute( member( "value", count ), null ) );
+		assertEquals( 0, count.get() );
+	}
+
+	@Test
+	void registrationTakesPrecedence() throws Exception {
+		final var count = new AtomicInteger();
+		final var registration = new RegisteredConversion( String.class, StringConverter.class, true );
+		manager.addRegistration( registration );
+		registerConverters();
+		assertSame( registration.getConverterDescriptor(),
+				manager.findAutoApplyConverterForAttribute( member( "value", count ), null ) );
+		assertEquals( 1, count.get() );
+	}
+
 	private ConverterDescriptor<?,?> registerConverters() {
 		final var matching = ConverterDescriptors.of( StringConverter.class, true, false );
 		manager.addConverter( matching );
@@ -56,12 +114,16 @@ class AutoApplyConverterTypeResolutionTest {
 	}
 
 	private static MemberDetails member(String name, AtomicInteger count) throws Exception {
+		return member( name, count, StringFields.class );
+	}
+
+	private static MemberDetails member(String name, AtomicInteger count, Class<?> concreteType) throws Exception {
 		final var field = GenericFields.class.getDeclaredField( name );
 		final var declaringType = (ClassDetails) Proxy.newProxyInstance(
 				ClassDetails.class.getClassLoader(), new Class<?>[] { ClassDetails.class },
 				(proxy, method, args) -> switch ( method.getName() ) {
-					case "toJavaClass" -> StringFields.class;
-					case "getName" -> StringFields.class.getName();
+					case "toJavaClass" -> concreteType;
+					case "getName" -> concreteType.getName();
 					default -> throw new UnsupportedOperationException( method.getName() );
 				}
 		);
@@ -94,6 +156,9 @@ class AutoApplyConverterTypeResolutionTest {
 	}
 
 	static class StringFields extends GenericFields<String> {
+	}
+
+	static class IntegerFields extends GenericFields<Integer> {
 	}
 
 	abstract static class ToStringConverter<T> implements AttributeConverter<T, String> {

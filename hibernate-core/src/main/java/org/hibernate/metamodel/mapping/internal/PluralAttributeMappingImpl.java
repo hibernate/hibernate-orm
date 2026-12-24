@@ -105,6 +105,7 @@ import static org.hibernate.internal.util.StringHelper.subStringNullIfEmpty;
 import static org.hibernate.metamodel.mapping.internal.CurrentState.hasHistory;
 import static org.hibernate.metamodel.mapping.internal.CurrentState.ownerRevision;
 import static org.hibernate.query.sqm.ComparisonOperator.GREATER_THAN;
+import static org.hibernate.sql.ast.spi.query.from.RestrictedTableReference.restrictionsOn;
 
 
 /**
@@ -1211,6 +1212,7 @@ public class PluralAttributeMappingImpl
 		// In an all-revisions query, the collection of an audit revision is the collection as of that revision
 		final var ownerRevision = ownerRevision( navigablePath, creationState );
 		final var targetRead = targetRead( lhs, ownerRevision, creationState );
+		final boolean preserveCollection = requestedJoinType == SqlAstJoinType.RIGHT || requestedJoinType == SqlAstJoinType.FULL;
 		final var tableGroup = targetRead.read( influencers, () -> createRootTableGroupJoin(
 				navigablePath,
 				lhs,
@@ -1219,6 +1221,8 @@ public class PluralAttributeMappingImpl
 				requestedJoinType,
 				fetched,
 				addsPredicate,
+				// only an inner or left join can be lateral
+				!preserveCollection,
 				keyPredicateCollector::applyPredicate,
 				creationState
 		) );
@@ -1228,7 +1232,6 @@ public class PluralAttributeMappingImpl
 		}
 		final var restrictionCollector = new PredicateCollector();
 		final var auxiliaryRestrictionCollector = new PredicateCollector();
-		final boolean preserveCollection = requestedJoinType == SqlAstJoinType.RIGHT || requestedJoinType == SqlAstJoinType.FULL;
 		applyCollectionRestrictions( tableGroup, restrictionCollector, auxiliaryRestrictionCollector,
 				preserveCollection ? keyPredicateCollector : auxiliaryRestrictionCollector,
 				ownerRevision, targetRead, preserveCollection, creationState );
@@ -1263,7 +1266,9 @@ public class PluralAttributeMappingImpl
 				joinForRestrictions.applyPredicate( auxiliaryRestrictions );
 				joinPredicate = keyPredicateCollector.getPredicate();
 			}
-			else if ( restrictions == null && hasElementOrIndexTableGroupJoin( tableGroup ) ) {
+			else if ( restrictions == null && hasElementOrIndexTableGroupJoin( tableGroup )
+					// in a lateral join, the subquery has the key predicate
+					&& keyPredicateCollector.getPredicate() != null ) {
 				final var junction = new Junction( Junction.Nature.CONJUNCTION );
 				junction.add( keyPredicateCollector.getPredicate() );
 				junction.add( new AuxiliaryRestrictions( auxiliaryRestrictions ) );
@@ -1483,7 +1488,7 @@ public class PluralAttributeMappingImpl
 			SqlAstCreationState creationState) {
 		return targetRead( lhs, null, creationState ).read( creationState.getLoadQueryInfluencers(),
 				() -> createRootTableGroupJoin( navigablePath, lhs, explicitSourceAlias, explicitSqlAliasBase,
-						requestedJoinType, fetched, false, predicateConsumer, creationState ) );
+						requestedJoinType, fetched, false, false, predicateConsumer, creationState ) );
 	}
 
 	private TableGroup createRootTableGroupJoin(
@@ -1494,6 +1499,7 @@ public class PluralAttributeMappingImpl
 			@Nullable SqlAstJoinType requestedJoinType,
 			boolean fetched,
 			boolean addsPredicate,
+			boolean canBeLateral,
 			@Nullable Consumer<Predicate> predicateConsumer,
 			SqlAstCreationState creationState) {
 
@@ -1504,6 +1510,7 @@ public class PluralAttributeMappingImpl
 						explicitSourceAlias,
 						fetched,
 						addsPredicate,
+						canBeLateral,
 						creationState,
 						determineSqlJoinType( lhs, requestedJoinType, fetched ),
 						creationState.getSqlAliasBaseGenerator()
@@ -1511,8 +1518,13 @@ public class PluralAttributeMappingImpl
 				);
 
 		if ( predicateConsumer != null ) {
-			predicateConsumer.accept( getKeyDescriptor()
-					.generateJoinPredicate( lhs, tableGroup, creationState ) );
+			final var keyPredicate = getKeyDescriptor()
+					.generateJoinPredicate( lhs, tableGroup, creationState );
+			restrictionsOn(
+					tableGroup.resolveTableReference( getKeyDescriptor().getKeyTable() ),
+					tableGroup,
+					predicateConsumer::accept
+			).applyPredicate( keyPredicate );
 		}
 
 		return tableGroup;
@@ -1530,6 +1542,7 @@ public class PluralAttributeMappingImpl
 			@Nullable String explicitSourceAlias,
 			boolean fetched,
 			boolean addsPredicate,
+			boolean canBeLateral,
 			SqlAstCreationState creationState,
 			SqlAstJoinType joinType,
 			SqlAliasBase sqlAliasBase) {
@@ -1541,6 +1554,7 @@ public class PluralAttributeMappingImpl
 						navigablePath,
 						fetched,
 						addsPredicate,
+						canBeLateral,
 						explicitSourceAlias,
 						sqlAliasBase,
 						creationState
@@ -1552,6 +1566,7 @@ public class PluralAttributeMappingImpl
 						navigablePath,
 						fetched,
 						addsPredicate,
+						canBeLateral,
 						explicitSourceAlias,
 						sqlAliasBase,
 						creationState
@@ -1570,6 +1585,7 @@ public class PluralAttributeMappingImpl
 			NavigablePath navigablePath,
 			boolean fetched,
 			boolean addsPredicate,
+			boolean canBeLateral,
 			@Nullable String sourceAlias,
 			SqlAliasBase explicitSqlAliasBase,
 			SqlAstCreationState creationState) {
@@ -1588,6 +1604,7 @@ public class PluralAttributeMappingImpl
 						fetched,
 						sourceAlias,
 						sqlAliasBase,
+						canBeLateral,
 						creationState
 				),
 				creationState.getCreationContext()
@@ -1600,14 +1617,14 @@ public class PluralAttributeMappingImpl
 			final boolean nested = nullableKey || isNestedJoin( joinType, addsPredicate, creationState );
 			final var keyJoinType = nullableKey ? SqlAstJoinType.LEFT
 					: nested && hasPartRestriction( indexDescriptor, influencers ) ? SqlAstJoinType.INNER : joinType;
-			final var tableGroupJoin = tableGroupJoinProducer.createTableGroupJoin(
+			final var tableGroupJoin = createPartJoin(
+					tableGroupJoinProducer,
 					navigablePath.append( CollectionPart.Nature.INDEX.getName() ),
 					tableGroup,
-					null,
 					sqlAliasBase,
 					keyJoinType,
 					fetched,
-					false,
+					canBeLateral,
 					creationState
 			);
 			tableGroup.registerIndexTableGroup( tableGroupJoin, nested );
@@ -1664,6 +1681,7 @@ public class PluralAttributeMappingImpl
 			NavigablePath navigablePath,
 			boolean fetched,
 			boolean addsPredicate,
+			boolean canBeLateral,
 			@Nullable String sourceAlias,
 			SqlAliasBase explicitSqlAliasBase,
 			SqlAstCreationState creationState) {
@@ -1686,7 +1704,15 @@ public class PluralAttributeMappingImpl
 				this,
 				fetched,
 				sourceAlias,
-				collectionTableReference,
+				canBeLateral && auxiliaryMapping != null
+						? auxiliaryMapping.createJoinedTableReference(
+								collectionTableReference,
+								tableName,
+								this,
+								navigablePath,
+								creationState.getLoadQueryInfluencers()
+						)
+						: collectionTableReference,
 				true,
 				sqlAliasBase,
 				s -> false,
@@ -1701,14 +1727,14 @@ public class PluralAttributeMappingImpl
 				&& isNestedJoin( joinType, addsPredicate, creationState );
 
 		if ( elementDescriptor instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
-			final var tableGroupJoin = tableGroupJoinProducer.createTableGroupJoin(
+			final var tableGroupJoin = createPartJoin(
+					tableGroupJoinProducer,
 					navigablePath.append( CollectionPart.Nature.ELEMENT.getName() ),
 					tableGroup,
-					null,
 					sqlAliasBase,
 					nestedJoin ? SqlAstJoinType.INNER : joinType,
 					fetched,
-					false,
+					canBeLateral,
 					creationState
 			);
 			tableGroup.registerElementTableGroup( tableGroupJoin, nestedJoin );
@@ -1722,20 +1748,53 @@ public class PluralAttributeMappingImpl
 			final boolean joinedFromElement = mapKeyPropertyName != null
 					&& indexDescriptor instanceof EntityCollectionPart
 					&& elementTableGroup != null;
-			final var tableGroupJoin = tableGroupJoinProducer.createTableGroupJoin(
+			final var tableGroupJoin = createPartJoin(
+					tableGroupJoinProducer,
 					navigablePath.append( CollectionPart.Nature.INDEX.getName() ),
 					joinedFromElement ? elementTableGroup : tableGroup,
-					null,
 					sqlAliasBase,
 					nestedJoin ? SqlAstJoinType.INNER : joinType,
 					fetched,
-					false,
+					canBeLateral,
 					creationState
 			);
 			tableGroup.registerIndexTableGroup( tableGroupJoin, nestedJoin );
 		}
 
 		return tableGroup;
+	}
+
+	private static TableGroupJoin createPartJoin(
+			TableGroupJoinProducer part,
+			NavigablePath navigablePath,
+			TableGroup lhs,
+			SqlAliasBase sqlAliasBase,
+			SqlAstJoinType joinType,
+			boolean fetched,
+			boolean canBeLateral,
+			SqlAstCreationState creationState) {
+		return part instanceof AbstractEntityCollectionPart entityPart
+				? entityPart.createTableGroupJoin(
+						navigablePath,
+						lhs,
+						null,
+						sqlAliasBase,
+						joinType,
+						fetched,
+						false,
+						canBeLateral,
+						creationState
+				)
+				: part.createTableGroupJoin(
+						navigablePath,
+						lhs,
+						null,
+						sqlAliasBase,
+						joinType,
+						fetched,
+						false,
+						creationState
+				);
 	}
 
 	private NamedTableReference collectionTableReference(SqlAstCreationState creationState, String tableName, String alias) {
@@ -1759,6 +1818,7 @@ public class PluralAttributeMappingImpl
 					navigablePath,
 					false,
 					false,
+					false,
 					explicitSourceAlias,
 					explicitSqlAliasBase,
 					creationState
@@ -1769,6 +1829,7 @@ public class PluralAttributeMappingImpl
 					canUseInnerJoins,
 					SqlAstJoinType.INNER,
 					navigablePath,
+					false,
 					false,
 					false,
 					explicitSourceAlias,

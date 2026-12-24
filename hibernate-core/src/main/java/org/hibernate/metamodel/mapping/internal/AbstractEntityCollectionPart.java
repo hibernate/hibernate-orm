@@ -26,8 +26,10 @@ import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBase;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
 import org.hibernate.sql.ast.spi.query.from.PluralTableGroup;
+import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
 import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
 import org.hibernate.sql.results.graph.DomainResult;
 import org.hibernate.sql.results.graph.DomainResultCreationState;
@@ -302,12 +304,29 @@ public abstract class AbstractEntityCollectionPart implements EntityCollectionPa
 		return getAssociatedEntityMappingType().containsTableReference( tableExpression );
 	}
 
+	/**
+	 * Create the join of the entity to the table of its collection.
+	 *
+	 * @param canBeLateral whether the entity may be read through a lateral subquery
+	 */
+	abstract TableGroupJoin createTableGroupJoin(
+			NavigablePath navigablePath,
+			TableGroup lhs,
+			@Nullable String explicitSourceAlias,
+			@Nullable SqlAliasBase explicitSqlAliasBase,
+			@Nullable SqlAstJoinType requestedJoinType,
+			boolean fetched,
+			boolean addsPredicate,
+			boolean canBeLateral,
+			SqlAstCreationState creationState);
+
 	public TableGroup createTableGroupInternal(
 			boolean canUseInnerJoins,
 			NavigablePath navigablePath,
 			boolean fetched,
 			@Nullable String sourceAlias,
 			final SqlAliasBase sqlAliasBase,
+			boolean canBeLateral,
 			SqlAstCreationState creationState) {
 		final var creationContext = creationState.getCreationContext();
 		final var primaryTableReference =
@@ -317,6 +336,7 @@ public abstract class AbstractEntityCollectionPart implements EntityCollectionPa
 		final var influencers = creationState.getLoadQueryInfluencers();
 		final Object changesetId = influencers.getTemporalIdentifier();
 		final boolean historyTables = influencers.readsHistoryTables();
+		final var auxiliaryMapping = getEntityMappingType().getAuxiliaryMapping();
 
 		final var tableGroup = new StandardTableGroup(
 				canUseInnerJoins,
@@ -324,7 +344,15 @@ public abstract class AbstractEntityCollectionPart implements EntityCollectionPa
 				this,
 				fetched,
 				sourceAlias,
-				primaryTableReference,
+				canBeLateral && auxiliaryMapping != null
+						? auxiliaryMapping.createJoinedTableReference(
+								primaryTableReference,
+								getEntityMappingType().getEntityPersister().getTableName(),
+								this,
+								navigablePath,
+								influencers
+						)
+						: primaryTableReference,
 				true,
 				sqlAliasBase,
 				getEntityMappingType().getRootEntityDescriptor()::containsTableReference,

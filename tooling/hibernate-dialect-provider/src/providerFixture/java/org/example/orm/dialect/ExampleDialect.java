@@ -364,6 +364,7 @@ public class ExampleDialect extends Dialect {
 					SubquerySupport.Feature.SELECT_LIST,
 					SubquerySupport.Feature.OFFSET,
 					SubquerySupport.Feature.MUTATION_TARGET_REFERENCE,
+					SubquerySupport.Feature.JOIN_CONDITION,
 					SubquerySupport.Feature.LATERAL
 			)
 			.build();

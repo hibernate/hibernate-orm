@@ -53,6 +53,7 @@ import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBase;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.UnionTableGroup;
 import org.hibernate.sql.ast.spi.query.from.UnionTableReference;
@@ -288,28 +289,49 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 
 	@Nonnull
 	@Override
-	public TableGroup createRootTableGroup(
+	protected TableGroup createTableGroup(
 			boolean canUseInnerJoins,
 			@Nonnull NavigablePath navigablePath,
 			@Nullable String explicitSourceAlias,
 			@Nullable SqlAliasBase sqlAliasBase,
 			@Nullable Supplier<Consumer<Predicate>> additionalPredicateCollectorAccess,
+			boolean canBeLateral,
 			@Nonnull SqlAstCreationState creationState) {
-		final var tableGroup = new UnionTableGroup(
-				canUseInnerJoins,
-				navigablePath,
-				createPrimaryTableReference( sqlAliasBase, creationState ),
-				this,
-				explicitSourceAlias
-		);
+		final var unionTableReference = createPrimaryTableReference( sqlAliasBase, creationState );
+		final var auxMapping = getAuxiliaryMapping();
+		final var tableReference = canBeLateral && auxMapping != null
+				? auxMapping.createJoinedTableReference(
+						unionTableReference,
+						getTableName(),
+						this,
+						navigablePath,
+						creationState.getLoadQueryInfluencers()
+				)
+				: unionTableReference;
+		final var tableGroup = tableReference == unionTableReference
+				? new UnionTableGroup(
+						canUseInnerJoins,
+						navigablePath,
+						unionTableReference,
+						this,
+						explicitSourceAlias
+				)
+				: new StandardTableGroup(
+						canUseInnerJoins,
+						navigablePath,
+						this,
+						explicitSourceAlias,
+						tableReference,
+						sqlAliasBase,
+						getFactory()
+				);
 		if ( additionalPredicateCollectorAccess != null ) {
-			final var auxMapping = getAuxiliaryMapping();
 			if ( auxMapping != null ) {
 				auxMapping.applyPredicate(
 						additionalPredicateCollectorAccess,
 						creationState,
 						tableGroup,
-						tableGroup.getPrimaryTableReference(),
+						unionTableReference,
 						this
 				);
 			}

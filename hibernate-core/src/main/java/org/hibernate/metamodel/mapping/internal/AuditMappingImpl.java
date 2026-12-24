@@ -34,6 +34,7 @@ import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.JdbcLiteral;
 import org.hibernate.sql.ast.spi.query.from.LazyTableGroup;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.RestrictedTableReference;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
@@ -57,10 +58,13 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.internal.CurrentState.ownerRevision;
 import static java.util.Collections.singletonList;
 import static org.hibernate.audit.AuditStrategy.VALIDITY;
+import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.JOIN_CONDITION;
+import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
 import static org.hibernate.query.sqm.ComparisonOperator.EQUAL;
 import static org.hibernate.query.sqm.ComparisonOperator.GREATER_THAN;
 import static org.hibernate.query.sqm.ComparisonOperator.LESS_THAN_OR_EQUAL;
 import static org.hibernate.query.sqm.ComparisonOperator.NOT_EQUAL;
+import static org.hibernate.sql.ast.spi.query.from.RestrictedTableReference.restrictionsOn;
 
 
 /**
@@ -129,6 +133,7 @@ public class AuditMappingImpl implements AuditMapping {
 	private final BasicType<?> changesetIdBasicType;
 	private final FunctionRenderer maxFunctionDescriptor;
 	private final AuditStrategy auditStrategy;
+	private final boolean requiresLateralJoin;
 
 	@Nullable private final EntityMappingType entityMappingType;
 	@Nullable private final PluralAttributeMapping collectionMapping;
@@ -178,6 +183,8 @@ public class AuditMappingImpl implements AuditMapping {
 		changesetIdBasicType = (BasicType<?>) jdbcMapping;
 
 		maxFunctionDescriptor = resolveMaxFunction( sessionFactory );
+		final var subquerySupport = dialect.getSubquerySupport();
+		requiresLateralJoin = subquerySupport.supports( LATERAL ) && !subquerySupport.supports( JOIN_CONDITION );
 	}
 
 	/**
@@ -535,6 +542,22 @@ public class AuditMappingImpl implements AuditMapping {
 		return keySelectables;
 	}
 
+	@Nonnull
+	@Override
+	public TableReference createJoinedTableReference(
+			@Nonnull TableReference tableReference,
+			@Nonnull String originalTableName,
+			@Nonnull TableGroupProducer tableGroupProducer,
+			@Nonnull NavigablePath navigablePath,
+			@Nonnull LoadQueryInfluencers influencers) {
+		// the validity strategy needs no subquery
+		return requiresLateralJoin
+				&& useAuxiliaryTable( influencers )
+				&& !usesValidityStrategy( resolveInfo( originalTableName ) )
+						? new RestrictedTableReference( tableReference, tableGroupProducer, navigablePath, sessionFactory )
+						: tableReference;
+	}
+
 	@Override
 	public void applyPredicate(
 			@Nonnull EntityMappingType associatedEntityMappingType,
@@ -590,10 +613,49 @@ public class AuditMappingImpl implements AuditMapping {
 			Consumer<Predicate> rowRestrictions, Consumer<Predicate> ownerRestrictions,
 			SqlAliasBaseGenerator aliases) {
 		final var reference = tableGroup.resolveTableReference( resolveTableName( table ) );
-		ownerRestrictions.accept( createRestriction( tableGroupProducer, reference, keys, aliases, table, revision, true ) );
+		restrictionsOn( reference, tableGroup, ownerRestrictions::accept )
+				.applyPredicate( createRestriction( tableGroupProducer, reference, keys, aliases, table, revision, true ) );
 		final var modificationType = getModificationTypeMapping( table );
 		if ( modificationType != null ) {
 			rowRestrictions.accept( excludeDeletions( reference, modificationType ) );
+		}
+	}
+
+	/**
+	 * Restricts audited rows to their state at the changeset of the session. If they are
+	 * read by a lateral subquery, only the check for a deleted row is left to the join.
+	 */
+	private void applyAtChangeset(
+			TableGroupProducer tableGroupProducer,
+			String table,
+			List<SelectableMapping> keys,
+			TableGroup tableGroup,
+			Consumer<Predicate> predicateConsumer,
+			SqlAliasBaseGenerator aliases) {
+		final var info = resolveInfo( table );
+		final var upperBound = resolveDefaultUpperBound( info );
+		if ( tableGroup.getPrimaryTableReference() instanceof RestrictedTableReference ) {
+			applyAtRevision(
+					tableGroupProducer,
+					table,
+					keys,
+					tableGroup,
+					upperBound,
+					predicateConsumer,
+					predicateConsumer,
+					aliases
+			);
+		}
+		else {
+			predicateConsumer.accept( createRestriction(
+					tableGroupProducer,
+					tableGroup.resolveTableReference( info.auditTableName ),
+					keys,
+					aliases,
+					info,
+					upperBound,
+					false
+			) );
 		}
 	}
 
@@ -606,10 +668,14 @@ public class AuditMappingImpl implements AuditMapping {
 			@Nonnull LoadQueryInfluencers influencers) {
 		if ( hasTemporalPredicate( influencers ) ) {
 			final var persister = associatedEntityDescriptor.getEntityPersister();
-			final var info = resolveInfo( persister.getTableName() );
-			predicateConsumer.accept( createRestriction( persister, tableGroup.resolveTableReference( info.auditTableName ),
-					collectEntityKeySelectables( associatedEntityDescriptor ), sqlAliasBaseGenerator, info,
-					resolveDefaultUpperBound( info ), false ) );
+			applyAtChangeset(
+					persister,
+					persister.getTableName(),
+					collectEntityKeySelectables( associatedEntityDescriptor ),
+					tableGroup,
+					predicateConsumer,
+					sqlAliasBaseGenerator
+			);
 		}
 	}
 
@@ -621,10 +687,14 @@ public class AuditMappingImpl implements AuditMapping {
 			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
 			@Nonnull LoadQueryInfluencers influencers) {
 		if ( hasTemporalPredicate( influencers ) ) {
-			final var info = resolveInfo( collectionDescriptor.getCollectionDescriptor().getTableName() );
-			predicateConsumer.accept( createRestriction( collectionDescriptor, tableGroup.resolveTableReference( info.auditTableName ),
-					collectCollectionRowKeySelectables(), sqlAliasBaseGenerator, info,
-					resolveDefaultUpperBound( info ), false ) );
+			applyAtChangeset(
+					collectionDescriptor,
+					collectionDescriptor.getCollectionDescriptor().getTableName(),
+					collectCollectionRowKeySelectables(),
+					tableGroup,
+					predicateConsumer,
+					sqlAliasBaseGenerator
+			);
 		}
 	}
 
@@ -634,6 +704,8 @@ public class AuditMappingImpl implements AuditMapping {
 			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
 			@Nonnull LoadQueryInfluencers loadQueryInfluencers) {
 		if ( hasTemporalPredicate( loadQueryInfluencers )
+				// a lateral subquery already has the restriction
+				&& !( tableGroupJoin.getJoinedGroup().getPrimaryTableReference() instanceof RestrictedTableReference )
 				&& tableGroupJoin.getJoinedGroup().getModelPart() instanceof EntityValuedModelPart entityPart ) {
 			final var entityDescriptor = entityPart.getEntityMappingType();
 			final var persister = entityDescriptor.getEntityPersister();
@@ -660,15 +732,16 @@ public class AuditMappingImpl implements AuditMapping {
 		if ( hasTemporalPredicate( creationState.getLoadQueryInfluencers() ) ) {
 			final String originalTable = entityMappingType.getEntityPersister().getTableName();
 			final var info = resolveInfo( originalTable );
-			predicateCollector.get().accept( createRestriction(
-					entityMappingType.getEntityPersister(),
-					rootTableReference,
-					collectEntityKeySelectables( entityMappingType ),
-					creationState.getSqlAliasBaseGenerator(),
-					info,
-					resolveDefaultUpperBound( info ),
-					false
-			) );
+			restrictionsOn( rootTableReference, tableGroup, predicateCollector.get()::accept )
+					.applyPredicate( createRestriction(
+							entityMappingType.getEntityPersister(),
+							rootTableReference,
+							collectEntityKeySelectables( entityMappingType ),
+							creationState.getSqlAliasBaseGenerator(),
+							info,
+							resolveDefaultUpperBound( info ),
+							false
+					) );
 		}
 	}
 

@@ -3,12 +3,14 @@ package org.hibernate.community.dialect;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
+import org.hibernate.testing.orm.junit.Jira;
 
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.EXISTS_IN_SELECT;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.IN_PREDICATE_LHS;
+import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.JOIN_CONDITION;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.MUTATION_JOIN;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.MUTATION_TARGET_REFERENCE;
@@ -78,6 +80,7 @@ public class SubquerySupportTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21457")
 	void correlationAndMutationProfilesRemainIndependent() {
 		assertSupport( new MySQLLegacyDialect(), NESTED_CORRELATION, false );
 		assertSupport( new OracleLegacyDialect(), NESTED_CORRELATION, false );
@@ -94,6 +97,9 @@ public class SubquerySupportTest {
 		assertSupport( new H2LegacyDialect(), MUTATION_JOIN, false );
 		assertSupport( new IngresDialect(), IN_PREDICATE_LHS, false );
 		assertSupport( new InterSystemsIRISDialect(), IN_PREDICATE_LHS, false );
+
+		assertSupport( new CUBRIDDialect(), JOIN_CONDITION, false );
+		assertSupport( new TiDBDialect(), JOIN_CONDITION, false );
 	}
 
 	@Test

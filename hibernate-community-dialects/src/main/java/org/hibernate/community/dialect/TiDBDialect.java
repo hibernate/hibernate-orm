@@ -14,6 +14,7 @@ import org.hibernate.dialect.sql.ast.spi.CteSupport;
 import org.hibernate.dialect.sql.ast.spi.RowValueSupport;
 import org.hibernate.dialect.sql.ast.spi.SingleRowTableSupport;
 import org.hibernate.dialect.sql.ast.spi.SetOperationSupport;
+import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
 
 import jakarta.persistence.TemporalType;
 import org.hibernate.community.dialect.sequence.SequenceInformationExtractorTiDBDatabaseImpl;
@@ -255,6 +256,14 @@ public class TiDBDialect extends MySQLDialect implements TemporalOperationSuppor
 		return SetOperationSupport.builder()
 				.operator( SetOperator.INTERSECT_ALL, false )
 				.operator( SetOperator.EXCEPT_ALL, false )
+				.build();
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public SubquerySupport getSubquerySupport() {
+		return SubquerySupport.builder( super.getSubquerySupport() )
+				.feature( SubquerySupport.Feature.JOIN_CONDITION, false )
 				.build();
 	}
 

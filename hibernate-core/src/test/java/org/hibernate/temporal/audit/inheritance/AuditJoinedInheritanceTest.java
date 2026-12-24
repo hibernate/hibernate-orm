@@ -217,6 +217,21 @@ class AuditJoinedInheritanceTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void testFindIncludingDeletions(SessionFactoryScope scope) {
+		try (var auditLog = AuditLogFactory.create( scope.getSessionFactory() )) {
+			for ( var type : List.of( SportsCar.class, Car.class, Vehicle.class ) ) {
+				assertThat( auditLog.find( type, 1L, revDelete ) ).isNull();
+				assertThat( auditLog.find( type, 1L, revDelete, true ) )
+						.isInstanceOfSatisfying( SportsCar.class, car -> {
+							assertThat( car.name ).isEqualTo( "Sports Car" );
+							assertThat( car.seatCount ).isEqualTo( 2 );
+						} );
+			}
+		}
+	}
+
+	@Test
 	@Order(3)
 	void testGetHistory(SessionFactoryScope scope) {
 		try (var auditLog = AuditLogFactory.create( scope.getSessionFactory() )) {

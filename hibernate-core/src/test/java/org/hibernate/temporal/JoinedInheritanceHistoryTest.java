@@ -19,12 +19,15 @@ import jakarta.persistence.Version;
 
 import org.hibernate.Session;
 import org.hibernate.annotations.Temporal;
+import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.testing.orm.junit.SkipForDialect;
+import org.hibernate.testing.orm.junit.VersionMatchMode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -45,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 		JoinedInheritanceHistoryTest.Truck.class,
 		JoinedInheritanceHistoryTest.Garage.class
 })
+@SkipForDialect(dialectClass = MariaDBDialect.class, majorVersion = 10, minorVersion = 11, versionMatchMode = VersionMatchMode.OLDER, reason = "See https://jira.mariadb.org/browse/MDEV-39230")
 class JoinedInheritanceHistoryTest {
 	@AfterEach
 	void cleanup(SessionFactoryScope scope) {

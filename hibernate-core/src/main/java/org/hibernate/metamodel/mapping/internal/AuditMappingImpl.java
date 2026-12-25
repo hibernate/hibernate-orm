@@ -630,6 +630,17 @@ public class AuditMappingImpl implements AuditMapping {
 		}
 	}
 
+	private TableAuditInfo resolveEntityTable(EntityMappingType entity, TableGroup tableGroup) {
+		final var persister = entity.getEntityPersister();
+		final var info = resolveInfo( persister.getTableName() );
+		if ( info.modificationTypeMapping == null ) {
+			// For a joined subclass the root table join excludes deletions at the
+			// selected revision, even when no root attribute occurs in the query.
+			tableGroup.resolveTableReference( persister.getRootTableName() );
+		}
+		return info;
+	}
+
 	@Override
 	public void applyPredicate(
 			@Nonnull EntityMappingType associatedEntityDescriptor,
@@ -638,11 +649,16 @@ public class AuditMappingImpl implements AuditMapping {
 			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
 			@Nonnull LoadQueryInfluencers influencers) {
 		if ( hasTemporalPredicate( influencers ) ) {
-			final var persister = associatedEntityDescriptor.getEntityPersister();
-			final var info = resolveInfo( persister.getTableName() );
-			predicateConsumer.accept( createRestriction( persister, tableGroup.resolveTableReference( info.auditTableName ),
-					collectEntityKeySelectables( associatedEntityDescriptor ), sqlAliasBaseGenerator, info,
-					resolveDefaultUpperBound( info ), false ) );
+			final var info = resolveEntityTable( associatedEntityDescriptor, tableGroup );
+			predicateConsumer.accept( createRestriction(
+					associatedEntityDescriptor.getEntityPersister(),
+					tableGroup.resolveTableReference( info.auditTableName ),
+					collectEntityKeySelectables( associatedEntityDescriptor ),
+					sqlAliasBaseGenerator,
+					info,
+					resolveDefaultUpperBound( info ),
+					false
+			) );
 		}
 	}
 
@@ -666,20 +682,15 @@ public class AuditMappingImpl implements AuditMapping {
 			@Nonnull TableGroupJoin tableGroupJoin,
 			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
 			@Nonnull LoadQueryInfluencers loadQueryInfluencers) {
-		if ( hasTemporalPredicate( loadQueryInfluencers )
-				&& tableGroupJoin.getJoinedGroup().getModelPart() instanceof EntityValuedModelPart entityPart ) {
-			final var entityDescriptor = entityPart.getEntityMappingType();
-			final var persister = entityDescriptor.getEntityPersister();
-			final var info = resolveInfo( persister.getTableName() );
-			tableGroupJoin.applyPredicate( createRestriction(
-					persister,
-					tableGroupJoin.getJoinedGroup().resolveTableReference( info.auditTableName ),
-					collectEntityKeySelectables( entityDescriptor ),
+		final var group = tableGroupJoin.getJoinedGroup();
+		if ( group.getModelPart() instanceof EntityValuedModelPart entityPart ) {
+			applyPredicate(
+					entityPart.getEntityMappingType(),
+					tableGroupJoin::applyPredicate,
+					group,
 					sqlAliasBaseGenerator,
-					info,
-					resolveDefaultUpperBound( info ),
-					false
-			) );
+					loadQueryInfluencers
+			);
 		}
 	}
 
@@ -691,8 +702,7 @@ public class AuditMappingImpl implements AuditMapping {
 			@Nonnull NamedTableReference rootTableReference,
 			@Nonnull EntityMappingType entityMappingType) {
 		if ( hasTemporalPredicate( creationState.getLoadQueryInfluencers() ) ) {
-			final String originalTable = entityMappingType.getEntityPersister().getTableName();
-			final var info = resolveInfo( originalTable );
+			final var info = resolveEntityTable( entityMappingType, tableGroup );
 			predicateCollector.get().accept( createRestriction(
 					entityMappingType.getEntityPersister(),
 					rootTableReference,

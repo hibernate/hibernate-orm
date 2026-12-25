@@ -26,12 +26,8 @@ public class CollectionAssembler implements DomainResultAssembler {
 
 	@Override
 	public Object assemble(RowProcessingState rowProcessingState) {
-		final var state = initializer.getData( rowProcessingState ).getState();
-		assert state != Initializer.State.UNINITIALIZED;
-		// A unique key in an identifier can require the owner before the row reader resolves collections.
-		if ( state == Initializer.State.KEY_RESOLVED ) {
-			initializer.resolveInstance( rowProcessingState );
-		}
+		assert initializer.getData( rowProcessingState ).getState() != Initializer.State.UNINITIALIZED
+				&& initializer.getData( rowProcessingState ).getState() != Initializer.State.KEY_RESOLVED;
 		final PersistentCollection<?> collectionInstance = initializer.getCollectionInstance( rowProcessingState );
 		return collectionInstance instanceof PersistentArrayHolder
 				? collectionInstance.getValue()

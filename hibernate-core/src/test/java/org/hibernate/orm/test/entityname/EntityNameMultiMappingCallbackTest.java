@@ -50,18 +50,16 @@ public class EntityNameMultiMappingCallbackTest {
 				customer -> {
 					calls.incrementAndGet();
 					customer.code = "callback";
+					if ( full ) {
+						customer.description = "callback-description";
+					}
 				}
 		);
 		try {
 			scope.inTransaction( session -> session.persist( entityName, new Customer( id ) ) );
 			scope.inTransaction( session -> {
 				final var customer = (Customer) session.find( entityName, id );
-				if ( full ) {
-					customer.description = "updated";
-				}
-				else {
-					customer.code = "changed";
-				}
+				customer.code = "changed";
 			} );
 			assertEquals( 1, calls.get() );
 			scope.inTransaction( session -> {
@@ -69,7 +67,7 @@ public class EntityNameMultiMappingCallbackTest {
 				assertEquals( "callback", customer.code );
 				assertEquals( 1, customer.version );
 				if ( full ) {
-					assertEquals( "updated", customer.description );
+					assertEquals( "callback-description", customer.description );
 				}
 			} );
 		}

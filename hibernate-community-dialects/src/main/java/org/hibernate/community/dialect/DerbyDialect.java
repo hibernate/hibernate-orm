@@ -372,6 +372,7 @@ public class DerbyDialect extends Dialect implements CurrentTemporalSupport, Tem
 		functionFactory.pi();
 		functionFactory.rand();
 		functionFactory.trim1();
+		functionFactory.lowerUpper( true );
 		functionFactory.hourMinuteSecond();
 		functionFactory.yearMonthDay();
 		functionFactory.varPopSamp();

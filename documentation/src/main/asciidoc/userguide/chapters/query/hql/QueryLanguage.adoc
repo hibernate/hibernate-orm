@@ -53,6 +53,10 @@ include::{function-example-dir-hql}/FunctionIntegrationGuideTest.java[tags=funct
 
 Here, `STRING` is `FunctionParameterType.STRING`, used to validate argument types;
 `StandardBasicTypes.STRING` supplies the mapped result type.
+For a database function which also accepts character LOBs, `FunctionParameterType.STRING_LIKE`
+allows these mappings in addition to ordinary strings and enums.
+Use this parameter type only when the database supports the function for LOB arguments;
+it does not imply that other string operations, such as equality comparisons, support LOBs.
 Expose this class using the service descriptor described above, or supply an instance
 through one of the programmatic registration APIs. An invocation can then use the HQL name:
 

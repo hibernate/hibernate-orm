@@ -49,6 +49,7 @@ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectClause;
 import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.sql.exec.spi.JdbcOperation;
+import org.hibernate.sql.ast.spi.model.TableInsertSelect;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
@@ -408,7 +409,9 @@ public class InformixSqlAstTranslator<T extends JdbcOperation> extends SqlAstTra
 	protected String determineColumnReferenceQualifier(ColumnReference columnReference) {
 		final String qualifier = super.determineColumnReferenceQualifier( columnReference );
 		if ( qualifier == null && columnReference.getQualifier() == null
-			&& getTranslationRequest() instanceof SqlAstTranslationRequest.ModelMutation<?> mutation ) {
+			&& getTranslationRequest() instanceof SqlAstTranslationRequest.ModelMutation<?> mutation
+			// The restrictions of an insert-select refer to the source table, not the target table
+			&& !( mutation.statement() instanceof TableInsertSelect ) ) {
 			// To avoid potentially ambiguous column references, use the table expression as qualifier
 			// for model mutations
 			return mutation.statement().getTableName();

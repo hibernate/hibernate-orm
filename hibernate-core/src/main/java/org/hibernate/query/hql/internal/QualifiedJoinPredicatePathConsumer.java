@@ -46,7 +46,7 @@ public class QualifiedJoinPredicatePathConsumer extends BasicDotIdentifierConsum
 					// First, we need to find out if the current join is part of current processing query
 					final var currentProcessingQuery = processingState.getProcessingQuery();
 					if ( currentProcessingQuery instanceof SqmSelectQuery<?> selectQuery ) {
-						final var querySpec = selectQuery.getQuerySpec();
+						final var querySpec = selectQuery.getQueryPart().getLastQuerySpec();
 						final var fromClause = querySpec.getFromClause();
 						// If the current processing query contains the root of the current join,
 						// then the root of the processing path must be a root of one of the parent queries
@@ -96,7 +96,7 @@ public class QualifiedJoinPredicatePathConsumer extends BasicDotIdentifierConsum
 				while ( processingState != null ) {
 					final var processingQuery = processingState.getProcessingQuery();
 					if ( processingQuery instanceof SqmSelectQuery<?> selectQuery ) {
-						final var querySpec = selectQuery.getQuerySpec();
+						final var querySpec = selectQuery.getQueryPart().getLastQuerySpec();
 						final var fromClause = querySpec.getFromClause();
 						// If we are in a subquery, the "foreign" from element could be one of the subquery roots,
 						// which is totally fine. The aim of this check is to prevent uses of different "spaces"

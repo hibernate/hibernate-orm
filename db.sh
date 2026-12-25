@@ -964,6 +964,26 @@ hana() {
 }
 
 hana_setup() {
+  # Reduce the memory footprint, since HANA otherwise runs out of memory when running tests in parallel:
+  # - Raise the global allocation limit (in MB) close to the container memory limit of 8g
+  # - Disable the embedded statistics server, which keeps allocating memory even when idle
+  # - Limit the SQL plan cache size (in bytes), since every test schema gets its own plans.
+  #   The tests connect to the SYSTEMDB, whose SQL processing happens in the nameserver.
+  # Connect via instance number to the SYSTEMDB, so the settings apply to the whole system including tenants.
+  # The container reports healthy before its post start hooks are done, and these hooks re-enable
+  # the statistics server, so wait until the startup is finished before changing the configuration.
+  until $CONTAINER_CLI logs hana 2>&1 | grep -q "Startup finished!"; do sleep 2; done
+  # The first command seems to be ignored?! So let's just run something useless
+  $CONTAINER_CLI exec hana bash -c "cat <<EOF | /usr/sap/HXE/HDB90/exe/hdbsql -i 90 -d SYSTEMDB -u SYSTEM -p H1bernate_test -stdin
+select 1;
+alter system alter configuration ('global.ini', 'SYSTEM') set ('memorymanager', 'global_allocation_limit') = '7168' with reconfigure;
+alter system alter configuration ('nameserver.ini', 'SYSTEM') set ('statisticsserver', 'active') = 'false' with reconfigure;
+alter system alter configuration ('indexserver.ini', 'DATABASE', 'HXE') set ('statisticsserver', 'active') = 'false' with reconfigure;
+alter system alter configuration ('nameserver.ini', 'SYSTEM') set ('sql', 'plan_cache_size') = '268435456' with reconfigure;
+alter system alter configuration ('indexserver.ini', 'SYSTEM') set ('sql', 'plan_cache_size') = '268435456' with reconfigure;
+\q
+EOF
+"
   databases=()
   for n in $(seq 1 $DB_COUNT)
   do

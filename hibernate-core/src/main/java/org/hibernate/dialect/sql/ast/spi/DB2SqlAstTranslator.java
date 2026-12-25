@@ -40,6 +40,12 @@ public class DB2SqlAstTranslator<T extends JdbcOperation> extends SqlAstTranslat
 	}
 
 	@Override
+	protected NestedJoinCorrelation getNestedJoinCorrelation() {
+		// Db2 allows a direct outer reference in ON, but rejects one in a subquery (SQL0338N).
+		return NestedJoinCorrelation.LATERAL;
+	}
+
+	@Override
 	protected void renderExpressionAsClauseItem(Expression expression) {
 		expression.accept( this );
 	}

@@ -55,7 +55,13 @@ public class UpdateCoordinatorAudit extends AbstractAuditCoordinator implements 
 				hasDirtyCollection,
 				session
 		);
-		if ( auditSupport.isAuditedUpdate( dirtyAttributeIndexes, hasDirtyCollection ) ) {
+		if ( auditSupport.isAuditedUpdate(
+				dirtyAttributeIndexes,
+				hasDirtyCollection,
+				incomingOldValues,
+				values,
+				session
+		) ) {
 			recordModification( entity, id, ModificationType.MOD, session );
 		}
 		return generatedValues;

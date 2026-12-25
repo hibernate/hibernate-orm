@@ -2,12 +2,14 @@ package org.hibernate.dialect.sql.ast.internal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
 import org.hibernate.dialect.HANADialect;
 import org.hibernate.dialect.function.array.DdlTypeHelper;
+import org.hibernate.dialect.sql.ast.spi.DerivedTableRenderingPlan;
 import org.hibernate.dialect.sql.ast.spi.DerivedTableRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.InsertConflictRenderingPlan;
 import org.hibernate.dialect.sql.ast.spi.InsertConflictRenderingSupport;
@@ -19,6 +21,7 @@ import org.hibernate.dialect.sql.ast.spi.StandardDerivedTableRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardInsertConflictRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.SetReturningFunctionRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardSetReturningFunctionRenderingSupport;
+import org.hibernate.metamodel.mapping.transform.internal.SqlColumnTransformer;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.sql.ast.spi.translation.Clause;
@@ -26,14 +29,19 @@ import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.dialect.sql.ast.spi.AbstractSqlAstTranslator;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.FunctionExpression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.SqlTypedExpression;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
+import org.hibernate.sql.ast.spi.query.from.QueryPartTableReference;
 import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+import org.hibernate.sql.ast.spi.query.select.QueryGroup;
+import org.hibernate.sql.ast.spi.query.select.QueryPart;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
@@ -50,6 +58,7 @@ import static org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer.getSq
 public class HANASqlAstTranslator<T extends JdbcOperation> extends AbstractSqlAstTranslator<T> {
 
 	private @Nullable List<String> cursorParameterTypes;
+	private QueryPart lateralQueryPart;
 
 	public HANASqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request) {
 		super( request );
@@ -183,6 +192,17 @@ public class HANASqlAstTranslator<T extends JdbcOperation> extends AbstractSqlAs
 
 	@Override
 	protected void renderComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
+		if ( !isHanaCloud() ) {
+			final var lhsTuple = getSqlTuple( lhs );
+			final var rhsTuple = getSqlTuple( rhs );
+			if ( lhsTuple != null && rhsTuple != null
+					&& hasJsonValueComparedToParameter( lhsTuple.getExpressions(), rhsTuple.getExpressions() ) ) {
+				// HANA infers wrong types for the parameters of a row value comparison
+				// containing json_value(), so compare the elements separately
+				renderSplitTupleComparison( lhsTuple.getExpressions(), operator, rhsTuple.getExpressions() );
+				return;
+			}
+		}
 		// In SAP HANA, LOBs are not "comparable", so we have to use a like predicate for comparison
 		final boolean isLob = isLob( lhs.getExpressionType() );
 		if ( isLob && isLikeEqualityOperandSwapNeeded( lhs, operator, rhs ) ) {
@@ -247,6 +267,57 @@ public class HANASqlAstTranslator<T extends JdbcOperation> extends AbstractSqlAs
 		}
 	}
 
+	private static boolean hasJsonValueComparedToParameter(
+			List<? extends Expression> lhsExpressions,
+			List<? extends Expression> rhsExpressions) {
+		if ( lhsExpressions.size() > 1 && lhsExpressions.size() == rhsExpressions.size() ) {
+			for ( int i = 0; i < lhsExpressions.size(); i++ ) {
+				final var lhs = lhsExpressions.get( i );
+				final var rhs = rhsExpressions.get( i );
+				if ( isJsonValue( lhs ) && isParameter( rhs ) || isParameter( lhs ) && isJsonValue( rhs ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean isJsonValue(Expression expression) {
+		if ( expression instanceof FunctionExpression functionExpression ) {
+			return "json_value".equalsIgnoreCase( functionExpression.getFunctionName() );
+		}
+		else if ( expression instanceof ColumnReference columnReference ) {
+			if ( columnReference.isColumnExpressionFormula() ) {
+				return containsJsonValue( columnReference.getColumnExpression() );
+			}
+			else {
+				return columnReference.getValueTransformer() instanceof SqlColumnTransformer transformer
+					&& containsJsonValue( transformer.getReadTemplate() );
+			}
+		}
+		return false;
+	}
+
+	private static boolean containsJsonValue(@Nullable String sql) {
+		return sql != null && sql.toLowerCase( Locale.ROOT ).contains( "json_value(" );
+	}
+
+	private void renderSplitTupleComparison(
+			List<? extends Expression> lhsExpressions,
+			ComparisonOperator operator,
+			List<? extends Expression> rhsExpressions) {
+		assert lhsExpressions.size() == rhsExpressions.size();
+		final String separator = operator == ComparisonOperator.EQUAL ? " and " : " or ";
+		appendSql( '(' );
+		for ( int i = 0; i < lhsExpressions.size(); i++ ) {
+			if ( i != 0 ) {
+				appendSql( separator );
+			}
+			super.renderComparison( lhsExpressions.get( i ), operator, rhsExpressions.get( i ) );
+		}
+		appendSql( ')' );
+	}
+
 	@Override
 	protected void renderInListPredicate(InListPredicate inListPredicate) {
 		final var testExpression = unwrapSingleElementTuple( inListPredicate.getTestExpression() );
@@ -280,15 +351,81 @@ public class HANASqlAstTranslator<T extends JdbcOperation> extends AbstractSqlAs
 	}
 
 	@Override
+	protected void renderQueryPartTableReference(
+			QueryPartTableReference tableReference,
+			DerivedTableRenderingPlan.QueryPart plan) {
+		final var previousLateralQueryPart = lateralQueryPart;
+		lateralQueryPart = isRenderingLateralDerivedTable() ? tableReference.getQueryPart() : null;
+		try {
+			super.renderQueryPartTableReference( tableReference, plan );
+		}
+		finally {
+			lateralQueryPart = previousLateralQueryPart;
+		}
+	}
+
+	@Override
 	protected void renderSelectExpression(Expression expression) {
 		if ( isPlainBinaryParameter( expression ) ) {
 			// HANA assumes that a plain parameter in the select clause is a string,
 			// and then fails to convert the bytes bound to it from hexadecimal format
 			renderCasted( expression );
 		}
+		else if ( !isHanaCloud() && isLateralSelectItem() && isComputedVarcharExpression( expression ) ) {
+			// HANA Platform fails with "identifier exceeds maximum length 31" for computed varchar
+			// select items of a lateral subquery, but nvarchar works fine
+			appendSql( "cast(" );
+			super.renderSelectExpression( expression );
+			appendSql( " as nvarchar(" );
+			appendSql( getVarcharLength( expression ) );
+			appendSql( "))" );
+		}
 		else {
 			super.renderSelectExpression( expression );
 		}
+	}
+
+	private boolean isLateralSelectItem() {
+		return lateralQueryPart != null
+			&& getCurrentClause() == Clause.SELECT
+			&& isTopLevelQueryPart( lateralQueryPart, getCurrentQueryPart() );
+	}
+
+	private static boolean isTopLevelQueryPart(QueryPart root, QueryPart queryPart) {
+		if ( root == queryPart ) {
+			return true;
+		}
+		else if ( root instanceof QueryGroup queryGroup ) {
+			for ( var part : queryGroup.getQueryParts() ) {
+				if ( isTopLevelQueryPart( part, queryPart ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean isComputedVarcharExpression(Expression expression) {
+		if ( expression instanceof ColumnReference columnReference
+				&& !columnReference.isColumnExpressionFormula()
+				&& columnReference.getValueTransformer() == null ) {
+			return false;
+		}
+		final var expressionType = expression.getExpressionType();
+		return expressionType != null
+			&& expressionType.getJdbcTypeCount() == 1
+			&& expressionType.getSingleJdbcMapping().getJdbcType().isString();
+	}
+
+	private long getVarcharLength(Expression expression) {
+		final var maxLength = getDialect().getTypeSizingProfile().maxNVarcharCapacity();
+		if ( expression instanceof SqlTypedExpression typedExpression ) {
+			final Long length = typedExpression.getSqlTypedMapping().getLength();
+			if ( length != null && length <= maxLength ) {
+				return length;
+			}
+		}
+		return maxLength;
 	}
 
 	private boolean isPlainBinaryParameter(Expression expression) {

@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import org.hibernate.AnnotationException;
 import org.hibernate.HibernateException;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.Audited;
@@ -25,8 +26,10 @@ import org.hibernate.mapping.Backref;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Component;
 import org.hibernate.mapping.DependantBasicValue;
 import org.hibernate.mapping.IndexedCollection;
+import org.hibernate.mapping.Join;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.PrimaryKey;
 import org.hibernate.mapping.Property;
@@ -35,6 +38,8 @@ import org.hibernate.mapping.Stateful;
 import org.hibernate.mapping.Table;
 import org.hibernate.mapping.TableOwner;
 import org.hibernate.mapping.UnionSubclass;
+import org.hibernate.mapping.Value;
+import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.MemberDetails;
@@ -206,6 +211,10 @@ public final class AuditHelper {
 				auditTable == null ? DEFAULT_CHANGESET_ID_COLUMN_NAME : auditTable.changesetIdColumn();
 		context.getMetadataCollector().addSecondPass( (OptionalDeterminationSecondPass) ignored -> {
 			for ( var join : rootClass.getSubclassJoinClosure() ) {
+				if ( findOwningJoin( join, context.getMetadataCollector().getEntityBindingMap().values() ) != null ) {
+					// The audit table belongs to the owning side of the association
+					continue;
+				}
 				final var owner = join.getPersistentClass();
 				final var tableOwner = tableOwner( owner );
 				final var ownerAuditTable = entityAuditTable( tableOwner, auditTable, context );
@@ -229,11 +238,47 @@ public final class AuditHelper {
 						tableOwner.getEntityName(),
 						tableOwner.getAuxiliaryTable()
 				);
+				if ( join.isOptional() ) {
+					makeNonKeyColumnsNullable( secondaryAuditTable );
+				}
 				// Secondary tables only get tx-id (no mod type, no REVEND)
 				join.setAuxiliaryTable( secondaryAuditTable );
 				join.addAuxiliaryColumn( CHANGESET_ID, secondaryAuditTable.getPrimaryKey().getColumn( 0 ) );
 			}
 		} );
+	}
+
+	/**
+	 * For the join table of a one-to-one association joined by the unowned side, the join
+	 * by which the owning side writes the table, or {@code null} for any other join.
+	 */
+	public static @Nullable Join findOwningJoin(
+			@Nonnull Join join, @Nonnull java.util.Collection<PersistentClass> entityBindings) {
+		if ( join.isInverse() ) {
+			for ( var entityBinding : entityBindings ) {
+				for ( var candidate : entityBinding.getJoins() ) {
+					if ( !candidate.isInverse() && candidate.getTable() == join.getTable() ) {
+						return candidate;
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Every changeset which modifies an entity writes a row to the audit table of each of
+	 * its secondary tables and to-one join tables. When the current row is absent, the
+	 * audit row records its absence by holding only nulls, whether or not the columns of
+	 * the current table are nullable.
+	 */
+	private static void makeNonKeyColumnsNullable(@Nonnull Table auditTable) {
+		final var primaryKey = auditTable.getPrimaryKey();
+		for ( var column : auditTable.getColumns() ) {
+			if ( !primaryKey.containsColumn( column ) ) {
+				column.setNullable( true );
+			}
+		}
 	}
 
 	private static @Nullable String secondaryAuditTableName(
@@ -419,6 +464,44 @@ public final class AuditHelper {
 			enableAudit( collection, middleAuditTable, changesetIdColumn, modificationTypeColumn );
 			addTransactionEndColumns( auditTable, collection, middleAuditTable, context );
 		} );
+	}
+
+	/**
+	 * Check that the audit log of the child records the foreign key of a {@code @OneToMany}
+	 * which is {@code mappedBy} the child, or has a read-only join column, since there is no
+	 * other record of the membership of the collection.
+	 */
+	static void checkForeignKeyAudited(
+			@Nonnull Collection collection,
+			@Nonnull PersistentClass child,
+			@Nonnull MetadataBuildingContext context) {
+		if ( child.getRootClass().getStateManagementType() == AuditStateManagement.class ) {
+			// Runs after the audit tables of the child are built, since their second passes
+			// were added when the entity was bound
+			context.getMetadataCollector().addSecondPass( (OptionalDeterminationSecondPass) ignored -> {
+				final var auditTable = auditTable( child, collection.getCollectionTable() );
+				if ( auditTable != null ) {
+					for ( var column : collection.getKey().getColumns() ) {
+						if ( auditTable.getColumn( column ) == null ) {
+							throw new AnnotationException( "Audited collection '" + collection.getRole()
+									+ "' has a foreign key column '" + column.getName()
+									+ "' which is not audited by the associated entity '" + child.getEntityName()
+									+ "' (audit the attribute of the associated entity which maps the column,"
+									+ " or annotate the collection '@Audited.Excluded')" );
+						}
+					}
+				}
+			} );
+		}
+	}
+
+	private static @Nullable Table auditTable(@Nonnull PersistentClass entity, @Nonnull Table table) {
+		for ( var current = entity; current != null; current = current.getSuperclass() ) {
+			if ( current.getTable() == table && current.getAuxiliaryTable() != null ) {
+				return current.getAuxiliaryTable();
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -1033,9 +1116,7 @@ public final class AuditHelper {
 		}
 		final var rootClass = owner.getRootClass();
 		if ( table == rootClass.getTable() && rootClass.getDiscriminator() != null ) {
-			for ( var column : rootClass.getDiscriminator().getColumns() ) {
-				auditedColumns.add( column.getCanonicalName() );
-			}
+			collectColumns( rootClass.getDiscriminator(), auditedColumns );
 		}
 		final Set<String> excluded = new HashSet<>();
 		for ( var column : table.getColumns() ) {
@@ -1054,12 +1135,36 @@ public final class AuditHelper {
 			if ( mapsTable( persistentClass, property, table )
 					&& !( property instanceof Backref )
 					&& !property.isAuditedExcluded() ) {
-				for ( var column : property.getColumns() ) {
-					auditedColumns.add( column.getCanonicalName() );
-					// The blind index of an encrypted column is audited along with it
-					if ( column.getIndexColumn() != null ) {
-						auditedColumns.add( column.getIndexColumn().getCanonicalName() );
+				collectColumns( property.getValue(), auditedColumns );
+			}
+		}
+	}
+
+	private static void collectColumns(@Nonnull Value value, @Nonnull Set<String> auditedColumns) {
+		if ( value instanceof Component component ) {
+			// An aggregate occupies a single column, even when nested in a flat embeddable.
+			if ( component.getAggregateColumn() != null ) {
+				auditedColumns.add( component.getAggregateColumn().getCanonicalName() );
+			}
+			else {
+				for ( var property : component.getProperties() ) {
+					if ( !property.isAuditedExcluded() ) {
+						collectColumns( property.getValue(), auditedColumns );
 					}
+				}
+				if ( component.getDiscriminator() != null ) {
+					collectColumns( component.getDiscriminator(), auditedColumns );
+				}
+			}
+			return;
+		}
+		// Formulas are evaluated against the audit row and have no column of their own.
+		for ( var selectable : value.getSelectables() ) {
+			if ( selectable instanceof Column column ) {
+				auditedColumns.add( column.getCanonicalName() );
+				// The blind index of an encrypted column is audited along with it
+				if ( column.getIndexColumn() != null ) {
+					auditedColumns.add( column.getIndexColumn().getCanonicalName() );
 				}
 			}
 		}
@@ -1093,17 +1198,24 @@ public final class AuditHelper {
 			return false;
 		}
 		final var attr = fetchable.asAttributeMapping();
-		if ( attr != null
-				&& attr.getStateArrayPosition() >= 0
-				&& attr.getDeclaringType() instanceof EntityMappingType entityMappingType ) {
-			final var persister = entityMappingType.getEntityPersister();
-			return persister.getAuditMapping() != null
-					&& persister.isPropertyAuditedExcluded( attr.getStateArrayPosition() )
-					&& !readsCurrentState(
-							creationState.getFromClauseAccess().findTableGroup( fetchParent.getNavigablePath() ),
-							creationState );
+		if ( attr == null || attr.getStateArrayPosition() < 0 ) {
+			return false;
 		}
-		return false;
+		final int position = attr.getStateArrayPosition();
+		final var declaringType = attr.getDeclaringType();
+		final boolean excluded = declaringType instanceof EntityMappingType entity
+				? entity.getEntityPersister().isPropertyAuditedExcluded( position )
+				: declaringType instanceof EmbeddableMappingType embeddable
+						&& embeddable.isAttributeAuditedExcluded( position );
+		if ( !excluded ) {
+			return false;
+		}
+		final var owner = attr.findContainingEntityMapping();
+		return owner != null && owner.getAuditMapping() != null
+				&& !readsCurrentState(
+						creationState.getFromClauseAccess().findTableGroup( fetchParent.getNavigablePath() ),
+						creationState
+				);
 	}
 
 	@Nonnull

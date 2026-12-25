@@ -38,6 +38,7 @@ public final class SubquerySupport {
 					Feature.EXISTS_IN_SELECT,
 					Feature.ORDER_BY,
 					Feature.NESTED_CORRELATION,
+					Feature.JOIN_PREDICATE_CORRELATION,
 					Feature.MUTATION_TARGET_REFERENCE,
 					Feature.MUTATION_JOIN,
 					Feature.IN_PREDICATE_LHS
@@ -92,6 +93,10 @@ public final class SubquerySupport {
 
 		/// A subquery may correlate across more than one enclosing query level.
 		NESTED_CORRELATION,
+
+		/// A subquery in an ON clause may refer to a column of an enclosing
+		/// query outside the join.
+		JOIN_PREDICATE_CORRELATION,
 
 		/// A mutation statement's subquery may reference the mutation target.
 		MUTATION_TARGET_REFERENCE,

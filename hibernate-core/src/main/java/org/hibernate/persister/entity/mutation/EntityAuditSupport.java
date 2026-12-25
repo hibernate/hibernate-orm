@@ -1,6 +1,7 @@
 package org.hibernate.persister.entity.mutation;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,8 @@ import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AuditMapping;
+import org.hibernate.metamodel.mapping.EmbeddableMappingType;
+import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
@@ -32,7 +35,10 @@ import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping;
+import org.hibernate.type.ComponentType;
 import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
+
+import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
 
 /// Writes the audit rows of an entity to its audit log tables.
 ///
@@ -69,6 +75,7 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 	/// audit log table copies are not compared.
 	private final RowLocation rowLocation;
 	private final boolean[] auditedPropertyMask;
+	private final BitSet partiallyAudited = new BitSet();
 	/// The function which yields the changeset identifier, if it is a timestamp
 	/// taken from the database, and so not bound as a parameter.
 	@Nullable
@@ -105,6 +112,12 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 		auditedPropertyMask = new boolean[entityPersister.getPropertySpan()];
 		for ( int i = 0; i < auditedPropertyMask.length; i++ ) {
 			auditedPropertyMask[i] = !entityPersister.isPropertyAuditedExcluded( i );
+			if ( auditedPropertyMask[i]
+					&& entityPersister.getPropertyTypes()[i] instanceof ComponentType
+					&& entityPersister.getAttributeMapping( i ) instanceof EmbeddableValuedModelPart embedded
+					&& hasExcludedAttributes( embedded.getEmbeddableTypeDescriptor() ) ) {
+				partiallyAudited.set( i );
+			}
 		}
 		final var dialect = factory.getJdbcServices().getDialect();
 		currentTimestampFunctionName = factory.getChangesetCoordinator().useServerTimestamp( dialect )
@@ -130,15 +143,68 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 		return currentTimestampFunctionName;
 	}
 
+	private static boolean hasExcludedAttributes(EmbeddableMappingType mapping) {
+		for ( int i = 0; i < mapping.getNumberOfAttributeMappings(); i++ ) {
+			if ( mapping.isAttributeAuditedExcluded( i )
+					|| mapping.getAttributeMapping( i ) instanceof EmbeddableValuedModelPart nested
+							&& hasExcludedAttributes( nested.getEmbeddableTypeDescriptor() ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/// Whether an update which modified the given attributes must be recorded.
 	/// An update which modified only attributes excluded from auditing is not.
-	public boolean isAuditedUpdate(@Nullable int[] dirtyAttributeIndexes, boolean hasDirtyCollection) {
+	public boolean isAuditedUpdate(
+			@Nullable int[] dirtyAttributeIndexes,
+			boolean hasDirtyCollection,
+			@Nullable Object[] previousState,
+			Object[] state,
+			SharedSessionContractImplementor session
+	) {
 		if ( dirtyAttributeIndexes == null || dirtyAttributeIndexes.length == 0 || hasDirtyCollection ) {
 			return true;
 		}
 		for ( int dirtyIndex : dirtyAttributeIndexes ) {
-			if ( auditedPropertyMask[dirtyIndex] ) {
+			if ( !auditedPropertyMask[dirtyIndex] ) {
+				continue;
+			}
+			if ( !partiallyAudited.get( dirtyIndex )
+					|| previousState == null
+					|| previousState[dirtyIndex] == UNFETCHED_PROPERTY
+					|| state[dirtyIndex] == UNFETCHED_PROPERTY
+					|| isAuditedChange(
+							(ComponentType) entityPersister().getPropertyTypes()[dirtyIndex],
+							previousState[dirtyIndex],
+							state[dirtyIndex],
+							session
+					) ) {
 				return true;
+			}
+		}
+		return false;
+	}
+
+	// Dirty checking identifies the whole embedded attribute. Compare its audited
+	// members with the snapshot to distinguish changes to excluded members alone.
+	private static boolean isAuditedChange(
+			ComponentType component,
+			Object previous,
+			Object current,
+			SharedSessionContractImplementor session
+	) {
+		final var mapping = component.mappingModelPart().getEmbeddableTypeDescriptor();
+		final var types = component.getSubtypes();
+		for ( int i = 0; i < types.length; i++ ) {
+			if ( !mapping.isAttributeAuditedExcluded( i ) ) {
+				final var oldValue = component.getPropertyValue( previous, i );
+				final var newValue = component.getPropertyValue( current, i );
+				if ( types[i] instanceof ComponentType nested
+						? isAuditedChange( nested, oldValue, newValue, session )
+						: types[i].isDirty( oldValue, newValue, session ) ) {
+					return true;
+				}
 			}
 		}
 		return false;

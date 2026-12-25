@@ -160,6 +160,7 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 	private final EmbeddableRepresentationStrategy representationStrategy;
 
 	private final EmbeddableValuedModelPart valueMapping;
+	@Nullable private BitSet auditExcludedAttributes;
 	@Nullable private final EmbeddableDiscriminatorMapping discriminatorMapping;
 	@Nullable private final Map<String, ConcreteEmbeddableTypeImpl> concreteEmbeddableBySubclass;
 	@Nullable private final Map<Object, ConcreteEmbeddableTypeImpl> concreteEmbeddableByDiscriminator;
@@ -665,6 +666,15 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 				}
 			}
 
+			if ( bootPropertyDescriptor.isAuditedExcluded()
+					&& bootDescriptor.getAggregateColumn() == null
+					&& bootDescriptor.getParentAggregateColumn() == null
+					&& isEmbeddedEntityAttribute( valueMapping ) ) {
+				if ( auditExcludedAttributes == null ) {
+					auditExcludedAttributes = new BitSet();
+				}
+				auditExcludedAttributes.set( attributeIndex );
+			}
 			addAttribute( attributeMappings, attributeMapping );
 
 			attributeIndex++;
@@ -679,6 +689,18 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 		);
 
 		return true;
+	}
+
+	// Follow nested embeddings to their root. Identifiers, collection elements
+	// and map keys are stored in full, even when they reuse the same embeddable.
+	private static boolean isEmbeddedEntityAttribute(EmbeddableValuedModelPart part) {
+		if ( !( part instanceof AttributeMapping attribute ) || attribute.getStateArrayPosition() < 0 ) {
+			return false;
+		}
+		final var declaringType = attribute.getDeclaringType();
+		return declaringType instanceof EntityMappingType
+				|| declaringType instanceof EmbeddableMappingType parent
+						&& isEmbeddedEntityAttribute( parent.getEmbeddedValueMapping() );
 	}
 
 	private boolean isDefinedInClassOrSuperclass(Component bootDescriptor, String declaringClass, String subclass) {
@@ -784,6 +806,11 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 	@Nonnull
 	public EmbeddableValuedModelPart getEmbeddedValueMapping() {
 		return valueMapping;
+	}
+
+	@Override
+	public boolean isAttributeAuditedExcluded(int position) {
+		return auditExcludedAttributes != null && auditExcludedAttributes.get( position );
 	}
 
 	@Nullable

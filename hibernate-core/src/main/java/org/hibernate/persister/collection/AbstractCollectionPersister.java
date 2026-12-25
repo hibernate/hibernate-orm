@@ -148,6 +148,7 @@ import static org.hibernate.jdbc.Expectations.createExpectation;
 import static org.hibernate.metamodel.mapping.internal.CurrentState.hasHistory;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getTableIdentifierExpression;
 import static org.hibernate.pretty.MessageHelper.collectionInfoString;
+import static org.hibernate.sql.RestrictionRendering.restrictionTableGroup;
 import static org.hibernate.sql.Template.renderWhereStringTemplate;
 import static org.hibernate.sql.model.ModelMutationLogging.MODEL_MUTATION_LOGGER;
 import static org.hibernate.temporal.TemporalTableStrategy.HISTORY_TABLE;
@@ -1350,11 +1351,14 @@ public abstract class AbstractCollectionPersister
 			@Nonnull TableGroup tableGroup,
 			boolean useQualifier,
 			@Nullable SqlAstCreationState creationState) {
+		final var target = restrictionTableGroup( tableGroup );
 		final var tableReference =
 				isManyToMany()
-						? tableGroup.getPrimaryTableReference()
-						: tableGroup.getTableReference( tableGroup.getNavigablePath(),
-								elementPersister != null ? elementPersister.getTableName() : qualifiedTableName );
+						? target.getPrimaryTableReference()
+						: target.getTableReference(
+								target.getNavigablePath(),
+								elementPersister != null ? elementPersister.getTableName() : qualifiedTableName
+						);
 		final String alias = aliasForWhereRestriction( tableReference, useQualifier );
 		applyWhereFragments( predicateConsumer, alias, tableGroup, useQualifier, creationState );
 	}
@@ -1417,7 +1421,7 @@ public abstract class AbstractCollectionPersister
 		if ( filterHelper != null ) {
 			filterHelper.applyEnabledFilters(
 					predicateConsumer,
-					getFilterAliasGenerator( tableGroup ),
+					getFilterAliasGenerator( restrictionTableGroup( tableGroup ) ),
 					enabledFilters,
 					onlyApplyLoadByKeyFilters,
 					tableGroup,

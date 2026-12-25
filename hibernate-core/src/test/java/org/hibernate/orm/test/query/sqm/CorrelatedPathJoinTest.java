@@ -18,6 +18,7 @@ import org.hibernate.query.sqm.spi.SqmStatementAccess;
 
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -178,6 +179,24 @@ public class CorrelatedPathJoinTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	public void correlationOnlyInSecondUnionOperand(SessionFactoryScope scope) {
+		// Parent 3 has no items, but the first operand still selects it.
+		scope.inSession( session -> assertRendered(
+				session,
+				List.of( 1, 3 ),
+				"""
+				select p.id from Parent p where p.id in (
+					select x.id from Parent x where x.id = 3
+					union all
+					select i.id from p.items i
+				) order by p.id
+				"""
+		) );
+	}
+
+	@Test
 	public void collectionsOfDifferentOuterRoots(SessionFactoryScope scope) {
 		scope.inSession( session -> assertRendered( session, List.of( 2 ), """
 				select p.id from Parent p, Parent q where p.id <> q.id and exists (
@@ -209,6 +228,48 @@ public class CorrelatedPathJoinTest {
 		scope.inSession( session -> assertRendered( session, List.of( 1, 0, 0 ),
 				"select (select cast(count(*) as Integer) from Item x where x.name = treat(a as Dog).tricks)"
 						+ " from Animal a order by a.id" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	public void subqueryInJoinPredicateRefersToOuterRoot(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			assertRendered(
+					session,
+					List.of( 1 ),
+					"""
+					select p.id from Parent p where exists (
+						select 1 from Item i join i.parent q
+							on exists (select 1 from Item x where x.parent = p and x.parent = q)
+						where i.id = 1
+					) order by p.id
+					"""
+			);
+			assertRendered(
+					session,
+					List.of( 2, 3 ),
+					"""
+					select p.id from Parent p where exists (
+						select 1 from Item i left join i.parent q
+							on exists (select 1 from Item x where x.parent = p and x.parent = q)
+						where i.id = 1 and q.id is null
+					) order by p.id
+					"""
+			);
+			// Only the second table of the outer query is referenced by the subquery in ON.
+			assertRendered(
+					session,
+					List.of( 3 ),
+					"""
+					select a.id from Parent p join p.items a where exists (
+						select 1 from Item i left join i.parent q
+							on exists (select 1 from Item x where x.id = a.id and x.parent = q)
+						where i.id = 1 and q.id is null
+					) order by a.id
+					"""
+			);
+		} );
 	}
 
 	@Test

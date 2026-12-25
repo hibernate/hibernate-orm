@@ -36,8 +36,10 @@ import org.hibernate.internal.util.collections.JoinedList;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.RootClass;
+import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.metamodel.mapping.DiscriminatorValue;
+import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityDiscriminatorMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
@@ -729,11 +731,32 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 			final var attributeMappings = getAttributeMappings();
 			for ( int i = 0, size = attributeMappings.size(); i < size; i++ ) {
 				final var attributeMapping = attributeMappings.get( i );
-				// If this entity is audited, skip collecting audit-excluded selectable mappings
-				if ( !auditMapping || !isPropertyAuditedExcluded( attributeMapping.getStateArrayPosition() ) ) {
+				if ( !auditMapping ) {
 					attributeMapping.forEachSelectable( selectableConsumer );
 				}
+				else if ( !isPropertyAuditedExcluded( attributeMapping.getStateArrayPosition() ) ) {
+					collectAuditedSelectables( attributeMapping, selectableConsumer );
+				}
 			}
+		}
+	}
+
+	private static void collectAuditedSelectables(AttributeMapping attribute, SelectableConsumer consumer) {
+		if ( attribute instanceof EmbeddableValuedModelPart embedded
+				&& embedded.getEmbeddableTypeDescriptor().getAggregateMapping() == null ) {
+			final var mapping = embedded.getEmbeddableTypeDescriptor();
+			for ( int i = 0; i < mapping.getNumberOfAttributeMappings(); i++ ) {
+				if ( !mapping.isAttributeAuditedExcluded( i ) ) {
+					collectAuditedSelectables( mapping.getAttributeMapping( i ), consumer );
+				}
+			}
+			final var discriminator = mapping.getDiscriminatorMapping();
+			if ( discriminator != null ) {
+				discriminator.forEachSelectable( consumer );
+			}
+		}
+		else {
+			attribute.forEachSelectable( consumer );
 		}
 	}
 

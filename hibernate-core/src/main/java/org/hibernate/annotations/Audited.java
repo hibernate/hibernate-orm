@@ -112,6 +112,17 @@ public @interface Audited {
 	 * entity instance. The audit log table does not contain
 	 * columns mapped by excluded attributes, unless an
 	 * {@link Override @Audited.Override} audits them.
+	 * <p>
+	 * An exclusion on a member of an embeddable applies when
+	 * the embeddable is an entity attribute mapped to separate
+	 * columns. An embeddable used as an identifier, collection
+	 * element, or map key is audited in full. To exclude a
+	 * collection, annotate the collection attribute itself.
+	 * <p>
+	 * If the foreign key of a one-to-many association is
+	 * excluded, a collection which is {@code mappedBy} the
+	 * excluded attribute, or has a read-only join column,
+	 * has no history, and must also be excluded.
 	 */
 	@Documented
 	@Target({FIELD, METHOD})

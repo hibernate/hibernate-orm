@@ -7,10 +7,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ import static org.hibernate.type.SqlTypes.LONG32VARCHAR;
 
 @DomainModel(annotatedClasses = LongTextComparisonTest.TextEntity.class)
 @SessionFactory
+@SkipForDialect(dialectClass = InformixDialect.class, reason = "Blobs are not allowed in this expression")
 class LongTextComparisonTest {
 
 	@BeforeAll

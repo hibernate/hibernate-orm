@@ -1,5 +1,6 @@
 package org.hibernate.temporal.audit;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -18,6 +19,7 @@ import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -32,6 +34,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -92,6 +95,16 @@ class AuditTargetNotAuditedTest {
 		scope.getSessionFactory().inTransaction( session ->
 				session.find( Product.class, 1L ).category = null
 		);
+
+		// The stores set their own foreign keys after the product's first revision.
+		scope.inTransaction( session -> {
+			var first = new Store( 3L, "Outlet" );
+			first.featuredProduct = session.find( Product.class, 1L );
+			session.persist( first );
+			var second = new Store( 4L, "Warehouse" );
+			second.discountedProductId = 1L;
+			session.persist( second );
+		} );
 	}
 
 	@AfterAll
@@ -315,6 +328,17 @@ class AuditTargetNotAuditedTest {
 	// ---- @OneToMany to non-audited ----
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void readOnlyJoinColumnsToNonAuditedStores(SessionFactoryScope scope) {
+		try ( var session = scope.getSessionFactory().withOptions().atChangeset( 1 ).openSession() ) {
+			var product = session.find( Product.class, 1L );
+			assertEquals( List.of( session.find( Store.class, 3L ) ), product.featuredIn );
+			assertIterableEquals( product.featuredIn, product.featuredInByJoinColumn );
+			assertEquals( List.of( session.find( Store.class, 4L ) ), product.discountedIn );
+		}
+	}
+
+	@Test
 	void testOneToManyToNonAudited(SessionFactoryScope scope) {
 		currentTxId = 300;
 
@@ -362,6 +386,14 @@ class AuditTargetNotAuditedTest {
 		@OneToMany
 		@JoinColumn(name = "product_id")
 		List<Category> relatedCategories = new ArrayList<>();
+		@OneToMany(mappedBy = "featuredProduct")
+		List<Store> featuredIn = new ArrayList<>();
+		@OneToMany
+		@JoinColumn(name = "featured_product_id", insertable = false, updatable = false)
+		List<Store> featuredInByJoinColumn = new ArrayList<>();
+		@OneToMany
+		@JoinColumn(name = "discounted_product_id", insertable = false, updatable = false)
+		List<Store> discountedIn = new ArrayList<>();
 
 		Product() {
 		}
@@ -426,6 +458,11 @@ class AuditTargetNotAuditedTest {
 		@Id
 		long id;
 		String name;
+		@ManyToOne
+		@JoinColumn(name = "featured_product_id")
+		Product featuredProduct;
+		@Column(name = "discounted_product_id")
+		Long discountedProductId;
 
 		Store() {
 		}

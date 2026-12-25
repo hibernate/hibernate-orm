@@ -1,6 +1,6 @@
 services:
   hana:
-    image: ${HANA_IMAGE:-docker.io/saplabs/hanaexpress:2.00.088.00.20251110.1@sha256:432be2785506e97cefc413f495393fc22fcdda034c2c80db2f0f88efeb16dfaf}
+    image: ${HANA_IMAGE:-docker.io/saplabs/hanaexpress:2.00.089.06.20261109.1@sha256:fbecc062e878f31f56804c73c7d6ecee139330df0e41c7762d058c58c89fbd24}
     container_name: hana
     hostname: 866f2ac5a147
     privileged: true
@@ -11,8 +11,8 @@ services:
       - "1128-1129:1128-1129"
       - "59013-59014:59013-59014"
     command:
-      - --passwords-url
-      - file:///config/password.json
+      - --master-password
+      - H1bernate_test
       - --agree-to-sap-license
     environment:
       HDB_INITIAL_PASSWORD: H1bernate_test
@@ -29,8 +29,6 @@ services:
       net.ipv4.ip_local_port_range: "40000 60999"
       kernel.shmmni: 4096
       kernel.shmall: 8388608
-    volumes:
-      - ../../build-config/hana:/config:Z
     healthcheck:
       test: ["CMD-SHELL", "/usr/sap/HXE/HDB90/exe/hdbsql -i 90 -d HXE -u SYSTEM -p H1bernate_test 'SELECT * FROM DUMMY'"]
       interval: 10s

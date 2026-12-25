@@ -7863,7 +7863,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( OPEN_PARENTHESIS );
 		}
 
-		renderPrimaryTableReference( tableGroup, lockModeToApply, realTableGroup );
+		if ( !realTableGroup && swappedJoinIndex == -1
+				&& needsLateralJoin( tableGroupJoin.getJoinType(), predicate )
+				&& !shouldInlineCte( tableGroup )
+				&& tableGroup.getPrimaryTableReference() instanceof NamedTableReference table ) {
+			renderLateralTableJoin( table, lockModeToApply, predicate );
+			predicate = null;
+		}
+		else {
+			renderPrimaryTableReference( tableGroup, lockModeToApply, realTableGroup );
+		}
 		final List<TableGroupJoin> tableGroupJoinJoins;
 
 		if ( realTableGroup ) {
@@ -8886,6 +8895,25 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return StandardTableJoinRenderingSupport.STANDARD;
 	}
 
+	/// How to render a subquery in an `on` clause that references a table
+	/// of a query enclosing the query containing the join.
+	@Incubating(since = "8.0")
+	@SPI(USE)
+	protected enum NestedJoinCorrelation {
+		/// Keep the subquery in the join predicate.
+		NATIVE,
+		/// Filter the joined rows in a lateral derived table.
+		LATERAL,
+		/// Add `offset 0 rows` to keep the optimizer from merging the lateral query.
+		LATERAL_WITH_OFFSET
+	}
+
+	@Incubating(since = "8.0")
+	@SPI(IMPLEMENT)
+	protected NestedJoinCorrelation getNestedJoinCorrelation() {
+		return NestedJoinCorrelation.NATIVE;
+	}
+
 	private void consumeLateralJoinPredicate() {
 		if ( lateralJoinPredicate != null ) {
 			addAdditionalWherePredicate( lateralJoinPredicate );
@@ -8929,8 +8957,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					appendSql( WHITESPACE );
 					appendSql( joinType.getText() );
 					appendSql( "join " );
-					renderNamedTableReference( tableJoin.getJoinedTableReference(), lockMode );
-					renderTableJoinPredicate( predicate );
+					if ( needsLateralJoin( joinType, predicate ) ) {
+						renderLateralTableJoin( tableJoin.getJoinedTableReference(), lockMode, predicate );
+					}
+					else {
+						renderNamedTableReference( tableJoin.getJoinedTableReference(), lockMode );
+						renderTableJoinPredicate( predicate );
+					}
 				}
 				else if ( renderingPlan instanceof TableJoinRenderingPlan.Comma ) {
 					appendSql( COMMA_SEPARATOR_CHAR );
@@ -8949,6 +8982,40 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				}
 			}
 		}
+	}
+
+	private boolean needsLateralJoin(SqlAstJoinType joinType, Predicate predicate) {
+		if ( predicate == null || queryPartStack.depth() < 2
+				|| getNestedJoinCorrelation() == NestedJoinCorrelation.NATIVE
+				|| joinType != SqlAstJoinType.INNER && joinType != SqlAstJoinType.LEFT ) {
+			return false;
+		}
+		// References to the query containing the join are legal. Only check its ancestors.
+		final var aliases = new HashSet<String>();
+		for ( int i = 1; i < queryPartStack.depth(); i++ ) {
+			if ( queryPartStack.peek( i ) instanceof QuerySpec outer ) {
+				outer.getFromClause().visitTableReferences( table -> {
+					final var alias = table.getIdentificationVariable();
+					if ( alias != null ) {
+						aliases.add( alias );
+					}
+				} );
+			}
+		}
+		return !aliases.isEmpty() && CorrelationChecker.hasCorrelation( predicate, aliases );
+	}
+
+	private void renderLateralTableJoin(NamedTableReference table, LockMode lockMode, Predicate predicate) {
+		// Filter the joined rows before null extension, just as the ON clause would.
+		appendSql( "lateral (select * from " );
+		renderNamedTableReference( table, lockMode );
+		withClause( Clause.WHERE, () -> renderWhereClause( predicate, null ) );
+		if ( getNestedJoinCorrelation() == NestedJoinCorrelation.LATERAL_WITH_OFFSET ) {
+			appendSql( " offset 0 rows" );
+		}
+		appendSql( CLOSE_PARENTHESIS );
+		renderTableReferenceIdentificationVariable( table );
+		appendSql( " on 1=1" );
 	}
 
 	private void renderTableJoinPredicate(Predicate predicate) {

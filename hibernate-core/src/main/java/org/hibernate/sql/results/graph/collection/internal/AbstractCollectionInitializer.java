@@ -193,6 +193,16 @@ public abstract class AbstractCollectionInitializer<Data extends AbstractCollect
 				return;
 			}
 		}
+		// A single-key collection load is restricted to the requested owner. The JDBC key
+		// may have a different representation, for example padding of a CHAR column.
+		if ( isResultInitializer && parent == null ) {
+			final var requestedKey = rowProcessingState.getCollectionKey();
+			if ( requestedKey != null
+					&& requestedKey.getRole().equals( collectionAttributeMapping.getCollectionDescriptor().getRole() )
+					&& Objects.equals( requestedKey.getChangesetId(), rowProcessingState.getLoadQueryInfluencers().getTemporalIdentifier() ) ) {
+				data.collectionKeyValue = requestedKey.getKey();
+			}
+		}
 		// Try to reuse the previous collection key and collection if possible
 		if ( checkPreviousRow && oldKey != null && areKeysEqual( oldKey, data ) ) {
 			data.collectionKey = oldKey;

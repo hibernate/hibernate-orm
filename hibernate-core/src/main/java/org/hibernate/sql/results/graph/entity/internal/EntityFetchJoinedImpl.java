@@ -27,7 +27,7 @@ import org.hibernate.sql.results.graph.entity.EntityValuedFetchable;
  * @author Andrea Boriero
  * @author Steve Ebersole
  */
-public class EntityFetchJoinedImpl implements EntityFetch, FetchParent, InitializerProducer<EntityFetchJoinedImpl> {
+public class EntityFetchJoinedImpl implements EntityFetch, FetchWithKey, FetchParent, InitializerProducer<EntityFetchJoinedImpl> {
 	private final FetchParent fetchParent;
 	private final EntityValuedFetchable fetchContainer;
 	private final EntityResultImpl<?> entityResult;
@@ -218,6 +218,11 @@ public class EntityFetchJoinedImpl implements EntityFetch, FetchParent, Initiali
 		if ( keyResult != null ) {
 			keyResult.collectValueIndexesToCache( valueIndexes );
 		}
+	}
+
+	@Override
+	public DomainResult<?> getForeignKeyResult() {
+		return getKeyResult();
 	}
 
 	/*

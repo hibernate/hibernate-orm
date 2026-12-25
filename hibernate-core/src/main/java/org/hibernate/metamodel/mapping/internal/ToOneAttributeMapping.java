@@ -1215,6 +1215,10 @@ public class ToOneAttributeMapping
 		return null;
 	}
 
+	private boolean isUniqueKeyInIdentifier(NavigablePath fetchablePath) {
+		return fetchablePath.getParent() instanceof EntityIdentifierNavigablePath && !isReferenceToPrimaryKey();
+	}
+
 	private DomainResult<?> determineCircularKeyResult(
 			FetchParent fetchParent,
 			NavigablePath fetchablePath,
@@ -1445,8 +1449,10 @@ public class ToOneAttributeMapping
 			// If this is the key side, we must ensure that the key is not null, so we create a domain result for it
 			// In the CircularBiDirectionalFetchImpl we return null if the key is null instead of the bidirectional value
 			final DomainResult<?> keyDomainResult;
-			// For now, we don't do this if the key table is nullable to avoid an additional join
-			if ( sideNature == ForeignKeyDescriptor.Nature.KEY && !isKeyTableNullable ) {
+			// Avoid an extra join for a nullable key table unless the row key
+			// is needed to match a composite identifier in the persistence context.
+			if ( sideNature == ForeignKeyDescriptor.Nature.KEY
+					&& ( !isKeyTableNullable || isUniqueKeyInIdentifier( fetchablePath ) ) ) {
 				keyDomainResult = foreignKeyDescriptor.createKeyDomainResult(
 						fetchablePath,
 						createTableGroupForDelayedFetch(
@@ -1766,7 +1772,8 @@ public class ToOneAttributeMapping
 						if ( sideNature == ForeignKeyDescriptor.Nature.KEY ) {
 							// If the key side is non-nullable we also need to add the keyResult
 							// to be able to manually check invalid foreign key references
-							if ( hasNotFoundAction() || !isInternalLoadNullable || affectedByEnabledFilters ) {
+							if ( hasNotFoundAction() || !isInternalLoadNullable || affectedByEnabledFilters
+									|| isUniqueKeyInIdentifier( fetchablePath ) ) {
 								keyResult = foreignKeyDescriptor.createKeyDomainResult(
 										fetchablePath,
 										tableGroup,

@@ -261,8 +261,15 @@ public class ComponentType extends AbstractType
 	public int getHashCode(final Object x, final SessionFactoryImplementor factory) {
 		int result = 17;
 		for ( int i = 0; i < propertySpan; i++ ) {
-			final Object y = getPropertyValue( x, i );
 			result *= 37;
+			// A joined target's unique key is unavailable until after we register
+			// the entity, and may be replaced by a pre-load listener. It still
+			// participates in equality, but can't contribute to a stable hash.
+			if ( isKey && propertyTypes[i] instanceof EntityType association
+					&& association.getRHSUniqueKeyPropertyName() != null ) {
+				continue;
+			}
+			final var y = getPropertyValue( x, i );
 			if ( y != null ) {
 				result += propertyTypes[i].getHashCode( y, factory );
 			}

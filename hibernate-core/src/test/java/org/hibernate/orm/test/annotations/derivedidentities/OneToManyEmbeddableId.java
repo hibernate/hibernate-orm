@@ -91,6 +91,22 @@ public class OneToManyEmbeddableId {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchReusesReferenceByCode(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var reference = new FirstChild();
+			reference.code = FIRST_CHILD_CODE;
+			final var child = session.getReference( SecondChild.class, new SecondChildId( BigDecimal.TEN, reference ) );
+			final var parent = session.createSelectionQuery(
+					"from FirstChild f join fetch f.children",
+					FirstChild.class
+			).getSingleResult();
+			assertThat( parent.getChildren().get( 0 ) ).isSameAs( child );
+			assertThat( parent.codeAssignments ).isOne();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
 	void joinFetchCollectionInsideEmbeddable(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var parent = session.createSelectionQuery(

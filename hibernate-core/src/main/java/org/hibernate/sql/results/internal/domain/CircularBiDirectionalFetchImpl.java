@@ -16,7 +16,7 @@ import org.hibernate.sql.results.graph.Initializer;
 import org.hibernate.sql.results.graph.InitializerData;
 import org.hibernate.sql.results.graph.InitializerParent;
 import org.hibernate.sql.results.graph.entity.EntityInitializer;
-import org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl;
+import org.hibernate.sql.results.graph.entity.internal.FetchWithKey;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.type.descriptor.java.JavaType;
 
@@ -25,7 +25,7 @@ import jakarta.annotation.Nullable;
 /**
  * @author Andrea Boriero
  */
-public class CircularBiDirectionalFetchImpl implements BiDirectionalFetch {
+public class CircularBiDirectionalFetchImpl implements BiDirectionalFetch, FetchWithKey {
 	private final NavigablePath navigablePath;
 	private final ToOneAttributeMapping fetchedModelPart;
 	private final FetchParent fetchParent;
@@ -69,6 +69,11 @@ public class CircularBiDirectionalFetchImpl implements BiDirectionalFetch {
 	}
 
 	@Override
+	public @Nullable DomainResult<?> getForeignKeyResult() {
+		return keyResult;
+	}
+
+	@Override
 	public NavigablePath getReferencedPath() {
 		return referencedNavigablePath;
 	}
@@ -92,14 +97,10 @@ public class CircularBiDirectionalFetchImpl implements BiDirectionalFetch {
 
 	@Override
 	public DomainResultAssembler<?> createAssembler(InitializerParent<?> parent, AssemblerCreationState creationState) {
-		final var initializer = resolveCircularInitializer( parent );
-		if ( parent.isPartOfKey() && initializer instanceof EntityInitializerImpl entity ) {
-			entity.registerUniqueKeyTarget( parent, fetchedModelPart );
-		}
 		return new CircularBiDirectionalFetchAssembler(
 				getResultJavaType(),
 				keyResult == null ? null : keyResult.createResultAssembler( parent, creationState ),
-				initializer
+				resolveCircularInitializer( parent )
 		);
 	}
 

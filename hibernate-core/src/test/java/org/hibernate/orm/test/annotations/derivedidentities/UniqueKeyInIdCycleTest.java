@@ -1,9 +1,14 @@
 package org.hibernate.orm.test.annotations.derivedidentities;
 
+import java.util.Arrays;
+
+import org.hibernate.Hibernate;
+import org.hibernate.Interceptor;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.type.Type;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 		UniqueKeyInIdCycleTest.RegionalBoss.class,
 		UniqueKeyInIdCycleTest.RegionalWorker.class
 })
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 class UniqueKeyInIdCycleTest {
 	@BeforeEach
 	void createData(SessionFactoryScope scope) {
@@ -71,7 +76,10 @@ class UniqueKeyInIdCycleTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
 	void singleColumnUniqueKey(SessionFactoryScope scope) {
 		final var boss = scope.fromTransaction( session -> {
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
 			final var loaded = session.find( Boss.class, 1 );
+			observer.assertQueries().hasSize( 1 );
 			loaded.note = "updated";
 			return loaded;
 		} );
@@ -93,7 +101,10 @@ class UniqueKeyInIdCycleTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
 	void compositeUniqueKey(SessionFactoryScope scope) {
 		final var boss = scope.fromTransaction( session -> {
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
 			final var loaded = session.find( RegionalBoss.class, 1 );
+			observer.assertQueries().hasSize( 1 );
 			loaded.note = "updated";
 			return loaded;
 		} );
@@ -108,6 +119,185 @@ class UniqueKeyInIdCycleTest {
 		} );
 		assertThat( boss.favorite ).isNotNull();
 		assertThat( boss.favorite.id.boss() ).isSameAs( boss );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void interceptorSeesUninitializedBoss(SessionFactoryScope scope) {
+		final var interceptor = new Interceptor() {
+			boolean called;
+
+			@Override
+			public boolean onLoad(
+					Object entity,
+					Object id,
+					Object[] state,
+					String[] propertyNames,
+					Type[] types
+			) {
+				if ( entity instanceof Boss boss ) {
+					called = true;
+					assertThat( boss.code ).isNull();
+					assertThat( boss.codeAssignments ).isZero();
+					final var properties = Arrays.asList( propertyNames );
+					assertThat( state[properties.indexOf( "code" )] ).isEqualTo( "BC" );
+					assertThat( state[properties.indexOf( "favorite" )] ).isInstanceOf( Worker.class );
+				}
+				return false;
+			}
+		};
+		scope.inTransaction(
+				factory -> factory.withOptions().interceptor( interceptor ).openSession(),
+				session -> {
+					final var boss = session.find( Boss.class, 1 );
+					assertThat( interceptor.called ).isTrue();
+					assertThat( boss.code ).isEqualTo( "BC" );
+					assertThat( boss.codeAssignments ).isOne();
+				}
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void interceptorReplacesCode(SessionFactoryScope scope) {
+		final var interceptor = new Interceptor() {
+			@Override
+			public boolean onLoad(
+					Object entity,
+					Object id,
+					Object[] state,
+					String[] propertyNames,
+					Type[] types
+			) {
+				if ( entity instanceof Boss ) {
+					state[Arrays.asList( propertyNames ).indexOf( "code" )] = "ZZ";
+					return true;
+				}
+				return false;
+			}
+		};
+		scope.inTransaction(
+				factory -> factory.withOptions().interceptor( interceptor ).openSession(),
+				session -> {
+					session.setDefaultReadOnly( true );
+					final var boss = session.find( Boss.class, 1 );
+					assertThat( boss.code ).isEqualTo( "ZZ" );
+					final var favorite = boss.favorite;
+					assertThat( favorite ).isNotNull();
+					assertThat( session.find( Worker.class, favorite.id ) ).isSameAs( favorite );
+					assertThat( boss.codeAssignments ).isOne();
+				}
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void lookupByCodeAfterLoadingBoss(SessionFactoryScope scope) {
+		final var reference = new Boss();
+		reference.code = "BC";
+		scope.inTransaction( session -> {
+			final var boss = session.find( Boss.class, 1 );
+			final var worker = session.find( Worker.class, new WorkerId( reference, "W1" ) );
+			assertThat( worker ).isNotNull().isSameAs( boss.favorite );
+			assertThat( session.find( Worker.class, new WorkerId( reference, "missing" ) ) ).isNull();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void lookupByCodeBeforeLoadingBoss(SessionFactoryScope scope) {
+		final var reference = new Boss();
+		reference.code = "BC";
+		scope.inTransaction( session -> {
+			final var worker = session.find( Worker.class, new WorkerId( reference, "W1" ) );
+			assertThat( worker ).isNotNull();
+			final var boss = session.find( Boss.class, 1 );
+			assertThat( boss.favorite ).isSameAs( worker );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void lookupByCompositeUniqueKey(SessionFactoryScope scope) {
+		final var reference = new RegionalBoss();
+		reference.code = "BC";
+		reference.region = "NW";
+		scope.inTransaction( session -> {
+			final var boss = session.find( RegionalBoss.class, 1 );
+			final var worker = session.find( RegionalWorker.class, new RegionalWorkerId( reference, "W2" ) );
+			assertThat( worker ).isNotNull().isSameAs( boss.favorite );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void lookupByCompositeUniqueKeyBeforeLoadingBoss(SessionFactoryScope scope) {
+		final var reference = new RegionalBoss();
+		reference.code = "BC";
+		reference.region = "NW";
+		scope.inTransaction( session -> {
+			final var worker = session.find( RegionalWorker.class, new RegionalWorkerId( reference, "W2" ) );
+			assertThat( worker ).isNotNull();
+			assertThat( session.find( RegionalBoss.class, 1 ).favorite ).isSameAs( worker );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void referenceByCode(SessionFactoryScope scope) {
+		final var reference = new Boss();
+		reference.code = "BC";
+		scope.inTransaction( session -> {
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
+			final var worker = session.getReference( Worker.class, new WorkerId( reference, "W1" ) );
+			assertThat( Hibernate.isInitialized( worker ) ).isFalse();
+			observer.assertStatements().isEmpty();
+			Hibernate.initialize( worker );
+			assertThat( session.find( Boss.class, 1 ).favorite ).isSameAs( worker );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void sameWorkerCodeForDifferentBosses(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var other = new Boss();
+			other.id = 0;
+			other.code = "XX";
+			session.persist( other );
+			final var worker = new Worker();
+			worker.id = new WorkerId( other, "W1" );
+			session.persist( worker );
+			session.flush();
+			other.favorite = worker;
+		} );
+		scope.inTransaction( session -> {
+			final var other = session.find( Boss.class, 0 );
+			final var reference = new Boss();
+			reference.code = "BC";
+			final var worker = session.find( Worker.class, new WorkerId( reference, "W1" ) );
+			assertThat( worker ).isNotNull().isNotSameAs( other.favorite );
+			assertThat( session.find( Boss.class, 1 ).favorite ).isSameAs( worker );
+		} );
+		// Both bosses are still uninitialized when we resolve the two
+		// worker identifiers from the same row.
+		scope.inTransaction( session -> {
+			final var row = session.createSelectionQuery(
+					"""
+					select a, b
+					from Boss a join fetch a.favorite x join fetch x.id.boss,
+						Boss b join fetch b.favorite y join fetch y.id.boss
+					where a.id = 0 and b.id = 1
+					""",
+					Object[].class
+			).getSingleResult();
+			final var first = (Boss) row[0];
+			final var second = (Boss) row[1];
+			assertThat( first.favorite ).isNotNull().isNotSameAs( second.favorite );
+			assertThat( first.favorite.id.boss() ).isSameAs( first );
+			assertThat( second.favorite.id.boss() ).isSameAs( second );
+		} );
 	}
 
 	@Entity(name = "Boss")
@@ -152,7 +342,7 @@ class UniqueKeyInIdCycleTest {
 	@Table(name = "regional_boss", uniqueConstraints = @UniqueConstraint(columnNames = { "code", "region" }))
 	static class RegionalBoss {
 		@Id
-		int id;
+		Integer id;
 		String note;
 		@Column(length = 8)
 		String code;

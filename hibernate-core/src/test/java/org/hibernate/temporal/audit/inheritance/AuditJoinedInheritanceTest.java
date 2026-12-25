@@ -4,11 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import org.hibernate.annotations.Audited;
 import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.cfg.StateManagementSettings;
@@ -18,6 +20,7 @@ import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
@@ -61,8 +64,8 @@ class AuditJoinedInheritanceTest {
 
 	}
 
-	// Shared lifecycle: SportsCar(1) + Truck(2), update, delete
-	private int revCreate;    // SportsCar(1) + Truck(2)
+	// Shared lifecycle of the sports car, truck and team
+	private int revCreate;    // SportsCar(1) + Truck(2) + Team(3)
 	private int revUpdate;    // update SportsCar name + seatCount
 	private int revTruckUpd;  // update Truck name
 	private int revDelete;    // delete SportsCar(1)
@@ -84,10 +87,15 @@ class AuditJoinedInheritanceTest {
 		currentTxId = 0;
 		final var sf = scope.getSessionFactory();
 
-		// --- Shared lifecycle (IDs 1-2) ---
+		// --- Shared lifecycle (IDs 1-3) ---
 
 		sf.inTransaction( session -> {
-			session.persist( new SportsCar( 1L, "Sedan", 5, 200 ) );
+			final var team = new Team( 3L, "Road" );
+			final var car = new SportsCar( 1L, "Sedan", 5, 200 );
+			car.team = team;
+			team.cars.add( car );
+			session.persist( team );
+			session.persist( car );
 			session.persist( new Truck( 2L, "Hauler", 10.5 ) );
 		} );
 		revCreate = currentTxId;
@@ -291,6 +299,61 @@ class AuditJoinedInheritanceTest {
 		}
 	}
 
+	@Test
+	@Order(7)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21544")
+	void subclassProjections(SessionFactoryScope scope) {
+		final var sf = scope.getSessionFactory();
+		final var ids = "select c.id from SportsCar c";
+		final var power = "select c.horsepower from SportsCar c";
+		final var count = "select count(c) from SportsCar c";
+		try ( var session = sf.withOptions().atChangeset( revUpdate ).openSession() ) {
+			assertThat( session.createSelectionQuery( ids, Long.class ).getResultList() ).containsExactly( 1L );
+			assertThat( session.createSelectionQuery( power, Integer.class ).getResultList() ).containsExactly( 200 );
+			assertThat( session.createSelectionQuery( count, Long.class ).getSingleResult() ).isEqualTo( 1L );
+		}
+		try ( var session = sf.withOptions().atChangeset( revDelete ).openSession() ) {
+			assertThat( session.createSelectionQuery( ids, Long.class ).getResultList() ).isEmpty();
+			assertThat( session.createSelectionQuery( power, Integer.class ).getResultList() ).isEmpty();
+			assertThat( session.createSelectionQuery( count, Long.class ).getSingleResult() ).isZero();
+		}
+	}
+
+	@Test
+	@Order(8)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21544")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	void joinsToSubclass(SessionFactoryScope scope) {
+		final var sf = scope.getSessionFactory();
+		final var inner = "select c.id from Team t join t.cars c";
+		final var left = "select c.id from Team t left join t.cars c";
+		final var explicit = "select c.id from Team t left join SportsCar c on c.team = t";
+		try ( var session = sf.withOptions().atChangeset( revUpdate ).openSession() ) {
+			assertThat( session.createSelectionQuery( inner, Long.class ).getResultList() ).containsExactly( 1L );
+			assertThat( session.createSelectionQuery( left, Long.class ).getSingleResult() ).isEqualTo( 1L );
+			assertThat( session.createSelectionQuery( explicit, Long.class ).getSingleResult() ).isEqualTo( 1L );
+		}
+		try ( var session = sf.withOptions().atChangeset( revDelete ).openSession() ) {
+			assertThat( session.createSelectionQuery( inner, Long.class ).getResultList() ).isEmpty();
+			assertThat( session.createSelectionQuery( left, Long.class ).getSingleResult() ).isNull();
+			assertThat( session.createSelectionQuery( explicit, Long.class ).getSingleResult() ).isNull();
+		}
+	}
+
+	@Test
+	@Order(9)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21544")
+	void oneToManySize(SessionFactoryScope scope) {
+		final var sf = scope.getSessionFactory();
+		final var size = "select size(t.cars) from Team t";
+		try ( var session = sf.withOptions().atChangeset( revUpdate ).openSession() ) {
+			assertThat( session.createSelectionQuery( size, Integer.class ).getSingleResult() ).isEqualTo( 1 );
+		}
+		try ( var session = sf.withOptions().atChangeset( revDelete ).openSession() ) {
+			assertThat( session.createSelectionQuery( size, Integer.class ).getSingleResult() ).isZero();
+		}
+	}
+
 	// ---- Entity classes ----
 
 	@Audited
@@ -326,6 +389,8 @@ class AuditJoinedInheritanceTest {
 	@Entity(name = "SportsCar")
 	static class SportsCar extends Car {
 		int horsepower;
+		@ManyToOne(fetch = FetchType.LAZY)
+		Team team;
 
 		SportsCar() {
 		}
@@ -376,6 +441,8 @@ class AuditJoinedInheritanceTest {
 		String teamName;
 		@ManyToMany
 		List<Vehicle> vehicles = new ArrayList<>();
+		@OneToMany(mappedBy = "team")
+		List<SportsCar> cars = new ArrayList<>();
 
 		Team() {
 		}

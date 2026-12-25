@@ -267,6 +267,7 @@ public class NativeQueryResultTypeAutoDiscoveryTest {
 	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true, reason = "Sybase maps LONGVARBINARY to BLOB")
 	@SkipForDialect(dialectClass = AltibaseDialect.class, reason = "Altibase maps LONGVARBINARY to BLOB")
 	@SkipForDialect(dialectClass = HANADialect.class, reason = "HANA maps LONGVARCHAR to BLOB")
+	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix maps LONGVARBINARY to BLOB")
 	public void longBinaryType(EntityManagerFactoryScope scope) {
 		doTest( scope, LongvarbinaryEntity.class, "some text".getBytes() );
 	}
@@ -505,6 +506,7 @@ public class NativeQueryResultTypeAutoDiscoveryTest {
 		 * instead of the default {@link Types#VARBINARY}.
 		 */
 		@JdbcTypeCode( Types.BINARY )
+		@Column(length = 100)
 		public byte[] getTestedProperty() {
 			return testedProperty;
 		}
@@ -512,6 +514,7 @@ public class NativeQueryResultTypeAutoDiscoveryTest {
 
 	@Entity(name = "varbinaryEntity")
 	public static class VarbinaryEntity extends TestedEntity<byte[]> {
+		@Column(length = 100)
 		public byte[] getTestedProperty() {
 			return testedProperty;
 		}

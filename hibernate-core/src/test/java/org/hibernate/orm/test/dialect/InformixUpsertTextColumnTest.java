@@ -10,9 +10,9 @@ import jakarta.persistence.Id;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.jdbc.MergeOperation;
-import org.hibernate.sql.spi.mutation.jdbc.OptionalTableUpdateOperation;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -24,13 +24,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.cfg.JdbcSettings.ALLOW_METADATA_ON_BOOT;
 import static org.hibernate.cfg.JdbcSettings.DIALECT;
 
-/// Informix does not support `text` or `byte` column values in `merge`
-/// statements, so an upsert of a table with such a column falls back to an
-/// update followed by an insert. The statements are only generated, and
-/// never executed.
+/// The `clob` and `blob` columns which the Informix dialect produces for
+/// long character and binary data are supported in `merge` statements, so
+/// an upsert of a table with such a column uses `merge`. The statements are
+/// only generated, and never executed.
 @DomainModel(annotatedClasses = {
-		InformixUpsertTextColumnTest.TextItem.class,
-		InformixUpsertTextColumnTest.ByteItem.class,
+		InformixUpsertTextColumnTest.ClobItem.class,
+		InformixUpsertTextColumnTest.BlobItem.class,
 		InformixUpsertTextColumnTest.VarcharItem.class
 })
 @RequiresDialect(H2Dialect.class)
@@ -42,17 +42,19 @@ import static org.hibernate.cfg.JdbcSettings.DIALECT;
 public class InformixUpsertTextColumnTest {
 
 	@Test
-	void textColumnFallsBackFromMerge(SessionFactoryScope scope) {
-		assertThat( columnType( scope, TextItem.class, "description" ) ).isEqualTo( "text" );
-		assertThat( upsertOperations( scope, TextItem.class ) ).singleElement()
-				.isInstanceOf( OptionalTableUpdateOperation.class );
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21490")
+	void clobColumnUsesMerge(SessionFactoryScope scope) {
+		assertThat( columnType( scope, ClobItem.class, "description" ) ).isEqualTo( "clob" );
+		assertThat( upsertOperations( scope, ClobItem.class ) ).singleElement()
+				.isInstanceOf( MergeOperation.class );
 	}
 
 	@Test
-	void byteColumnFallsBackFromMerge(SessionFactoryScope scope) {
-		assertThat( columnType( scope, ByteItem.class, "content" ) ).isEqualTo( "byte" );
-		assertThat( upsertOperations( scope, ByteItem.class ) ).singleElement()
-				.isInstanceOf( OptionalTableUpdateOperation.class );
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21490")
+	void blobColumnUsesMerge(SessionFactoryScope scope) {
+		assertThat( columnType( scope, BlobItem.class, "content" ) ).isEqualTo( "blob" );
+		assertThat( upsertOperations( scope, BlobItem.class ) ).singleElement()
+				.isInstanceOf( MergeOperation.class );
 	}
 
 	@Test
@@ -78,16 +80,16 @@ public class InformixUpsertTextColumnTest {
 		return operations;
 	}
 
-	@Entity(name = "TextItem")
-	public static class TextItem {
+	@Entity(name = "ClobItem")
+	public static class ClobItem {
 		@Id
 		Integer id;
 		@Column(length = 100_000)
 		String description;
 	}
 
-	@Entity(name = "ByteItem")
-	public static class ByteItem {
+	@Entity(name = "BlobItem")
+	public static class BlobItem {
 		@Id
 		Integer id;
 		byte[] content;

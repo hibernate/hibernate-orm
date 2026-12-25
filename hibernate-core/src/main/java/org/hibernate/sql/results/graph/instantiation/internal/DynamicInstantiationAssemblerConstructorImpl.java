@@ -1,11 +1,10 @@
 package org.hibernate.sql.results.graph.instantiation.internal;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import org.hibernate.accessor.Instantiator;
 import org.hibernate.query.sqm.sql.internal.InstantiationException;
 import org.hibernate.sql.results.graph.DomainResultAssembler;
 import org.hibernate.sql.results.graph.Initializer;
@@ -16,15 +15,15 @@ import org.hibernate.type.descriptor.java.JavaType;
  * @author Steve Ebersole
  */
 public class DynamicInstantiationAssemblerConstructorImpl<R> implements DomainResultAssembler<R> {
-	private final Constructor<R> targetConstructor;
+	private final Instantiator<R> instantiator;
 	private final JavaType<R> resultType;
 	private final List<ArgumentReader<?>> argumentReaders;
 
 	public DynamicInstantiationAssemblerConstructorImpl(
-			Constructor<R> targetConstructor,
+			Instantiator<R> instantiator,
 			JavaType<R> resultType,
 			List<ArgumentReader<?>> argumentReaders) {
-		this.targetConstructor = targetConstructor;
+		this.instantiator = instantiator;
 		this.resultType = resultType;
 		this.argumentReaders = argumentReaders;
 	}
@@ -43,15 +42,11 @@ public class DynamicInstantiationAssemblerConstructorImpl<R> implements DomainRe
 		}
 
 		try {
-			return targetConstructor.newInstance( args );
+			return instantiator.create( args );
 		}
-		catch (InvocationTargetException e) {
+		catch (Throwable e) {
 			throw new InstantiationException( "Error instantiating class '"
-					+ targetConstructor.getDeclaringClass().getName() + "'", e.getCause() );
-		}
-		catch (Exception e) {
-			throw new InstantiationException( "Error instantiating class '"
-					+ targetConstructor.getDeclaringClass().getName() + "'", e );
+					+ resultType.getJavaTypeClass().getName() + "'", e );
 		}
 	}
 

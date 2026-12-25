@@ -209,7 +209,12 @@ public class LogicalConnectionManagedImpl extends AbstractLogicalConnectionImple
 			try {
 				getResourceRegistry().releaseResources();
 				if ( !connection.isClosed() ) {
-					getExceptionHelper().logAndClearWarnings( connection );
+					if ( getJdbcConnectionAccess().handlesConnectionWarnings() ) {
+						getExceptionHelper().logWarnings( connection );
+					}
+					else {
+						getExceptionHelper().logAndClearWarnings( connection );
+					}
 				}
 			}
 			finally {

@@ -536,6 +536,9 @@ class AuditInverseJoinTableTest {
 			final var desk = new CompositeDesk();
 			desk.id = 1;
 			session.persist( desk );
+			final var vacant = new CompositeDesk();
+			vacant.id = 2;
+			session.persist( vacant );
 			final var clerk = new CompositeClerk();
 			clerk.id = new ClerkKey( 11, 12 );
 			clerk.desk = desk;
@@ -544,8 +547,11 @@ class AuditInverseJoinTableTest {
 	}
 
 	private static void assertCompositeForeignKeyProjection(Session session) {
-		assertEquals( List.of( row( 1, new ClerkKey( 11, 12 ) ) ), rows( session,
+		final var key = new ClerkKey( 11, 12 );
+		assertEquals( List.of( row( 1, key ), row( 2, null ) ), rows( session,
 				"select d.id, fk(d.clerk) from CompositeDesk d order by d.id" ) );
+		assertEquals( List.of( row( 1, key, key ), row( 2, null, null ) ), rows( session,
+				"select d.id, fk(d.clerk), fk(d.clerk) from CompositeDesk d order by d.id" ) );
 	}
 
 	@Test

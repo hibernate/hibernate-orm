@@ -8,6 +8,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToMany;
 
+import org.hibernate.query.sqm.produce.function.FunctionArgumentException;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -18,6 +19,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DomainModel(annotatedClasses = { CollectionCountHavingTest.Book.class, CollectionCountHavingTest.Author.class })
 @SessionFactory
@@ -45,11 +48,30 @@ class CollectionCountHavingTest {
 
 	@Test
 	void implicitCollectionCount(SessionFactoryScope scope) {
-		scope.inTransaction( session -> assertEquals( List.of( "same title", "two authors" ),
-				session.createSelectionQuery( """
-						select b.title from CountBook b group by b.title
-						having count(b.authors) > 1 order by b.title
-						""", String.class ).getResultList() ) );
+		scope.inSession( session -> {
+			final var exception = assertThrows( FunctionArgumentException.class, () ->
+					session.createSelectionQuery( """
+							select b.title from CountBook b group by b.title
+							having count(b.authors) > 1 order by b.title
+							""", String.class ) );
+			assertTrue( exception.getMessage().contains( "collection-valued path" ) );
+		} );
+	}
+
+	@Test
+	void distinctCollectionCount(SessionFactoryScope scope) {
+		scope.inSession( session -> assertThrows( FunctionArgumentException.class, () ->
+				session.createSelectionQuery( "select count(distinct b.authors) from CountBook b", Long.class ) ) );
+	}
+
+	@Test
+	void criteriaCollectionCount(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var builder = session.getCriteriaBuilder();
+			final var query = builder.createQuery( Long.class );
+			final var root = query.from( Book.class );
+			assertThrows( FunctionArgumentException.class, () -> builder.count( root.get( "authors" ) ) );
+		} );
 	}
 
 	@Test
@@ -61,11 +83,31 @@ class CollectionCountHavingTest {
 						""", String.class ).getResultList() ) );
 	}
 
+	@Test
+	void supportedCounts(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertEquals( 5L, session.createSelectionQuery( "select count(*) from CountBook", Long.class )
+					.getSingleResult() );
+			assertEquals( 5L, session.createSelectionQuery( "select count(b.title) from CountBook b", Long.class )
+					.getSingleResult() );
+			assertEquals( 5L, session.createSelectionQuery( "select count(b.data) from CountBook b", Long.class )
+					.getSingleResult() );
+			assertEquals( 5L, session.createSelectionQuery( "select count(element(b.authors)) from CountBook b", Long.class )
+					.getSingleResult() );
+			assertEquals( 2L, session.createSelectionQuery(
+					"select count(distinct a) from CountBook b join b.authors a", Long.class ).getSingleResult() );
+			assertEquals( 0L, session.createSelectionQuery( """
+					select count(a) from CountBook b left join b.authors a where b.title = 'no authors'
+					""", Long.class ).getSingleResult() );
+		} );
+	}
+
 	@Entity(name = "CountBook")
 	static class Book {
 		@Id
 		Integer id;
 		String title;
+		byte[] data = { 1 };
 		@ManyToMany
 		Set<Author> authors = new HashSet<>();
 

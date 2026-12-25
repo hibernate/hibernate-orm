@@ -430,6 +430,11 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 	}
 
 	@Override
+	public boolean isBareFunction(String name) {
+		return "systimestamp".equals( name ) || super.isBareFunction( name );
+	}
+
+	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public void initializeFunctionRegistry(FunctionContributions functionContributions) {
 		super.initializeFunctionRegistry( functionContributions );

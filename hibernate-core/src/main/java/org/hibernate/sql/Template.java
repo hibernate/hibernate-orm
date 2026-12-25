@@ -416,6 +416,7 @@ public final class Template {
 			Dialect dialect, TypeConfiguration typeConfiguration) {
 		return isUnqualifiedIdentifier( token )
 			&& !isKeyword( lcToken, wasAfterCurrent, dialect, typeConfiguration )
+			&& !dialect.getKeywordSupport().isBareFunction( lcToken )
 			&& !isLiteral( lcToken, nextToken, tokens, nextIndex );
 	}
 

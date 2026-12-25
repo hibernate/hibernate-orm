@@ -420,6 +420,12 @@ Previously, the suffix was appended after the closing quote, producing a malform
 If an existing schema contains a column with that malformed name, rename it to the corrected name
 or map it explicitly using `@TimeZoneColumn(name = ...)`.
 
+[[oracle-systimestamp-formulas]]
+=== Oracle SYSTIMESTAMP in SQL formulas
+
+In Oracle SQL fragments Hibernate now recognizes an unqualified `SYSTIMESTAMP` without parentheses as a built-in function instead of qualifying it as a column.
+If an implicit SQL formula refers to a column named `SYSTIMESTAMP`, quote or qualify that identifier to disambiguate it.
+
 [[oracle-nested-xml-nulls]]
 === Oracle nested XML null extraction
 

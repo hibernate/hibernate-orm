@@ -22,6 +22,7 @@ import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.audit.AuditStrategy;
 import org.hibernate.audit.ModificationType;
 import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
+import org.hibernate.id.OptimizableGenerator;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -365,6 +366,16 @@ class AuditBulkMutationTest {
 		assertEquals( "b", history.get( 0 ).entity().extra );
 	}
 
+	/// Whether identifiers of [GeneratedThing] are produced by the staging insert itself,
+	/// e.g. through an unpooled sequence, so that no update of the staged rows is needed.
+	private static boolean generatesIdentifiersInline(SessionFactoryScope scope) {
+		final var generator = scope.getSessionFactory().getMappingMetamodel()
+				.getEntityDescriptor( GeneratedThing.class ).getGenerator();
+		return generator instanceof OptimizableGenerator optimizable
+			&& optimizable.getOptimizer() != null
+			&& optimizable.getOptimizer().getIncrementSize() == 1;
+	}
+
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
 	void insertWithGeneratedIdentifiers(SessionFactoryScope scope) {
@@ -378,11 +389,17 @@ class AuditBulkMutationTest {
 			);
 			observer.clear();
 			assertEquals( 2, copy.executeUpdate() );
-			observer.assertStatements().filteredOn( entry -> {
+			final var positions = observer.assertStatements().filteredOn( entry -> {
 				final var sql = entry.sql().toLowerCase( Locale.ROOT );
 				return sql.startsWith( "update " ) && sql.contains( "hte_" );
 			} )
-					.extracting( entry -> entry.batchPosition() ).containsExactly( -1, -1 );
+					.extracting( entry -> entry.batchPosition() );
+			if ( generatesIdentifiersInline( scope ) ) {
+				positions.isEmpty();
+			}
+			else {
+				positions.containsExactly( -1, -1 );
+			}
 		} );
 		final var ids = scope.fromSession( session ->
 				session.createSelectionQuery( "select id from GeneratedThing", Long.class ).list() );
@@ -406,12 +423,17 @@ class AuditBulkMutationTest {
 			);
 			observer.clear();
 			assertEquals( 10, insert.executeUpdate() );
-			observer.assertStatements().filteredOn( entry -> {
+			final var positions = observer.assertStatements().filteredOn( entry -> {
 				final var sql = entry.sql().toLowerCase( Locale.ROOT );
 				return sql.startsWith( "update " ) && sql.contains( "hte_" );
 			} )
-					.extracting( entry -> entry.batchPosition() )
-					.containsExactly( 1, 2, 3, 4, 1, 2, 3, 4, 1, 2 );
+					.extracting( entry -> entry.batchPosition() );
+			if ( generatesIdentifiersInline( scope ) ) {
+				positions.isEmpty();
+			}
+			else {
+				positions.containsExactly( 1, 2, 3, 4, 1, 2, 3, 4, 1, 2 );
+			}
 		} );
 		scope.inSession( session -> assertEquals(
 				10L,

@@ -33,8 +33,9 @@ import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.persister.filter.internal.DynamicFilterAliasGenerator;
 import org.hibernate.persister.state.spi.StateManagement;
-import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
+import org.hibernate.sql.ast.spi.query.from.AuxiliaryTableReference;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
@@ -1312,6 +1313,12 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 					retainTableReference( tableGroup, attribute.getContainingTableExpression(), retainedTableReferences );
 				}
 			}
+		}
+		// An audit restriction may refer to the root's modification type
+		// even when the query selects only columns of the subclass.
+		if ( isInherited() && !tableReferenceJoins.isEmpty() && getAuditMapping() != null
+				&& tableGroup.getTableReference( null, getRootTableName(), false ) instanceof AuxiliaryTableReference root ) {
+			retainedTableReferences.add( root );
 		}
 		// Retain resolved secondary-table joins, including those mapped to auxiliary audit tables.
 		for ( int i = subclassCoreTableSpan; i < subclassTableNameClosure.length; i++ ) {

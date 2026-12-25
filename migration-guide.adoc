@@ -644,6 +644,15 @@ Hibernate 7.4 to 8.0 gets a second unique key with the new name.
 Drop the previous constraints if you do not need them.
 
 
+[[xml-association-override-foreign-key-default]]
+=== Foreign-key defaults for XML association overrides
+
+When an XML association override specifies join columns but omits `<foreign-key>`, schema export now
+uses `hibernate.hbm2ddl.default_constraint_mode`. With `NO_CONSTRAINT`, Hibernate does not generate a
+foreign key for that override unless the mapping explicitly requests one, for example with
+`<foreign-key constraint-mode="CONSTRAINT"/>`. Review the generated DDL if your schema relied on the
+previous implicit constraint. External schema definitions are unaffected.
+
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // Dependency changes
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

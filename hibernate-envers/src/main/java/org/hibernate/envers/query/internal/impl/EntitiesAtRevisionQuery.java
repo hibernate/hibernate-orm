@@ -91,7 +91,9 @@ public class EntitiesAtRevisionQuery extends AbstractAuditQuery {
 		// --> based on auditStrategy (see above)
 		final var auditStrategy = enversService.getAuditStrategy();
 		// A custom strategy must continue receiving the original restriction callback.
-		if ( primaryKey != null && auditStrategy.getClass() == DefaultAuditStrategy.class ) {
+		if ( primaryKey != null
+				&& (auditStrategy.getClass() == DefaultAuditStrategy.class
+						|| auditStrategy.getClass() == org.hibernate.envers.strategy.DefaultAuditStrategy.class) ) {
 			((DefaultAuditStrategy) auditStrategy).addEntityAtRevisionRestriction(
 					configuration,
 					qb,

@@ -39,4 +39,12 @@ public interface JdbcConnectionAccess extends Serializable {
 	 * @see MultiTenantConnectionProvider#supportsAggressiveRelease()
 	 */
 	boolean supportsAggressiveRelease();
+
+	/**
+	 * Whether the connection release path clears warnings or discards the physical connection.
+	 * @see ConnectionProvider#handlesConnectionWarnings()
+	 */
+	default boolean handlesConnectionWarnings() {
+		return false;
+	}
 }

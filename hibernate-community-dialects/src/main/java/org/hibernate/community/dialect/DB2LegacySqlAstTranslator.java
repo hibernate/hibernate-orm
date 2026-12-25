@@ -11,6 +11,7 @@ import org.hibernate.dialect.sql.ast.spi.StandardReturningRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.SetReturningFunctionRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardSetReturningFunctionRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardTableJoinRenderingSupport;
+import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
 import org.hibernate.dialect.sql.ast.spi.TableJoinRenderingSupport;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.query.common.FetchClauseType;
@@ -56,6 +57,14 @@ public class DB2LegacySqlAstTranslator<T extends JdbcOperation> extends Abstract
 	@Internal
 	protected TableJoinRenderingSupport getTableJoinRenderingSupport() {
 		return StandardTableJoinRenderingSupport.DB2;
+	}
+
+	@Override
+	protected NestedJoinCorrelation getNestedJoinCorrelation() {
+		// Db2 rejects an outer reference in a subquery in ON (SQL0338N).
+		return getDialect().getSubquerySupport().supports( SubquerySupport.Feature.LATERAL )
+				? NestedJoinCorrelation.LATERAL
+				: super.getNestedJoinCorrelation();
 	}
 
 	@Override

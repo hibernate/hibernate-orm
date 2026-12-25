@@ -3,12 +3,14 @@ package org.hibernate.community.dialect;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
+import org.hibernate.testing.orm.junit.Jira;
 
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.EXISTS_IN_SELECT;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.IN_PREDICATE_LHS;
+import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.JOIN_PREDICATE_CORRELATION;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.MUTATION_JOIN;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.MUTATION_TARGET_REFERENCE;
@@ -75,6 +77,14 @@ public class SubquerySupportTest {
 		} ) {
 			assertSupport( dialect, OFFSET, true );
 		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	void db2JoinPredicateCorrelation() {
+		assertSupport( new DB2LegacyDialect(), JOIN_PREDICATE_CORRELATION, false );
+		assertSupport( new DB2iLegacyDialect(), JOIN_PREDICATE_CORRELATION, false );
+		assertSupport( new DB2zLegacyDialect(), JOIN_PREDICATE_CORRELATION, false );
 	}
 
 	@Test

@@ -2,8 +2,15 @@ package org.hibernate.boot.model.internal;
 
 import java.util.Map;
 
+import jakarta.persistence.Id;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.PrimaryKeyJoinColumn;
+import jakarta.persistence.PrimaryKeyJoinColumns;
+
 import org.hibernate.AnnotationException;
 import org.hibernate.MappingException;
+import org.hibernate.annotations.Filter;
+import org.hibernate.annotations.Filters;
 import org.hibernate.annotations.NotFoundAction;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.boot.spi.PropertyData;
@@ -191,11 +198,20 @@ public class OneToOneSecondPass implements SecondPass {
 			OneToOne oneToOne,
 			String propertyName) {
 		ToOne value = oneToOne;
-		if ( ToOneBinder.isFormulaOneToOne( joinColumns )
+		final boolean nonPrimaryKeyReference = isReadOnlyNonPrimaryKeyReference( persistentClasses, oneToOne );
+		if ( nonPrimaryKeyReference || ToOneBinder.isFormulaOneToOne( joinColumns )
 				&& !bindFormulaSelectables( persistentClasses, oneToOne, propertyName ) ) {
 			// Preserve the logical many-to-one path for references to a non-primary key.
 			value = createManyToOne( oneToOne, oneToOne.getTable() );
 			value.setUnwrapProxyImplicit( oneToOne.isUnwrapProxyImplicit() );
+			if ( nonPrimaryKeyReference ) {
+				value.setForeignKeyName( oneToOne.getForeignKeyName() );
+				value.setForeignKeyDefinition( oneToOne.getForeignKeyDefinition() );
+				value.setForeignKeyOptions( oneToOne.getForeignKeyOptions() );
+				if ( !oneToOne.isForeignKeyEnabled() ) {
+					value.disableForeignKey();
+				}
+			}
 			property.setValue( value );
 			binder.setValue( value );
 		}
@@ -209,6 +225,25 @@ public class OneToOneSecondPass implements SecondPass {
 				buildingContext
 		);
 		secondPass.doSecondPass(persistentClasses);
+	}
+
+	private boolean isReadOnlyNonPrimaryKeyReference(
+			Map<String, PersistentClass> persistentClasses, OneToOne oneToOne) {
+		final var member = inferredData.getAttributeMember();
+		if ( member.hasDirectAnnotationUsage( Id.class )
+				|| member.hasDirectAnnotationUsage( PrimaryKeyJoinColumn.class )
+				|| member.hasDirectAnnotationUsage( PrimaryKeyJoinColumns.class )
+				|| member.hasDirectAnnotationUsage( MapsId.class )
+				// Deferred filter binders retain the original association value.
+				|| member.hasDirectAnnotationUsage( Filter.class )
+				|| member.hasDirectAnnotationUsage( Filters.class )
+				|| joinColumns.getJoinColumns().isEmpty()
+				|| !joinColumns.getJoinColumns().stream().allMatch( column -> !column.isFormula()
+						&& !column.isReferenceImplicit() && !column.isInsertable() && !column.isUpdatable() ) ) {
+			return false;
+		}
+		final var target = persistentClasses.get( oneToOne.getReferencedEntityName() );
+		return target != null && joinColumns.getReferencedColumnsType( target ) == NON_PRIMARY_KEY_REFERENCE;
 	}
 
 	/**

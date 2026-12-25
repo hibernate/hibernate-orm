@@ -267,6 +267,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 import static org.hibernate.metamodel.mapping.internal.CurrentState.loadByKey;
@@ -1591,18 +1592,27 @@ public abstract class AbstractEntityPersister
 			@Nonnull SqlAstCreationState creationState) {
 		for ( int i = 1; i < getSubclassTableSpan(); i++ ) {
 			if ( getSubclassTableName( i ).equals( joinTableExpression ) ) {
-				return generateTableReferenceJoin(
-						lhs,
-						joinTableExpression,
-						sqlAliasBase,
-						shouldInnerJoinSubclassTable( i, emptySet() ),
-						getSubclassTableKeyColumns( i ),
-						creationState
-				);
+				return createTableReferenceJoin( i, sqlAliasBase, lhs, creationState );
 			}
 		}
 
 		return null;
+	}
+
+	@Nonnull
+	public TableReferenceJoin createTableReferenceJoin(
+			int joinIndex,
+			@Nonnull SqlAliasBase sqlAliasBase,
+			@Nonnull TableReference lhs,
+			@Nonnull SqlAstCreationState creationState) {
+		return generateTableReferenceJoin(
+				lhs,
+				getSubclassTableName( joinIndex ),
+				sqlAliasBase,
+				shouldInnerJoinSubclassTable( joinIndex, emptySet() ),
+				getSubclassTableKeyColumns( joinIndex ),
+				creationState
+		);
 	}
 
 	@Nonnull
@@ -2772,7 +2782,7 @@ public abstract class AbstractEntityPersister
 		}
 	}
 
-	private int getSubclassPropertyIndex(@Nonnull String propertyName) {
+	protected int getSubclassPropertyIndex(@Nonnull String propertyName) {
 		return indexOf( subclassPropertyNameClosure, propertyName );
 	}
 
@@ -3472,6 +3482,52 @@ public abstract class AbstractEntityPersister
 						: new NamedTableReference( rootTableName, rootAlias );
 		rootTableReference.applyAuxiliaryTable( auxiliaryMapping, loadQueryInfluencers );
 
+		final IntFunction<TableReferenceJoin> joinCreator = i -> {
+			final String tableExpression = getSubclassTableName( i );
+			final String auxiliaryTableName = useAuxiliaryTable
+					? castNonNull( auxiliaryMapping ).resolveTableName( tableExpression )
+					: null;
+			final var joinedTableReference = auxiliaryTableName != null
+					? new AuxiliaryTableReference(
+							auxiliaryTableName,
+							tableExpression,
+							sqlAliasBase.generateNewAlias(),
+							isNullableSubclassTable( i )
+					)
+					: new NamedTableReference(
+							tableExpression,
+							sqlAliasBase.generateNewAlias(),
+							isNullableSubclassTable( i )
+					);
+			joinedTableReference.applyAuxiliaryTable( auxiliaryMapping, loadQueryInfluencers );
+			final var tableReferenceJoin = new TableReferenceJoin(
+					shouldInnerJoinSubclassTable( i, emptySet() ),
+					joinedTableReference,
+					additionalPredicateCollector == null
+							? null
+							: generateJoinPredicate(
+									rootTableReference,
+									joinedTableReference,
+									needsDiscriminator()
+											? getRootTableKeyColumnNames()
+											: getIdentifierColumnNames(),
+									getSubclassTableKeyColumns( i ),
+									creationState
+							)
+			);
+			if ( auxiliaryMapping != null ) {
+				auxiliaryMapping.applyPredicate(
+						tableReferenceJoin,
+						rootTableReference,
+						tableExpression,
+						AbstractEntityPersister.this,
+						creationState.getSqlAliasBaseGenerator(),
+						loadQueryInfluencers
+				);
+			}
+			return tableReferenceJoin;
+		};
+
 		final var tableGroup = new StandardTableGroup(
 				canUseInnerJoins,
 				navigablePath,
@@ -3485,54 +3541,19 @@ public abstract class AbstractEntityPersister
 					final var subclassTableNames = getSubclassTableNames();
 					for ( int i = 0; i < subclassTableNames.length; i++ ) {
 						if ( tableExpression.equals( subclassTableNames[i] ) ) {
-							final String auxiliaryTableName = useAuxiliaryTable
-									? castNonNull( auxiliaryMapping ).resolveTableName( tableExpression )
-									: null;
-							final var joinedTableReference = auxiliaryTableName != null
-									? new AuxiliaryTableReference(
-											auxiliaryTableName,
-											tableExpression,
-											sqlAliasBase.generateNewAlias(),
-											isNullableSubclassTable( i )
-									)
-									: new NamedTableReference(
-											tableExpression,
-											sqlAliasBase.generateNewAlias(),
-											isNullableSubclassTable( i )
-									);
-							joinedTableReference.applyAuxiliaryTable( auxiliaryMapping, loadQueryInfluencers );
-							final var tableReferenceJoin = new TableReferenceJoin(
-									shouldInnerJoinSubclassTable( i, emptySet() ),
-									joinedTableReference,
-									additionalPredicateCollector == null
-											? null
-											: generateJoinPredicate(
-													rootTableReference,
-													joinedTableReference,
-													needsDiscriminator()
-															? getRootTableKeyColumnNames()
-															: getIdentifierColumnNames(),
-													getSubclassTableKeyColumns( i ),
-													creationState
-											)
-							);
-							if ( auxiliaryMapping != null ) {
-								auxiliaryMapping.applyPredicate(
-										tableReferenceJoin,
-										rootTableReference,
-										tableExpression,
-										AbstractEntityPersister.this,
-										creationState.getSqlAliasBaseGenerator(),
-										loadQueryInfluencers
-								);
-							}
-							return tableReferenceJoin;
+							return joinCreator.apply( i );
 						}
 					}
 					return null;
 				},
 				getFactory()
 		);
+		if ( this instanceof SingleTableEntityPersister persister && persister.hasDuplicateTables() ) {
+			tableGroup.setIndexedTableReferenceJoinResolver(
+					(path, tableExpression) -> persister.resolveTableReferenceJoinIndex( navigablePath, path, tableExpression ),
+					joinCreator
+			);
+		}
 
 		if ( additionalPredicateCollector != null ) {
 			if ( needsDiscriminator() ) {
@@ -4012,8 +4033,16 @@ public abstract class AbstractEntityPersister
 	}
 
 	private void applyAttributes(@Nonnull LinkedHashMap<String, TableDescriptorBuilder> tableBuilderMap) {
-		forEachAttributeMapping( (attributeIndex, attribute)
-				-> applyAttribute( tableBuilderMap, attribute ) );
+		forEachAttributeMapping( (attributeIndex, attribute) -> {
+			// A physical table may also be mapped by an inverse join. The graph mutation
+			// descriptor represents the owning join only, just like the legacy table mapping.
+			if ( this instanceof SingleTableEntityPersister persister
+					&& persister.hasDuplicateTables()
+					&& persister.isInverseTable( persister.getPropertyTableNumbers()[attributeIndex] ) ) {
+				return;
+			}
+			applyAttribute( tableBuilderMap, attribute );
+		} );
 	}
 
 	protected void applyAttribute(@Nonnull LinkedHashMap<String, TableDescriptorBuilder> tableBuilderMap, @Nonnull AttributeMapping attribute) {

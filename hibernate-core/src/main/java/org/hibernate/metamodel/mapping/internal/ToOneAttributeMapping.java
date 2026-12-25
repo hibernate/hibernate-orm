@@ -56,6 +56,7 @@ import org.hibernate.persister.collection.AbstractCollectionPersister;
 import org.hibernate.persister.entity.EntityNameUse;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.JoinedSubclassEntityPersister;
+import org.hibernate.persister.entity.SingleTableEntityPersister;
 import org.hibernate.property.access.spi.PropertyAccess;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
 import org.hibernate.spi.EntityIdentifierNavigablePath;
@@ -2635,7 +2636,7 @@ public class ToOneAttributeMapping
 			);
 
 			if ( predicateConsumer != null ) {
-				final var lhsTableReference = lhs.resolveTableReference( navigablePath, lhsTable() );
+				final var lhsTableReference = lhs.resolveTableReference( navigablePath, ToOneAttributeMapping.this, lhsTable() );
 				lazyTableGroup.setTableGroupInitializerCallback(
 						tableGroup -> predicateConsumer.accept( createJoinPredicate( lhsTableReference, tableGroup ) )
 				);
@@ -2851,7 +2852,7 @@ public class ToOneAttributeMapping
 				// Set the join type of the table reference join to INNER to retain cardinality expectation
 				final var lhsTableReference =
 						lhs.resolveTableReference( tableGroup.getNavigablePath(),
-								identifyingColumnsTableExpression );
+								this, identifyingColumnsTableExpression );
 				final var tableReferenceJoins = lhs.getTableReferenceJoins();
 				for ( int i = 0; i < tableReferenceJoins.size(); i++ ) {
 					final var tableReferenceJoin = tableReferenceJoins.get( i );
@@ -2906,7 +2907,7 @@ public class ToOneAttributeMapping
 		final var primaryTableReference = targetRead.read( influencers,
 				() -> entityMappingType.createPrimaryTableReference( sqlAliasBase, creationState ) );
 
-		return new StandardTableGroup(
+		final var tableGroup = new StandardTableGroup(
 				canUseInnerJoins,
 				navigablePath,
 				this,
@@ -2921,6 +2922,15 @@ public class ToOneAttributeMapping
 								primaryTableReference, creationState ) ),
 				creationState.getCreationContext().getSessionFactory()
 		);
+		if ( entityMappingType.getEntityPersister() instanceof SingleTableEntityPersister persister
+				&& persister.hasDuplicateTables() ) {
+			tableGroup.setIndexedTableReferenceJoinResolver(
+					(path, tableExpression) -> persister.resolveTableReferenceJoinIndex( navigablePath, path, tableExpression ),
+					i -> targetRead.read( influencers,
+							() -> persister.createTableReferenceJoin( i, sqlAliasBase, primaryTableReference, creationState ) )
+			);
+		}
+		return tableGroup;
 	}
 
 	@Override

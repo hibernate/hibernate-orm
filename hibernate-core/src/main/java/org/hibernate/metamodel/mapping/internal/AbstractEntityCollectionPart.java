@@ -22,6 +22,7 @@ import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.model.domain.NavigableRole;
 import org.hibernate.persister.collection.CollectionPersister;
+import org.hibernate.persister.entity.SingleTableEntityPersister;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBase;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
@@ -337,6 +338,14 @@ public abstract class AbstractEntityCollectionPart implements EntityCollectionPa
 						) ),
 				creationContext.getSessionFactory()
 		);
+		if ( getEntityMappingType().getEntityPersister() instanceof SingleTableEntityPersister persister
+				&& persister.hasDuplicateTables() ) {
+			tableGroup.setIndexedTableReferenceJoinResolver(
+					(path, tableExpression) -> persister.resolveTableReferenceJoinIndex( navigablePath, path, tableExpression ),
+					i -> influencers.withTemporalIdentifier( changesetId, historyTables,
+							() -> persister.createTableReferenceJoin( i, sqlAliasBase, primaryTableReference, creationState ) )
+			);
+		}
 		// Make sure the association key's table is resolved in the table group
 		tableGroup.getTableReference( null, resolveFetchAssociationKey().table(), true );
 		return tableGroup;

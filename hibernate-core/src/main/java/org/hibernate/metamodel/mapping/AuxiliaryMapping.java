@@ -43,6 +43,46 @@ import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 /// @since 7.4
 @Incubating(since = "7.4")
 public interface AuxiliaryMapping {
+	/// Whether this attribute is represented in the auxiliary state. This describes
+	/// the auxiliary mapping, independently of whether a query reads current state.
+	default boolean isAttributeIncluded(@Nonnull AttributeMapping attribute) {
+		return true;
+	}
+
+	/// Visits the selections represented in the auxiliary state, in mapping order.
+	/// For an embeddable, inclusion is checked for each member recursively. Aggregate
+	/// columns are visited as a whole, and an embeddable discriminator is retained.
+	/// No selection indices are exposed, since omitted members leave gaps in the
+	/// positions of the original mapping.
+	default void forEachSelectable(
+			@Nonnull AttributeMapping attribute,
+			@Nonnull Consumer<SelectableMapping> consumer
+	) {
+		if ( isAttributeIncluded( attribute ) ) {
+			if ( attribute instanceof EmbeddableValuedModelPart embedded
+					&& embedded.getEmbeddableTypeDescriptor().getAggregateMapping() == null ) {
+				final var mapping = embedded.getEmbeddableTypeDescriptor();
+				for ( int i = 0; i < mapping.getNumberOfAttributeMappings(); i++ ) {
+					forEachSelectable( mapping.getAttributeMapping( i ), consumer );
+				}
+				final var discriminator = mapping.getDiscriminatorMapping();
+				if ( discriminator != null ) {
+					discriminator.forEachSelectable( (index, selectable) -> consumer.accept( selectable ) );
+				}
+			}
+			else {
+				attribute.forEachSelectable( (index, selectable) -> consumer.accept( selectable ) );
+			}
+		}
+	}
+
+	/// Columns read from a separate collection membership table instead of the
+	/// element table. These may also be mapped as attributes of the element.
+	@Nonnull
+	default List<String> getMembershipColumns() {
+		return List.of();
+	}
+
 	/// Called during mapping initialization for the inverse side of a shared collection table.
 	/// Returns the auxiliary mapping to use for reads of that property, or null if none applies.
 	/// @since 8.0

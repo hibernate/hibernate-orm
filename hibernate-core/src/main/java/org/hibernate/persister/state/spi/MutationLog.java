@@ -25,7 +25,7 @@ public non-sealed interface MutationLog extends EntityMutationQuerySupport {
 
 	/// Classify an update before choosing an execution plan.
 	@Nonnull
-	Change updateKind(@Nonnull EntityPersister target, @Nonnull int[] assignedAttributes);
+	Change updateKind(@Nonnull EntityPersister target, @Nonnull MutationAssignments assignedAttributes);
 
 	/// Build an insert from a fresh query projecting physical identifier columns
 	/// in mapping order, recording the kind of change alongside each key.

@@ -21,7 +21,22 @@ import org.hibernate.annotations.Audited;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.loader.ast.internal.CollectionLookupLoader;
 import org.hibernate.loader.ast.internal.CollectionLookupLoader.Operation;
-import org.hibernate.persister.collection.OneToManyPersister;
+import org.hibernate.spi.NavigablePath;
+import org.hibernate.sql.RestrictionRendering;
+import org.hibernate.sql.Template;
+import org.hibernate.sql.ast.spi.creation.SqlAliasBaseImpl;
+import org.hibernate.sql.ast.spi.query.from.CollectionTableGroup;
+import org.hibernate.sql.ast.spi.query.from.CorrelatedPluralTableGroup;
+import org.hibernate.sql.ast.spi.query.from.DelegatingTableGroup;
+import org.hibernate.sql.ast.spi.query.from.LazyTableGroup;
+import org.hibernate.sql.ast.spi.query.from.MappedByTableGroup;
+import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
+import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
+import org.hibernate.sql.ast.spi.query.from.StandardVirtualTableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -33,6 +48,8 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hibernate.cfg.StateManagementSettings.CHANGESET_ID_SUPPLIER;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -77,11 +94,131 @@ class AuditOneToManyIndexTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
 	void unquotedMembershipColumnsIgnoreCase(SessionFactoryScope scope) {
-		final var mappings = scope.getSessionFactory().getMappingMetamodel();
-		final var tracks = (OneToManyPersister) mappings.getCollectionDescriptor( Playlist.class.getName() + ".tracks" );
-		assertTrue( tracks.writesElementColumn( "PLAYLIST_ID" ) );
-		assertTrue( tracks.writesElementColumn( "TRACK_INDEX" ) );
-		assertFalse( tracks.writesElementColumn( "ID" ) );
+		final var membership = membershipTableGroup( scope );
+		assertSame( membership, membership.getTableGroupForColumn( "PLAYLIST_ID" ) );
+		assertSame( membership, membership.getTableGroupForColumn( "TRACK_INDEX" ) );
+		assertSame( membership.getElementTableGroup(), membership.getTableGroupForColumn( "ID" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void defaultColumnRoutingUsesExpressionTableGroup(SessionFactoryScope scope) {
+		final var membership = membershipTableGroup( scope );
+		final var expressionGroup = membership.getElementTableGroup();
+		final var group = new StandardTableGroup(
+				true,
+				membership.getNavigablePath(),
+				membership.getModelPart(),
+				"m",
+				membership.getPrimaryTableReference(),
+				null,
+				scope.getSessionFactory()
+		) {
+			@Override
+			public TableGroup getExpressionTableGroup() {
+				return expressionGroup;
+			}
+		};
+		assertSame( expressionGroup, group.getTableGroupForColumn( "ID" ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "delegating", "virtual", "mappedBy", "correlated", "lazy" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void wrappedMembershipColumnRouting(String wrapper, SessionFactoryScope scope) {
+		final var membership = membershipTableGroup( scope );
+		final var path = membership.getNavigablePath().append( "wrapped" );
+		final var factory = scope.getSessionFactory();
+		final TableGroup wrapped = switch ( wrapper ) {
+			case "delegating" -> new DelegatingTableGroup() {
+				@Override
+				protected TableGroup getTableGroup() {
+					return membership;
+				}
+			};
+			case "virtual" -> new StandardVirtualTableGroup( path, membership.getModelPart(), membership, false );
+			case "mappedBy" -> new MappedByTableGroup(
+					path,
+					membership.getModelPart(),
+					membership,
+					false,
+					membership,
+					(producer, navigablePath, modelPart) -> false
+			);
+			case "correlated" -> new CorrelatedPluralTableGroup(
+					membership,
+					new SqlAliasBaseImpl( "c" ),
+					new QuerySpec( false ),
+					predicate -> {},
+					factory
+			);
+			case "lazy" -> new LazyTableGroup(
+					true,
+					path,
+					false,
+					() -> membership,
+					(producer, navigablePath, modelPart) -> false,
+					membership.getModelPart(),
+					null,
+					new SqlAliasBaseImpl( "l" ),
+					factory,
+					null
+			);
+			default -> throw new IllegalArgumentException( wrapper );
+		};
+		if ( wrapped instanceof LazyTableGroup lazy ) {
+			assertFalse( lazy.isInitialized() );
+		}
+		assertSame( wrapped, wrapped.getTableGroupForColumn( "TRACK_INDEX" ) );
+		assertSame( membership.getElementTableGroup(), wrapped.getTableGroupForColumn( "ID" ) );
+		assertSame( membership.getElementTableGroup(), wrapped.getExpressionTableGroup() );
+		assertEquals( membership.getColumnReferenceOverrides(), wrapped.getColumnReferenceOverrides() );
+		assertEquals(
+				"m.TRACK_INDEX > 0 and " + Template.TEMPLATE + ".id > 0",
+				RestrictionRendering.qualifyColumnReferences(
+						Template.TEMPLATE + ".TRACK_INDEX > 0 and " + Template.TEMPLATE + ".id > 0",
+						Template.TEMPLATE,
+						wrapped,
+						true
+				)
+		);
+	}
+
+	private static CollectionTableGroup membershipTableGroup(SessionFactoryScope scope) {
+		final var factory = scope.getSessionFactory();
+		final var mappings = factory.getMappingMetamodel();
+		final var tracks = mappings.getCollectionDescriptor( Playlist.class.getName() + ".tracks" );
+		final var attribute = tracks.getAttributeMapping();
+		final var path = new NavigablePath( tracks.getRole() );
+		final var membership = new CollectionTableGroup(
+				true,
+				path,
+				attribute,
+				false,
+				null,
+				new NamedTableReference(
+						attribute.getAuxiliaryMapping().resolveTableName( tracks.getTableName() ),
+						"m"
+				),
+				true,
+				new SqlAliasBaseImpl( "m" ),
+				table -> false,
+				null,
+				factory
+		);
+		final var element = new StandardTableGroup(
+				true,
+				path.append( "{element}" ),
+				mappings.getEntityDescriptor( Track.class ),
+				"t",
+				new NamedTableReference( tracks.getTableName(), "t" ),
+				null,
+				factory
+		);
+		membership.registerElementTableGroup(
+				new TableGroupJoin( element.getNavigablePath(), SqlAstJoinType.INNER, element )
+		);
+		return membership;
 	}
 
 	@Test

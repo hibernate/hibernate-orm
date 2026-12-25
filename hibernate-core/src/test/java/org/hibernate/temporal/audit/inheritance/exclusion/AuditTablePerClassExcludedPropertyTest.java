@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.Version;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.annotations.Audited;
 import org.hibernate.audit.AuditLog;
@@ -124,7 +125,26 @@ class AuditTablePerClassExcludedPropertyTest {
 			assertThat( results.get( 0 ).baseExcluded ).isNull();
 			assertThat( results.get( 0 ).details.label ).isEqualTo( "visible" );
 			assertThat( results.get( 0 ).details.note ).isNull();
+			assertThat( results.get( 0 ).version ).isNull();
 		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void testVersionWithTreatPredicate(SessionFactoryScope scope) {
+		final var hql = "from Base b where treat(b as Middle).middleIncluded = 'middle'";
+		try (var session = scope.getSessionFactory().withStatelessOptions()
+				.atChangeset( AuditLog.ALL_CHANGESETS ).openStatelessSession()) {
+			final var results = session.createSelectionQuery( hql, Base.class ).getResultList();
+			assertThat( results ).hasSize( 1 );
+			assertThat( results.get( 0 ).id ).isEqualTo( 2L );
+			assertThat( results.get( 0 ).version ).isNull();
+		}
+		scope.inSession( session -> {
+			final var results = session.createSelectionQuery( hql, Base.class ).getResultList();
+			assertThat( results ).hasSize( 1 );
+			assertThat( results.get( 0 ).version ).isNotNull();
+		} );
 	}
 
 	@Embeddable
@@ -140,6 +160,9 @@ class AuditTablePerClassExcludedPropertyTest {
 	static class Base {
 		@Id
 		long id;
+
+		@Version
+		Integer version;
 
 		String baseIncluded;
 

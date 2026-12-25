@@ -73,7 +73,7 @@ public final class ReturningMutationQueryPlan extends SimpleNonSelectQueryPlan {
 		final MutationKind kind;
 		if ( statement instanceof SqmUpdateStatement<?> update ) {
 			kind = MutationKind.UPDATE;
-			final var assigned = SqmMutationStrategyHelper.assignedAttributesForMutationLog( update, target );
+			final var assigned = SqmMutationStrategyHelper.assignedAttributes( update, target );
 			change = log.updateKind( target, assigned );
 			if ( change == MutationLog.Change.NONE ) {
 				return new SimpleNonSelectQueryPlan( statement, xref );

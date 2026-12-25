@@ -113,6 +113,7 @@ public class EntityInitializerImpl
 	private final boolean isPartOfKey;
 	private final boolean isResultInitializer;
 	private final boolean currentState;
+	private final boolean auxiliaryState;
 	private final boolean hasKeyManyToOne;
 	private final FetchOptions fetchOptions;
 	/**
@@ -259,6 +260,7 @@ public class EntityInitializerImpl
 		navigablePath = resultDescriptor.getNavigablePath();
 		fetchOptions = resultDescriptor.getFetchOptions();
 		currentState = resultDescriptor.readsCurrentState();
+		auxiliaryState = resultDescriptor.readsAuxiliaryState();
 		isPartOfKey = Initializer.isPartOfKey( navigablePath, parent );
 		// If the parent already has previous row reuse enabled, we can skip that here
 		previousRowReuse = !isPreviousRowReuse( parent ) && (
@@ -296,11 +298,9 @@ public class EntityInitializerImpl
 				versionAssembler = versionFetch.createAssembler( this, creationState );
 			}
 			else {
-				// Version fetch is only expected to be null when the version
-				// property is excluded from audit tables
-				assert entityDescriptor.getAuditMapping() != null
-					&& entityDescriptor.isPropertyAuditedExcluded(
-						versionMapping.getVersionAttribute().getStateArrayPosition() );
+				// An auxiliary mapping may omit the version attribute.
+				final var auxiliary = entityDescriptor.getAuxiliaryMapping();
+				assert auxiliary != null && !auxiliary.isAttributeIncluded( versionMapping.getVersionAttribute() );
 				versionAssembler = null;
 			}
 		}
@@ -437,6 +437,35 @@ public class EntityInitializerImpl
 					}
 					if ( maybeLazySets[subclassId].get( stateArrayPosition ) ) {
 						maybeLazySets[subMappingType.getSubclassId()].set( stateArrayPosition );
+					}
+				}
+			}
+		}
+		if ( auxiliaryState ) {
+			// An inherited fetch may be shared by types with different auxiliary mappings.
+			final var mappings = creationState.getSqlAstCreationContext().getMappingMetamodel();
+			for ( var entityName : rootEntityDescriptor.getSubclassEntityNames() ) {
+				final var type = mappings.getEntityDescriptor( entityName );
+				final var auxiliary = type.getAuxiliaryMapping();
+				if ( auxiliary != null ) {
+					final int subclassId = type.getSubclassId();
+					for ( int position = 0; position < type.getNumberOfAttributeMappings(); position++ ) {
+						final var attribute = type.getAttributeMapping( position );
+						if ( assemblers[subclassId][position] != null && !auxiliary.isAttributeIncluded( attribute ) ) {
+							assemblers[subclassId][position] = DefaultValueAssembler.forUnfetchedAttribute( attribute );
+							if ( attribute.getMappedFetchOptions().getTiming() == FetchTiming.DELAYED ) {
+								hasLazyInitializingSubAssemblers = true;
+							}
+							if ( subInitializers[subclassId] != null ) {
+								subInitializers[subclassId][position] = null;
+								eagerSubInitializers[subclassId][position] = null;
+								collectionContainingSubInitializers[subclassId][position] = null;
+							}
+							if ( lazySets[subclassId] != null ) {
+								lazySets[subclassId].clear( position );
+								maybeLazySets[subclassId].clear( position );
+							}
+						}
 					}
 				}
 			}
@@ -1524,7 +1553,7 @@ public class EntityInitializerImpl
 		final Object version = entry.getVersion();
 		if ( version != null ) {
 			// null version means the object is in the process of being loaded somewhere else in the ResultSet
-			final Object currentVersion = versionAssembler.assemble( rowProcessingState );
+			final Object currentVersion = assembleVersion( data );
 			if ( !data.concreteDescriptor.getVersionType().isEqual( version, currentVersion ) ) {
 				final String entityName = data.concreteDescriptor.getEntityName();
 				final var statistics = rowProcessingState.getSession().getFactory().getStatistics();
@@ -1806,7 +1835,7 @@ public class EntityInitializerImpl
 		// Also register possible unique key entries
 		registerPossibleUniqueKeyEntries( data, resolvedEntityState, session );
 
-		final Object version = versionAssembler == null ? null : versionAssembler.assemble( rowProcessingState );
+		final Object version = assembleVersion( data );
 		final Object rowId = rowIdAssembler == null ? null : rowIdAssembler.assemble( rowProcessingState );
 
 		final var entityEntry =
@@ -2173,6 +2202,24 @@ public class EntityInitializerImpl
 						.addEntity( entityUniqueKey, data.entityInstanceForNotify );
 			}
 		}
+	}
+
+	private Object assembleVersion(EntityInitializerData data) {
+		if ( versionAssembler == null ) {
+			return null;
+		}
+		if ( auxiliaryState ) {
+			final var auxiliary = data.concreteDescriptor.getAuxiliaryMapping();
+			if ( auxiliary != null
+					&& !auxiliary.isAttributeIncluded( data.concreteDescriptor.getVersionMapping().getVersionAttribute() ) ) {
+				// Keep an omitted version absent from the entity entry, including for primitive attributes.
+				return null;
+			}
+		}
+		final var assembler = auxiliaryState
+				? assemblers[data.concreteDescriptor.getSubclassId()][data.concreteDescriptor.getVersionPropertyIndex()]
+				: versionAssembler;
+		return assembler.assemble( data.getRowProcessingState() );
 	}
 
 	protected Object[] extractConcreteTypeStateValues(EntityInitializerData data) {

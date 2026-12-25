@@ -16,6 +16,7 @@ import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.mutation.BulkAuditMapping.AuditedTable;
+import org.hibernate.persister.state.spi.MutationAssignments;
 import org.hibernate.sql.ast.spi.query.expression.CaseSearchedExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -74,17 +75,14 @@ public class EntityBulkAuditSupport extends EntityBulkChangeSupport {
 	}
 
 	@Override
-	public Change updateKind(EntityPersister target, int[] assignedAttributes) {
-		return isExcludedFromAuditing( target, assignedAttributes ) ? Change.NONE : Change.UPDATE;
-	}
-
-	private static boolean isExcludedFromAuditing(EntityPersister entityDescriptor, int[] assignedAttributes) {
-		for ( int position : assignedAttributes ) {
-			if ( !entityDescriptor.isPropertyAuditedExcluded( position ) ) {
-				return false;
+	public Change updateKind(EntityPersister target, MutationAssignments assignedAttributes) {
+		final var mapping = target.getAuditMapping();
+		for ( var attribute : assignedAttributes.attributes() ) {
+			if ( mapping.isAttributeIncluded( attribute ) ) {
+				return Change.UPDATE;
 			}
 		}
-		return true;
+		return Change.NONE;
 	}
 
 	/// Writes the audit rows of the entities in the change log.

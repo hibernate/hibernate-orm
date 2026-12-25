@@ -156,6 +156,15 @@ An audit row of an entity is no longer written from the state of an entity insta
 `AuditWorkQueue.indexedElementChanged()` no longer accepts an entity instance or a session.
 `AuditMapping.getCollectionIndexColumns()` has been removed, and `AuxiliaryMapping.getCopiedColumns()` lists the columns copied to an audit log or history table.
 
+`MutationLog.updateKind()` now receives `MutationAssignments`, retaining the mappings of assigned embedded members.
+Use `attributeIndexes()` when only the sorted, distinct positions of the containing entity attributes are needed.
+Auxiliary attribute inclusion is supplied by `AuxiliaryMapping.isAttributeIncluded()` and applies to fetching and lazy initialization.
+Polymorphic entity results apply the auxiliary inclusion policy of each concrete entity type, including to inherited attributes.
+Custom entity result graphs which read auxiliary state should return `true` from `EntityResultGraphNode.readsAuxiliaryState()`.
+The default `AuxiliaryMapping.forEachSelectable()` traverses included embedded members and accepts a `Consumer<SelectableMapping>` without selection indices.
+Table group wrappers must preserve the routing exposed by `getExpressionTableGroup()`, `getTableGroupForColumn()`, and `getColumnReferenceOverrides()`.
+For `getTableGroupForColumn()`, a wrapper returns itself when its delegate returns itself, and otherwise preserves the redirected group.
+
 [[shared-audit-context-spi]]
 === Changelog context
 

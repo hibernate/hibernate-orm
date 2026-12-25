@@ -156,6 +156,11 @@ public class EntityFetchJoinedImpl implements EntityFetch, FetchParent, Initiali
 	}
 
 	@Override
+	public boolean readsAuxiliaryState() {
+		return entityResult.readsAuxiliaryState();
+	}
+
+	@Override
 	public EntityInitializer<?> createInitializer(InitializerParent<?> parent, AssemblerCreationState creationState) {
 		return new EntityInitializerImpl(
 				this,

@@ -12,6 +12,7 @@ import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationPla
 import org.hibernate.action.queue.internal.decompose.entity.AuditEntityMutationPlanContributor;
 import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContributor;
 import org.hibernate.audit.ModificationType;
+import org.hibernate.boot.model.internal.AuditHelper;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.AuxiliaryTableHolder;
 import org.hibernate.mapping.Collection;
@@ -610,8 +611,27 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 						)
 				),
 				pluralAttributeMapping,
+				membershipColumns( bootDescriptor, creationProcess ),
 				creationProcess
 		);
+	}
+
+	private static List<String> membershipColumns(
+			Collection collection,
+			AuxiliaryMappingCreationContext context
+	) {
+		if ( !collection.isOneToMany() ) {
+			return List.of();
+		}
+		final var dialect = context.getCreationContext().getDialect();
+		final var columns = new ArrayList<String>();
+		for ( var column : collection.getKey().getColumns() ) {
+			columns.add( column.getQuotedName( dialect ) );
+		}
+		for ( var column : AuditHelper.writtenIndexColumns( collection ) ) {
+			columns.add( column.getQuotedName( dialect ) );
+		}
+		return List.copyOf( columns );
 	}
 
 }

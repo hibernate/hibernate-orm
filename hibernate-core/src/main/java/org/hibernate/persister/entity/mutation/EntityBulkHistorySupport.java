@@ -15,6 +15,7 @@ import org.hibernate.metamodel.mapping.internal.TemporalMappingImpl;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
+import org.hibernate.persister.state.spi.MutationAssignments;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
@@ -78,8 +79,9 @@ public class EntityBulkHistorySupport extends EntityBulkChangeSupport {
 	}
 
 	@Override
-	public Change updateKind(EntityPersister target, int[] assignedAttributes) {
-		return target.excludedFromTemporalVersioning( assignedAttributes, false ) ? Change.REFRESH : Change.UPDATE;
+	public Change updateKind(EntityPersister target, MutationAssignments assignedAttributes) {
+		return target.excludedFromTemporalVersioning( assignedAttributes.attributeIndexes(), false )
+				? Change.REFRESH : Change.UPDATE;
 	}
 
 	/// Writes the revisions of the entities in the change log.

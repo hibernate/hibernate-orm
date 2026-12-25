@@ -1,6 +1,7 @@
 package org.hibernate.sql.ast.spi.query.from;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import org.hibernate.metamodel.mapping.ModelPart;
@@ -22,6 +23,23 @@ import org.hibernate.type.spi.TypeConfiguration;
 public abstract class DelegatingTableGroup implements TableGroup {
 
 	protected abstract TableGroup getTableGroup();
+
+	@Override
+	public TableGroup getExpressionTableGroup() {
+		return getTableGroup().getExpressionTableGroup();
+	}
+
+	@Override
+	public TableGroup getTableGroupForColumn(String columnExpression) {
+		final var delegate = getTableGroup();
+		final var target = delegate.getTableGroupForColumn( columnExpression );
+		return target == delegate ? this : target;
+	}
+
+	@Override
+	public Map<String, TableReference> getColumnReferenceOverrides() {
+		return getTableGroup().getColumnReferenceOverrides();
+	}
 
 	@Override
 	public ModelPart getExpressionType() {

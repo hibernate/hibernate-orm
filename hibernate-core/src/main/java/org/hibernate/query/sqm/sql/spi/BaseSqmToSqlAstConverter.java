@@ -390,6 +390,7 @@ import org.hibernate.sql.exec.internal.JdbcParametersImpl;
 import org.hibernate.sql.exec.internal.SqlTypedMappingJdbcParameter;
 import org.hibernate.sql.exec.internal.VersionTypeSeedParameterSpecification;
 import org.hibernate.sql.exec.spi.JdbcParameters;
+import org.hibernate.sql.results.graph.DefaultValueFetch;
 import org.hibernate.sql.results.graph.DomainResult;
 import org.hibernate.sql.results.graph.DomainResultCreationState;
 import org.hibernate.sql.results.graph.EntityGraphTraversalState;
@@ -452,7 +453,6 @@ import static java.util.Collections.emptyMap;
 import static java.util.Collections.emptySet;
 import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
-import static org.hibernate.boot.model.internal.AuditHelper.isFetchableAuditExcluded;
 import static org.hibernate.boot.model.process.internal.InferredBasicValueResolver.resolveSqlTypeIndicators;
 import static org.hibernate.dialect.sql.ast.spi.SetOperationSupport.Capability.UNION_IN_SUBQUERY;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
@@ -10300,8 +10300,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	private Fetch createFetch(FetchParent fetchParent, Fetchable fetchable, Boolean isKeyFetchable) {
-		if ( !fetchable.isSelectable() || isFetchableAuditExcluded( fetchParent, fetchable, this ) ) {
+		if ( !fetchable.isSelectable() ) {
 			return null;
+		}
+		final var defaultFetch = DefaultValueFetch.forAuxiliaryMapping( fetchParent, fetchable, this );
+		if ( defaultFetch != null ) {
+			return defaultFetch;
 		}
 		final var resolvedNavigablePath = fetchParent.resolveNavigablePath( fetchable );
 		final var sqlSelectionsToTrack = trackedFetchSelections( resolvedNavigablePath );

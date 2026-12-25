@@ -10,6 +10,7 @@ import static org.hibernate.SPI.Role.USE;
 import static org.hibernate.SPI.Role.SUPPLY;
 
 import org.hibernate.boot.model.FunctionContributions;
+import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.dialect.function.DB2SubstringFunction;
 import org.hibernate.dialect.generated.spi.GeneratedValuesSupport;
 import org.hibernate.dialect.identity.internal.DB2IdentityColumnSupport;
@@ -26,16 +27,19 @@ import org.hibernate.dialect.sequence.internal.NoSequenceSupport;
 import org.hibernate.dialect.sequence.spi.SequenceSupport;
 import org.hibernate.dialect.sql.ast.internal.DB2iSqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.OptionalTableUpdateOperationRequest;
+import org.hibernate.dialect.sql.ast.spi.PredicateSupport;
 import org.hibernate.engine.jdbc.dialect.spi.DialectResolutionInfo;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
 import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
+import org.hibernate.service.ServiceRegistry;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
 import org.hibernate.dialect.type.spi.TemporalPreservation;
 import org.hibernate.sql.exec.spi.JdbcOperation;
+import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractors;
@@ -43,7 +47,9 @@ import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 
 
+import static org.hibernate.type.SqlTypes.BOOLEAN;
 import static org.hibernate.type.SqlTypes.ROWID;
+import static org.hibernate.type.SqlTypes.SMALLINT;
 
 /**
  * A SQL dialect for DB2 for IBM i version 7.2 and above, previously known as "DB2/400".
@@ -104,6 +110,42 @@ public class DB2iDialect extends DB2Dialect {
 	@SPI({ IMPLEMENT, SUPPLY })
 	protected DatabaseVersion getMinimumSupportedVersion() {
 		return MINIMUM_VERSION;
+	}
+
+	@Override
+	public PredicateSupport getPredicateSupport() {
+		final boolean nativeBoolean = getVersion().isSameOrAfter( 7, 5 );
+		return PredicateSupport.builder( super.getPredicateSupport() )
+				.capability( PredicateSupport.Capability.EXPRESSION_PLACEMENT, nativeBoolean )
+				.capability( PredicateSupport.Capability.BOOLEAN_EXPRESSION, nativeBoolean )
+				.capability( PredicateSupport.Capability.TRUTHNESS, nativeBoolean )
+				.build();
+	}
+
+	@Override
+	public void appendBooleanValueString(SqlAppender appender, boolean bool) {
+		if ( getVersion().isBefore( 7, 5 ) ) {
+			appender.appendSql( bool ? '1' : '0' );
+		}
+		else {
+			super.appendBooleanValueString( appender, bool );
+		}
+	}
+
+	@Override
+	protected String columnType(int sqlTypeCode) {
+		return sqlTypeCode == BOOLEAN && getVersion().isBefore( 7, 5 )
+				? "smallint"
+				: super.columnType( sqlTypeCode );
+	}
+
+	@Override
+	public void contributeTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
+		super.contributeTypes( typeContributions, serviceRegistry );
+		if ( getVersion().isBefore( 7, 5 ) ) {
+			final var jdbcTypeRegistry = typeContributions.getTypeConfiguration().getJdbcTypeRegistry();
+			jdbcTypeRegistry.addDescriptor( BOOLEAN, jdbcTypeRegistry.getDescriptor( SMALLINT ) );
+		}
 	}
 
 	@Override

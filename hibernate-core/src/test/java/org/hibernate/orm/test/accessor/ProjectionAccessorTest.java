@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.accessor;
 
+import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 
 import jakarta.persistence.Entity;
@@ -93,6 +94,46 @@ public class ProjectionAccessorTest {
 		} );
 	}
 
+	@Test
+	void nonPublicConstructor(SessionFactoryScope scope) {
+		final var service = countingService( scope );
+		final int before = service.getInstantiations( PrivateDto.class );
+		scope.inTransaction( session -> {
+			final var results = session.createSelectionQuery(
+					"select new " + PrivateDto.class.getName() + "(i.quantity) from ProjectionItem i order by i.id",
+					PrivateDto.class
+			).getResultList();
+			assertEquals( List.of( 10, 20 ), results.stream().map( dto -> dto.quantity ).toList() );
+		} );
+		assertEquals( 2, service.getInstantiations( PrivateDto.class ) - before );
+	}
+
+	@Test
+	void primitiveWidening(SessionFactoryScope scope) {
+		final var service = countingService( scope );
+		final int before = service.getInstantiations( WideDto.class );
+		scope.inTransaction( session -> {
+			final var results = session.createSelectionQuery(
+					"select new " + WideDto.class.getName() + "(i.quantity) from ProjectionItem i order by i.id",
+					WideDto.class
+			).getResultList();
+			assertEquals( List.of( new WideDto( 10L ), new WideDto( 20L ) ), results );
+		} );
+		assertEquals( 2, service.getInstantiations( WideDto.class ) - before );
+	}
+
+	@Test
+	void constructorInvocationTargetExceptionPreservesCause(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var failure = assertThrows( InstantiationException.class, () -> session.createSelectionQuery(
+					"select new " + WrappedDto.class.getName() + "(i.quantity) from ProjectionItem i",
+					WrappedDto.class
+			).getResultList() );
+			final var cause = assertInstanceOf( InvocationTargetException.class, failure.getCause() );
+			assertEquals( "wrapped constructor failure", cause.getCause().getMessage() );
+		} );
+	}
+
 	private static CountingAccessorService countingService(SessionFactoryScope scope) {
 		return (CountingAccessorService) scope.getSessionFactory().getServiceRegistry()
 				.requireService( PropertyAccessorService.class );
@@ -110,6 +151,23 @@ public class ProjectionAccessorTest {
 	public static class ErrorDto {
 		public ErrorDto(int quantity) {
 			throw new AssertionError( "constructor error" );
+		}
+	}
+
+	private static class PrivateDto {
+		private final int quantity;
+
+		private PrivateDto(int quantity) {
+			this.quantity = quantity;
+		}
+	}
+
+	public record WideDto(long quantity) {
+	}
+
+	public static class WrappedDto {
+		public WrappedDto(int quantity) throws InvocationTargetException {
+			throw new InvocationTargetException( new IllegalStateException( "wrapped constructor failure" ) );
 		}
 	}
 

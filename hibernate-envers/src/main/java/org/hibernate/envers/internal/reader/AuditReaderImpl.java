@@ -22,7 +22,9 @@ import org.hibernate.envers.exception.NotAuditedException;
 import org.hibernate.envers.exception.RevisionDoesNotExistException;
 import org.hibernate.envers.internal.synchronization.AuditProcess;
 import org.hibernate.envers.query.AuditEntity;
+import org.hibernate.envers.query.AuditQuery;
 import org.hibernate.envers.query.AuditQueryCreator;
+import org.hibernate.envers.query.internal.impl.EntitiesAtRevisionQuery;
 import org.hibernate.event.spi.EventSource;
 import org.hibernate.proxy.HibernateProxy;
 import org.hibernate.query.Query;
@@ -113,8 +115,10 @@ public class AuditReaderImpl implements AuditReaderImplementor {
 		Object result;
 		try {
 			// The result is put into the cache by the entity instantiator called from the query
-			result = createQuery().forEntitiesAtRevision( cls, entityName, revision, includeDeletions )
-					.add( AuditEntity.id().eq( primaryKey ) ).getSingleResult();
+			final AuditQuery query = createQuery().forEntitiesAtRevision( cls, entityName, revision, includeDeletions );
+			result = query.getClass() == EntitiesAtRevisionQuery.class
+					? ((EntitiesAtRevisionQuery) query).getSingleResultForId( primaryKey )
+					: query.add( AuditEntity.id().eq( primaryKey ) ).getSingleResult();
 		}
 		catch (NoResultException e) {
 			result = null;

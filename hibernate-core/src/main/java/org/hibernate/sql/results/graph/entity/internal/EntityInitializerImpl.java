@@ -44,7 +44,6 @@ import org.hibernate.internal.util.ImmutableBitSet;
 import org.hibernate.loader.ast.spi.CascadingFetchProfile;
 import org.hibernate.metamodel.mapping.AttributeMetadata;
 import org.hibernate.metamodel.mapping.CompositeIdentifierMapping;
-import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EntityAssociationMapping;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
@@ -73,9 +72,9 @@ import org.hibernate.sql.results.internal.DefaultValueAssembler;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingOptions;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.sql.results.spi.CollectionSetter;
+import org.hibernate.type.ComponentType;
 import org.hibernate.type.ManyToOneType;
 import org.hibernate.type.Type;
-import org.hibernate.type.UserComponentType;
 import org.hibernate.type.descriptor.java.MutabilityPlan;
 
 import jakarta.annotation.Nullable;
@@ -131,7 +130,7 @@ public class EntityInitializerImpl
 
 	private final @Nullable DomainResultAssembler<?> keyAssembler;
 	private final @Nullable DomainResultAssembler<?> identifierAssembler;
-	private final @Nullable IdentifierForeignKeys identifierForeignKeys;
+	private final @Nullable DomainResultAssembler<?>[] identifierForeignKeys;
 	private final @Nullable BasicResultAssembler<?> discriminatorAssembler;
 	private final @Nullable DomainResultAssembler<?> versionAssembler;
 	private final @Nullable DomainResultAssembler<Object> rowIdAssembler;
@@ -516,18 +515,14 @@ public class EntityInitializerImpl
 		this.affectedByFilter = affectedByFilter;
 	}
 
-	private @Nullable IdentifierForeignKeys identifierForeignKeys(
+	private @Nullable DomainResultAssembler<?>[] identifierForeignKeys(
 			@Nullable Fetch identifierFetch,
 			AssemblerCreationState creationState
 	) {
-		// A custom composite type defines equality on the user's id class
-		// and cannot compare a tuple of values from the row.
-		if ( identifierFetch == null || identifierFetch.asFetchParent() == null
-				|| keyTypeForEqualsHashCode instanceof UserComponentType<?>
-				|| !( entityDescriptor.getIdentifierMapping() instanceof CompositeIdentifierMapping composite ) ) {
+		if ( !( keyTypeForEqualsHashCode instanceof ComponentType type ) || !type.hasUniqueKeyAssociation()
+				|| identifierFetch == null || identifierFetch.asFetchParent() == null ) {
 			return null;
 		}
-		final var idType = composite.getMappedIdEmbeddableTypeDescriptor();
 		DomainResultAssembler<?>[] result = null;
 		for ( var fetch : identifierFetch.asFetchParent().getFetches() ) {
 			if ( fetch instanceof FetchWithKey keyed && keyed.getForeignKeyResult() != null
@@ -535,28 +530,24 @@ public class EntityInitializerImpl
 					&& association.getSideNature() == ForeignKeyDescriptor.Nature.KEY
 					&& !association.isReferenceToPrimaryKey() ) {
 				if ( result == null ) {
-					result = new DomainResultAssembler<?>[idType.getNumberOfAttributeMappings()];
+					result = new DomainResultAssembler<?>[type.getSubtypes().length];
 				}
 				result[fetch.getFetchedMapping().getFetchableKey()] =
 						keyed.getForeignKeyResult().createResultAssembler( this, creationState );
 			}
 		}
-		return result == null ? null : new IdentifierForeignKeys( idType, result );
+		return result;
 	}
 
-	// A previous find() or getReference() may have supplied a different object
-	// with the same unique key. Use the foreign keys from the row for this
-	// lookup while the joined targets are still uninitialized.
-	private record IdentifierForeignKeys(EmbeddableMappingType type, DomainResultAssembler<?>[] assemblers) {
-		Object[] values(Object id, RowProcessingState rowProcessingState) {
-			final var values = type.getValues( id );
-			for ( int i = 0; i < assemblers.length; i++ ) {
-				if ( assemblers[i] != null ) {
-					values[i] = assemblers[i].assemble( rowProcessingState );
-				}
+	private Object[] assembleIdentifierForeignKeys(RowProcessingState rowProcessingState) {
+		final var values = new Object[identifierForeignKeys.length];
+		for ( int i = 0; i < identifierForeignKeys.length; i++ ) {
+			final var assembler = identifierForeignKeys[i];
+			if ( assembler != null ) {
+				values[i] = assembler.assemble( rowProcessingState );
 			}
-			return values;
 		}
+		return values;
 	}
 
 	private static boolean hasCascadeRefresh(EntityValuedModelPart referencedModelPart) {
@@ -942,27 +933,25 @@ public class EntityInitializerImpl
 	}
 
 	protected void resolveEntityKey(EntityInitializerData data, Object id) {
-		final var key = createEntityKey( data, id );
-		data.entityKey = identifierForeignKeys == null
-				? key
-				: key.withIdentifierValues( identifierForeignKeys.values( id, data.getRowProcessingState() ) );
-	}
-
-	private EntityKey createEntityKey(EntityInitializerData data, Object id) {
 		var concreteDescriptor = data.concreteDescriptor;
 		if ( concreteDescriptor == null ) {
 			concreteDescriptor = data.concreteDescriptor = determineConcreteEntityDescriptor( data );
 			assert concreteDescriptor != null;
 		}
 		final var rowProcessingState = data.getRowProcessingState();
+		if ( identifierForeignKeys != null ) {
+			final var values = assembleIdentifierForeignKeys( rowProcessingState );
+			id = EntityKey.identifier( id, concreteDescriptor, rowProcessingState.getSession(), values );
+		}
 		if ( auditChangesetIdAssembler != null ) {
 			final Object changesetId = auditChangesetIdAssembler.assemble( rowProcessingState );
 			if ( changesetId != null ) {
-				return new TemporalEntityKey( id, concreteDescriptor, changesetId );
+				data.entityKey = new TemporalEntityKey( id, concreteDescriptor, changesetId );
+				return;
 			}
 		}
 		// Current state, and an entity without an audit mapping in an all-revisions query, has no changeset
-		return currentState || data.allRevisionsQuery
+		data.entityKey = currentState || data.allRevisionsQuery
 				? new EntityKey( id, concreteDescriptor )
 				: rowProcessingState.getSession().generateEntityKey( id, concreteDescriptor );
 	}

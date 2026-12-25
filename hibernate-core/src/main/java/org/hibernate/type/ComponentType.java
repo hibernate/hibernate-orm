@@ -10,6 +10,7 @@ import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.hibernate.Hibernate;
 import org.hibernate.HibernateException;
 import org.hibernate.MappingException;
 import org.hibernate.PropertyNotFoundException;
@@ -18,6 +19,7 @@ import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
 import org.hibernate.engine.FetchStyle;
 import org.hibernate.cascade.spi.CascadeStyle;
 import org.hibernate.cascade.spi.CascadeStyles;
+import org.hibernate.engine.internal.PersistenceContexts;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.internal.util.collections.ArrayHelper;
@@ -31,6 +33,8 @@ import org.hibernate.query.sqm.tree.spi.domain.SqmEmbeddableDomainType;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.spi.CompositeTypeImplementor;
+
+import jakarta.annotation.Nullable;
 
 import static jakarta.persistence.metamodel.Type.PersistenceType.EMBEDDABLE;
 import static org.hibernate.internal.util.StringHelper.unqualify;
@@ -59,6 +63,7 @@ public class ComponentType extends AbstractType
 
 	private final boolean isAggregate;
 	private final boolean isKey;
+	private boolean hasUniqueKeyAssociation;
 	private boolean hasNotNullProperty;
 	private boolean hasNullProperty;
 
@@ -93,6 +98,9 @@ public class ComponentType extends AbstractType
 		for ( var property : component.getProperties() ) {
 			this.propertyNames[i] = property.getName();
 			this.propertyTypes[i] = property.getValue().getType();
+			if ( isKey && propertyTypes[i] instanceof EntityType association && !association.isReferenceToPrimaryKey() ) {
+				hasUniqueKeyAssociation = true;
+			}
 			this.propertyNullability[i] = property.isOptional();
 			this.cascade[i] = property.getCascadeStyle();
 			this.joinedFetch[i] = property.getValue().getFetchStyle();
@@ -124,6 +132,43 @@ public class ComponentType extends AbstractType
 
 	public boolean isKey() {
 		return isKey;
+	}
+
+	public boolean hasUniqueKeyAssociation() {
+		return hasUniqueKeyAssociation && !( this instanceof UserComponentType<?> );
+	}
+
+	// Use the same values for comparison and hashing, whether the identifier
+	// came from a result row or was supplied by the application.
+	public Object[] getIdentifierValues(
+			Object id,
+			SharedSessionContractImplementor session,
+			@Nullable Object[] foreignKeys
+	) {
+		final var values = foreignKeys == null ? new Object[propertySpan] : foreignKeys;
+		final var context = session.getPersistenceContextInternal();
+		for ( int i = 0; i < propertySpan; i++ ) {
+			final var value = getPropertyValue( id, i );
+			if ( value != null && propertyTypes[i] instanceof EntityType association
+					&& !association.isReferenceToPrimaryKey() ) {
+				final var name = association.getRHSUniqueKeyPropertyName();
+				if ( values[i] != null ) {
+					PersistenceContexts.registerIdentifierForeignKey( context, name, value, values[i] );
+				}
+				else {
+					final var target = Hibernate.unproxy( value );
+					final var original = PersistenceContexts.getIdentifierForeignKey( context, name, target );
+					final var persister = association.getAssociatedEntityPersister( session.getFactory() );
+					values[i] = original != null
+							? original
+							: association.getUniqueKey( target, persister.getPropertyType( name ), persister );
+				}
+			}
+			else {
+				values[i] = value;
+			}
+		}
+		return values;
 	}
 
 	@Override
@@ -261,15 +306,8 @@ public class ComponentType extends AbstractType
 	public int getHashCode(final Object x, final SessionFactoryImplementor factory) {
 		int result = 17;
 		for ( int i = 0; i < propertySpan; i++ ) {
+			final Object y = getPropertyValue( x, i );
 			result *= 37;
-			// A joined target's unique key is unavailable until after we register
-			// the entity, and may be replaced by a pre-load listener. It still
-			// participates in equality, but can't contribute to a stable hash.
-			if ( isKey && propertyTypes[i] instanceof EntityType association
-					&& association.getRHSUniqueKeyPropertyName() != null ) {
-				continue;
-			}
-			final var y = getPropertyValue( x, i );
 			if ( y != null ) {
 				result += propertyTypes[i].getHashCode( y, factory );
 			}

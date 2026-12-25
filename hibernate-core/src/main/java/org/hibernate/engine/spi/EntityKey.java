@@ -8,6 +8,7 @@ import java.io.Serializable;
 import org.hibernate.AssertionFailure;
 import org.hibernate.Internal;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.type.ComponentType;
 import org.hibernate.type.Type;
 
 import jakarta.annotation.Nullable;
@@ -60,20 +61,26 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 			throw new AssertionFailure( "null identifier (" + persister.getEntityName() + ")" );
 		}
 		this.identifier = id;
-		this.hashCode = generateHashCode( getIdentifier(), persister, changesetIdHashCode );
+		this.hashCode = generateHashCode( comparisonValue(), persister, changesetIdHashCode );
 	}
 
-	// Keep the actual domain identifier, but compare foreign keys from the
-	// result row when the associated instances have not yet been hydrated.
+	// The Java id may contain an entity whose unique key has not yet
+	// been assigned, or has been replaced by a pre-load listener.
 	private record CompositeId(Object id, Object[] values) implements Serializable {}
 
 	@Internal
-	public EntityKey withIdentifierValues(Object[] values) {
-		final var compositeId = new CompositeId( getIdentifier(), values );
-		final var changesetId = getChangesetId();
-		return changesetId == null
-				? new EntityKey( compositeId, persister )
-				: new TemporalEntityKey( compositeId, persister, changesetId );
+	public static Object identifier(
+			Object id,
+			EntityPersister persister,
+			SharedSessionContractImplementor session,
+			@Nullable Object[] row
+	) {
+		if ( id != null && !( id instanceof CompositeId )
+				&& persister.getIdentifierType() instanceof ComponentType type
+				&& type.hasUniqueKeyAssociation() ) {
+			return new CompositeId( id, type.getIdentifierValues( id, session, row ) );
+		}
+		return id;
 	}
 
 	private static int generateHashCode(Object id, EntityPersister persister, int changesetIdHashCode) {
@@ -149,13 +156,7 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 		if ( type == null ) {
 			return getIdentifier().equals( otherKey.getIdentifier() );
 		}
-		if ( identifier instanceof CompositeId || otherKey.identifier instanceof CompositeId ) {
-			// A circular load can identify the very same target by reference
-			// before the unique key is visible on that target.
-			return type.isEqual( comparisonValue(), otherKey.comparisonValue(), persister.getFactory() )
-				|| type.isSame( getIdentifier(), otherKey.getIdentifier() );
-		}
-		return type.isEqual( otherKey.identifier, identifier, persister.getFactory() );
+		return type.isEqual( comparisonValue(), otherKey.comparisonValue(), persister.getFactory() );
 	}
 
 	/**
@@ -194,7 +195,7 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 	 * @throws IOException Thrown by Java I/O
 	 */
 	public void serialize(ObjectOutputStream oos) throws IOException {
-		oos.writeObject( getIdentifier() );
+		oos.writeObject( identifier );
 		oos.writeObject( persister.getEntityName() );
 		oos.writeObject( getChangesetId() );
 	}

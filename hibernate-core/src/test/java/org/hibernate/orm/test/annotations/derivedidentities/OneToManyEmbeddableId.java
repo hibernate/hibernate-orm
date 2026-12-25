@@ -13,6 +13,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import org.hibernate.Hibernate;
+import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -148,6 +149,49 @@ public class OneToManyEmbeddableId {
 			assertThat( link.id.source().codeAssignments ).isOne();
 			assertThat( link.id.target().codeAssignments ).isOne();
 			assertThat( session.find( SiblingLink.class, link.id ) ).isSameAs( link );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void referenceByTwoUniqueKeys(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var source = new FirstChild();
+			source.code = FIRST_CHILD_CODE;
+			final var target = new FirstChild();
+			target.code = SIBLING_CODE;
+			final var id = new SiblingLinkId( source, target );
+			final var reference = session.getReference( SiblingLink.class, id );
+			final var managed = session.createSelectionQuery(
+					"from FirstChild f where f.code = :code",
+					FirstChild.class
+			).setParameter( "code", FIRST_CHILD_CODE ).getSingleResult();
+			final var mixedId = new SiblingLinkId( managed, target );
+			assertThat( session.getReference( SiblingLink.class, mixedId ) ).isSameAs( reference );
+			assertThat( Hibernate.isInitialized( reference ) ).isFalse();
+			final var link = session.createSelectionQuery(
+					"from SiblingLink l join fetch l.id.source join fetch l.id.target",
+					SiblingLink.class
+			).getSingleResult();
+			assertThat( link ).isSameAs( reference );
+			assertThat( session.find( SiblingLink.class, id ) ).isSameAs( link );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void bothForeignKeysContributeToHashCode(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var impl = session.unwrap( SessionImplementor.class );
+			final var descriptor = impl.getFactory().getMappingMetamodel().getEntityDescriptor( SiblingLink.class );
+			final var source = new FirstChild();
+			source.code = FIRST_CHILD_CODE;
+			final var target = new FirstChild();
+			target.code = SIBLING_CODE;
+			final var key = impl.generateEntityKey( new SiblingLinkId( source, target ), descriptor );
+			final var otherSource = impl.generateEntityKey( new SiblingLinkId( target, target ), descriptor );
+			final var otherTarget = impl.generateEntityKey( new SiblingLinkId( source, source ), descriptor );
+			assertThat( key.hashCode() ).isNotEqualTo( otherSource.hashCode() ).isNotEqualTo( otherTarget.hashCode() );
 		} );
 	}
 

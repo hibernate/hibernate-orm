@@ -4,6 +4,7 @@ import java.util.Arrays;
 
 import org.hibernate.Hibernate;
 import org.hibernate.Interceptor;
+import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -12,6 +13,8 @@ import org.hibernate.type.Type;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
@@ -157,9 +160,14 @@ class UniqueKeyInIdCycleTest {
 		);
 	}
 
-	@Test
+	private enum FirstLookup {
+		BOSS, WORKER, WORKER_REFERENCE, BOSS_REFERENCE
+	}
+
+	@ParameterizedTest
+	@EnumSource(FirstLookup.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
-	void interceptorReplacesCode(SessionFactoryScope scope) {
+	void interceptorReplacesCode(FirstLookup firstLookup, SessionFactoryScope scope) {
 		final var interceptor = new Interceptor() {
 			@Override
 			public boolean onLoad(
@@ -180,12 +188,45 @@ class UniqueKeyInIdCycleTest {
 				factory -> factory.withOptions().interceptor( interceptor ).openSession(),
 				session -> {
 					session.setDefaultReadOnly( true );
-					final var boss = session.find( Boss.class, 1 );
+					final var reference = new Boss();
+					reference.code = "BC";
+					final var id = new WorkerId( reference, "W1" );
+					final var worker = switch ( firstLookup ) {
+						case BOSS -> null;
+						case WORKER -> session.find( Worker.class, id );
+						case WORKER_REFERENCE -> session.getReference( Worker.class, id );
+						case BOSS_REFERENCE -> {
+							final var proxy = session.getReference( Boss.class, 1 );
+							yield session.getReference( Worker.class, new WorkerId( proxy, "W1" ) );
+						}
+					};
+					final var boss = Hibernate.unproxy( session.find( Boss.class, 1 ), Boss.class );
 					assertThat( boss.code ).isEqualTo( "ZZ" );
 					final var favorite = boss.favorite;
 					assertThat( favorite ).isNotNull();
-					assertThat( session.find( Worker.class, favorite.id ) ).isSameAs( favorite );
+					if ( firstLookup != FirstLookup.BOSS ) {
+						assertThat( favorite ).isSameAs( worker );
+					}
+					final var favoriteId = session.getIdentifier( favorite );
+					assertThat( session.find( Worker.class, favoriteId ) ).isSameAs( favorite );
+					final var managedId = new WorkerId( boss, "W1" );
+					assertThat( session.find( Worker.class, managedId ) ).isSameAs( favorite );
+					assertThat( session.find( Worker.class, id ) ).isSameAs( favorite );
 					assertThat( boss.codeAssignments ).isOne();
+
+					final var impl = session.unwrap( SessionImplementor.class );
+					final var context = impl.getPersistenceContextInternal();
+					final var stored = context.getEntry( Hibernate.unproxy( favorite ) ).getEntityKey();
+					final var byCode = impl.generateEntityKey( id, stored.getPersister() );
+					final var byBoss = impl.generateEntityKey( managedId, stored.getPersister() );
+					assertThat( byCode ).isEqualTo( stored );
+					assertThat( stored ).isEqualTo( byBoss );
+					assertThat( byCode ).isEqualTo( byBoss ).hasSameHashCodeAs( byBoss );
+					assertThat( context.getEntity( byBoss ) ).isSameAs( Hibernate.unproxy( favorite ) );
+					final var other = new Boss();
+					other.code = "ZZ";
+					assertThat( impl.generateEntityKey( new WorkerId( other, "W1" ), stored.getPersister() ) )
+							.isNotEqualTo( byBoss );
 				}
 		);
 	}
@@ -213,6 +254,24 @@ class UniqueKeyInIdCycleTest {
 			assertThat( worker ).isNotNull();
 			final var boss = session.find( Boss.class, 1 );
 			assertThat( boss.favorite ).isSameAs( worker );
+			final var missing = new Boss();
+			missing.code = "XX";
+			assertThat( session.find( Worker.class, new WorkerId( missing, "W1" ) ) ).isNull();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchWorkerAndBoss(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
+			final var worker = session.createSelectionQuery(
+					"from Worker w join fetch w.id.boss",
+					Worker.class
+			).getSingleResult();
+			assertThat( worker.id.boss().favorite ).isSameAs( worker );
+			observer.assertQueries().hasSize( 1 );
 		} );
 	}
 
@@ -255,6 +314,40 @@ class UniqueKeyInIdCycleTest {
 			observer.assertStatements().isEmpty();
 			Hibernate.initialize( worker );
 			assertThat( session.find( Boss.class, 1 ).favorite ).isSameAs( worker );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void referenceByDetachedBossAndCode(SessionFactoryScope scope) {
+		final var detached = scope.fromTransaction( session -> session.find( Boss.class, 1 ) );
+		scope.inTransaction( session -> {
+			final var reference = new Boss();
+			reference.code = "BC";
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
+			final var byId = session.getReference( Worker.class, new WorkerId( detached, "W1" ) );
+			final var byCode = session.getReference( Worker.class, new WorkerId( reference, "W1" ) );
+			assertThat( byCode ).isSameAs( byId );
+			observer.assertStatements().isEmpty();
+			assertThat( session.find( Boss.class, 1 ).favorite ).isSameAs( byId );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void referenceByBossProxyAndCode(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var reference = new Boss();
+			reference.code = "BC";
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
+			final var proxy = session.getReference( Boss.class, 1 );
+			final var byId = session.getReference( Worker.class, new WorkerId( proxy, "W1" ) );
+			final var byCode = session.getReference( Worker.class, new WorkerId( reference, "W1" ) );
+			assertThat( byCode ).isSameAs( byId );
+			assertThat( Hibernate.unproxy( proxy, Boss.class ).favorite ).isSameAs( byId );
+			observer.assertQueries().hasSize( 1 );
 		} );
 	}
 

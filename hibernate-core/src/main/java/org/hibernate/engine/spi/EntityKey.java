@@ -72,13 +72,12 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 	public static Object identifier(
 			Object id,
 			EntityPersister persister,
-			SharedSessionContractImplementor session,
-			@Nullable Object[] row
+			SharedSessionContractImplementor session
 	) {
 		if ( id != null && !( id instanceof CompositeId )
 				&& persister.getIdentifierType() instanceof ComponentType type
 				&& type.hasUniqueKeyAssociation() ) {
-			final var values = type.getLoadingIdentifierValues( id, session, row );
+			final var values = type.getLoadingIdentifierValues( id, session );
 			return values == null ? id : new CompositeId( id, values );
 		}
 		return id;

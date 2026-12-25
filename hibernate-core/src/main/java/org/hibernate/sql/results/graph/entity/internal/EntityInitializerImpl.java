@@ -44,7 +44,6 @@ import org.hibernate.internal.util.ImmutableBitSet;
 import org.hibernate.loader.ast.spi.CascadingFetchProfile;
 import org.hibernate.metamodel.mapping.AttributeMetadata;
 import org.hibernate.metamodel.mapping.CompositeIdentifierMapping;
-import org.hibernate.metamodel.mapping.EntityAssociationMapping;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
 import org.hibernate.metamodel.mapping.ModelPart;
@@ -72,7 +71,6 @@ import org.hibernate.sql.results.internal.DefaultValueAssembler;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingOptions;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.sql.results.spi.CollectionSetter;
-import org.hibernate.type.ComponentType;
 import org.hibernate.type.ManyToOneType;
 import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.java.MutabilityPlan;
@@ -130,7 +128,6 @@ public class EntityInitializerImpl
 
 	private final @Nullable DomainResultAssembler<?> keyAssembler;
 	private final @Nullable DomainResultAssembler<?> identifierAssembler;
-	private final @Nullable DomainResultAssembler<?>[] identifierForeignKeys;
 	private final @Nullable BasicResultAssembler<?> discriminatorAssembler;
 	private final @Nullable DomainResultAssembler<?> versionAssembler;
 	private final @Nullable DomainResultAssembler<Object> rowIdAssembler;
@@ -511,43 +508,7 @@ public class EntityInitializerImpl
 		this.notFoundAction = notFoundAction;
 
 		this.keyAssembler = keyResult == null ? null : keyResult.createResultAssembler( this, creationState );
-		this.identifierForeignKeys = identifierForeignKeys( identifierFetch, creationState );
 		this.affectedByFilter = affectedByFilter;
-	}
-
-	private @Nullable DomainResultAssembler<?>[] identifierForeignKeys(
-			@Nullable Fetch identifierFetch,
-			AssemblerCreationState creationState
-	) {
-		if ( !( keyTypeForEqualsHashCode instanceof ComponentType type ) || !type.hasUniqueKeyAssociation()
-				|| identifierFetch == null || identifierFetch.asFetchParent() == null ) {
-			return null;
-		}
-		DomainResultAssembler<?>[] result = null;
-		for ( var fetch : identifierFetch.asFetchParent().getFetches() ) {
-			if ( fetch instanceof FetchWithKey keyed && keyed.getForeignKeyResult() != null
-					&& fetch.getFetchedMapping() instanceof EntityAssociationMapping association
-					&& association.getSideNature() == ForeignKeyDescriptor.Nature.KEY
-					&& !association.isReferenceToPrimaryKey() ) {
-				if ( result == null ) {
-					result = new DomainResultAssembler<?>[type.getSubtypes().length];
-				}
-				result[fetch.getFetchedMapping().getFetchableKey()] =
-						keyed.getForeignKeyResult().createResultAssembler( this, creationState );
-			}
-		}
-		return result;
-	}
-
-	private Object[] assembleIdentifierForeignKeys(RowProcessingState rowProcessingState) {
-		final var values = new Object[identifierForeignKeys.length];
-		for ( int i = 0; i < identifierForeignKeys.length; i++ ) {
-			final var assembler = identifierForeignKeys[i];
-			if ( assembler != null ) {
-				values[i] = assembler.assemble( rowProcessingState );
-			}
-		}
-		return values;
 	}
 
 	private static boolean hasCascadeRefresh(EntityValuedModelPart referencedModelPart) {
@@ -939,9 +900,9 @@ public class EntityInitializerImpl
 			assert concreteDescriptor != null;
 		}
 		final var rowProcessingState = data.getRowProcessingState();
-		if ( identifierForeignKeys != null ) {
-			final var values = assembleIdentifierForeignKeys( rowProcessingState );
-			id = EntityKey.identifier( id, concreteDescriptor, rowProcessingState.getSession(), values );
+		// These paths can construct a key directly, bypassing session.generateEntityKey().
+		if ( currentState || data.allRevisionsQuery || auditChangesetIdAssembler != null ) {
+			id = EntityKey.identifier( id, concreteDescriptor, rowProcessingState.getSession() );
 		}
 		if ( auditChangesetIdAssembler != null ) {
 			final Object changesetId = auditChangesetIdAssembler.assemble( rowProcessingState );
@@ -1379,6 +1340,13 @@ public class EntityInitializerImpl
 							session.getFactory()
 					);
 					persistenceContext.addEntity( entityUniqueKey, data.getInstance() );
+					if ( !isResultInitializer ) {
+						persistenceContext.getLoadContexts().registerIdentifierForeignKey(
+								data.uniqueKeyAttributePath,
+								data.entityInstanceForNotify,
+								entityUniqueKey.getKey()
+						);
+					}
 				}
 			}
 

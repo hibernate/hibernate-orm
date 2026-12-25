@@ -17,6 +17,7 @@ import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DomainModel(annotatedClasses = {
 		UniqueKeyInIdCycleTest.Boss.class,
 		UniqueKeyInIdCycleTest.Worker.class,
+		UniqueKeyInIdCycleTest.Assignment.class,
 		UniqueKeyInIdCycleTest.RegionalBoss.class,
 		UniqueKeyInIdCycleTest.RegionalWorker.class
 })
@@ -47,6 +49,9 @@ class UniqueKeyInIdCycleTest {
 			final var worker = new Worker();
 			worker.id = new WorkerId( boss, "W1" );
 			session.persist( worker );
+			final var assignment = new Assignment();
+			assignment.id = new AssignmentId( worker.id, 1 );
+			session.persist( assignment );
 
 			final var regionalBoss = new RegionalBoss();
 			regionalBoss.id = 1;
@@ -266,6 +271,50 @@ class UniqueKeyInIdCycleTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchUniqueKeyInNestedEmbeddable(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
+			final var assignment = session.createSelectionQuery(
+					"from Assignment a join fetch a.id.worker.boss b join fetch b.favorite",
+					Assignment.class
+			).getSingleResult();
+			final var boss = assignment.id.worker().boss();
+			assertThat( boss.favorite.id.boss() ).isSameAs( boss );
+			final var reference = new Boss();
+			reference.code = "BC";
+			final var id = new AssignmentId( new WorkerId( reference, "W1" ), 1 );
+			assertThat( session.find( Assignment.class, id ) ).isSameAs( assignment );
+			observer.assertQueries().hasSize( 1 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void bindUniqueKeyInNestedEmbeddable(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var assignment = session.createSelectionQuery(
+					"from Assignment a join fetch a.id.worker.boss",
+					Assignment.class
+			).getSingleResult();
+			final var boss = assignment.id.worker().boss();
+			// The secondary select for the favorite needs the code before setCode() runs.
+			assertThat( boss.favorite ).isNotNull();
+			assertThat( boss.favorite.id.boss() ).isSameAs( boss );
+			assertThat( boss.codeAssignments ).isOne();
+			boss.note = "updated";
+		} );
+		scope.inTransaction( session -> {
+			final var row = session.createNativeQuery(
+					"select note, fav_code, fav_worker from cycle_boss",
+					Object[].class
+			).getSingleResult();
+			assertThat( row ).containsExactly( "updated", "BC", "W1" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
 	void lookupByCompositeUniqueKey(SessionFactoryScope scope) {
 		final var reference = new RegionalBoss();
 		reference.code = "BC";
@@ -419,6 +468,15 @@ class UniqueKeyInIdCycleTest {
 			@ManyToOne @JoinColumn(name = "boss_code", referencedColumnName = "code") Boss boss,
 			@Column(name = "worker_code", length = 8) String workerCode
 	) {}
+
+	@Entity(name = "Assignment")
+	static class Assignment {
+		@EmbeddedId
+		AssignmentId id;
+	}
+
+	@Embeddable
+	record AssignmentId(@Embedded WorkerId worker, int assignmentNumber) {}
 
 	@Entity(name = "RegionalBoss")
 	@Table(name = "regional_boss", uniqueConstraints = @UniqueConstraint(columnNames = { "code", "region" }))

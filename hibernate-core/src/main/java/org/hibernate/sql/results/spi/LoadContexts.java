@@ -7,6 +7,7 @@ import java.util.List;
 
 import jakarta.annotation.Nullable;
 
+import org.hibernate.Hibernate;
 import org.hibernate.Internal;
 import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.PersistenceContext;
@@ -100,7 +101,10 @@ public class LoadContexts {
 	// A circular fetch may rebuild an identifier before the joined target
 	// has been hydrated. Keep its unique key until the outer load finishes.
 	@Internal
-	public void registerIdentifierForeignKey(String property, Object target, Object value) {
+	public void registerIdentifierForeignKey(String property, @Nullable Object target, Object value) {
+		if ( target == null || isLoadingFinished() ) {
+			return;
+		}
 		if ( identifierForeignKeys == null ) {
 			identifierForeignKeys = new HashMap<>();
 		}
@@ -108,9 +112,11 @@ public class LoadContexts {
 	}
 
 	@Internal
-	public @Nullable Object getIdentifierForeignKey(String property, Object target) {
+	public @Nullable Object getIdentifierForeignKey(String property, @Nullable Object target) {
 		final var values = identifierForeignKeys == null ? null : identifierForeignKeys.get( property );
-		return values == null ? null : values.get( target );
+		return values != null && target != null && Hibernate.isInitialized( target )
+				? values.get( Hibernate.unproxy( target ) )
+				: null;
 	}
 
 	/**

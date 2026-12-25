@@ -1592,7 +1592,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 	@Override
 	@Nonnull
 	public EntityKey generateEntityKey(@Nonnull Object id, @Nonnull EntityPersister persister) {
-		id = EntityKey.identifier( id, persister, this, null );
+		id = EntityKey.identifier( id, persister, this );
 		final Object temporalId = getLoadQueryInfluencers().getTemporalIdentifier();
 		return temporalId != null
 			&& temporalId != AuditLog.ALL_CHANGESETS

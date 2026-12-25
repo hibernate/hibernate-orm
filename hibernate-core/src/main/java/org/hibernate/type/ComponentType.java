@@ -10,7 +10,6 @@ import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.hibernate.Hibernate;
 import org.hibernate.HibernateException;
 import org.hibernate.MappingException;
 import org.hibernate.PropertyNotFoundException;
@@ -29,6 +28,7 @@ import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 import org.hibernate.metamodel.spi.EmbeddableInstantiator;
 import org.hibernate.query.sqm.tree.spi.domain.SqmEmbeddableDomainType;
+import org.hibernate.sql.results.spi.LoadContexts;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.spi.CompositeTypeImplementor;
@@ -97,8 +97,8 @@ public class ComponentType extends AbstractType
 		for ( var property : component.getProperties() ) {
 			this.propertyNames[i] = property.getName();
 			this.propertyTypes[i] = property.getValue().getType();
-			if ( isKey && propertyTypes[i] instanceof EntityType association
-					&& association.getRHSUniqueKeyPropertyName() != null ) {
+			if ( propertyTypes[i] instanceof EntityType association && association.getRHSUniqueKeyPropertyName() != null
+					|| propertyTypes[i] instanceof ComponentType nested && nested.hasUniqueKeyAssociation() ) {
 				hasUniqueKeyAssociation = true;
 			}
 			this.propertyNullability[i] = property.isOptional();
@@ -140,34 +140,35 @@ public class ComponentType extends AbstractType
 
 	// Only substitute row values while the target of an association may
 	// still be uninitialized. Otherwise let EntityType read its unique key.
-	public @Nullable Object[] getLoadingIdentifierValues(
-			Object id,
-			SharedSessionContractImplementor session,
-			@Nullable Object[] foreignKeys
-	) {
+	public @Nullable Object[] getLoadingIdentifierValues(Object id, SharedSessionContractImplementor session) {
 		final var context = session.getPersistenceContextInternal();
-		final var loads = context.hasLoadContext() && !context.getLoadContexts().isLoadingFinished()
-				? context.getLoadContexts()
+		return context.hasLoadContext() && !context.getLoadContexts().isLoadingFinished()
+				? getLoadingIdentifierValues( id, context.getLoadContexts() )
 				: null;
-		if ( foreignKeys == null && loads == null ) {
-			return null;
-		}
-		final var values = foreignKeys == null ? new Object[propertySpan] : foreignKeys;
+	}
+
+	private @Nullable Object[] getLoadingIdentifierValues(Object id, LoadContexts loads) {
+		Object[] values = null;
 		for ( int i = 0; i < propertySpan; i++ ) {
-			final var value = getPropertyValue( id, i );
-			if ( loads != null && value != null && propertyTypes[i] instanceof EntityType association
-					&& association.getRHSUniqueKeyPropertyName() != null && Hibernate.isInitialized( value ) ) {
-				final var name = association.getRHSUniqueKeyPropertyName();
-				final var target = Hibernate.unproxy( value );
-				if ( values[i] != null ) {
-					loads.registerIdentifierForeignKey( name, target, values[i] );
-				}
-				else {
-					values[i] = loads.getIdentifierForeignKey( name, target );
-				}
+			final var type = propertyTypes[i];
+			final Object key;
+			if ( type instanceof EntityType association && association.getRHSUniqueKeyPropertyName() != null ) {
+				key = loads.getIdentifierForeignKey(
+						association.getRHSUniqueKeyPropertyName(),
+						getPropertyValue( id, i )
+				);
 			}
-			if ( values[i] == null ) {
-				values[i] = value;
+			else if ( type instanceof ComponentType nested && nested.hasUniqueKeyAssociation() ) {
+				key = nested.getLoadingIdentifierValues( getPropertyValue( id, i ), loads );
+			}
+			else {
+				continue;
+			}
+			if ( key != null ) {
+				if ( values == null ) {
+					values = id instanceof Object[] array ? array.clone() : getPropertyValues( id );
+				}
+				values[i] = key;
 			}
 		}
 		return values;

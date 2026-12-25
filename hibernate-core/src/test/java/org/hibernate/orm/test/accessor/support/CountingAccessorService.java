@@ -21,11 +21,16 @@ import org.hibernate.property.access.spi.PropertyAccessorService;
 /// Kept outside the enhanced model's package so its lookup belongs to the ORM class loader's module.
 public class CountingAccessorService implements PropertyAccessorService {
 	private final Map<Class<?>, Integer> generatedWriters = new ConcurrentHashMap<>();
+	private final Map<Class<?>, Integer> instantiations = new ConcurrentHashMap<>();
 	private final HibernateOrmAccessorFactory delegate = new HibernateOrmAccessorFactory( MethodHandles.lookup(), Map.of() );
 	private final AccessorFactory factory = new AccessorFactory() {
 		@Override
 		public <T> Instantiator<T> instantiator(Constructor<T> constructor) {
-			return delegate.instantiator( constructor );
+			final var instantiator = delegate.instantiator( constructor );
+			return args -> {
+				instantiations.merge( constructor.getDeclaringClass(), 1, Integer::sum );
+				return instantiator.create( args );
+			};
 		}
 
 		@Override
@@ -72,6 +77,10 @@ public class CountingAccessorService implements PropertyAccessorService {
 	@Override
 	public AccessorFactory hibernateAccessorFactory() {
 		return factory;
+	}
+
+	public int getInstantiations(Class<?> type) {
+		return instantiations.getOrDefault( type, 0 );
 	}
 
 	public Map<Class<?>, Integer> getGeneratedWriters() {

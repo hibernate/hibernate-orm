@@ -12,6 +12,13 @@ Describes the new features and capabilities added to Hibernate ORM in {version}.
 
 IMPORTANT: If migrating from earlier versions, be sure to also check out the link:{migrationGuide}[Migration Guide] for discussion of impactful changes.
 
+[[binary-character-arrays]]
+== Binary character arrays
+
+Primitive `char[]` attributes may now explicitly use `@JdbcTypeCode(SqlTypes.VARBINARY)`.
+The binary representation preserves Java UTF-16 code units in big-endian order, with two bytes per `char`.
+See the link:{userGuideBase}#basic-chararray[user guide] for column sizing and mapping details.
+
 [[filtered-query-plan-caching]]
 == Query plan caching with filters
 

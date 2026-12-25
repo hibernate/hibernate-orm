@@ -672,6 +672,7 @@ predicate
         | LESS
         | LESS_EQUAL
 	    ) expression  			                                                # BinaryExpressionPredicate
+	| LEFT_PAREN predicate RIGHT_PAREN (EQUAL | NOT_EQUAL) LEFT_PAREN predicate RIGHT_PAREN # PredicateComparison
 	| EXISTS collectionQuantifier LEFT_PAREN simplePath RIGHT_PAREN				# ExistsCollectionPartPredicate
 	| EXISTS expression															# ExistsPredicate
 	| NOT predicate																# NegatedPredicate

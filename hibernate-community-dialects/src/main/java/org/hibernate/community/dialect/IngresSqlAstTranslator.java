@@ -58,22 +58,13 @@ public class IngresSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 
 	@Override
 	protected void renderFetchExpression(Expression fetchExpression) {
-		if ( supportsParameterOffsetFetchExpression() ) {
-			super.renderFetchExpression( fetchExpression );
-		}
-		else {
-			renderExpressionAsLiteral( fetchExpression, getJdbcParameterBindings() );
-		}
+		// Ingres accepts numeric literals in OFFSET/FETCH, but JDBC parameter markers are not supported.
+		renderExpressionAsLiteral( fetchExpression, getJdbcParameterBindings() );
 	}
 
 	@Override
 	protected void renderOffsetExpression(Expression offsetExpression) {
-		if ( supportsParameterOffsetFetchExpression() ) {
-			super.renderOffsetExpression( offsetExpression );
-		}
-		else {
-			renderExpressionAsLiteral( offsetExpression, getJdbcParameterBindings() );
-		}
+		renderExpressionAsLiteral( offsetExpression, getJdbcParameterBindings() );
 	}
 
 	private void validatePaginationRequest(PaginationRenderingRequest request) {
@@ -111,10 +102,6 @@ public class IngresSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		else {
 			expression.accept( this );
 		}
-	}
-
-	private boolean supportsParameterOffsetFetchExpression() {
-		return getDialect().getVersion().isSameOrAfter( 9, 3 );
 	}
 
 	private boolean supportsOffsetFetchClause() {

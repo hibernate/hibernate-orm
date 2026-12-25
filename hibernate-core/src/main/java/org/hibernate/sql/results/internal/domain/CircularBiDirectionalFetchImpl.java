@@ -16,6 +16,7 @@ import org.hibernate.sql.results.graph.Initializer;
 import org.hibernate.sql.results.graph.InitializerData;
 import org.hibernate.sql.results.graph.InitializerParent;
 import org.hibernate.sql.results.graph.entity.EntityInitializer;
+import org.hibernate.sql.results.graph.entity.internal.EntityInitializerImpl;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.type.descriptor.java.JavaType;
 
@@ -91,10 +92,14 @@ public class CircularBiDirectionalFetchImpl implements BiDirectionalFetch {
 
 	@Override
 	public DomainResultAssembler<?> createAssembler(InitializerParent<?> parent, AssemblerCreationState creationState) {
+		final var initializer = resolveCircularInitializer( parent );
+		if ( parent.isPartOfKey() && initializer instanceof EntityInitializerImpl entity ) {
+			entity.registerUniqueKeyTarget( parent, fetchedModelPart );
+		}
 		return new CircularBiDirectionalFetchAssembler(
 				getResultJavaType(),
 				keyResult == null ? null : keyResult.createResultAssembler( parent, creationState ),
-				resolveCircularInitializer( parent )
+				initializer
 		);
 	}
 

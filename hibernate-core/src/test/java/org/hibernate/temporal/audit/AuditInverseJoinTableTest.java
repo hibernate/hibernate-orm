@@ -511,6 +511,44 @@ class AuditInverseJoinTableTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21543")
+	void compositeForeignKeyProjection(SessionFactoryScope scope) {
+		compositeDeskWithClerk( scope );
+		scope.inTransaction( AuditInverseJoinTableTest::assertCompositeForeignKeyProjection );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21543")
+	void compositeForeignKeyProjectionAtChangeset(SessionFactoryScope scope) {
+		final var created = compositeDeskWithClerk( scope );
+		at( scope, created, AuditInverseJoinTableTest::assertCompositeForeignKeyProjection );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21543")
+	void compositeForeignKeyProjectionAcrossChangesets(SessionFactoryScope scope) {
+		compositeDeskWithClerk( scope );
+		at( scope, AuditLog.ALL_CHANGESETS, AuditInverseJoinTableTest::assertCompositeForeignKeyProjection );
+	}
+
+	private static Object compositeDeskWithClerk(SessionFactoryScope scope) {
+		return change( scope, session -> {
+			final var desk = new CompositeDesk();
+			desk.id = 1;
+			session.persist( desk );
+			final var clerk = new CompositeClerk();
+			clerk.id = new ClerkKey( 11, 12 );
+			clerk.desk = desk;
+			session.persist( clerk );
+		} );
+	}
+
+	private static void assertCompositeForeignKeyProjection(Session session) {
+		assertEquals( List.of( row( 1, new ClerkKey( 11, 12 ) ) ), rows( session,
+				"select d.id, fk(d.clerk) from CompositeDesk d order by d.id" ) );
+	}
+
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
 	void compositeInverseAssociationInCorrelatedJoinPredicate(SessionFactoryScope scope) {
 		change( scope, session -> {

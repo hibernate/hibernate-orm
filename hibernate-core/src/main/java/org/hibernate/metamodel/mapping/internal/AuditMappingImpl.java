@@ -626,11 +626,21 @@ public class AuditMappingImpl implements AuditMapping {
 			TableGroup tableGroup, Expression revision,
 			Consumer<Predicate> rowRestrictions, Consumer<Predicate> ownerRestrictions,
 			SqlAliasBaseGenerator aliases) {
-		final var reference = tableGroup.resolveTableReference( resolveTableName( table ) );
-		ownerRestrictions.accept( createRestriction( tableGroupProducer, reference, keys, aliases, table, revision, true ) );
-		final var modificationType = getModificationTypeMapping( table );
-		if ( modificationType != null ) {
-			rowRestrictions.accept( excludeDeletions( reference, modificationType ) );
+		final var info = resolveInfo( table );
+		final var reference = tableGroup.resolveTableReference( info.auditTableName );
+		ownerRestrictions.accept( createRestriction( tableGroupProducer, reference, keys, aliases, info, revision, true ) );
+
+		// In a joined hierarchy the root table records deletions. Its row is
+		// joined by both identifier and revision to the selected subclass row.
+		if ( info.modificationTypeMapping != null ) {
+			rowRestrictions.accept( excludeDeletions( reference, info.modificationTypeMapping ) );
+		}
+		else if ( tableGroupProducer instanceof EntityMappingType entity ) {
+			final var rootTable = entity.getEntityPersister().getRootTableName();
+			final var modificationType = getModificationTypeMapping( rootTable );
+			if ( modificationType != null ) {
+				rowRestrictions.accept( excludeDeletions( tableGroup.resolveTableReference( rootTable ), modificationType ) );
+			}
 		}
 	}
 

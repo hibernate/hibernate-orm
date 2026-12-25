@@ -529,6 +529,17 @@ A query which reads such an audit table directly must expect rows with type `MOD
 An `@OnDelete` annotation on an entity class which is not a subclass in a `JOINED` hierarchy is now rejected with
 an `AnnotationException` when the metadata is built. Previously the annotation was silently ignored.
 
+[[h2-joined-self-reference-deletion]]
+=== Deleting joined entities with a self-reference on H2
+
+For eligible loaded, unversioned entities with a single-column identifier in a `JOINED` hierarchy, a delete on H2 can issue
+an additional locking `SELECT`. This applies to a nullable, writable, single-column `ON DELETE CASCADE` foreign key on
+the root table that references the subclass table's primary key. If the stored foreign key points to the same entity,
+Hibernate sets it to `NULL` with an `UPDATE` before deleting the entity.
+
+The cleanup runs after pre-delete callbacks and is skipped when deletion is vetoed.
+Soft deletes, custom delete SQL, and other database dialects are unaffected. No mapping or schema changes are required.
+
 [[id-on-entity-subclass]]
 === `@Id` on an entity subclass
 

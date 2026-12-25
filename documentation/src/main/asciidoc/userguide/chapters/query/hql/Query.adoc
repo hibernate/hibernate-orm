@@ -292,6 +292,10 @@ A scalar selection returns a value; multiple selections may be represented by `O
 DTO instances are not managed entities.
 See link:{doc-query-language-url}#select-new[HQL instantiation], <<criteria-typedquery>>, and <<sql-dto-query>> for construction and mapping details.
 
+Explicit HQL `select new` and Criteria `CriteriaBuilder#construct()` projections use the configured `PropertyAccessorService` to invoke the matching constructor.
+This allows a custom accessor implementation to participate in construction without changing constructor matching or the selection argument order.
+Implicit result-class packaging and bean injection are not affected.
+
 [[hql-api-result-transformers]]
 === Query result transformers
 

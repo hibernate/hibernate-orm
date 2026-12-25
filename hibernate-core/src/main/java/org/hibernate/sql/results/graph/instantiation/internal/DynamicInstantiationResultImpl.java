@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.hibernate.property.access.spi.PropertyAccessorService;
 import org.hibernate.query.sqm.tree.spi.select.DynamicInstantiationNature;
 import org.hibernate.sql.results.graph.AssemblerCreationState;
 import org.hibernate.sql.results.graph.DomainResultAssembler;
@@ -168,7 +169,12 @@ public class DynamicInstantiationResultImpl<R> implements DynamicInstantiationRe
 		);
 		if ( constructor != null ) {
 			constructor.setAccessible( true );
-			return new DynamicInstantiationAssemblerConstructorImpl<>( constructor, javaType, argumentReaders );
+			final var instantiator = creationState.getSqlAstCreationContext()
+					.getSessionFactory().getServiceRegistry()
+					.requireService( PropertyAccessorService.class )
+					.hibernateAccessorFactory()
+					.instantiator( constructor );
+			return new DynamicInstantiationAssemblerConstructorImpl<>( instantiator, javaType, argumentReaders );
 		}
 
 		if ( LOG.isDebugEnabled() ) {

@@ -18,6 +18,13 @@ IMPORTANT: If migrating from earlier versions, be sure to also check out the lin
 Query plans may now be cached when filters are enabled.
 Sessions with the same enabled filters and parameter list sizes share plans, even when the filter parameter values differ.
 
+[[explicit-constructor-projection-accessors]]
+== Accessor-backed constructor projections
+
+Explicit HQL `select new` and Criteria `CriteriaBuilder#construct()` projections now invoke the matching constructor through the configured `PropertyAccessorService`.
+Constructor matching and selection argument order are unchanged.
+See the link:{userGuideBase}#query-result-shapes[user guide] for details.
+
 [[nested-collection-fetching]]
 == Fetching collections nested in the query of their owner
 

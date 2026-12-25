@@ -9,6 +9,8 @@ import jakarta.persistence.PrimaryKeyJoinColumns;
 
 import org.hibernate.AnnotationException;
 import org.hibernate.MappingException;
+import org.hibernate.annotations.Filter;
+import org.hibernate.annotations.Filters;
 import org.hibernate.annotations.NotFoundAction;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.boot.spi.PropertyData;
@@ -232,6 +234,9 @@ public class OneToOneSecondPass implements SecondPass {
 				|| member.hasDirectAnnotationUsage( PrimaryKeyJoinColumn.class )
 				|| member.hasDirectAnnotationUsage( PrimaryKeyJoinColumns.class )
 				|| member.hasDirectAnnotationUsage( MapsId.class )
+				// Deferred filter binders retain the original association value.
+				|| member.hasDirectAnnotationUsage( Filter.class )
+				|| member.hasDirectAnnotationUsage( Filters.class )
 				|| joinColumns.getJoinColumns().isEmpty()
 				|| !joinColumns.getJoinColumns().stream().allMatch( column -> !column.isFormula()
 						&& !column.isReferenceImplicit() && !column.isInsertable() && !column.isUpdatable() ) ) {

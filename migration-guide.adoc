@@ -171,6 +171,18 @@ An audit row of an entity is no longer written from the state of an entity insta
 
 This section describes changes in behavior that applications should be aware of.
 
+[[automatically-quoted-snake-case-tables]]
+=== Automatically quoted table names with the snake-case naming strategy
+
+`PhysicalNamingStrategySnakeCaseImpl` now converts logical table names quoted by identifier normalization (for example, global identifier quoting or keyword auto-quoting) to snake case while retaining their quoted status.
+For example, with global identifier quoting, the logical name `CustomerOrder` is rendered as `"customer_order"` instead of `"CustomerOrder"`.
+Explicitly delimited table identifiers continue to preserve their spelling.
+The physical naming of columns, schemas, catalogs, and sequences is unchanged by this correction.
+
+Applications relying on the former physical table names should adjust the mapping or explicitly delimit those names to retain their spelling.
+If an automatically quoted name and a deliberately quoted name have the same logical spelling but resolve to different physical tables in the same namespace, Hibernate now reports the conflict instead of sharing whichever table was bound first.
+Custom subclasses that specialize `quotedIdentifier()` for automatically quoted tables should instead specialize `toPhysicalTableName()` or `unquotedIdentifier()` for that case.
+
 [[column-transformer-write-order]]
 === Combining `@ColumnTransformer` with a custom JDBC type
 

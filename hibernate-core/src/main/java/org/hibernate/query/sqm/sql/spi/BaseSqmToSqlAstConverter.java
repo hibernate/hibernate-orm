@@ -63,6 +63,7 @@ import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.metamodel.mapping.ValueMapping;
 import org.hibernate.metamodel.mapping.ValuedModelPart;
 import org.hibernate.metamodel.mapping.internal.BasicValuedCollectionPart;
+import org.hibernate.metamodel.mapping.internal.EmbeddedForeignKeyDescriptor;
 import org.hibernate.metamodel.mapping.internal.EntityCollectionPart;
 import org.hibernate.metamodel.mapping.internal.ManyToManyCollectionPart;
 import org.hibernate.metamodel.mapping.internal.OneToManyCollectionPart;
@@ -5640,6 +5641,21 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 								compositeFkPart.getSelectable( i )
 						)
 				);
+			}
+			// Preserve the SQL tuple for predicates, but assemble a selected FK as its embeddable value.
+			if ( fkDescriptor instanceof EmbeddedForeignKeyDescriptor embeddedForeignKey ) {
+				return new SqlTuple( tupleElements, compositeFkPart ) {
+					@Override
+					public DomainResult<?> createDomainResult(String resultVariable, DomainResultCreationState creationState) {
+						return embeddedForeignKey.createForeignKeyDomainResult(
+								keyPath.append( "{result}" ),
+								tableGroup,
+								resultVariable,
+								toOneMapping.getSideNature(),
+								creationState
+						);
+					}
+				};
 			}
 			return new SqlTuple( tupleElements, compositeFkPart );
 		}

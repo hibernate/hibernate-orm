@@ -22,6 +22,7 @@ import jakarta.persistence.MapKey;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.OrderBy;
+import jakarta.persistence.Tuple;
 
 import org.hibernate.Session;
 import org.hibernate.annotations.Audited;
@@ -508,6 +509,61 @@ class AuditInverseJoinTableTest {
 			session.find( Clerk.class, 11 ).desk = session.find( Desk.class, 2 );
 			session.find( Team.class, 1 ).name = "moved";
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21543")
+	void compositeForeignKeyProjection(SessionFactoryScope scope) {
+		compositeDeskWithClerk( scope );
+		scope.inTransaction( AuditInverseJoinTableTest::assertCompositeForeignKeyProjection );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21543")
+	void compositeForeignKeyProjectionAtChangeset(SessionFactoryScope scope) {
+		final var created = compositeDeskWithClerk( scope );
+		at( scope, created, AuditInverseJoinTableTest::assertCompositeForeignKeyProjection );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21543")
+	void compositeForeignKeyProjectionAcrossChangesets(SessionFactoryScope scope) {
+		compositeDeskWithClerk( scope );
+		at( scope, AuditLog.ALL_CHANGESETS, AuditInverseJoinTableTest::assertCompositeForeignKeyProjection );
+	}
+
+	private static Object compositeDeskWithClerk(SessionFactoryScope scope) {
+		return change( scope, session -> {
+			final var desk = new CompositeDesk();
+			desk.id = 1;
+			session.persist( desk );
+			final var vacant = new CompositeDesk();
+			vacant.id = 2;
+			session.persist( vacant );
+			final var clerk = new CompositeClerk();
+			clerk.id = new ClerkKey( 11, 12 );
+			clerk.desk = desk;
+			session.persist( clerk );
+		} );
+	}
+
+	private static void assertCompositeForeignKeyProjection(Session session) {
+		final var key = new ClerkKey( 11, 12 );
+		assertEquals( List.of( row( 1, key ), row( 2, null ) ), rows( session,
+				"select d.id, fk(d.clerk) from CompositeDesk d order by d.id" ) );
+		assertEquals( List.of( row( 1, key, key ), row( 2, null, null ) ), rows( session,
+				"select d.id, fk(d.clerk), fk(d.clerk) from CompositeDesk d order by d.id" ) );
+		final var tuples = session.createSelectionQuery(
+				"select d.id as deskId, fk(d.clerk) as clerkKey, fk(d.clerk) as repeatedKey from CompositeDesk d order by d.id",
+				Tuple.class ).getResultList();
+		assertEquals( 2, tuples.size() );
+		assertEquals( 1, tuples.get( 0 ).get( "deskId", Integer.class ) );
+		assertEquals( key, tuples.get( 0 ).get( "clerkKey", ClerkKey.class ) );
+		assertEquals( key, tuples.get( 0 ).get( "repeatedKey", ClerkKey.class ) );
+		assertEquals( null, tuples.get( 1 ).get( "clerkKey", ClerkKey.class ) );
+		assertEquals( List.of( 1 ), session.createSelectionQuery(
+				"select d.id from CompositeDesk d where fk(d.clerk) = :key", Integer.class )
+				.setParameter( "key", key ).getResultList() );
 	}
 
 	@Test

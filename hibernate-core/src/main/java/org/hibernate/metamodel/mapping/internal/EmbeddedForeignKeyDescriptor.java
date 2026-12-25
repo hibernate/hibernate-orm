@@ -307,6 +307,19 @@ public class EmbeddedForeignKeyDescriptor implements ForeignKeyDescriptor {
 		);
 	}
 
+	/**
+	 * Produces a selected foreign-key value from the requested side of the association.
+	 */
+	@Nonnull
+	public DomainResult<?> createForeignKeyDomainResult(
+			@Nonnull NavigablePath navigablePath,
+			@Nonnull TableGroup tableGroup,
+			@Nullable String resultVariable,
+			@Nonnull Nature nature,
+			@Nonnull DomainResultCreationState creationState) {
+		return createDomainResult( navigablePath, tableGroup, resultVariable, nature, null, creationState );
+	}
+
 	@Nonnull
 	@Override
 	public <T> DomainResult<T> createDomainResult(

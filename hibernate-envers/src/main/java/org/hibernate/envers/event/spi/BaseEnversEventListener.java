@@ -5,6 +5,7 @@ import java.util.Set;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.envers.boot.internal.EnversService;
 import org.hibernate.envers.exception.AuditException;
+import org.hibernate.envers.internal.entities.EntitiesConfigurations;
 import org.hibernate.envers.internal.entities.RelationDescription;
 import org.hibernate.envers.internal.entities.RelationType;
 import org.hibernate.envers.internal.entities.mapper.id.IdMapper;
@@ -52,15 +53,16 @@ public abstract class BaseEnversEventListener implements EnversListener {
 		// If the value of that property changed, and the relation is bidirectional, a new revision
 		// for the related entity is generated.
 		final String[] propertyNames = entityPersister.getPropertyNames();
+		final EntitiesConfigurations configurations = enversService.getEntitiesConfigurations();
 
 		for ( int i = 0; i < propertyNames.length; i++ ) {
 			final String propertyName = propertyNames[i];
-			final RelationDescription relDesc = enversService.getEntitiesConfigurations().getRelationDescription(
+			final RelationDescription relDesc = configurations.getRelationDescription(
 					entityName,
 					propertyName
 			);
-			if ( relDesc != null && relDesc.isBidirectional() && relDesc.getRelationType() == RelationType.TO_ONE &&
-					relDesc.isInsertable() ) {
+			if ( relDesc != null && relDesc.getRelationType() == RelationType.TO_ONE && relDesc.isInsertable()
+					&& configurations.isBidirectionalToOne( entityName, relDesc ) ) {
 				// Checking for changes
 				final Object oldValue = oldState == null ? null : oldState[i];
 				final Object newValue = newState == null ? null : newState[i];

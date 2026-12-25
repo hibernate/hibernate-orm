@@ -22,6 +22,7 @@ import jakarta.persistence.MapKey;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.OrderBy;
+import jakarta.persistence.Tuple;
 
 import org.hibernate.Session;
 import org.hibernate.annotations.Audited;
@@ -552,6 +553,17 @@ class AuditInverseJoinTableTest {
 				"select d.id, fk(d.clerk) from CompositeDesk d order by d.id" ) );
 		assertEquals( List.of( row( 1, key, key ), row( 2, null, null ) ), rows( session,
 				"select d.id, fk(d.clerk), fk(d.clerk) from CompositeDesk d order by d.id" ) );
+		final var tuples = session.createSelectionQuery(
+				"select d.id as deskId, fk(d.clerk) as clerkKey, fk(d.clerk) as repeatedKey from CompositeDesk d order by d.id",
+				Tuple.class ).getResultList();
+		assertEquals( 2, tuples.size() );
+		assertEquals( 1, tuples.get( 0 ).get( "deskId", Integer.class ) );
+		assertEquals( key, tuples.get( 0 ).get( "clerkKey", ClerkKey.class ) );
+		assertEquals( key, tuples.get( 0 ).get( "repeatedKey", ClerkKey.class ) );
+		assertEquals( null, tuples.get( 1 ).get( "clerkKey", ClerkKey.class ) );
+		assertEquals( List.of( 1 ), session.createSelectionQuery(
+				"select d.id from CompositeDesk d where fk(d.clerk) = :key", Integer.class )
+				.setParameter( "key", key ).getResultList() );
 	}
 
 	@Test

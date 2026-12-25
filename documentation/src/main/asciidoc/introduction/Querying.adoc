@@ -765,6 +765,11 @@ if (!first.isLastPage()) {
 The "key" in key-based pagination refers to a unique key of the result set which determines a total order on the query results.
 In this example, `Book.isbn` is the key.
 
+For a nullable sort item, key-based pagination uses explicit `NULLS FIRST` or `NULLS LAST` when specified.
+Otherwise, it uses Hibernate's configured default null ordering, or the dialect's default for the sort direction if none is configured.
+Forward and backward navigation both respect the requested result order.
+If the sort items do not uniquely order the results, add a unique tie-breaker, such as the entity identifier.
+
 Since this code is a little bit fiddly, key-based pagination works best with <<key-based-paging,generated query or finder methods>>.
 
 [[projection-lists]]

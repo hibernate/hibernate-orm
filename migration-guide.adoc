@@ -585,6 +585,15 @@ A runtime exception from `Interceptor.afterTransactionCompletion()` is reported 
 outcome still applies. If completion already failed, the callback exception is attached as a suppressed exception.
 For container-managed JTA transactions, the transaction manager controls which exceptions reach the application.
 
+[[nullable-key-pagination-ordering]]
+=== Null ordering in key-based pagination
+
+For nullable sort keys, key-based pagination now uses the same null ordering for the page boundary
+as for sorting: explicit `NULLS FIRST` or `NULLS LAST`, then the configured default, or the dialect
+default for the sort direction. Results around a boundary containing null keys may differ from earlier
+versions, which could skip rows at that boundary. Use explicit null ordering when the position of nulls
+must be consistent across dialects.
+
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // XSD changes
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -38,9 +38,12 @@ public class AutoApplicableConverterDescriptorStandardImpl implements AutoApplic
 			MemberDetails memberDetails,
 			MetadataBuildingContext context) {
 		// TODO: arrays, etc
-		final var attributeType = actualMemberType( memberDetails );
-		return isAssignableFrom( linkedConverterDescriptor.getDomainValueResolvedType(),
-						canonicalizePrimitive( attributeType ) )
+		return match( actualMemberType( memberDetails ) );
+	}
+
+	ConverterDescriptor<?,?> match(Type type) {
+		return type != null && isAssignableFrom( linkedConverterDescriptor.getDomainValueResolvedType(),
+				canonicalizePrimitive( type ) )
 				? linkedConverterDescriptor
 				: null;
 	}
@@ -55,7 +58,10 @@ public class AutoApplicableConverterDescriptorStandardImpl implements AutoApplic
 	public ConverterDescriptor<?,?> getAutoAppliedConverterDescriptorForCollectionElement(
 			MemberDetails memberDetails,
 			MetadataBuildingContext context) {
-		final var collectionMemberType = actualMemberType( memberDetails );
+		return match( collectionElementType( actualMemberType( memberDetails ) ) );
+	}
+
+	static Type collectionElementType(Type collectionMemberType) {
 		final var erasedType = erasedType( collectionMemberType );
 		final Type elementType;
 		if ( Map.class.isAssignableFrom( erasedType ) ) {
@@ -81,18 +87,17 @@ public class AutoApplicableConverterDescriptorStandardImpl implements AutoApplic
 			throw new HibernateException( "Attribute was neither a Collection nor a Map : " + erasedType);
 		}
 
-		return isAssignableFrom( linkedConverterDescriptor.getDomainValueResolvedType(),
-						canonicalizePrimitive( elementType ) )
-				? linkedConverterDescriptor
-				: null;
+		return elementType;
 	}
 
 	@Override
 	public ConverterDescriptor<?,?> getAutoAppliedConverterDescriptorForMapKey(
 			MemberDetails memberDetails,
 			MetadataBuildingContext context) {
+		return match( mapKeyType( actualMemberType( memberDetails ) ) );
+	}
 
-		final var collectionMemberType = actualMemberType( memberDetails );
+	static Type mapKeyType(Type collectionMemberType) {
 		final Type keyType;
 		if ( Map.class.isAssignableFrom( erasedType( collectionMemberType ) ) ) {
 			final var typeArguments =
@@ -106,10 +111,7 @@ public class AutoApplicableConverterDescriptorStandardImpl implements AutoApplic
 			throw new HibernateException( "Attribute was not a Map : " + collectionMemberType );
 		}
 
-		return isAssignableFrom( linkedConverterDescriptor.getDomainValueResolvedType(),
-						canonicalizePrimitive( keyType ) )
-				? linkedConverterDescriptor
-				: null;
+		return keyType;
 	}
 
 

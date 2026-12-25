@@ -206,6 +206,8 @@ public class AttributeConverterManager implements ConverterAutoApplyHandler {
 			Function<AutoApplicableConverterDescriptor,
 			ConverterDescriptor<?,?>> matcher) {
 		final List<ConverterDescriptor<?,?>> matches = new ArrayList<>();
+		Type targetType = null;
+		boolean targetTypeResolved = false;
 		for ( var descriptor : converterDescriptors() ) {
 			if ( BOOT_LOGGER.isTraceEnabled() ) {
 				BOOT_LOGGER.checkingAutoApplyAttributeConverter(
@@ -217,7 +219,24 @@ public class AttributeConverterManager implements ConverterAutoApplyHandler {
 						memberDetails.getType().getName()
 				);
 			}
-			final var match = matcher.apply( descriptor.getAutoApplyDescriptor() );
+			final var autoApply = descriptor.getAutoApplyDescriptor();
+			final ConverterDescriptor<?,?> match;
+			// Resolve the target type once for the standard matcher, without changing custom SPI behavior.
+			if ( autoApply.getClass() == AutoApplicableConverterDescriptorStandardImpl.class ) {
+				if ( !targetTypeResolved ) {
+					final var memberType = actualMemberType( memberDetails );
+					targetType = switch ( conversionSite ) {
+						case ATTRIBUTE -> memberType;
+						case COLLECTION_ELEMENT -> AutoApplicableConverterDescriptorStandardImpl.collectionElementType( memberType );
+						case MAP_KEY -> AutoApplicableConverterDescriptorStandardImpl.mapKeyType( memberType );
+					};
+					targetTypeResolved = true;
+				}
+				match = ((AutoApplicableConverterDescriptorStandardImpl) autoApply).match( targetType );
+			}
+			else {
+				match = matcher.apply( autoApply );
+			}
 			if ( match != null ) {
 				matches.add( descriptor );
 			}

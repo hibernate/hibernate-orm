@@ -148,6 +148,7 @@ public class SequenceStyleGenerator
 	private Optimizer optimizer;
 	private Type identifierType;
 	private Table table;
+	private ImplicitDatabaseObjectNamingStrategy implicitNamingStrategy;
 
 	/**
 	 * Getter for property 'databaseStructure'.
@@ -193,6 +194,7 @@ public class SequenceStyleGenerator
 
 		identifierType = creationContext.getType();
 		table = creationContext.getValue().getTable();
+		implicitNamingStrategy = creationContext.getImplicitDatabaseObjectNamingStrategy();
 
 		final var sequenceName = normalizeQualifiedName(
 				determineSequenceName( parameters, jdbcEnvironment, serviceRegistry ),
@@ -361,12 +363,21 @@ public class SequenceStyleGenerator
 		final Identifier catalog = identifierHelper.toIdentifier( getString( CATALOG, params ) );
 		final Identifier schema =  identifierHelper.toIdentifier( getString( SCHEMA, params ) );
 		final String sequenceName = getString( SEQUENCE_PARAM, params, () -> getString( ALT_SEQUENCE_PARAM, params ) );
-		return sequenceName( params, serviceRegistry, sequenceName, catalog, schema, identifierHelper );
+		return sequenceName(
+				params,
+				serviceRegistry,
+				implicitNamingStrategy,
+				sequenceName,
+				catalog,
+				schema,
+				identifierHelper
+		);
 	}
 
 	private static QualifiedName sequenceName(
 			Properties params,
 			ServiceRegistry serviceRegistry,
+			ImplicitDatabaseObjectNamingStrategy implicitNamingStrategy,
 			String explicitSequenceName,
 			Identifier catalog, Identifier schema,
 			IdentifierHelper identifierHelper) {
@@ -379,7 +390,7 @@ public class SequenceStyleGenerator
 		}
 		else {
 			// otherwise, determine an implicit name to use
-			return getNamingStrategy( params, serviceRegistry )
+			return getNamingStrategy( params, serviceRegistry, implicitNamingStrategy )
 					.determineSequenceName( catalog, schema, params, serviceRegistry );
 		}
 	}

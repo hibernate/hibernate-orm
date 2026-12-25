@@ -28,7 +28,6 @@ import static org.hibernate.cfg.MappingSettings.ID_DB_STRUCTURE_NAMING_STRATEGY;
 import static org.hibernate.engine.internal.ForeignKeys.getEntityIdentifierIfNotUnsaved;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.log.IncubationLogger.INCUBATION_LOGGER;
-import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getString;
 import static org.hibernate.spi.NavigablePath.IDENTIFIER_MAPPER_PROPERTY;
 
@@ -154,26 +153,48 @@ public final class IdentifierGeneratorHelper {
 	}
 
 	public static ImplicitDatabaseObjectNamingStrategy getNamingStrategy(Properties params, ServiceRegistry serviceRegistry) {
-		final String namingStrategySetting = coalesceSuppliedValues(
-				() -> {
-					final String localSetting = getString( ID_DB_STRUCTURE_NAMING_STRATEGY, params );
-					if ( localSetting != null ) {
-						INCUBATION_LOGGER.incubatingSetting( ID_DB_STRUCTURE_NAMING_STRATEGY );
-					}
-					return localSetting;
-				},
-				() -> {
-					final var settings = serviceRegistry.requireService( ConfigurationService.class ).getSettings();
-					final String globalSetting = getString( ID_DB_STRUCTURE_NAMING_STRATEGY, settings );
-					if ( globalSetting != null ) {
-						INCUBATION_LOGGER.incubatingSetting( ID_DB_STRUCTURE_NAMING_STRATEGY );
-					}
-					return globalSetting;
-				},
-				StandardNamingStrategy.class::getName
-		);
+		return getNamingStrategy( params, serviceRegistry, null );
+	}
+
+	/**
+	 * Resolve the {@link ImplicitDatabaseObjectNamingStrategy} for one generator.
+	 *
+	 * @param params The generator parameters, which may override the strategy
+	 * @param serviceRegistry The service registry
+	 * @param defaultStrategy The strategy resolved during metadata building,
+	 * or {@code null} to resolve it again from the settings
+	 */
+	public static ImplicitDatabaseObjectNamingStrategy getNamingStrategy(
+			Properties params,
+			ServiceRegistry serviceRegistry,
+			ImplicitDatabaseObjectNamingStrategy defaultStrategy) {
+		final String localSetting = getString( ID_DB_STRUCTURE_NAMING_STRATEGY, params );
+		if ( localSetting != null ) {
+			INCUBATION_LOGGER.incubatingSetting( ID_DB_STRUCTURE_NAMING_STRATEGY );
+			return serviceRegistry.requireService( StrategySelector.class )
+					.resolveStrategy( ImplicitDatabaseObjectNamingStrategy.class, localSetting );
+		}
+		else {
+			return defaultStrategy == null ? getNamingStrategy( serviceRegistry ) : defaultStrategy;
+		}
+	}
+
+	/**
+	 * Resolve the {@link ImplicitDatabaseObjectNamingStrategy} from the
+	 * {@value org.hibernate.cfg.MappingSettings#ID_DB_STRUCTURE_NAMING_STRATEGY}
+	 * setting.
+	 */
+	public static ImplicitDatabaseObjectNamingStrategy getNamingStrategy(ServiceRegistry serviceRegistry) {
+		final var settings = serviceRegistry.requireService( ConfigurationService.class ).getSettings();
+		final String globalSetting = getString( ID_DB_STRUCTURE_NAMING_STRATEGY, settings );
+		if ( globalSetting != null ) {
+			INCUBATION_LOGGER.incubatingSetting( ID_DB_STRUCTURE_NAMING_STRATEGY );
+		}
 		return serviceRegistry.requireService( StrategySelector.class )
-				.resolveStrategy( ImplicitDatabaseObjectNamingStrategy.class, namingStrategySetting );
+				.resolveStrategy(
+						ImplicitDatabaseObjectNamingStrategy.class,
+						globalSetting == null ? StandardNamingStrategy.class.getName() : globalSetting
+				);
 	}
 
 	public static QualifiedName normalizeQualifiedName(

@@ -13,6 +13,7 @@ import org.hibernate.boot.models.xml.spi.PersistenceUnitMetadata;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.cache.spi.access.AccessType;
 import org.hibernate.dialect.type.spi.TimeZoneSupport;
+import org.hibernate.id.enhanced.ImplicitDatabaseObjectNamingStrategy;
 import org.hibernate.type.WrapperArrayHandling;
 import org.hibernate.type.spi.TypeConfiguration;
 import org.hibernate.usertype.CompositeUserType;
@@ -93,6 +94,11 @@ public abstract class AbstractDelegatingMetadataBuildingOptions implements Metad
 	@Override
 	public ColumnOrderingStrategy getColumnOrderingStrategy() {
 		return delegate.getColumnOrderingStrategy();
+	}
+
+	@Override
+	public ImplicitDatabaseObjectNamingStrategy getImplicitDatabaseObjectNamingStrategy() {
+		return delegate.getImplicitDatabaseObjectNamingStrategy();
 	}
 
 	@Override

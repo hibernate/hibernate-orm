@@ -133,6 +133,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static jakarta.persistence.ConstraintMode.NO_CONSTRAINT;
@@ -2079,14 +2080,14 @@ public abstract class CollectionBinder {
 		collection.setKey( key );
 
 		if ( property != null ) {
+			final var joinTable = joinTableForForeignKey( JoinTable::foreignKey, JoinTable::joinColumns );
 			if ( property.hasDirectAnnotationUsage( CollectionTable.class ) ) {
 				final var collectionTable = property.getDirectAnnotationUsage( CollectionTable.class );
 				final var foreignKey = collectionTable.foreignKey();
 				handleForeignKey( collectionTable.joinColumns(), foreignKey.name(), foreignKey.foreignKeyDefinition(),
 						foreignKey.options(), foreignKey.value(), noConstraintByDefault, key );
 			}
-			else if ( property.hasDirectAnnotationUsage( JoinTable.class ) ) {
-				final var joinTable = property.getDirectAnnotationUsage( JoinTable.class );
+			else if ( joinTable != null ) {
 				final var foreignKey = joinTable.foreignKey();
 				handleForeignKey( joinTable.joinColumns(), foreignKey.name(), foreignKey.foreignKeyDefinition(),
 						foreignKey.options(), foreignKey.value(), noConstraintByDefault, key );
@@ -2137,6 +2138,36 @@ public abstract class CollectionBinder {
 			key.setNullable( true );
 			key.setUpdateable( false );
 		}
+	}
+
+	/**
+	 * The join table that specifies a foreign key of this collection: the join table of an
+	 * {@link jakarta.persistence.AssociationOverride} if it specifies that foreign key, or
+	 * else the {@link JoinTable} of the attribute itself, if any.
+	 */
+	private JoinTable joinTableForForeignKey(
+			Function<JoinTable, ForeignKey> foreignKey,
+			Function<JoinTable, JoinColumn[]> joinColumns) {
+		final var joinTable = propertyHolder.getJoinTable( property );
+		return joinTable != null && isExplicit( joinTable, foreignKey, joinColumns )
+				? joinTable
+				: property.getDirectAnnotationUsage( JoinTable.class );
+	}
+
+	private static boolean isExplicit(
+			JoinTable joinTable,
+			Function<JoinTable, ForeignKey> foreignKey,
+			Function<JoinTable, JoinColumn[]> joinColumns) {
+		final var columns = joinColumns.apply( joinTable );
+		return isExplicit( foreignKey.apply( joinTable ) )
+			|| !ArrayHelper.isEmpty( columns ) && isExplicit( columns[0].foreignKey() );
+	}
+
+	private static boolean isExplicit(ForeignKey foreignKey) {
+		return foreignKey.value() != PROVIDER_DEFAULT
+			|| isNotBlank( foreignKey.name() )
+			|| isNotBlank( foreignKey.foreignKeyDefinition() )
+			|| isNotBlank( foreignKey.options() );
 	}
 
 	private static void handleForeignKey(
@@ -2417,7 +2448,7 @@ public abstract class CollectionBinder {
 			collection.setManyToManyOrdering( buildOrderByClauseFromHql( hqlOrderBy, collectionEntity ) );
 		}
 
-		final var joinTableAnn = property.getDirectAnnotationUsage( JoinTable.class );
+		final var joinTableAnn = joinTableForForeignKey( JoinTable::inverseForeignKey, JoinTable::inverseJoinColumns );
 		if ( joinTableAnn != null ) {
 			final var inverseForeignKey = joinTableAnn.inverseForeignKey();
 			String foreignKeyName = inverseForeignKey.name();

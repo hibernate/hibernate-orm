@@ -123,8 +123,9 @@ public abstract class AbstractEntityResultGraphNode extends AbstractFetchParent 
 			final String table = entityMappingType.getMappedTableDetails().getTableName();
 			changesetId = ownerRevision != null ? ownerRevision
 					: expressionResolver.resolveSqlExpression(
-							entityTableGroup.resolveTableReference( auditMapping.resolveTableName( table ) ),
-							auditMapping.getChangesetIdMapping( table ) );
+							entityTableGroup.resolveTableReference( table ),
+							auditMapping.getChangesetIdMapping( table )
+					);
 		}
 		else if ( association && temporalMapping != null ) {
 			// A temporal target or element of an audit snapshot is read as of the snapshot's revision

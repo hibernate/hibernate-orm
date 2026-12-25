@@ -1417,7 +1417,7 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 			@Nonnull NamedTableReference tableReference,
 			@Nonnull Map<String, EntityNameUse> entityNameUses,
 			@Nonnull MappingMetamodelImplementor metamodel) {
-		if ( tableReference.getTableExpression().equals( getRootTableName() ) ) {
+		if ( tableReference.getTableReference( getRootTableName() ) != null ) {
 			final var discriminatorPredicate = getPrunedDiscriminatorPredicate( entityNameUses, metamodel );
 			// null means we're filtering for all subtypes, so we don't need to apply a predicate
 			if ( discriminatorPredicate != null ) {

@@ -159,7 +159,7 @@ public final class CurrentState {
 			if ( auditMapping != null ) {
 				final String table = entityMappingType.getMappedTableDetails().getTableName();
 				return new ColumnReference(
-						owner.resolveTableReference( auditMapping.resolveTableName( table ) ),
+						owner.resolveTableReference( table ),
 						auditMapping.getChangesetIdMapping( table )
 				);
 			}

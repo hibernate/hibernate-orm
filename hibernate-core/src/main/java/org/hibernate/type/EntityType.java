@@ -382,7 +382,7 @@ public abstract class EntityType extends AbstractType implements AssociationType
 		}
 	}
 
-	Object getUniqueKey(Object entity, Type keyType, EntityPersister persister) {
+	private Object getUniqueKey(Object entity, Type keyType, EntityPersister persister) {
 		return keyType.getReturnedClass().isInstance( entity )
 				? entity
 				: getUniqueKeyPropertyValue( entity, persister );

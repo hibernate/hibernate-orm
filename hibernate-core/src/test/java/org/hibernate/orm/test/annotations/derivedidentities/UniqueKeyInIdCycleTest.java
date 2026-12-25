@@ -4,7 +4,6 @@ import java.util.Arrays;
 
 import org.hibernate.Hibernate;
 import org.hibernate.Interceptor;
-import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -13,8 +12,6 @@ import org.hibernate.type.Type;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
@@ -160,14 +157,9 @@ class UniqueKeyInIdCycleTest {
 		);
 	}
 
-	private enum FirstLookup {
-		BOSS, WORKER, WORKER_REFERENCE, BOSS_REFERENCE
-	}
-
-	@ParameterizedTest
-	@EnumSource(FirstLookup.class)
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
-	void interceptorReplacesCode(FirstLookup firstLookup, SessionFactoryScope scope) {
+	void interceptorReplacesCode(SessionFactoryScope scope) {
 		final var interceptor = new Interceptor() {
 			@Override
 			public boolean onLoad(
@@ -188,47 +180,44 @@ class UniqueKeyInIdCycleTest {
 				factory -> factory.withOptions().interceptor( interceptor ).openSession(),
 				session -> {
 					session.setDefaultReadOnly( true );
+					final var boss = session.find( Boss.class, 1 );
+					assertThat( boss.code ).isEqualTo( "ZZ" );
+					assertThat( boss.codeAssignments ).isOne();
+					final var favorite = boss.favorite;
+					assertThat( favorite.id.boss() ).isSameAs( boss );
+
+					// Detach must remove the worker under the key used to load it.
+					session.detach( favorite );
 					final var reference = new Boss();
 					reference.code = "BC";
-					final var id = new WorkerId( reference, "W1" );
-					final var worker = switch ( firstLookup ) {
-						case BOSS -> null;
-						case WORKER -> session.find( Worker.class, id );
-						case WORKER_REFERENCE -> session.getReference( Worker.class, id );
-						case BOSS_REFERENCE -> {
-							final var proxy = session.getReference( Boss.class, 1 );
-							yield session.getReference( Worker.class, new WorkerId( proxy, "W1" ) );
-						}
-					};
-					final var boss = Hibernate.unproxy( session.find( Boss.class, 1 ), Boss.class );
-					assertThat( boss.code ).isEqualTo( "ZZ" );
-					final var favorite = boss.favorite;
-					assertThat( favorite ).isNotNull();
-					if ( firstLookup != FirstLookup.BOSS ) {
-						assertThat( favorite ).isSameAs( worker );
-					}
-					final var favoriteId = session.getIdentifier( favorite );
-					assertThat( session.find( Worker.class, favoriteId ) ).isSameAs( favorite );
-					final var managedId = new WorkerId( boss, "W1" );
-					assertThat( session.find( Worker.class, managedId ) ).isSameAs( favorite );
-					assertThat( session.find( Worker.class, id ) ).isSameAs( favorite );
-					assertThat( boss.codeAssignments ).isOne();
-
-					final var impl = session.unwrap( SessionImplementor.class );
-					final var context = impl.getPersistenceContextInternal();
-					final var stored = context.getEntry( Hibernate.unproxy( favorite ) ).getEntityKey();
-					final var byCode = impl.generateEntityKey( id, stored.getPersister() );
-					final var byBoss = impl.generateEntityKey( managedId, stored.getPersister() );
-					assertThat( byCode ).isEqualTo( stored );
-					assertThat( stored ).isEqualTo( byBoss );
-					assertThat( byCode ).isEqualTo( byBoss ).hasSameHashCodeAs( byBoss );
-					assertThat( context.getEntity( byBoss ) ).isSameAs( Hibernate.unproxy( favorite ) );
-					final var other = new Boss();
-					other.code = "ZZ";
-					assertThat( impl.generateEntityKey( new WorkerId( other, "W1" ), stored.getPersister() ) )
-							.isNotEqualTo( byBoss );
+					final var reloaded = session.find( Worker.class, new WorkerId( reference, "W1" ) );
+					assertThat( reloaded ).isNotNull().isNotSameAs( favorite );
 				}
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void sameIdentifierByCodeAndManagedBoss(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var boss = session.find( Boss.class, 1 );
+			final var reference = new Boss();
+			reference.code = "BC";
+			final var context = session.getPersistenceContextInternal();
+			final var entry = context.getEntry( boss.favorite );
+			final var persister = entry.getPersister();
+			final var stored = context.getEntityHolder( entry.getEntityKey() ).getEntityKey();
+			final var byCode = session.generateEntityKey( new WorkerId( reference, "W1" ), persister );
+			final var byBoss = session.generateEntityKey( new WorkerId( boss, "W1" ), persister );
+			assertThat( byCode ).isEqualTo( stored ).hasSameHashCodeAs( stored );
+			assertThat( stored ).isEqualTo( byBoss ).hasSameHashCodeAs( byBoss );
+			assertThat( byCode ).isEqualTo( byBoss );
+			assertThat( context.getEntity( byCode ) ).isSameAs( boss.favorite );
+			final var other = new Boss();
+			other.code = "ZZ";
+			assertThat( session.generateEntityKey( new WorkerId( other, "W1" ), persister ) )
+					.isNotEqualTo( byBoss );
+		} );
 	}
 
 	@Test

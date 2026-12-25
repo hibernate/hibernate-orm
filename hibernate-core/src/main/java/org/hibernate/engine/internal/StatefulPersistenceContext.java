@@ -126,10 +126,6 @@ class StatefulPersistenceContext implements PersistenceContext {
 	// Loaded entity instances, by EntityUniqueKey
 	private HashMap<EntityUniqueKey, Object> entitiesByUniqueKey;
 
-	// The foreign key in an identifier can differ from the current property
-	// value on its target, for example after Interceptor.onLoad().
-	private HashMap<String, IdentityHashMap<Object, Object>> identifierForeignKeys;
-
 	// Snapshots of the current database state for entities
 	// that have *not* been loaded
 	private HashMap<EntityKey, Object> entitySnapshotsByKey;
@@ -271,7 +267,6 @@ class StatefulPersistenceContext implements PersistenceContext {
 		arrayHolders = null;
 		entitiesByKey = null;
 		entitiesByUniqueKey = null;
-		identifierForeignKeys = null;
 		newEntityHolder = null;
 		entityEntryContext.clear();
 		parentsByChild = null;
@@ -609,11 +604,6 @@ class StatefulPersistenceContext implements PersistenceContext {
 	private EntityHolderImpl findHolder(EntityKey key) {
 		if ( entitiesByKey != null ) {
 			final var holder = entitiesByKey.remove( key );
-			if ( holder != null && identifierForeignKeys != null ) {
-				for ( var values : identifierForeignKeys.values() ) {
-					values.remove( holder.entity );
-				}
-			}
 			if ( entitiesByUniqueKey != null ) {
 				final Object entity = holder == null ? null : holder.entity;
 				final var itr = entitiesByUniqueKey.values().iterator();
@@ -628,18 +618,6 @@ class StatefulPersistenceContext implements PersistenceContext {
 		else {
 			return null;
 		}
-	}
-
-	void registerIdentifierForeignKey(String name, Object target, Object value) {
-		if ( identifierForeignKeys == null ) {
-			identifierForeignKeys = new HashMap<>();
-		}
-		identifierForeignKeys.computeIfAbsent( name, k -> new IdentityHashMap<>() ).put( target, value );
-	}
-
-	@Nullable Object getIdentifierForeignKey(String name, Object target) {
-		final var values = identifierForeignKeys == null ? null : identifierForeignKeys.get( name );
-		return values == null ? null : values.get( target );
 	}
 
 	@Override
@@ -1906,7 +1884,6 @@ class StatefulPersistenceContext implements PersistenceContext {
 
 		oos.writeBoolean( defaultReadOnly );
 		oos.writeBoolean( hasNonReadOnlyEntities );
-		oos.writeObject( identifierForeignKeys );
 		writeMapToStream( entitiesByUniqueKey, oos, "entitiesByUniqueKey", (entry, stream) -> {
 			entry.getKey().serialize( stream );
 			stream.writeObject( entry.getValue() );
@@ -2037,9 +2014,6 @@ class StatefulPersistenceContext implements PersistenceContext {
 			context.defaultReadOnly = ois.readBoolean();
 			// todo : we can actually just determine this from the incoming EntityEntry-s
 			context.hasNonReadOnlyEntities = ois.readBoolean();
-			@SuppressWarnings("unchecked")
-			final var identifierForeignKeys = (HashMap<String, IdentityHashMap<Object, Object>>) ois.readObject();
-			context.identifierForeignKeys = identifierForeignKeys;
 
 			final boolean traceEnabled = PERSISTENCE_CONTEXT_LOGGER.isTraceEnabled();
 

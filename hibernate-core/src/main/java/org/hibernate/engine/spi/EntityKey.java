@@ -64,8 +64,8 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 		this.hashCode = generateHashCode( comparisonValue(), persister, changesetIdHashCode );
 	}
 
-	// The Java id may contain an entity whose unique key has not yet
-	// been assigned, or has been replaced by a pre-load listener.
+	// Keep the domain id even when comparing keys by foreign key values
+	// from the row, before a joined target has been initialized.
 	private record CompositeId(Object id, Object[] values) implements Serializable {}
 
 	@Internal
@@ -78,7 +78,8 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 		if ( id != null && !( id instanceof CompositeId )
 				&& persister.getIdentifierType() instanceof ComponentType type
 				&& type.hasUniqueKeyAssociation() ) {
-			return new CompositeId( id, type.getIdentifierValues( id, session, row ) );
+			final var values = type.getLoadingIdentifierValues( id, session, row );
+			return values == null ? id : new CompositeId( id, values );
 		}
 		return id;
 	}

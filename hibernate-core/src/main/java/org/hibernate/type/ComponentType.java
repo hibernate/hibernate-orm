@@ -19,7 +19,6 @@ import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
 import org.hibernate.engine.FetchStyle;
 import org.hibernate.cascade.spi.CascadeStyle;
 import org.hibernate.cascade.spi.CascadeStyles;
-import org.hibernate.engine.internal.PersistenceContexts;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.internal.util.collections.ArrayHelper;
@@ -98,7 +97,8 @@ public class ComponentType extends AbstractType
 		for ( var property : component.getProperties() ) {
 			this.propertyNames[i] = property.getName();
 			this.propertyTypes[i] = property.getValue().getType();
-			if ( isKey && propertyTypes[i] instanceof EntityType association && !association.isReferenceToPrimaryKey() ) {
+			if ( isKey && propertyTypes[i] instanceof EntityType association
+					&& association.getRHSUniqueKeyPropertyName() != null ) {
 				hasUniqueKeyAssociation = true;
 			}
 			this.propertyNullability[i] = property.isOptional();
@@ -138,33 +138,35 @@ public class ComponentType extends AbstractType
 		return hasUniqueKeyAssociation && !( this instanceof UserComponentType<?> );
 	}
 
-	// Use the same values for comparison and hashing, whether the identifier
-	// came from a result row or was supplied by the application.
-	public Object[] getIdentifierValues(
+	// Only substitute row values while the target of an association may
+	// still be uninitialized. Otherwise let EntityType read its unique key.
+	public @Nullable Object[] getLoadingIdentifierValues(
 			Object id,
 			SharedSessionContractImplementor session,
 			@Nullable Object[] foreignKeys
 	) {
-		final var values = foreignKeys == null ? new Object[propertySpan] : foreignKeys;
 		final var context = session.getPersistenceContextInternal();
+		final var loads = context.hasLoadContext() && !context.getLoadContexts().isLoadingFinished()
+				? context.getLoadContexts()
+				: null;
+		if ( foreignKeys == null && loads == null ) {
+			return null;
+		}
+		final var values = foreignKeys == null ? new Object[propertySpan] : foreignKeys;
 		for ( int i = 0; i < propertySpan; i++ ) {
 			final var value = getPropertyValue( id, i );
-			if ( value != null && propertyTypes[i] instanceof EntityType association
-					&& !association.isReferenceToPrimaryKey() ) {
+			if ( loads != null && value != null && propertyTypes[i] instanceof EntityType association
+					&& association.getRHSUniqueKeyPropertyName() != null && Hibernate.isInitialized( value ) ) {
 				final var name = association.getRHSUniqueKeyPropertyName();
+				final var target = Hibernate.unproxy( value );
 				if ( values[i] != null ) {
-					PersistenceContexts.registerIdentifierForeignKey( context, name, value, values[i] );
+					loads.registerIdentifierForeignKey( name, target, values[i] );
 				}
 				else {
-					final var target = Hibernate.unproxy( value );
-					final var original = PersistenceContexts.getIdentifierForeignKey( context, name, target );
-					final var persister = association.getAssociatedEntityPersister( session.getFactory() );
-					values[i] = original != null
-							? original
-							: association.getUniqueKey( target, persister.getPropertyType( name ), persister );
+					values[i] = loads.getIdentifierForeignKey( name, target );
 				}
 			}
-			else {
+			if ( values[i] == null ) {
 				values[i] = value;
 			}
 		}

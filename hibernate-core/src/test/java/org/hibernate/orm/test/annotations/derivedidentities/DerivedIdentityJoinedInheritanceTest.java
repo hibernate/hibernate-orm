@@ -7,6 +7,7 @@ import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
+import jakarta.persistence.PrimaryKeyJoinColumn;
 
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -22,7 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 		DerivedIdentityJoinedInheritanceTest.Holder.class,
 		DerivedIdentityJoinedInheritanceTest.Thing.class,
 		DerivedIdentityJoinedInheritanceTest.FirstThing.class,
-		DerivedIdentityJoinedInheritanceTest.SecondThing.class
+		DerivedIdentityJoinedInheritanceTest.SecondThing.class,
+		DerivedIdentityJoinedInheritanceTest.ThirdThing.class
 })
 @SessionFactory
 class DerivedIdentityJoinedInheritanceTest {
@@ -40,6 +42,25 @@ class DerivedIdentityJoinedInheritanceTest {
 			final var first = session.createQuery( "from DerivedFirstThing", FirstThing.class ).getSingleResult();
 			assertEquals( holder.id, first.holder.id );
 			assertEquals( "first", first.description );
+		} );
+	}
+
+	@Test
+	void persistExplicitMultilevelDerivedIdentity(SessionFactoryScope scope) {
+		final var holder = new Holder();
+		scope.inTransaction( session -> {
+			session.persist( holder );
+			final var third = new ThirdThing();
+			third.holder = holder;
+			third.amount = 12;
+			third.label = "third";
+			session.persist( third );
+		} );
+		scope.inTransaction( session -> {
+			final var third = session.createQuery( "from DerivedThirdThing", ThirdThing.class ).getSingleResult();
+			assertEquals( holder.id, third.holder.id );
+			assertEquals( 12, third.amount );
+			assertEquals( "third", third.label );
 		} );
 	}
 
@@ -68,7 +89,14 @@ class DerivedIdentityJoinedInheritanceTest {
 	}
 
 	@Entity(name = "DerivedSecondThing")
+	@PrimaryKeyJoinColumn(name = "second_id", referencedColumnName = "id")
 	public static class SecondThing extends Thing {
 		Integer amount;
+	}
+
+	@Entity(name = "DerivedThirdThing")
+	@PrimaryKeyJoinColumn(name = "third_id", referencedColumnName = "second_id")
+	public static class ThirdThing extends SecondThing {
+		String label;
 	}
 }

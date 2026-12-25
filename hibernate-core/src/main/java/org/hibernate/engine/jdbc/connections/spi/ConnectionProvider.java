@@ -225,6 +225,20 @@ public interface ConnectionProvider extends Service, Wrapped {
 	}
 
 	/**
+	 * Whether this provider clears JDBC warnings when releasing a connection
+	 * obtained via {@link #getConnection()}, or discards the physical connection.
+	 * If true, Hibernate need only log the warnings before {@link #closeConnection(Connection)}.
+	 * This capability does not apply to read-only or tenant-specific connection access.
+	 *
+	 * @return {@code true} if the provider handles warning cleanup; {@code false} otherwise
+	 * @since 8.0
+	 */
+	@Incubating(since = "8.0")
+	default boolean handlesConnectionWarnings() {
+		return false;
+	}
+
+	/**
 	 * @return an informative instance of {@link DatabaseConnectionInfo} for logging.
 	 *
 	 * @since 6.6

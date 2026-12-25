@@ -51,7 +51,7 @@ class InheritedBidirectionalAssociationTest {
 		scope.inTransaction( entityManager -> {
 			final DescendantData data = new DescendantData();
 			data.id = 3L;
-			data.unit = entityManager.find( MainUnit.class, 1L );
+			data.unit = entityManager.getReference( MainUnit.class, 1L );
 			entityManager.persist( data );
 		} );
 		scope.inTransaction( entityManager -> {
@@ -59,6 +59,26 @@ class InheritedBidirectionalAssociationTest {
 			final var revisions = reader.getRevisions( MainUnit.class, 1L );
 			assertEquals( 3, revisions.size() );
 			assertEquals( 2, reader.find( MainUnit.class, 1L, revisions.get( 2 ) ).data.size() );
+		} );
+		scope.inTransaction( entityManager -> {
+			final OtherData data = new OtherData();
+			data.id = 6L;
+			data.unit = entityManager.getReference( MainUnit.class, 1L );
+			entityManager.persist( data );
+		} );
+		scope.inTransaction( entityManager -> {
+			final var reader = AuditReaderFactory.get( entityManager );
+			final var revisions = reader.getRevisions( MainUnit.class, 1L );
+			assertEquals( 3, revisions.size() );
+			assertEquals( 1, reader.getRevisions( OtherData.class, 6L ).size() );
+			assertEquals( 2, reader.find( MainUnit.class, 1L, revisions.get( 2 ) ).data.size() );
+		} );
+		scope.inTransaction( entityManager -> entityManager.remove( entityManager.find( DescendantData.class, 3L ) ) );
+		scope.inTransaction( entityManager -> {
+			final var reader = AuditReaderFactory.get( entityManager );
+			final var revisions = reader.getRevisions( MainUnit.class, 1L );
+			assertEquals( 4, revisions.size() );
+			assertEquals( 1, reader.find( MainUnit.class, 1L, revisions.get( 3 ) ).data.size() );
 		} );
 	}
 

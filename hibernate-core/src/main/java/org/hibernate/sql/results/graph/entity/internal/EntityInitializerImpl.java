@@ -86,6 +86,7 @@ import static org.hibernate.engine.internal.ManagedTypeHelper.asPersistentAttrib
 import static org.hibernate.engine.internal.ManagedTypeHelper.isPersistentAttributeInterceptable;
 import static org.hibernate.internal.log.LoggingHelper.toLoggableString;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import static org.hibernate.internal.util.StringHelper.root;
 import static org.hibernate.loader.internal.CacheLoadHelper.loadFromSecondLevelCache;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
 
@@ -114,7 +115,7 @@ public class EntityInitializerImpl
 	private final boolean affectedByFilter;
 	private final boolean affectedByRefreshCascade;
 	private final boolean isPartOfKey;
-	private @Nullable Set<EntityInitializerImpl> uniqueKeyTargets;
+	private @Nullable Set<UniqueKeyTarget> uniqueKeyTargets;
 	private final boolean isResultInitializer;
 	private final boolean currentState;
 	private final boolean hasKeyManyToOne;
@@ -166,6 +167,7 @@ public class EntityInitializerImpl
 		protected @Nullable EntityKey entityKey;
 		protected @Nullable Object entityInstanceForNotify;
 		protected @Nullable EntityHolder entityHolder;
+		private @Nullable Object[] initializedKeyValues;
 
 		public EntityInitializerData(EntityInitializerImpl initializer, RowProcessingState rowProcessingState) {
 			super( rowProcessingState );
@@ -215,6 +217,7 @@ public class EntityInitializerImpl
 			this.entityKey = original.entityKey;
 			this.entityInstanceForNotify = original.entityInstanceForNotify;
 			this.entityHolder = original.entityHolder;
+			this.initializedKeyValues = original.initializedKeyValues;
 		}
 	}
 
@@ -627,6 +630,7 @@ public class EntityInitializerImpl
 			data.setInstance( null );
 			data.entityInstanceForNotify = null;
 			data.entityHolder = null;
+			data.initializedKeyValues = null;
 
 			final var rowProcessingState = data.getRowProcessingState();
 			final Object id;
@@ -897,40 +901,78 @@ public class EntityInitializerImpl
 	/**
 	 * Register the target of a to-one in a composite identifier. A primary key is
 	 * available as soon as the target is resolved, but hashing a unique key also
-	 * requires its state. The target may be the owner of a fetched collection.
+	 * requires the referenced property.
 	 */
 	public void registerUniqueKeyTarget(InitializerParent<?> parent, ToOneAttributeMapping association) {
-		if ( association.getSideNature() == ForeignKeyDescriptor.Nature.KEY
+		final var propertyName = association.getReferencedPropertyName();
+		if ( propertyName != null
+				&& association.getSideNature() == ForeignKeyDescriptor.Nature.KEY
 				&& !association.isReferenceToPrimaryKey()
 				&& Initializer.findOwningEntityInitializer( parent ) instanceof EntityInitializerImpl owner ) {
 			if ( owner.uniqueKeyTargets == null ) {
 				owner.uniqueKeyTargets = new HashSet<>();
 			}
-			owner.uniqueKeyTargets.add( this );
+			owner.uniqueKeyTargets.add( new UniqueKeyTarget( this, propertyName ) );
 		}
 	}
 
-	private void initializeForIdentifier(RowProcessingState rowProcessingState) {
-		final var holder = getData( rowProcessingState ).entityHolder;
-		// Two paths can resolve the same instance. Only the initializer which
-		// claimed it for this row has the state needed to hydrate it.
-		if ( holder != null
-				&& holder.getJdbcValuesProcessingState() == rowProcessingState.getJdbcValuesSourceProcessingState()
-				&& holder.getEntityInitializer() instanceof EntityInitializerImpl owner ) {
-			owner.initializeUniqueKeyTarget( owner.getData( rowProcessingState ) );
-		}
-	}
-
-	private void initializeUniqueKeyTarget(EntityInitializerData data) {
-		if ( data.getState() == State.RESOLVED ) {
-			final var rowProcessingState = data.getRowProcessingState();
-			for ( var initializer : subInitializers[data.concreteDescriptor.getSubclassId()] ) {
-				if ( initializer != null && initializer.getData( rowProcessingState ).getState() == State.KEY_RESOLVED ) {
-					initializer.resolveInstance( rowProcessingState );
-				}
+	private record UniqueKeyTarget(EntityInitializerImpl target, String propertyName) {
+		void initializeForIdentifier(RowProcessingState rowProcessingState) {
+			// Two paths can resolve the same instance. Use the initializer that claimed it.
+			final var holder = target.getData( rowProcessingState ).entityHolder;
+			if ( holder != null
+					&& holder.getJdbcValuesProcessingState() == rowProcessingState.getJdbcValuesSourceProcessingState()
+					&& holder.getEntityInitializer() instanceof EntityInitializerImpl owner ) {
+				owner.initializeUniqueKey( owner.getData( rowProcessingState ), propertyName );
 			}
-			initializeInstance( data );
 		}
+	}
+
+	private void initializeUniqueKey(EntityInitializerData data, String propertyName) {
+		// The rest of this entity may refer back to the entity whose id we are
+		// assembling. That instance does not exist yet.
+		if ( data.getState() != State.RESOLVED || skipInitialization( data ) ) {
+			return;
+		}
+		final var descriptor = data.concreteDescriptor;
+		final var attribute = descriptor.findAttributeMapping( root( propertyName ) );
+		if ( attribute == null ) {
+			// A property of a non-aggregated identifier is already available.
+			return;
+		}
+		final int position = attribute.getStateArrayPosition();
+		if ( data.initializedKeyValues != null && data.initializedKeyValues[position] != null ) {
+			return;
+		}
+		final var assembler = assemblers[descriptor.getSubclassId()][position];
+		final var rowProcessingState = data.getRowProcessingState();
+		final var value = assembler == null ? null : assembler.assemble( rowProcessingState );
+		if ( value == null || value == UNFETCHED_PROPERTY ) {
+			return;
+		}
+		if ( data.initializedKeyValues == null ) {
+			data.initializedKeyValues = new Object[descriptor.getNumberOfAttributeMappings()];
+		}
+		data.initializedKeyValues[position] = value;
+		if ( attribute.isVirtual() && assembler.getInitializer() != null ) {
+			// A virtual composite key is the entity itself. Its initializer writes the key columns.
+			assembler.getInitializer().initializeInstance( rowProcessingState );
+		}
+		else {
+			descriptor.setValue( data.entityInstanceForNotify, position, value );
+		}
+
+		// A circular fetch by unique key must reuse this instance.
+		final var session = rowProcessingState.getSession();
+		final var uniqueKey = new EntityUniqueKey(
+				descriptor.getEntityName(),
+				propertyName,
+				descriptor.getPropertyValue( data.entityInstanceForNotify, propertyName ),
+				getParentEntityAttributeTypes( propertyName )[descriptor.getSubclassId()],
+				data.entityKey.getChangesetId(),
+				session.getFactory()
+		);
+		session.getPersistenceContextInternal().addEntity( uniqueKey, data.entityInstanceForNotify );
 	}
 
 	protected void resolveEntityKey(EntityInitializerData data, Object id) {
@@ -1847,7 +1889,10 @@ public class EntityInitializerImpl
 			}
 		}
 		final var collectionSetter = collectionSetters[data.concreteDescriptor.getSubclassId()];
-		if ( collectionSetter != null ) {
+		if ( data.initializedKeyValues != null ) {
+			setRemainingValues( data, resolvedEntityState, collectionSetter );
+		}
+		else if ( collectionSetter != null ) {
 			collectionSetter.setValues( entityInstanceForNotify, resolvedEntityState, rowProcessingState );
 		}
 		else {
@@ -2228,13 +2273,38 @@ public class EntityInitializerImpl
 		}
 	}
 
+	private void setRemainingValues(
+			EntityInitializerData data,
+			Object[] values,
+			@Nullable CollectionSetter.RowSetter collectionSetter
+	) {
+		final var instance = data.entityInstanceForNotify;
+		final var keyValues = data.initializedKeyValues;
+		for ( int i = 0; i < values.length; i++ ) {
+			final var value = values[i];
+			// A pre-load listener may have replaced a value we assigned earlier.
+			if ( value == UNFETCHED_PROPERTY || value != null && value == keyValues[i] ) {
+				continue;
+			}
+			if ( collectionSetter == null
+					|| !collectionSetter.deferAssignment( instance, i, value, data.getRowProcessingState() ) ) {
+				data.concreteDescriptor.setValue( instance, i, value );
+			}
+		}
+		data.initializedKeyValues = null;
+	}
+
 	protected Object[] extractConcreteTypeStateValues(EntityInitializerData data) {
 		final var rowProcessingState = data.getRowProcessingState();
-		final var values = new Object[data.concreteDescriptor.getNumberOfAttributeMappings()];
+		final var values = data.initializedKeyValues == null
+				? new Object[data.concreteDescriptor.getNumberOfAttributeMappings()]
+				: data.initializedKeyValues.clone();
 		final var concreteAssemblers = assemblers[data.concreteDescriptor.getSubclassId()];
 		for ( int i = 0; i < values.length; i++ ) {
-			final var assembler = concreteAssemblers[i];
-			values[i] = assembler == null ? UNFETCHED_PROPERTY : assembler.assemble( rowProcessingState );
+			if ( values[i] == null ) {
+				final var assembler = concreteAssemblers[i];
+				values[i] = assembler == null ? UNFETCHED_PROPERTY : assembler.assemble( rowProcessingState );
+			}
 		}
 		return values;
 	}

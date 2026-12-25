@@ -8,7 +8,6 @@ import org.hibernate.metamodel.mapping.internal.EntityCollectionPart;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.persister.entity.AbstractEntityPersister;
 import org.hibernate.spi.NavigablePath;
-import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.results.graph.AbstractFetchParent;
 import org.hibernate.sql.results.graph.DomainResult;
@@ -23,8 +22,6 @@ import org.hibernate.type.descriptor.java.JavaType;
 import java.util.BitSet;
 
 import static org.hibernate.metamodel.mapping.internal.CurrentState.hasHistory;
-import static org.hibernate.metamodel.mapping.internal.CurrentState.ownerRevision;
-import static org.hibernate.metamodel.mapping.internal.CurrentState.revisionTable;
 
 /**
  * AbstractFetchParent sub-class for entity-valued graph nodes
@@ -59,7 +56,8 @@ public abstract class AbstractEntityResultGraphNode extends AbstractFetchParent 
 
 		rowIdResult = rowIdResult( creationState, navigablePath, entityTableGroup );
 		final var sqlAstCreationState = creationState.getSqlAstCreationState();
-		currentState = hasHistory( getEntityValuedModelPart().getEntityMappingType() )
+		final var entity = getReferencedMappingContainer();
+		currentState = hasHistory( entity )
 				&& CurrentState.readsCurrentState( entityTableGroup, sqlAstCreationState );
 		auditChangesetIdResult = currentState ? null : auditChangesetIdResult( creationState, entityTableGroup );
 
@@ -108,37 +106,16 @@ public abstract class AbstractEntityResultGraphNode extends AbstractFetchParent 
 		if ( !sqlAstCreationState.getLoadQueryInfluencers().isAllRevisions() ) {
 			return null;
 		}
-		final var entityMappingType = getEntityValuedModelPart().getEntityMappingType();
-		final var navigablePath = entityTableGroup.getNavigablePath();
 		final var joinedPart = entityTableGroup.getModelPart();
 		final boolean association =
 				joinedPart instanceof ToOneAttributeMapping || joinedPart instanceof EntityCollectionPart;
 		final var expressionResolver = sqlAstCreationState.getSqlExpressionResolver();
-		final var auditMapping = entityMappingType.getAuditMapping();
-		final var temporalMapping = entityMappingType.getTemporalMapping();
-		final Expression changesetId;
-		if ( auditMapping != null ) {
-			// The target of a to-one, or an element, is the target as of its owner's revision,
-			// however it is joined, and anything else is the snapshot its own row holds
-			final var ownerRevision = association ? ownerRevision( navigablePath, sqlAstCreationState ) : null;
-			if ( ownerRevision != null ) {
-				changesetId = ownerRevision;
-			}
-			else {
-				final var table = revisionTable( entityMappingType, entityTableGroup );
-				changesetId = expressionResolver.resolveSqlExpression(
-						entityTableGroup.resolveTableReference( table ),
-						auditMapping.getChangesetIdMapping( table )
-				);
-			}
-		}
-		else if ( association && temporalMapping != null ) {
-			// A temporal target or element of an audit snapshot is read as of the snapshot's revision
-			changesetId = ownerRevision( temporalMapping, navigablePath, sqlAstCreationState );
-		}
-		else {
-			changesetId = null;
-		}
+		final var changesetId = CurrentState.revision(
+				getReferencedMappingContainer(),
+				entityTableGroup,
+				association,
+				sqlAstCreationState
+		);
 		if ( changesetId == null ) {
 			return null;
 		}

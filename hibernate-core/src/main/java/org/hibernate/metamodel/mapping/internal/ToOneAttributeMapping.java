@@ -192,7 +192,6 @@ public class ToOneAttributeMapping
 	private String identifyingColumnsTableExpression;
 	private boolean canUseParentTableGroup;
 	private @Nullable EmbeddableValuedModelPart circularFetchModelPart;
-	private @Nullable ToOneAttributeMapping auditOwner;
 
 	private final TemporalTableStrategy temporalTableStrategy;
 	/**
@@ -222,7 +221,6 @@ public class ToOneAttributeMapping
 		sideNature = original.sideNature;
 		identifyingColumnsTableExpression = original.identifyingColumnsTableExpression;
 		canUseParentTableGroup = original.canUseParentTableGroup;
-		auditOwner = original.auditOwner;
 		temporalTableStrategy = original.temporalTableStrategy;
 	}
 
@@ -918,7 +916,6 @@ public class ToOneAttributeMapping
 		assert identifyingColumnsTableExpression != null;
 		this.foreignKeyDescriptor = foreignKeyDescriptor;
 		this.sideNature = sideNature;
-		auditOwner = resolveAuditOwner();
 
 		// We can only use the parent table group if
 		// 		* the FK is located there
@@ -1018,22 +1015,6 @@ public class ToOneAttributeMapping
 
 	public boolean hasJoinTable() {
 		return hasJoinTable;
-	}
-
-	/**
-	 * The join table is versioned with the owning entity. Keep the association
-	 * itself since its foreign key might still be awaiting initialization.
-	 */
-	private @Nullable ToOneAttributeMapping resolveAuditOwner() {
-		if ( hasJoinTable && bidirectionalAttributePath != null ) {
-			final var entity = findContainingEntityMapping();
-			final var audit = entity == null ? null : entity.getAuditMapping();
-			if ( audit != null && audit.isInverseJoinTable( entity, identifyingColumnsTableExpression )
-					&& entityMappingType.findByPath( bidirectionalAttributePath ) instanceof ToOneAttributeMapping owning ) {
-				return owning;
-			}
-		}
-		return null;
 	}
 
 	@Nonnull
@@ -2336,13 +2317,13 @@ public class ToOneAttributeMapping
 
 	@Override
 	public boolean isDefaultJoinPredicate(Predicate predicate) {
-		return predicate instanceof InverseAuditJoinPredicate || isSimpleJoinPredicate( predicate );
+		return predicate instanceof InverseJoinPredicate || isSimpleJoinPredicate( predicate );
 	}
 
-	// Keep the key and snapshot restrictions together. Adding an ON condition
-	// or a filter makes the whole predicate a conjunction instead.
-	private static final class InverseAuditJoinPredicate extends GroupedPredicate {
-		private InverseAuditJoinPredicate(Predicate predicate) {
+	// Keep the inverse key and auxiliary restrictions together. Adding an ON
+	// condition or a filter makes the whole predicate a conjunction instead.
+	private static final class InverseJoinPredicate extends GroupedPredicate {
+		private InverseJoinPredicate(Predicate predicate) {
 			super( predicate );
 		}
 	}
@@ -2484,7 +2465,7 @@ public class ToOneAttributeMapping
 	}
 
 	/**
-	 * In a history query the inverse key is a lookup at the snapshot revision.
+	 * Look up an inverse key held in the target's join table.
 	 * A missing link must yield a null key without filtering the source row.
 	 */
 	public @Nullable TableGroupJoin createInverseKeyLookup(
@@ -2492,15 +2473,14 @@ public class ToOneAttributeMapping
 			TableGroup lhs,
 			SqlAstCreationState creationState
 	) {
-		if ( auditOwner == null ) {
+		if ( !hasJoinTable || bidirectionalAttributePath == null ) {
 			return null;
 		}
 		final var join = new ToOneJoin( path, lhs, creationState );
 		if ( join.inverseKey == null ) {
 			return null;
 		}
-		// fk() reads the link at the owner's revision even when a filter or
-		// SQL restriction hides the associated entity.
+		// fk() reads the link even when a filter or SQL restriction hides the target.
 		final var predicate = new PredicateCollector();
 		final var target = join.createTableGroup( null, null, SqlAstJoinType.LEFT, false, predicate );
 		return new TableGroupJoin( path, SqlAstJoinType.LEFT, target, predicate.getPredicate() );
@@ -2518,10 +2498,25 @@ public class ToOneAttributeMapping
 			this.lhs = lhs;
 			this.creationState = creationState;
 			targetRead = targetRead( lhs, navigablePath, creationState );
-			inverseKey = auditOwner != null && targetRead != TargetRead.CURRENT
-					&& creationState.getLoadQueryInfluencers().isAllRevisions()
-					? auditOwner.getForeignKeyDescriptor()
-					: null;
+			inverseKey = resolveInverseJoinKey();
+		}
+
+		private @Nullable ForeignKeyDescriptor resolveInverseJoinKey() {
+			if ( !hasJoinTable || bidirectionalAttributePath == null || targetRead == TargetRead.CURRENT ) {
+				return null;
+			}
+			final var entity = findContainingEntityMapping();
+			if ( entity == null ) {
+				return null;
+			}
+			final var auxiliary = entity.getAuxiliaryMapping();
+			return auxiliary == null ? null : auxiliary.getInverseJoinKey(
+					entity,
+					identifyingColumnsTableExpression,
+					entityMappingType,
+					bidirectionalAttributePath,
+					creationState.getLoadQueryInfluencers()
+			);
 		}
 
 		private TableGroupJoin createJoin(
@@ -2558,7 +2553,7 @@ public class ToOneAttributeMapping
 						else {
 							final var predicate = new PredicateCollector( key );
 							applyAuxiliaryPredicate( lazyTableGroup, predicate );
-							join.applyPredicate( new InverseAuditJoinPredicate( predicate.getPredicate() ) );
+							join.applyPredicate( new InverseJoinPredicate( predicate.getPredicate() ) );
 						}
 
 						// Note specifically we only apply `@Filter` restrictions that are applyToLoadByKey = true
@@ -2789,11 +2784,11 @@ public class ToOneAttributeMapping
 	 */
 	private TargetRead targetRead(TableGroup lhs, NavigablePath navigablePath, SqlAstCreationState creationState) {
 		final var target = getAssociatedEntityMappingType();
-		final var temporalMapping = target.getTemporalMapping();
+		final var auxiliary = target.getAuxiliaryMapping();
 		return TargetRead.of(
 				hasHistory( target ),
 				lhs,
-				temporalMapping != null && ownerRevision( temporalMapping, navigablePath, creationState ) != null,
+				auxiliary != null && ownerRevision( auxiliary, navigablePath, creationState ) != null,
 				creationState
 		);
 	}

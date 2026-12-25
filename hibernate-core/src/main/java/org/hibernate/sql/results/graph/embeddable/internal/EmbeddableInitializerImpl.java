@@ -37,6 +37,7 @@ import org.hibernate.sql.results.spi.CollectionSetter;
 import jakarta.annotation.Nullable;
 
 import static org.hibernate.engine.internal.ManagedTypeHelper.isPersistentAttributeInterceptableType;
+import static org.hibernate.metamodel.mapping.internal.CurrentState.isOmittedFromAuxiliaryState;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
 import static org.hibernate.sql.results.graph.entity.internal.BatchEntityInsideEmbeddableSelectFetchInitializer.BATCH_PROPERTY;
 
@@ -139,7 +140,7 @@ public class EmbeddableInitializerImpl
 			final var stateAssembler =
 					fetch != null
 							? fetch.createAssembler( this, creationState )
-							: embeddableMappingType.isAttributeAuditedExcluded( stateArrayPosition )
+							: isOmittedFromAuxiliaryState( stateArrayContributor )
 									? DefaultValueAssembler.forUnfetchedAttribute( stateArrayContributor.asAttributeMapping() )
 									: new NullValueAssembler<>( stateArrayContributor.getJavaType() );
 

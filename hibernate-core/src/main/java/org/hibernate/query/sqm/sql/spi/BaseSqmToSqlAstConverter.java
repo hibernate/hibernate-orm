@@ -343,7 +343,6 @@ import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.expression.TrimSpecification;
 import org.hibernate.sql.ast.spi.query.expression.UnaryOperation;
 import org.hibernate.sql.ast.spi.query.expression.UnparsedNumericLiteral;
-import org.hibernate.sql.ast.spi.query.from.AuxiliaryTableReference;
 import org.hibernate.sql.ast.spi.query.from.CorrelatedPluralTableGroup;
 import org.hibernate.sql.ast.spi.query.from.CorrelatedTableGroup;
 import org.hibernate.sql.ast.spi.query.from.EmbeddableFunctionTableGroup;
@@ -453,7 +452,6 @@ import static java.util.Collections.emptyMap;
 import static java.util.Collections.emptySet;
 import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
-import static org.hibernate.boot.model.internal.AuditHelper.isFetchableAuditExcluded;
 import static org.hibernate.boot.model.process.internal.InferredBasicValueResolver.resolveSqlTypeIndicators;
 import static org.hibernate.dialect.sql.ast.spi.SetOperationSupport.Capability.UNION_IN_SUBQUERY;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
@@ -461,6 +459,7 @@ import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.StringHelper.unquote;
 import static org.hibernate.metamodel.mapping.EntityDiscriminatorMapping.DISCRIMINATOR_ROLE_NAME;
+import static org.hibernate.metamodel.mapping.internal.CurrentState.isFetchOmitted;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.buildColumnReferenceExpression;
 import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
 import static org.hibernate.query.common.TemporalUnit.EPOCH;
@@ -3435,75 +3434,21 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					() -> predicate -> {},
 					this
 			);
-			final var identifierMapping = entityDescriptor.getIdentifierMapping();
-			final var navigablePath =
-					from.getNavigablePath()
-							.append( identifierMapping.getNavigableRole().getNavigableName() );
-			final int jdbcTypeCount = identifierMapping.getJdbcTypeCount();
-			if ( jdbcTypeCount == 1 ) {
-				identifierMapping.forEachSelectable(
-						(index, selectable) -> {
-							final String containingTable = selectable.getContainingTableExpression();
-							additionalRestrictions = combinePredicates(
-									additionalRestrictions,
-									new ComparisonPredicate(
-											new ColumnReference(
-													parentTableGroup.resolveTableReference( navigablePath, containingTable ),
-													selectable
-											),
-											ComparisonOperator.EQUAL,
-											new ColumnReference(
-													tableGroup.resolveTableReference( navigablePath, containingTable ),
-													selectable
-											)
-									)
-							);
-						}
-				);
-			}
-			else {
-				final List<Expression> lhs = new ArrayList<>( jdbcTypeCount );
-				final List<Expression> rhs = new ArrayList<>( jdbcTypeCount );
-				identifierMapping.forEachSelectable(
-						(index, selectable) -> {
-							final String containingTable = selectable.getContainingTableExpression();
-							lhs.add(
-									new ColumnReference(
-											parentTableGroup.resolveTableReference( navigablePath, containingTable ),
-											selectable
-									)
-							);
-							rhs.add(
-									new ColumnReference(
-											tableGroup.resolveTableReference( navigablePath, containingTable ),
-											selectable
-									)
-							);
-						}
-				);
+			final var outer = getActualTableGroup( parentTableGroup, from );
+			final var path = from.getNavigablePath();
+			additionalRestrictions = combinePredicates(
+					additionalRestrictions,
+					new ComparisonPredicate(
+							correlationKey( entityDescriptor, outer, path ),
+							ComparisonOperator.EQUAL,
+							correlationKey( entityDescriptor, tableGroup, path )
+					)
+			);
+			final var auxiliary = entityDescriptor.getAuxiliaryMapping();
+			if ( auxiliary != null ) {
 				additionalRestrictions = combinePredicates(
 						additionalRestrictions,
-						new ComparisonPredicate(
-								new SqlTuple( lhs, identifierMapping ),
-								ComparisonOperator.EQUAL,
-								new SqlTuple( rhs, identifierMapping )
-						)
-				);
-			}
-			// In a history query a correlated root identifies a particular row,
-			// even when other revisions have the same entity identifier.
-			if ( getLoadQueryInfluencers().isAllRevisions() && entityDescriptor.getAuditMapping() != null
-					&& tableGroup.getPrimaryTableReference() instanceof AuxiliaryTableReference local
-					&& getActualTableGroup( parentTableGroup, from ).getPrimaryTableReference()
-							instanceof AuxiliaryTableReference outer ) {
-				final var revision = entityDescriptor.getAuditMapping().getChangesetIdMapping( entityDescriptor.getTableName() );
-				additionalRestrictions = combinePredicates(
-						additionalRestrictions,
-						new ComparisonPredicate(
-								new ColumnReference( local, revision ),
-								ComparisonOperator.EQUAL,
-								new ColumnReference( outer, revision )
-						)
+						auxiliary.createCorrelationPredicate( entityDescriptor, tableGroup, outer )
 				);
 			}
 			currentQuerySpec.getFromClause().addRoot( tableGroup );
@@ -3516,6 +3461,29 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		else {
 			consumeExplicitJoins( from, tableGroup );
 		}
+	}
+
+	private static Expression correlationKey(EntityPersister entity, TableGroup group, NavigablePath path) {
+		// A forced discriminator can make the root table primary on just one
+		// side of the correlation. The subclass key may have different names.
+		final var identifier = entity.isInherited()
+				&& !entity.getMappedTableDetails().getTableName().equals( entity.getRootTableName() )
+				&& group.getPrimaryTableReference().getTableReference( entity.getRootTableName() ) != null
+				? entity.getRootEntityDescriptor().getIdentifierMapping()
+				: entity.getIdentifierMapping();
+		final var idPath = path.append( identifier.getNavigableRole().getNavigableName() );
+		final int count = identifier.getJdbcTypeCount();
+		if ( count == 1 ) {
+			final var column = identifier.getSelectable( 0 );
+			final var table = group.resolveTableReference( idPath, column.getContainingTableExpression() );
+			return new ColumnReference( table, column );
+		}
+		final var columns = new ArrayList<ColumnReference>( count );
+		identifier.forEachSelectable( (index, column) -> columns.add( new ColumnReference(
+				group.resolveTableReference( idPath, column.getContainingTableExpression() ),
+				column
+		) ) );
+		return new SqlTuple( columns, identifier );
 	}
 
 	protected void consumeFromClauseRoot(SqmRoot<?> sqmRoot) {
@@ -10354,7 +10322,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	private Fetch createFetch(FetchParent fetchParent, Fetchable fetchable, Boolean isKeyFetchable) {
-		if ( !fetchable.isSelectable() || isFetchableAuditExcluded( fetchParent, fetchable, this ) ) {
+		if ( !fetchable.isSelectable() || isFetchOmitted( fetchParent, fetchable, this ) ) {
 			return null;
 		}
 		final var resolvedNavigablePath = fetchParent.resolveNavigablePath( fetchable );

@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.inheritance.embeddable;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterAll;
@@ -38,6 +39,12 @@ public class BasicEmbeddableInheritanceTest {
 			assertThat( result.getEmbeddable().getParentProp() ).isEqualTo( "embeddable_3" );
 			assertThat( result.getEmbeddable() ).isExactlyInstanceOf( ParentEmbeddable.class );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void discriminatorAloneLeavesEmbeddableNull(SessionFactoryScope scope) {
+		scope.inSession( session -> assertThat( session.find( TestEntity.class, 6L ).getEmbeddable() ).isNull() );
 	}
 
 	@Test
@@ -114,6 +121,7 @@ public class BasicEmbeddableInheritanceTest {
 			session.persist( new TestEntity( 3L, new ParentEmbeddable( "embeddable_3" ) ) );
 			session.persist( new TestEntity( 4L, new SubChildOneEmbeddable( "embeddable_4", 4, 4.0 ) ) );
 			session.persist( new TestEntity( 5L, new ChildOneEmbeddable( "embeddable_5", 5 ) ) );
+			session.persist( new TestEntity( 6L, new ChildOneEmbeddable( null, null ) ) );
 		} );
 	}
 

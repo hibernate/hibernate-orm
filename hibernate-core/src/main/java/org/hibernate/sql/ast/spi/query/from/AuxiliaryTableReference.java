@@ -27,6 +27,11 @@ public class AuxiliaryTableReference extends NamedTableReference {
 	}
 
 	@Override
+	public boolean readsAuxiliaryState() {
+		return true;
+	}
+
+	@Override
 	public TableReference getTableReference(
 			NavigablePath navigablePath,
 			String tableExpression,

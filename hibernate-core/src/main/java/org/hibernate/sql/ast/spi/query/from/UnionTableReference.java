@@ -12,6 +12,7 @@ import static org.hibernate.internal.util.StringHelper.isEmpty;
  */
 public class UnionTableReference extends NamedTableReference {
 	private final String[] subclassTableSpaceExpressions;
+	private final boolean auxiliary;
 
 	public UnionTableReference(
 			String unionTableExpression,
@@ -25,9 +26,24 @@ public class UnionTableReference extends NamedTableReference {
 			String[] subclassTableSpaceExpressions,
 			String identificationVariable,
 			boolean isOptional) {
-		super( unionTableExpression, identificationVariable, isOptional );
+		this( unionTableExpression, subclassTableSpaceExpressions, identificationVariable, isOptional, false );
+	}
 
+	public UnionTableReference(
+			String unionTableExpression,
+			String[] subclassTableSpaceExpressions,
+			String identificationVariable,
+			boolean isOptional,
+			boolean auxiliary
+	) {
+		super( unionTableExpression, identificationVariable, isOptional );
 		this.subclassTableSpaceExpressions = subclassTableSpaceExpressions;
+		this.auxiliary = auxiliary;
+	}
+
+	@Override
+	public boolean readsAuxiliaryState() {
+		return auxiliary;
 	}
 
 	/// A reference may have been pruned to a single physical table.

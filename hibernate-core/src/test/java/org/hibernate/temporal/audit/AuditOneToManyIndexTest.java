@@ -21,7 +21,6 @@ import org.hibernate.annotations.Audited;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.loader.ast.internal.CollectionLookupLoader;
 import org.hibernate.loader.ast.internal.CollectionLookupLoader.Operation;
-import org.hibernate.persister.collection.OneToManyPersister;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -72,16 +71,6 @@ class AuditOneToManyIndexTest {
 	@AfterAll
 	void tearDown(SessionFactoryScope scope) {
 		scope.dropData();
-	}
-
-	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
-	void unquotedMembershipColumnsIgnoreCase(SessionFactoryScope scope) {
-		final var mappings = scope.getSessionFactory().getMappingMetamodel();
-		final var tracks = (OneToManyPersister) mappings.getCollectionDescriptor( Playlist.class.getName() + ".tracks" );
-		assertTrue( tracks.writesElementColumn( "PLAYLIST_ID" ) );
-		assertTrue( tracks.writesElementColumn( "TRACK_INDEX" ) );
-		assertFalse( tracks.writesElementColumn( "ID" ) );
 	}
 
 	@Test

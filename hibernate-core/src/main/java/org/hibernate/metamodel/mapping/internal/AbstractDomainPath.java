@@ -28,7 +28,6 @@ import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.ordering.ast.OrderingExpression.applyCollation;
-import static org.hibernate.metamodel.mapping.ordering.ast.OrderingExpression.tableGroupForOrdering;
 import static org.hibernate.sql.ast.spi.creation.SqlExpressionResolver.createColumnReferenceKey;
 
 /**
@@ -63,7 +62,7 @@ public abstract class AbstractDomainPath implements DomainPath {
 		}
 		final var selection = referenceModelPart.asBasicValuedModelPart();
 		if ( selection != null ) {
-			final var target = tableGroupForOrdering( tableGroup, selection.getSelectionExpression() );
+			final var target = tableGroup.getTableGroupForColumn( selection.getSelectionExpression() );
 			final var tableReference = target.resolveTableReference(
 					null,
 					selection,
@@ -239,7 +238,7 @@ public abstract class AbstractDomainPath implements DomainPath {
 			SortDirection sortOrder,
 			Nulls nullPrecedence,
 			SqlAstCreationState creationState) {
-		final var target = tableGroupForOrdering( tableGroup, selection.getSelectionExpression() );
+		final var target = tableGroup.getTableGroupForColumn( selection.getSelectionExpression() );
 		final var tableReference = target.resolveTableReference( null, selection.getContainingTableExpression() );
 		final var expression =
 				creationState.getSqlExpressionResolver()

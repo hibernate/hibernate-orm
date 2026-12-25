@@ -17,11 +17,13 @@ import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseGenerator;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.from.LazyTableGroup;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
+import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 
@@ -43,6 +45,47 @@ import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 /// @since 7.4
 @Incubating(since = "7.4")
 public interface AuxiliaryMapping {
+	/// Whether this attribute is represented in the auxiliary state. This describes
+	/// the auxiliary mapping, independently of whether a query reads current state.
+	/// An inherited attribute has the same inclusion in every subclass.
+	default boolean isAttributeIncluded(@Nonnull AttributeMapping attribute) {
+		return true;
+	}
+
+	/// Visits the selections represented in the auxiliary state, in mapping order.
+	/// For an embeddable, inclusion is checked for each member recursively. Aggregate
+	/// columns are visited as a whole, and an embeddable discriminator is retained.
+	/// No selection indices are exposed, since omitted members leave gaps in the
+	/// positions of the original mapping.
+	default void forEachSelectable(
+			@Nonnull AttributeMapping attribute,
+			@Nonnull Consumer<SelectableMapping> consumer
+	) {
+		if ( isAttributeIncluded( attribute ) ) {
+			if ( attribute instanceof EmbeddableValuedModelPart embedded
+					&& embedded.getEmbeddableTypeDescriptor().getAggregateMapping() == null ) {
+				final var mapping = embedded.getEmbeddableTypeDescriptor();
+				for ( int i = 0; i < mapping.getNumberOfAttributeMappings(); i++ ) {
+					forEachSelectable( mapping.getAttributeMapping( i ), consumer );
+				}
+				final var discriminator = mapping.getDiscriminatorMapping();
+				if ( discriminator != null ) {
+					discriminator.forEachSelectable( (index, selectable) -> consumer.accept( selectable ) );
+				}
+			}
+			else {
+				attribute.forEachSelectable( (index, selectable) -> consumer.accept( selectable ) );
+			}
+		}
+	}
+
+	/// Columns read from a separate collection membership table instead of the
+	/// element table. These may also be mapped as attributes of the element.
+	@Nonnull
+	default List<String> getMembershipColumns() {
+		return List.of();
+	}
+
 	/// Called during mapping initialization for the inverse side of a shared collection table.
 	/// Returns the auxiliary mapping to use for reads of that property, or null if none applies.
 	/// @since 8.0
@@ -94,6 +137,57 @@ public interface AuxiliaryMapping {
 	@Nonnull
 	default String resolveTableName(@Nonnull String originalTableName) {
 		return getTableName();
+	}
+
+	/// Whether this mapping provides historical versions of the mapped state.
+	default boolean hasHistory() {
+		return false;
+	}
+
+	/// The revision identifying a snapshot in an all-revisions query. An association
+	/// may inherit its owner's revision even when its own row was written earlier.
+	@Nullable
+	default ColumnReference resolveRevision(
+			@Nonnull EntityMappingType entity,
+			@Nonnull TableGroup group,
+			@Nullable ColumnReference ownerRevision,
+			@Nonnull LoadQueryInfluencers influencers
+	) {
+		return readsHistoryAtOwnerRevision( influencers ) ? ownerRevision : null;
+	}
+
+	/// Additional predicate identifying the same row when a correlation is
+	/// rendered as a local root. The entity identifier is already compared.
+	@Nullable
+	default Predicate createCorrelationPredicate(
+			@Nonnull EntityMappingType entity,
+			@Nonnull TableGroup local,
+			@Nonnull TableGroup outer
+	) {
+		return null;
+	}
+
+	/// Visit existing table references needed by auxiliary restrictions, so
+	/// that subclass pruning retains them. Do not create additional joins.
+	default void visitRequiredTableReferences(
+			@Nonnull EntityMappingType entity,
+			@Nonnull TableGroup group,
+			@Nonnull Consumer<TableReference> consumer
+	) {
+	}
+
+	/// The owning association's foreign key when a bidirectional to-one must
+	/// read the link from the target's join table. Return null to use the
+	/// ordinary association key. This applies to joins and to `fk()` lookups.
+	@Nullable
+	default ForeignKeyDescriptor getInverseJoinKey(
+			@Nonnull EntityMappingType entity,
+			@Nonnull String joinTable,
+			@Nonnull EntityMappingType target,
+			@Nonnull SelectablePath owningPath,
+			@Nonnull LoadQueryInfluencers influencers
+	) {
+		return null;
 	}
 
 	/// Applies the auxiliary row restriction while resolving a lazy table group.

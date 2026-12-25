@@ -304,11 +304,9 @@ public class EntityInitializerImpl
 				versionAssembler = versionFetch.createAssembler( this, creationState );
 			}
 			else {
-				// Version fetch is only expected to be null when the version
-				// property is excluded from audit tables
-				assert entityDescriptor.getAuditMapping() != null
-					&& entityDescriptor.isPropertyAuditedExcluded(
-						versionMapping.getVersionAttribute().getStateArrayPosition() );
+				// An auxiliary mapping may omit the version attribute.
+				final var auxiliary = entityDescriptor.getAuxiliaryMapping();
+				assert auxiliary != null && !auxiliary.isAttributeIncluded( versionMapping.getVersionAttribute() );
 				versionAssembler = null;
 			}
 		}

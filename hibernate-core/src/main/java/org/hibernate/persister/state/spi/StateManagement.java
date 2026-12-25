@@ -4,6 +4,9 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
+import org.hibernate.action.queue.spi.CollectionEndpoint;
+import org.hibernate.collection.spi.PersistentCollection;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.metamodel.mapping.AuxiliaryMapping;
@@ -101,6 +104,21 @@ public interface StateManagement {
 	default void contributeRowRestrictions(
 			@Nonnull EntityPersister persister,
 			@Nonnull RowRestrictionCollector restrictions) {
+	}
+
+	/// Gives the strategy a chance to retain the collection snapshot before
+	/// either action queue updates or removes the collection.
+	///
+	/// @param removing whether the collection is being removed
+	/// @return whether a removal must be processed even if the current snapshot is empty
+	/// @since 8.1
+	default boolean prepareCollectionSnapshot(
+			@Nonnull CollectionEndpoint endpoint,
+			@Nonnull PersistentCollection<?> collection,
+			boolean removing,
+			@Nonnull SharedSessionContractImplementor session
+	) {
+		return false;
 	}
 
 	/// Provides the graph action-queue integration for this state-management

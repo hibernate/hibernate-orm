@@ -2,20 +2,21 @@ package org.hibernate.metamodel.mapping.internal;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
-import org.hibernate.audit.AuditLog;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.metamodel.mapping.AuxiliaryMapping;
 import org.hibernate.metamodel.mapping.CollectionPart;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
-import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.from.PluralTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
+import org.hibernate.sql.results.graph.FetchParent;
+import org.hibernate.sql.results.graph.Fetchable;
 
 import java.util.function.Supplier;
 
@@ -32,11 +33,39 @@ public final class CurrentState {
 	}
 
 	/**
+	 * Whether the attribute is absent from its declaring entity's auxiliary mapping.
+	 */
+	public static boolean isOmittedFromAuxiliaryState(@Nonnull Fetchable fetchable) {
+		final var attribute = fetchable.asAttributeMapping();
+		if ( attribute == null || attribute.getStateArrayPosition() < 0 ) {
+			return false;
+		}
+		final var entity = attribute.findContainingEntityMapping();
+		final var auxiliary = entity == null ? null : entity.getAuxiliaryMapping();
+		return auxiliary != null && !auxiliary.isAttributeIncluded( attribute );
+	}
+
+	/**
+	 * Skip an omitted attribute only when its table group actually reads auxiliary state.
+	 */
+	public static boolean isFetchOmitted(
+			@Nonnull FetchParent parent,
+			@Nonnull Fetchable fetchable,
+			@Nonnull SqlAstCreationState creationState
+	) {
+		if ( !isOmittedFromAuxiliaryState( fetchable ) ) {
+			return false;
+		}
+		final var group = creationState.getFromClauseAccess().findTableGroup( parent.getNavigablePath() );
+		return group != null && group.readsAuxiliaryState();
+	}
+
+	/**
 	 * Whether the entity has versions other than its current one.
 	 */
 	public static boolean hasHistory(@Nonnull EntityMappingType entityMappingType) {
-		return entityMappingType.getAuditMapping() != null
-			|| entityMappingType.getTemporalMapping() != null;
+		final var mapping = entityMappingType.getAuxiliaryMapping();
+		return mapping != null && mapping.hasHistory();
 	}
 
 	/**
@@ -44,8 +73,8 @@ public final class CurrentState {
 	 * or temporal, or its elements or keys are.
 	 */
 	public static boolean hasHistory(@Nonnull PluralAttributeMapping collection) {
-		return collection.getAuditMapping() != null
-			|| collection.getTemporalMapping() != null
+		final var mapping = collection.getAuxiliaryMapping();
+		return mapping != null && mapping.hasHistory()
 			|| collection.getElementDescriptor() instanceof EntityCollectionPart element
 					&& hasHistory( element.getAssociatedEntityMappingType() )
 			|| collection.getIndexDescriptor() instanceof EntityCollectionPart index
@@ -84,9 +113,7 @@ public final class CurrentState {
 					&& holdsCurrentState( parent( collection, creationState ), creationState );
 			}
 			else {
-				// a temporal root is current in an all-revisions query, an audited root never is
-				return entityMappingType.getAuditMapping() == null
-					&& creationState.getLoadQueryInfluencers().isAllRevisions();
+				return creationState.getLoadQueryInfluencers().isAllRevisions() && !owner.readsAuxiliaryState();
 			}
 		}
 		return false;
@@ -121,17 +148,6 @@ public final class CurrentState {
 	}
 
 	/**
-	 * Every table of a joined hierarchy carries the same revision. With a forced
-	 * discriminator the root table is primary and the subclass join may be pruned.
-	 */
-	public static @Nonnull String revisionTable(@Nonnull EntityMappingType entity, @Nonnull TableGroup group) {
-		final var rootTable = entity.getIdentifierTableDetails().getTableName();
-		return group.getPrimaryTableReference().getTableReference( rootTable ) != null
-				? rootTable
-				: entity.getMappedTableDetails().getTableName();
-	}
-
-	/**
 	 * In an all-revisions query, the revision column of the audit snapshot owning the
 	 * association with the given path, or the collection whose element has the given
 	 * path, which bounds the state of the target or element. A snapshot reached by an
@@ -154,43 +170,43 @@ public final class CurrentState {
 		if ( owner != null
 				&& owner.getModelPart() instanceof EntityValuedModelPart entityPart
 				&& !readsCurrentState( owner, creationState ) ) {
-			final var entityMappingType = entityPart.getEntityMappingType();
-			final var temporalMapping = entityMappingType.getTemporalMapping();
-			if ( temporalMapping != null
-					&& !temporalMapping.readsHistoryAtOwnerRevision( creationState.getLoadQueryInfluencers() ) ) {
-				return null;
-			}
-			// A correlated association materialized as a local root still has the
-			// original association path, even though its model part is now an entity.
-			final var revision = ownerRevision( owner.getNavigablePath(), creationState );
-			if ( revision != null ) {
-				return revision;
-			}
-			final var auditMapping = entityMappingType.getAuditMapping();
-			if ( auditMapping != null ) {
-				final var table = revisionTable( entityMappingType, owner );
-				return new ColumnReference(
-						owner.resolveTableReference( table ),
-						auditMapping.getChangesetIdMapping( table )
-				);
-			}
+			// A correlated association materialized as a local root retains the association path.
+			return revision( entityPart.getEntityMappingType(), owner, true, creationState );
 		}
 		return null;
 	}
 
+	/** The revision identifying an entity result or bounding the rows of its associations. */
+	public static @Nullable ColumnReference revision(
+			@Nonnull EntityMappingType entity,
+			@Nonnull TableGroup group,
+			boolean association,
+			@Nonnull SqlAstCreationState creationState
+	) {
+		final var mapping = entity.getAuxiliaryMapping();
+		if ( mapping == null || !mapping.hasHistory() ) {
+			return null;
+		}
+		return mapping.resolveRevision(
+				entity,
+				group,
+				association ? ownerRevision( group.getNavigablePath(), creationState ) : null,
+				creationState.getLoadQueryInfluencers()
+		);
+	}
+
 	/**
 	 * In an all-revisions query, the revision column of the audit snapshot owning a
-	 * temporal target or element with the given path, which it is read at. It is
-	 * {@code null} when the owner is current state, or when the dialect reads history
-	 * with {@code AS OF}, which cannot take a column.
+	 * target or element with the given path. Returns {@code null} when the owner is
+	 * current state or the mapping cannot read history at the owner's revision.
 	 *
 	 * @see #ownerRevision(NavigablePath, SqlAstCreationState)
 	 */
 	public static @Nullable ColumnReference ownerRevision(
-			@Nonnull TemporalMapping temporalMapping,
+			@Nonnull AuxiliaryMapping mapping,
 			@Nonnull NavigablePath navigablePath,
 			@Nonnull SqlAstCreationState creationState) {
-		return temporalMapping.readsHistoryAtOwnerRevision( creationState.getLoadQueryInfluencers() )
+		return mapping.readsHistoryAtOwnerRevision( creationState.getLoadQueryInfluencers() )
 				? ownerRevision( navigablePath, creationState )
 				: null;
 	}
@@ -215,8 +231,9 @@ public final class CurrentState {
 	public static @Nullable Object keyChangesetId(
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull EntityMappingType entityMappingType) {
-		final Object temporalIdentifier = session.getLoadQueryInfluencers().getTemporalIdentifier();
-		return temporalIdentifier != null && temporalIdentifier != AuditLog.ALL_CHANGESETS
+		final var influencers = session.getLoadQueryInfluencers();
+		final Object temporalIdentifier = influencers.getTemporalIdentifier();
+		return temporalIdentifier != null && !influencers.isAllRevisions()
 				&& hasHistory( entityMappingType )
 				? temporalIdentifier
 				: null;

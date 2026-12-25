@@ -82,7 +82,7 @@ import org.hibernate.sql.results.internal.StandardEntityGraphTraversalStateImpl;
 
 
 import static java.util.Collections.singletonList;
-import static org.hibernate.boot.model.internal.AuditHelper.isFetchableAuditExcluded;
+import static org.hibernate.metamodel.mapping.internal.CurrentState.isFetchOmitted;
 import static org.hibernate.query.results.internal.ResultsHelper.attributeName;
 
 /**
@@ -950,7 +950,7 @@ public class LoaderSelectBuilder {
 			@Nonnull LoaderSqlAstCreationState creationState,
 			@Nonnull ImmutableFetchList.Builder fetches) {
 		return (fetchable, isKeyFetchable, isABag) -> {
-			if ( !fetchable.isSelectable() || isFetchableAuditExcluded( fetchParent, fetchable, creationState ) ) {
+			if ( !fetchable.isSelectable() || isFetchOmitted( fetchParent, fetchable, creationState ) ) {
 				return;
 			}
 

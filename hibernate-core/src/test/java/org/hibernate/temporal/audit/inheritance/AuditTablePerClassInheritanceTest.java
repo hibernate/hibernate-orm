@@ -33,7 +33,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 
+import static jakarta.persistence.criteria.JoinType.LEFT;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hibernate.audit.AuditLog.ALL_CHANGESETS;
 
 /**
  * Tests @Audited with TABLE_PER_CLASS inheritance.
@@ -331,6 +333,29 @@ class AuditTablePerClassInheritanceTest {
 		}
 	}
 
+	@Test
+	@Order(8)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	void correlatedSubclassAtEachRevision(SessionFactoryScope scope) {
+		final var factory = scope.getSessionFactory();
+		final var builder = factory.getCriteriaBuilder();
+		final var query = builder.createQuery( String.class );
+		final var car = query.from( Car.class );
+		final var count = query.subquery( Long.class );
+		final var driver = count.correlate( car ).join( "drivers", LEFT );
+		count.select( builder.count( driver ) );
+		query.select( car.get( "name" ) ).where( builder.equal( count, 1L ) );
+
+		// Both revisions of car 40 have the same driver. Correlating by id alone counts that driver twice.
+		try ( var session = factory.withOptions().atChangeset( ALL_CHANGESETS ).openSession() ) {
+			assertThat( session.createSelectionQuery( query ).getResultList() )
+					.containsExactlyInAnyOrder( "Ferrari", "Lamborghini" );
+		}
+		scope.inSession( session -> assertThat( session.createSelectionQuery( query ).getResultList() )
+				.containsExactly( "Lamborghini" ) );
+	}
+
 	@AfterClassTemplate
 	void cleanup(SessionFactoryScope scope) {
 		scope.dropData();
@@ -345,6 +370,8 @@ class AuditTablePerClassInheritanceTest {
 		@Id
 		long id;
 		String name;
+		@OneToMany(mappedBy = "vehicle")
+		List<Driver> drivers = new ArrayList<>();
 
 		Vehicle() {
 		}

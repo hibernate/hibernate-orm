@@ -134,11 +134,11 @@ public class TableBasedUpdateHandler
 		final var updatingTableGroup = converterDelegate.getMutatingTableGroup();
 		final var assignments = translation.assignments();
 		mutationQuerySupport = entityDescriptor.getMutationQuerySupport();
-		assignedAttributes = translation.assignedAttributes();
+		assignedAttributes = translation.assignedAttributes().attributeIndexes();
 		logPlan = mutationQuerySupport instanceof MutationLog log
 				? MutationLogPlan.forIdTable(
 						log,
-						log.updateKind( entityDescriptor, assignedAttributes ),
+						log.updateKind( entityDescriptor, translation.assignedAttributes() ),
 						idTable,
 						sessionUidParameter,
 						entityDescriptor

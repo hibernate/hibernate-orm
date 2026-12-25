@@ -26,7 +26,6 @@ import org.hibernate.exception.BeforeTransactionCompletionException;
 import org.hibernate.CacheMode;
 import org.hibernate.EntityNameResolver;
 import org.hibernate.StatementObserver;
-import org.hibernate.audit.AuditLog;
 import org.hibernate.audit.spi.AuditWorkQueue;
 import org.hibernate.temporal.spi.HistoryWorkQueue;
 import org.hibernate.Filter;
@@ -180,6 +179,7 @@ import static org.hibernate.jpa.LegacySpecHints.HINT_JAVAEE_QUERY_TIMEOUT;
 import static org.hibernate.jpa.SpecHints.HINT_SPEC_LOAD_GRAPH;
 import static org.hibernate.jpa.SpecHints.HINT_SPEC_LOCK_TIMEOUT;
 import static org.hibernate.jpa.SpecHints.HINT_SPEC_QUERY_TIMEOUT;
+import static org.hibernate.metamodel.mapping.internal.CurrentState.keyChangesetId;
 import static org.hibernate.query.sqm.internal.SqmUtil.verifyIsSelectStatement;
 
 /**
@@ -1594,21 +1594,20 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 	@Nonnull
 	public EntityKey generateEntityKey(@Nonnull Object id, @Nonnull EntityPersister persister) {
 		id = CompositeId.forKey( id, persister.getIdentifierType(), this );
-		final Object temporalId = getLoadQueryInfluencers().getTemporalIdentifier();
-		return temporalId != null
-			&& temporalId != AuditLog.ALL_CHANGESETS
-			&& ( persister.getTemporalMapping() != null || persister.getAuditMapping() != null )
-				? new TemporalEntityKey( id, persister, temporalId )
-				: new EntityKey( id, persister );
+		final var changeset = keyChangesetId( this, persister );
+		return changeset == null
+				? new EntityKey( id, persister )
+				: new TemporalEntityKey( id, persister, changeset );
 	}
 
 	@Override
 	@Nonnull
 	public CollectionKey generateCollectionKey(@Nonnull CollectionPersister persister, @Nonnull Object key) {
 		key = CompositeId.forKey( key, persister.getKeyType(), this );
-		final Object temporalId = getLoadQueryInfluencers().getTemporalIdentifier();
+		final var influencers = getLoadQueryInfluencers();
+		final Object temporalId = influencers.getTemporalIdentifier();
 		return temporalId != null
-			&& temporalId != AuditLog.ALL_CHANGESETS
+			&& !influencers.isAllRevisions()
 				? new TemporalCollectionKey( persister, key, temporalId )
 				: new CollectionKey( persister, key );
 	}

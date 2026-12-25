@@ -231,9 +231,9 @@ public interface ConnectionProvider extends Service, Wrapped {
 	 * This capability does not apply to read-only or tenant-specific connection access.
 	 *
 	 * @return {@code true} if the provider handles warning cleanup; {@code false} otherwise
-	 * @since 8.0
+	 * @since 8.1
 	 */
-	@Incubating(since = "8.0")
+	@Incubating(since = "8.1")
 	default boolean handlesConnectionWarnings() {
 		return false;
 	}

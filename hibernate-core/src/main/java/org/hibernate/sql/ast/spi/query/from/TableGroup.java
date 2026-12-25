@@ -119,6 +119,34 @@ public interface TableGroup extends SqlAstNode, ColumnReferenceQualifier, PathIn
 
 	TableReference getPrimaryTableReference();
 
+	/** Whether the group was created to read auxiliary state, even after the query influencers change. */
+	default boolean readsAuxiliaryState() {
+		return getPrimaryTableReference().readsAuxiliaryState();
+	}
+
+	/**
+	 * The group on which SQL restrictions and ordering expressions are resolved by default.
+	 */
+	default TableGroup getExpressionTableGroup() {
+		return this;
+	}
+
+	/**
+	 * The group supplying a particular column in a restriction or ordering expression.
+	 * Defaults to {@link #getExpressionTableGroup()}.
+	 */
+	default TableGroup getTableGroupForColumn(String columnExpression) {
+		return getExpressionTableGroup();
+	}
+
+	/**
+	 * Columns qualified by the primary table instead of the default expression table.
+	 * Column names retain their mapping quotes; unquoted names are matched without case.
+	 */
+	default List<String> getColumnReferenceOverrides() {
+		return List.of();
+	}
+
 	List<TableReferenceJoin> getTableReferenceJoins();
 
 	@Override

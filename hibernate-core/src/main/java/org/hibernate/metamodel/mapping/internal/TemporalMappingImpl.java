@@ -22,7 +22,6 @@ import org.hibernate.metamodel.mapping.LegacyAuxiliaryMutationSupport;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.TemporalMapping;
-import org.hibernate.persister.entity.EntityNameUse;
 import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.spi.NavigablePath;
@@ -450,14 +449,6 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 		}
 
 		final var tableReference = lazyTableGroup.resolveTableReference( navigablePath, restrictionTableName );
-		// Keep the root join even if the query only selects subclass attributes.
-		if ( tableReference != lazyTableGroup.getPrimaryTableReference() && creationState.supportsEntityNameUsage() ) {
-			creationState.registerEntityNameUsage(
-					lazyTableGroup,
-					EntityNameUse.EXPRESSION,
-					associatedEntityMappingType.getRootEntityDescriptor().getEntityName()
-			);
-		}
 		final var resolver = creationState.getSqlExpressionResolver();
 		if ( ownerRevision != null ) {
 			// read as of the revision of the audited snapshot that owns the association
@@ -540,10 +531,6 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 					.accept( temporalInstant == null
 							? createCurrentRestriction( tableReference, resolver )
 							: createRestriction( tableReference, resolver, temporalInstant ) );
-			if ( tableReference != rootTableReference && creationState.supportsEntityNameUsage() ) {
-				creationState.registerEntityNameUsage( tableGroup, EntityNameUse.EXPRESSION,
-						entityMappingType.getRootEntityDescriptor().getEntityName() );
-			}
 		}
 	}
 
@@ -584,6 +571,21 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 	@Nonnull
 	public Predicate createRevisionRestriction(@Nonnull TableGroup tableGroup, @Nonnull Expression revision) {
 		return createRestriction( tableGroup.resolveTableReference( restrictionTableName ), null, revision, revision );
+	}
+
+	@Override
+	public void visitRequiredTableReferences(
+			@Nonnull EntityMappingType entity,
+			@Nonnull TableGroup group,
+			@Nonnull Consumer<TableReference> consumer
+	) {
+		// The period restriction uses the root table even when only subclass columns are selected.
+		if ( entity.getEntityPersister().isInherited() ) {
+			final var root = group.getTableReference( null, restrictionTableName, false );
+			if ( root != null && ( !joinedTableEndings.isEmpty() || root.readsAuxiliaryState() ) ) {
+				consumer.accept( root );
+			}
+		}
 	}
 
 	/**

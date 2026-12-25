@@ -19,6 +19,7 @@ import org.hibernate.annotations.AnyDiscriminatorValue;
 import org.hibernate.annotations.AnyKeyJavaClass;
 import org.hibernate.annotations.Audited;
 import org.hibernate.annotations.DiscriminatorOptions;
+import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
 import static jakarta.persistence.FetchType.LAZY;
+import static jakarta.persistence.criteria.JoinType.LEFT;
 import static org.hibernate.audit.AuditLog.ALL_CHANGESETS;
 import static org.hibernate.cfg.StateManagementSettings.CHANGESET_ID_SUPPLIER;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,6 +67,7 @@ class AuditForcedDiscriminatorTest {
 				final var car = new Car();
 				car.id = (long) id;
 				car.name = "Car " + id;
+				car.mileage = 42;
 				car.horsepower = id * 100;
 				car.homeGarage = garage;
 				car.garage = garage;
@@ -80,6 +83,22 @@ class AuditForcedDiscriminatorTest {
 	@AfterClassTemplate
 	void cleanUp(SessionFactoryScope scope) {
 		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void excludedInheritedAttributeAtDeletion(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThat( session.find( Car.class, 2L ).mileage ).isEqualTo( 42 ) );
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			final var snapshot = log.find( Car.class, 1L, 1 );
+			assertThat( snapshot.name ).isEqualTo( "Car 1" );
+			assertThat( snapshot.mileage ).isZero();
+			assertThat( log.find( Car.class, 1L, 2 ) ).isNull();
+			final var deleted = log.find( Car.class, 1L, 2, true );
+			assertThat( deleted.name ).isEqualTo( "Car 1" );
+			assertThat( deleted.horsepower ).isEqualTo( 100 );
+			assertThat( deleted.mileage ).isZero();
+		}
 	}
 
 	@Test
@@ -132,6 +151,27 @@ class AuditForcedDiscriminatorTest {
 							new Object[] { "Car 2", 1 }
 					);
 		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	void correlatedSubclassAtEachRevision(SessionFactoryScope scope) {
+		final var factory = scope.getSessionFactory();
+		final var builder = factory.getCriteriaBuilder();
+		final var query = builder.createQuery( String.class );
+		final var car = query.from( Car.class );
+		final var count = query.subquery( Long.class );
+		final var garage = count.correlate( car ).join( "homeGarage", LEFT );
+		count.select( builder.count( garage ) );
+		query.select( car.get( "name" ) ).where( builder.equal( count, 1L ) );
+		try ( var session = factory.withOptions().atChangeset( ALL_CHANGESETS ).openSession() ) {
+			// Both revisions of Car 1 must match just their own row in the subquery.
+			assertThat( session.createSelectionQuery( query ).getResultList() )
+					.containsExactlyInAnyOrder( "Car 1", "Car 1", "Car 2" );
+		}
+		scope.inSession( session -> assertThat( session.createSelectionQuery( query ).getResultList() )
+				.containsExactly( "Car 2" ) );
 	}
 
 	@Test
@@ -191,6 +231,8 @@ class AuditForcedDiscriminatorTest {
 	static class Vehicle {
 		@Id Long id;
 		String name;
+		@Audited.Excluded
+		int mileage;
 		@ManyToOne(fetch = LAZY)
 		Garage homeGarage;
 	}

@@ -400,7 +400,6 @@ public abstract class AbstractEntityPersister
 	private final boolean[][] propertyColumnInsertable;
 	private final Set<String> sharedColumnNames;
 	private final boolean[] propertyTemporalExcluded;
-	private final boolean[] propertyAuditedExcluded;
 	private final boolean hasTemporalExcludedProperties;
 	private final int[] immutablePropertyIndexes;
 
@@ -702,7 +701,6 @@ public abstract class AbstractEntityPersister
 		propertyColumnUpdateable = new boolean[hydrateSpan][];
 		propertyColumnInsertable = new boolean[hydrateSpan][];
 		propertyTemporalExcluded = new boolean[hydrateSpan];
-		propertyAuditedExcluded = new boolean[hydrateSpan];
 		sharedColumnNames = new HashSet<>();
 		nonLazyPropertyNames = new HashSet<>();
 		final List<Integer> immutableProperties = new ArrayList<>();
@@ -722,7 +720,6 @@ public abstract class AbstractEntityPersister
 			final boolean temporalExcluded = property.isTemporalExcluded();
 			propertyTemporalExcluded[i] = temporalExcluded;
 			foundTemporalExcluded = foundTemporalExcluded || temporalExcluded;
-			propertyAuditedExcluded[i] = property.isAuditedExcluded();
 			foundNonExcludedCollection = foundNonExcludedCollection
 					|| propertyValue instanceof org.hibernate.mapping.Collection
 							&& !temporalExcluded;
@@ -1911,22 +1908,25 @@ public abstract class AbstractEntityPersister
 		final String fetchGroup = lazyAttributesMetadata.getFetchGroupName( fieldName );
 		final var historical = entry.getEntityKey().isTemporal();
 		final var groupAttributes = lazyAttributesMetadata.getFetchGroupAttributeDescriptors( fetchGroup );
-		final boolean auditSnapshot = historical && getAuditMapping() != null;
-		final var fetchGroupAttributeDescriptors = auditSnapshot
-				? groupAttributes.stream()
-						.filter( attribute -> !isPropertyAuditedExcluded( attribute.getAttributeIndex() ) )
-						.toList()
-				: groupAttributes;
+		final var auxiliary = auxiliaryMappingFor( entry, session );
 		try {
 			Object finalResult = null;
 			final var initializedLazyAttributeNames = interceptor.getInitializedLazyAttributeNames();
-			if ( auditSnapshot ) {
-				// An audit row has no columns for excluded attributes: they read as absent
+			final List<LazyAttributeDescriptor> fetchGroupAttributeDescriptors;
+			if ( auxiliary == null ) {
+				fetchGroupAttributeDescriptors = groupAttributes;
+			}
+			else {
+				fetchGroupAttributeDescriptors = new ArrayList<>( groupAttributes.size() );
 				for ( var attribute : groupAttributes ) {
-					final String attributeName = attribute.getName();
-					if ( isPropertyAuditedExcluded( attribute.getAttributeIndex() ) ) {
-						final int propertyIndex = getPropertyIndex( attributeName );
-						final Object absentValue = absentValue( getAttributeMapping( propertyIndex ) );
+					final int propertyIndex = attribute.getAttributeIndex();
+					final var mapping = getAttributeMapping( propertyIndex );
+					if ( auxiliary.isAttributeIncluded( mapping ) ) {
+						fetchGroupAttributeDescriptors.add( attribute );
+					}
+					else {
+						final String attributeName = attribute.getName();
+						final Object absentValue = absentValue( mapping );
 						if ( fieldName.equals( attributeName ) ) {
 							finalResult = absentValue;
 						}
@@ -2032,6 +2032,21 @@ public abstract class AbstractEntityPersister
 		final var newLazyLoanPlan = createLazyLoadPlan( partsToSelect, new LoadQueryInfluencers( factory ) );
 		plans.put( fieldName, newLazyLoanPlan );
 		return newLazyLoanPlan;
+	}
+
+	private @Nullable AuxiliaryMapping auxiliaryMappingFor(
+			EntityEntry entry,
+			SharedSessionContractImplementor session
+	) {
+		final var key = entry.getEntityKey();
+		if ( auxiliaryMapping == null || !key.isTemporal() ) {
+			return null;
+		}
+		final var influencers = session.getLoadQueryInfluencers();
+		return influencers.withTemporalIdentifier(
+				key.getChangesetId(),
+				() -> auxiliaryMapping.useAuxiliaryTable( influencers )
+		) ? auxiliaryMapping : null;
 	}
 
 	/**
@@ -4881,11 +4896,6 @@ public abstract class AbstractEntityPersister
 	@Override
 	public boolean isPropertyTemporalExcluded(int attributeIndex) {
 		return propertyTemporalExcluded[attributeIndex];
-	}
-
-	@Override
-	public boolean isPropertyAuditedExcluded(int attributeIndex) {
-		return propertyAuditedExcluded[attributeIndex];
 	}
 
 	@Override

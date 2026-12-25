@@ -4,7 +4,13 @@ import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationPla
 
 import java.util.function.Consumer;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import org.hibernate.action.queue.spi.plan.FlushOperation;
+import org.hibernate.collection.spi.CollectionMutationInterpretation;
+import org.hibernate.collection.spi.PersistentCollection;
+import org.hibernate.collection.spi.PhysicalCollectionMutation;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.collection.mutation.CollectionAuditSupport;
@@ -24,6 +30,24 @@ public class AuditCollectionMutationPlanContributor implements CollectionMutatio
 	}
 
 	@Override
+	public boolean requiresUpdateWithoutSql(
+			@Nonnull PersistentCollection<?> collection,
+			@Nullable CollectionMutationInterpretation interpretation
+	) {
+		// With a non-nullable foreign key, the entity actions may delete orphans
+		// without any collection SQL.
+		if ( !persister.hasOrphanDelete() || !collection.wasInitialized() ) {
+			return false;
+		}
+		// Reuse the removals already identified during flush, especially for bags.
+		if ( interpretation != null
+				&& interpretation.physicalMutation() instanceof PhysicalCollectionMutation.RowChanges rows ) {
+			return !rows.changes().removals().isEmpty();
+		}
+		return collection.hasDeletes( persister );
+	}
+
+	@Override
 	public void contributeCollectionChange(
 			CollectionChangeContext context,
 			Consumer<FlushOperation> operationConsumer) {
@@ -39,6 +63,12 @@ public class AuditCollectionMutationPlanContributor implements CollectionMutatio
 						session
 				)
 		) );
+	}
+
+	@Override
+	public boolean requiresRemoveWithoutSql() {
+		// Deleting the owner or its children can end collection membership.
+		return true;
 	}
 
 	@Override

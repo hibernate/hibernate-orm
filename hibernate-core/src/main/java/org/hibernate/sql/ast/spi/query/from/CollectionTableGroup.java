@@ -1,13 +1,14 @@
 package org.hibernate.sql.ast.spi.query.from;
 
+import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 
+import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.ValuedModelPart;
-import org.hibernate.persister.collection.OneToManyPersister;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBase;
 
@@ -20,6 +21,7 @@ public class CollectionTableGroup extends StandardTableGroup implements PluralTa
 
 	private TableGroup indexTableGroup;
 	private TableGroup elementTableGroup;
+	private final List<String> columnReferenceOverrides;
 
 	public CollectionTableGroup(
 			boolean canUseInnerJoins,
@@ -46,6 +48,37 @@ public class CollectionTableGroup extends StandardTableGroup implements PluralTa
 				tableReferenceJoinCreator,
 				sessionFactory
 		);
+		final var auxiliary = tableGroupProducer.getAuxiliaryMapping();
+		columnReferenceOverrides = auxiliary != null
+				? auxiliary.getMembershipColumns()
+				: List.of();
+	}
+
+	@Override
+	public TableGroup getExpressionTableGroup() {
+		return getModelPart().getCollectionDescriptor().isOneToMany() && elementTableGroup != null
+				? elementTableGroup : this;
+	}
+
+	@Override
+	public TableGroup getTableGroupForColumn(String columnExpression) {
+		return hasColumnReferenceOverride( columnExpression ) ? this : getExpressionTableGroup();
+	}
+
+	@Override
+	public List<String> getColumnReferenceOverrides() {
+		return columnReferenceOverrides;
+	}
+
+	private boolean hasColumnReferenceOverride(String columnExpression) {
+		for ( var column : columnReferenceOverrides ) {
+			if ( Identifier.isQuoted( column )
+					? column.equals( columnExpression )
+					: column.equalsIgnoreCase( columnExpression ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override
@@ -100,13 +133,11 @@ public class CollectionTableGroup extends StandardTableGroup implements PluralTa
 			String tableExpression,
 			boolean resolve
 	) {
-		// A read-only attribute of the element can map the foreign key or index.
-		// Moving the element changes membership without creating an element revision.
+		// The mapping may source an element attribute from the membership table.
 		if ( modelPart instanceof SelectableMapping selectable
 				&& !selectable.isFormula()
-				&& getModelPart().getCollectionDescriptor() instanceof OneToManyPersister persister
-				&& persister.getTableName().equals( tableExpression )
-				&& persister.writesElementColumn( selectable.getSelectionExpression() ) ) {
+				&& getModelPart().getCollectionDescriptor().getTableName().equals( tableExpression )
+				&& hasColumnReferenceOverride( selectable.getSelectionExpression() ) ) {
 			return getPrimaryTableReference();
 		}
 		return getTableReference( navigablePath, tableExpression, resolve );
@@ -117,7 +148,7 @@ public class CollectionTableGroup extends StandardTableGroup implements PluralTa
 			NavigablePath navigablePath,
 			String tableExpression,
 			boolean resolve) {
-		// Both audit tables of a one-to-many match the current element table name.
+		// Membership and element references may match the same logical table name.
 		// Resolve element attributes on the child, but keep the foreign key on the membership table.
 		if ( navigablePath != null && elementTableGroup != null
 				&& getModelPart().getCollectionDescriptor().isOneToMany()

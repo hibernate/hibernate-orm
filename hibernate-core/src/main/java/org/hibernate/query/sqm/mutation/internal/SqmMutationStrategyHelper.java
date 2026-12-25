@@ -50,6 +50,7 @@ import org.hibernate.metamodel.mapping.internal.EmbeddedAttributeMapping;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
+import org.hibernate.persister.state.spi.MutationAssignments;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
@@ -640,30 +641,23 @@ public class SqmMutationStrategyHelper {
 	public static boolean requiresVersionIncrement(
 			SqmUpdateStatement<?> update,
 			EntityPersister target,
-			int[] assignedAttributes
+			MutationAssignments assignments
 	) {
 		final var support = target.getMutationQuerySupport();
-		return support != null && target.isVersioned() && !update.isVersioned()
-				&& Arrays.binarySearch( assignedAttributes, target.getVersionPropertyIndex() ) < 0
+		if ( support == null || !target.isVersioned() || update.isVersioned() ) {
+			return false;
+		}
+		final var assignedAttributes = assignments.attributeIndexes();
+		return Arrays.binarySearch( assignedAttributes, target.getVersionPropertyIndex() ) < 0
 				&& support.requiresVersionIncrement( target, assignedAttributes );
 	}
 
-	/// The positions of the attributes of the entity which the update assigns.
-	public static int[] assignedAttributes(SqmUpdateStatement<?> sqmUpdate, EntityPersister entityDescriptor) {
-		return assignedAttributes( sqmUpdate, entityDescriptor, false );
-	}
-
-	/// Assignments to excluded members of an embeddable still update the current
-	/// table, but must not count as assignments to the audited embeddable.
-	public static int[] assignedAttributesForMutationLog(SqmUpdateStatement<?> update, EntityPersister entity) {
-		return assignedAttributes( update, entity, entity.getAuditMapping() != null );
-	}
-
-	private static int[] assignedAttributes(
+	/// The assigned mappings, retaining embedded members for the state-management strategy.
+	public static MutationAssignments assignedAttributes(
 			SqmUpdateStatement<?> sqmUpdate,
-			EntityPersister entityDescriptor,
-			boolean auditing
+			EntityPersister entityDescriptor
 	) {
+		final var attributes = new ArrayList<AttributeMapping>();
 		final var positions = new BitSet();
 		for ( var assignment : sqmUpdate.getSetClause().getAssignments() ) {
 			final var target = assignment.getTargetPath();
@@ -673,32 +667,35 @@ public class SqmMutationStrategyHelper {
 				path = lhs;
 				lhs = path.getLhs();
 			}
-			final var attribute =
-					entityDescriptor.findAttributeMapping( path.getNavigablePath().getLocalName() );
-			if ( attribute == null || auditing && path != target && isNestedAuditExcluded( attribute, target ) ) {
-				continue;
+			final var attribute = entityDescriptor.findAttributeMapping( path.getNavigablePath().getLocalName() );
+			if ( attribute != null ) {
+				final int position = attribute.getStateArrayPosition();
+				if ( position >= 0 ) {
+					positions.set( position );
+				}
+				attributes.add( path == target ? attribute : assignedMember( attribute, path, target ) );
 			}
-			positions.set( attribute.getStateArrayPosition() );
 		}
-		return positions.stream().toArray();
+		return new MutationAssignments( attributes, positions );
 	}
 
-	private static boolean isNestedAuditExcluded(AttributeMapping attribute, SqmPath<?> path) {
-		final var parts = path.getNavigablePath().getParts();
-		// Skip the entity root and its top-level attribute.
-		for ( int i = 2; i < parts.length; i++ ) {
+	private static AttributeMapping assignedMember(
+			AttributeMapping attribute,
+			SqmPath<?> path,
+			SqmPath<?> target
+	) {
+		final var parts = target.getNavigablePath().getParts();
+		for ( int i = path.getNavigablePath().getParts().length; i < parts.length; i++ ) {
 			if ( !( attribute instanceof EmbeddableValuedModelPart embedded ) ) {
-				return false;
+				break;
 			}
-			final var mapping = embedded.getEmbeddableTypeDescriptor();
-			attribute = mapping.findAttributeMapping( parts[i].getLocalName() );
-			if ( attribute == null ) {
-				return false;
+			final var member = embedded.getEmbeddableTypeDescriptor()
+					.findAttributeMapping( parts[i].getLocalName() );
+			if ( member == null ) {
+				break;
 			}
-			if ( mapping.isAttributeAuditedExcluded( attribute.getStateArrayPosition() ) ) {
-				return true;
-			}
+			attribute = member;
 		}
-		return false;
+		return attribute;
 	}
 }

@@ -157,27 +157,6 @@ public class CollectionAuditSupport {
 		return persister.needsRemove() || persister.hasOrphanDelete() || isOwnerDeletedOrGone( collection );
 	}
 
-	/// Clearing or replacing a collection with a non-nullable foreign key may
-	/// discard the original snapshot without issuing any collection SQL. Save it
-	/// in case the owner is later deleted, without initializing a lazy collection.
-	/// Return whether a removal must be audited even if the current snapshot is empty.
-	public static boolean prepareRemovalSnapshot(
-			@Nonnull CollectionPersister persister,
-			@Nonnull PersistentCollection<?> collection,
-			@Nullable Object id,
-			boolean dereferenced,
-			@Nonnull SharedSessionContractImplementor session
-	) {
-		if ( id != null && persister.isOneToMany() && !persister.isInverse()
-				&& persister.isRowInsertEnabled() && !persister.isRowDeleteEnabled()
-				&& !persister.hasOrphanDelete() && persister.getAttributeMapping().getAuditMapping() != null ) {
-			final var owner = collection.getOwner();
-			final var entry = owner == null ? null : session.getPersistenceContextInternal().getEntry( owner );
-			return session.getAuditWorkQueue().prepareRemovalSnapshot( persister, id, collection, entry, dereferenced );
-		}
-		return false;
-	}
-
 	/// Resolve the collection snapshot before flush replaces it.
 	@Nullable
 	public static Object resolveSnapshot(

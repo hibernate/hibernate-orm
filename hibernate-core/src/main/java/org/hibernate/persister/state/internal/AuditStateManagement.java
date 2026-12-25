@@ -8,10 +8,14 @@ import java.util.List;
 import java.util.Map;
 
 import org.hibernate.action.queue.internal.decompose.collection.AuditCollectionMutationPlanContributor;
+import org.hibernate.action.queue.spi.CollectionEndpoint;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationPlanContributor;
 import org.hibernate.action.queue.internal.decompose.entity.AuditEntityMutationPlanContributor;
 import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContributor;
 import org.hibernate.audit.ModificationType;
+import org.hibernate.boot.model.internal.AuditHelper;
+import org.hibernate.collection.spi.PersistentCollection;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.AuxiliaryTableHolder;
 import org.hibernate.mapping.Collection;
@@ -101,6 +105,28 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 	@Override
 	public StateManagementLegacyIntegration getLegacyIntegration() {
 		return this;
+	}
+
+	@Override
+	public boolean prepareCollectionSnapshot(
+			@Nonnull CollectionEndpoint endpoint,
+			@Nonnull PersistentCollection<?> collection,
+			boolean removing,
+			@Nonnull SharedSessionContractImplementor session
+	) {
+		// Clearing or replacing a collection with a non-nullable foreign key can
+		// discard its snapshot without issuing collection SQL. Keep the first
+		// snapshot in case the owner is deleted later in the same transaction.
+		final var persister = endpoint.persister();
+		final var id = endpoint.key();
+		if ( id != null && persister.isOneToMany() && !persister.isInverse()
+				&& persister.isRowInsertEnabled() && !persister.isRowDeleteEnabled()
+				&& !persister.hasOrphanDelete() ) {
+			final var owner = collection.getOwner();
+			final var entry = owner == null ? null : session.getPersistenceContextInternal().getEntry( owner );
+			return session.getAuditWorkQueue().prepareRemovalSnapshot( persister, id, collection, entry, removing );
+		}
+		return false;
 	}
 
 	@Override
@@ -608,8 +634,27 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 						)
 				),
 				pluralAttributeMapping,
+				membershipColumns( bootDescriptor, creationProcess ),
 				creationProcess
 		);
+	}
+
+	private static List<String> membershipColumns(
+			Collection collection,
+			AuxiliaryMappingCreationContext context
+	) {
+		if ( !collection.isOneToMany() ) {
+			return List.of();
+		}
+		final var dialect = context.getCreationContext().getDialect();
+		final var columns = new ArrayList<String>();
+		for ( var column : collection.getKey().getColumns() ) {
+			columns.add( column.getQuotedName( dialect ) );
+		}
+		for ( var column : AuditHelper.writtenIndexColumns( collection ) ) {
+			columns.add( column.getQuotedName( dialect ) );
+		}
+		return List.copyOf( columns );
 	}
 
 }

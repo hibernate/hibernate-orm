@@ -1,7 +1,6 @@
 package org.hibernate.action.queue.internal.decompose.collection;
 
 import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 
 import org.hibernate.action.queue.spi.decompose.collection.CollectionJdbcOperations;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationPlanContributor;
@@ -279,9 +278,7 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 			}
 		}
 
-		// With a non-nullable foreign key, deleting orphans may be the only work.
-		// The entity actions delete the children, so there is no collection SQL.
-		if ( !operations.isEmpty() || hasAuditedOrphans( collection, interpretation ) ) {
+		if ( !operations.isEmpty() || mutationPlanContributor.requiresUpdateWithoutSql( collection, interpretation ) ) {
 			contributeCollectionChange( collection, key, ordinalBase, session, operations::add );
 		}
 		if ( !operations.isEmpty() ) {
@@ -303,23 +300,6 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 					postExecutionCallback
 			) );
 		}
-	}
-
-	private boolean hasAuditedOrphans(
-			@Nonnull PersistentCollection<?> collection,
-			@Nullable CollectionMutationInterpretation interpretation
-	) {
-		if ( !persister.hasOrphanDelete()
-				|| persister.getAttributeMapping().getAuditMapping() == null
-				|| !collection.wasInitialized() ) {
-			return false;
-		}
-		// Reuse the removals already identified during flush, especially for bags.
-		if ( interpretation != null
-				&& interpretation.physicalMutation() instanceof PhysicalCollectionMutation.RowChanges rows ) {
-			return !rows.changes().removals().isEmpty();
-		}
-		return collection.hasDeletes( persister );
 	}
 
 	private void applyInterpretation(
@@ -397,8 +377,7 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 
 		final var operations = new ArrayList<FlushOperation>();
 		if ( !action.isEmptySnapshot() ) {
-			// Audit the collection once, even when deleting children requires no collection SQL.
-			if ( persister.needsRemove() || persister.getAttributeMapping().getAuditMapping() != null ) {
+			if ( persister.needsRemove() || mutationPlanContributor.requiresRemoveWithoutSql() ) {
 				contributeAdditionalRemove( action, ordinalBase, operationConsumer );
 			}
 			planRemoveAll( action.getKey(), ordinalBase, operations::add );

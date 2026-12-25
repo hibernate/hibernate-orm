@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.Version;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.annotations.Audited;
 import org.hibernate.audit.AuditLog;
@@ -124,6 +125,7 @@ class AuditTablePerClassExcludedPropertyTest {
 			assertThat( results.get( 0 ).baseExcluded ).isNull();
 			assertThat( results.get( 0 ).details.label ).isEqualTo( "visible" );
 			assertThat( results.get( 0 ).details.note ).isNull();
+			assertThat( results.get( 0 ).version ).isNull();
 		}
 	}
 
@@ -140,6 +142,9 @@ class AuditTablePerClassExcludedPropertyTest {
 	static class Base {
 		@Id
 		long id;
+
+		@Version
+		Integer version;
 
 		String baseIncluded;
 

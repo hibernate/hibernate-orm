@@ -111,7 +111,7 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 		rowLocation = rowLocator.unknownLocation();
 		auditedPropertyMask = new boolean[entityPersister.getPropertySpan()];
 		for ( int i = 0; i < auditedPropertyMask.length; i++ ) {
-			auditedPropertyMask[i] = !entityPersister.isPropertyAuditedExcluded( i );
+			auditedPropertyMask[i] = auditMapping.isAttributeIncluded( entityPersister.getAttributeMapping( i ) );
 			if ( auditedPropertyMask[i]
 					&& entityPersister.getPropertyTypes()[i] instanceof ComponentType
 					&& entityPersister.getAttributeMapping( i ) instanceof EmbeddableValuedModelPart embedded
@@ -143,9 +143,9 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 		return currentTimestampFunctionName;
 	}
 
-	private static boolean hasExcludedAttributes(EmbeddableMappingType mapping) {
+	private boolean hasExcludedAttributes(EmbeddableMappingType mapping) {
 		for ( int i = 0; i < mapping.getNumberOfAttributeMappings(); i++ ) {
-			if ( mapping.isAttributeAuditedExcluded( i )
+			if ( !auditMapping.isAttributeIncluded( mapping.getAttributeMapping( i ) )
 					|| mapping.getAttributeMapping( i ) instanceof EmbeddableValuedModelPart nested
 							&& hasExcludedAttributes( nested.getEmbeddableTypeDescriptor() ) ) {
 				return true;
@@ -188,7 +188,7 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 
 	// Dirty checking identifies the whole embedded attribute. Compare its audited
 	// members with the snapshot to distinguish changes to excluded members alone.
-	private static boolean isAuditedChange(
+	private boolean isAuditedChange(
 			ComponentType component,
 			Object previous,
 			Object current,
@@ -196,8 +196,10 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 	) {
 		final var mapping = component.mappingModelPart().getEmbeddableTypeDescriptor();
 		final var types = component.getSubtypes();
+		final int attributeCount = mapping.getNumberOfAttributeMappings();
 		for ( int i = 0; i < types.length; i++ ) {
-			if ( !mapping.isAttributeAuditedExcluded( i ) ) {
+			// The discriminator of a polymorphic component follows its attributes and is always audited.
+			if ( i == attributeCount || auditMapping.isAttributeIncluded( mapping.getAttributeMapping( i ) ) ) {
 				final var oldValue = component.getPropertyValue( previous, i );
 				final var newValue = component.getPropertyValue( current, i );
 				if ( types[i] instanceof ComponentType nested

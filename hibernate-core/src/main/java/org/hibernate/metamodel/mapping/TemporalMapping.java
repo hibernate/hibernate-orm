@@ -22,6 +22,11 @@ import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 public interface TemporalMapping extends AuxiliaryMapping {
 
 	@Override
+	default boolean hasHistory() {
+		return true;
+	}
+
+	@Override
 	@Nullable
 	default SelectableMapping getVersionStart(@Nonnull String originalTableName, @Nonnull LoadQueryInfluencers influencers) {
 		return readsHistoryAtOwnerRevision( influencers ) ? getStartingColumnMapping() : null;

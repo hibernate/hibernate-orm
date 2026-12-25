@@ -29,6 +29,11 @@ public interface TableReference extends SqlAstNode, ColumnReferenceQualifier {
 
 	boolean isOptional();
 
+	/** Whether this reference reads the auxiliary table chosen for this query. */
+	default boolean readsAuxiliaryState() {
+		return false;
+	}
+
 	@Override
 	void accept(SqlAstWalker sqlTreeWalker);
 

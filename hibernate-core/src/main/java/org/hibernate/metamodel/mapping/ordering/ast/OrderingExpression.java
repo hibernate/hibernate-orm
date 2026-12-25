@@ -5,7 +5,6 @@ import jakarta.annotation.Nullable;
 import org.hibernate.sql.ast.spi.creation.SqlTreeCreationException;
 
 import jakarta.persistence.criteria.Nulls;
-import org.hibernate.persister.collection.OneToManyPersister;
 import org.hibernate.query.SortDirection;
 import org.hibernate.query.spi.QueryEngine;
 import org.hibernate.query.sqm.sql.spi.FakeSqmToSqlAstConverter;
@@ -14,7 +13,6 @@ import org.hibernate.query.sqm.tree.spi.expression.SqmSelfRenderingExpression;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
-import org.hibernate.sql.ast.spi.query.from.CollectionTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 
@@ -40,16 +38,6 @@ public interface OrderingExpression extends Node {
 			SortDirection sortOrder,
 			Nulls nullPrecedence,
 			SqlAstCreationState creationState);
-
-	static TableGroup tableGroupForOrdering(TableGroup tableGroup, String columnExpression) {
-		// A one-to-many has a separate collection table only for historical reads.
-		// An order fragment can refer to columns from either side of the join.
-		if ( tableGroup instanceof CollectionTableGroup collection
-				&& collection.getModelPart().getCollectionDescriptor() instanceof OneToManyPersister persister ) {
-			return persister.writesElementColumn( columnExpression ) ? collection : collection.getElementTableGroup();
-		}
-		return tableGroup;
-	}
 
 	static Expression applyCollation(
 			Expression expression,

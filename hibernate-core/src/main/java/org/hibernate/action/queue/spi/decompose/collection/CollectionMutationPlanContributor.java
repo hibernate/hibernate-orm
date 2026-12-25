@@ -3,12 +3,16 @@ package org.hibernate.action.queue.spi.decompose.collection;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import org.hibernate.Incubating;
 import org.hibernate.action.queue.spi.bind.JdbcValueBindings;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.action.queue.spi.meta.CollectionTableDescriptor;
 import org.hibernate.action.queue.spi.meta.TableDescriptor;
 import org.hibernate.collection.spi.CollectionChangeSet;
+import org.hibernate.collection.spi.CollectionMutationInterpretation;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -116,6 +120,14 @@ public interface CollectionMutationPlanContributor {
 	default void contributeAdditionalDelete(RowDeleteContext context, Consumer<FlushOperation> operations) {
 	}
 
+	/// Whether to call [#contributeAdditionalRemove] for a one-to-many removal
+	/// even when the collection persister needs no remove operation.
+	///
+	/// @since 8.1
+	default boolean requiresRemoveWithoutSql() {
+		return false;
+	}
+
 	/// Mirrors an effective remove-all, including removal of an unloaded collection.
 	default void contributeAdditionalRemove(RemoveContext context, Consumer<FlushOperation> operations) {
 	}
@@ -145,6 +157,17 @@ public interface CollectionMutationPlanContributor {
 			SessionFactoryImplementor factory, CollectionJdbcOperations jdbcOperations,
 			PersistentCollection<?> collection, Object key, Object oldRowValue, int oldPosition,
 			Object newRowValue, int newPosition, int ordinalBase, String sqlWhereString) {
+	}
+
+	/// Whether to call [#contributeCollectionChange] for a one-to-many update
+	/// which produced no collection operations.
+	///
+	/// @since 8.1
+	default boolean requiresUpdateWithoutSql(
+			@Nonnull PersistentCollection<?> collection,
+			@Nullable CollectionMutationInterpretation interpretation
+	) {
+		return false;
 	}
 
 	/// Optionally contributes operations or callbacks for a logical collection change.

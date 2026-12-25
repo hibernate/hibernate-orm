@@ -32,7 +32,7 @@ import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.internal.util.StringHelper.replace;
 import static org.hibernate.internal.util.StringHelper.safeInterning;
 import static org.hibernate.internal.util.collections.CollectionHelper.isNotEmpty;
-import static org.hibernate.sql.RestrictionRendering.qualifyMembershipColumns;
+import static org.hibernate.sql.RestrictionRendering.qualifyColumnReferences;
 import static org.hibernate.sql.RestrictionRendering.restrictionTableGroup;
 
 /**
@@ -271,7 +271,7 @@ public class FilterHelper {
 				return replaceAlias(
 						target,
 						creationState,
-						qualifyMembershipColumns( condition, marker, tableGroup, true ),
+						qualifyColumnReferences( condition, marker, tableGroup, true ),
 						marker,
 						aliasGenerator.getAlias( tableName ),
 						tableName( target, tableName )
@@ -284,7 +284,7 @@ public class FilterHelper {
 					final String marker = "{" + entry.getKey() + "}";
 					if ( tableGroup != null && target != tableGroup
 							&& tableGroup.getPrimaryTableReference().containsAffectedTableName( tableName ) ) {
-						newCondition = qualifyMembershipColumns( newCondition, marker, tableGroup, true );
+						newCondition = qualifyColumnReferences( newCondition, marker, tableGroup, true );
 					}
 					newCondition = replaceAlias(
 							target,

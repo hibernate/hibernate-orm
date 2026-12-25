@@ -206,10 +206,11 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 			return List.of();
 		}
 		final var assigned = SqmMutationStrategyHelper.assignedAttributes( (SqmUpdateStatement<?>) statement, entity );
+		final var assignedIndexes = assigned.attributeIndexes();
 		final List<SelectableMapping> keys = new ArrayList<>();
 		entity.forEachMutableTable( table -> {
 			if ( table.isOptional() && table.isSecondaryTable() ) {
-				for ( int position : assigned ) {
+				for ( int position : assignedIndexes ) {
 					if ( table.containsAttributeColumns( position ) ) {
 						keys.add( table.getKeyMapping().getSelectable( 0 ) );
 						break;

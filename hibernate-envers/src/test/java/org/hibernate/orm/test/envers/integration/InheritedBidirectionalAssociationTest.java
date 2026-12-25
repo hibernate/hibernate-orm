@@ -1,7 +1,6 @@
 package org.hibernate.orm.test.envers.integration;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 import jakarta.persistence.Entity;
@@ -25,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @Jpa(annotatedClasses = {
 		InheritedBidirectionalAssociationTest.Data.class,
 		InheritedBidirectionalAssociationTest.MainData.class,
+		InheritedBidirectionalAssociationTest.DescendantData.class,
+		InheritedBidirectionalAssociationTest.OtherData.class,
 		InheritedBidirectionalAssociationTest.MainUnit.class
 })
 class InheritedBidirectionalAssociationTest {
@@ -43,8 +44,43 @@ class InheritedBidirectionalAssociationTest {
 		} );
 		scope.inTransaction( entityManager -> {
 			final var reader = AuditReaderFactory.get( entityManager );
-			assertEquals( List.of( 1, 2 ), reader.getRevisions( MainUnit.class, 1L ) );
-			assertEquals( 1, reader.find( MainUnit.class, 1L, 2 ).data.size() );
+			final var revisions = reader.getRevisions( MainUnit.class, 1L );
+			assertEquals( 2, revisions.size() );
+			assertEquals( 1, reader.find( MainUnit.class, 1L, revisions.get( 1 ) ).data.size() );
+		} );
+		scope.inTransaction( entityManager -> {
+			final DescendantData data = new DescendantData();
+			data.id = 3L;
+			data.unit = entityManager.find( MainUnit.class, 1L );
+			entityManager.persist( data );
+		} );
+		scope.inTransaction( entityManager -> {
+			final var reader = AuditReaderFactory.get( entityManager );
+			final var revisions = reader.getRevisions( MainUnit.class, 1L );
+			assertEquals( 3, revisions.size() );
+			assertEquals( 2, reader.find( MainUnit.class, 1L, revisions.get( 2 ) ).data.size() );
+		} );
+	}
+
+	@Test
+	void siblingDoesNotUpdateInverseRevision(EntityManagerFactoryScope scope) {
+		scope.inTransaction( entityManager -> {
+			final MainUnit unit = new MainUnit();
+			unit.id = 4L;
+			entityManager.persist( unit );
+		} );
+		scope.inTransaction( entityManager -> {
+			final OtherData data = new OtherData();
+			data.id = 5L;
+			data.unit = entityManager.find( MainUnit.class, 4L );
+			entityManager.persist( data );
+		} );
+		scope.inTransaction( entityManager -> {
+			final var reader = AuditReaderFactory.get( entityManager );
+			final var revisions = reader.getRevisions( MainUnit.class, 4L );
+			assertEquals( 1, revisions.size() );
+			assertEquals( 1, reader.getRevisions( OtherData.class, 5L ).size() );
+			assertEquals( 0, reader.find( MainUnit.class, 4L, revisions.get( 0 ) ).data.size() );
 		} );
 	}
 
@@ -62,6 +98,16 @@ class InheritedBidirectionalAssociationTest {
 	@Entity(name = "MainData_HHH15006")
 	@Audited
 	public static class MainData extends Data {
+	}
+
+	@Entity(name = "DescendantData_HHH15006")
+	@Audited
+	public static class DescendantData extends MainData {
+	}
+
+	@Entity(name = "OtherData_HHH15006")
+	@Audited
+	public static class OtherData extends Data {
 	}
 
 	@MappedSuperclass

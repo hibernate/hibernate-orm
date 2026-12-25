@@ -989,6 +989,7 @@ public class DB2LegacyDialect extends Dialect implements CurrentTemporalSupport,
 	public SubquerySupport getSubquerySupport() {
 		return SubquerySupport.builder()
 				.feature( SubquerySupport.Feature.EXISTS_IN_SELECT, false )
+				.feature( SubquerySupport.Feature.JOIN_PREDICATE_CORRELATION, false )
 				.feature( SubquerySupport.Feature.OFFSET, true )
 				.feature( SubquerySupport.Feature.LATERAL, getDB2Version().isSameOrAfter( 9, 1 ) )
 				.build();

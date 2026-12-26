@@ -12,8 +12,10 @@ import org.hibernate.envers.internal.entities.mapper.relation.MiddleIdData;
 import org.hibernate.envers.internal.entities.mapper.relation.query.QueryConstants;
 import org.hibernate.envers.internal.reader.AuditReaderImplementor;
 import org.hibernate.envers.query.AuditAssociationQuery;
+import org.hibernate.envers.query.AuditEntity;
 import org.hibernate.envers.query.AuditQuery;
 import org.hibernate.envers.query.criteria.AuditCriterion;
+import org.hibernate.envers.strategy.internal.DefaultAuditStrategy;
 import org.hibernate.query.Query;
 
 import static org.hibernate.envers.internal.entities.mapper.relation.query.QueryConstants.REFERENCED_ENTITY_ALIAS;
@@ -28,6 +30,7 @@ import static org.hibernate.envers.internal.entities.mapper.relation.query.Query
 public class EntitiesAtRevisionQuery extends AbstractAuditQuery {
 	private final Number revision;
 	private final boolean includeDeletions;
+	private Object primaryKey;
 
 	public EntitiesAtRevisionQuery(
 			EnversService enversService,
@@ -47,6 +50,11 @@ public class EntitiesAtRevisionQuery extends AbstractAuditQuery {
 		super( enversService, versionsReader, cls, entityName );
 		this.revision = revision;
 		this.includeDeletions = includeDeletions;
+	}
+
+	public Object getSingleResultForId(Object primaryKey) {
+		this.primaryKey = primaryKey;
+		return add( AuditEntity.id().eq( primaryKey ) ).getSingleResult();
 	}
 
 	public List list() {
@@ -81,20 +89,43 @@ public class EntitiesAtRevisionQuery extends AbstractAuditQuery {
 
 		// (selecting e entities at revision :revision)
 		// --> based on auditStrategy (see above)
-		enversService.getAuditStrategy().addEntityAtRevisionRestriction(
-				configuration,
-				qb,
-				qb.getRootParameters(),
-				revisionPropertyPath,
-				configuration.getRevisionEndFieldName(),
-				true,
-				referencedIdData,
-				revisionPropertyPath,
-				originalIdPropertyName,
-				REFERENCED_ENTITY_ALIAS,
-				REFERENCED_ENTITY_ALIAS_DEF_AUD_STR,
-				true
-		);
+		final var auditStrategy = enversService.getAuditStrategy();
+		// A custom strategy must continue receiving the original restriction callback.
+		if ( primaryKey != null
+				&& (auditStrategy.getClass() == DefaultAuditStrategy.class
+						|| auditStrategy.getClass() == org.hibernate.envers.strategy.DefaultAuditStrategy.class) ) {
+			((DefaultAuditStrategy) auditStrategy).addEntityAtRevisionRestriction(
+					configuration,
+					qb,
+					qb.getRootParameters(),
+					revisionPropertyPath,
+					configuration.getRevisionEndFieldName(),
+					true,
+					referencedIdData,
+					revisionPropertyPath,
+					originalIdPropertyName,
+					REFERENCED_ENTITY_ALIAS,
+					REFERENCED_ENTITY_ALIAS_DEF_AUD_STR,
+					true,
+					primaryKey
+			);
+		}
+		else {
+			auditStrategy.addEntityAtRevisionRestriction(
+					configuration,
+					qb,
+					qb.getRootParameters(),
+					revisionPropertyPath,
+					configuration.getRevisionEndFieldName(),
+					true,
+					referencedIdData,
+					revisionPropertyPath,
+					originalIdPropertyName,
+					REFERENCED_ENTITY_ALIAS,
+					REFERENCED_ENTITY_ALIAS_DEF_AUD_STR,
+					true
+			);
+		}
 
 		if ( configuration.isFindByRevisionExactMatch() ) {
 			// When EnversSettings#FIND_BY_REVISION_EXACT_MATCH is true, this forces this condition

@@ -4690,8 +4690,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					? (TableGroup) visitFunctionPath( functionPath )
 					: null;
 		}
+		// An explicit join is a FROM-clause reference, not a path that needs an implicit join.
 		final var parentTableGroup = getActualTableGroup(
-				fromClauseIndex.findTableGroupForGetOrCreate( parentPath.getNavigablePath() ),
+				parentPath instanceof SqmAttributeJoin<?, ?>
+						? fromClauseIndex.findTableGroup( parentPath.getNavigablePath() )
+						: fromClauseIndex.findTableGroupForGetOrCreate( parentPath.getNavigablePath() ),
 				sqmPath
 		);
 		if ( parentTableGroup == null ) {

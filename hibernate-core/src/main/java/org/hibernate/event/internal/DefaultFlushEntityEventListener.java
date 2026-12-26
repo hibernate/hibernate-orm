@@ -609,9 +609,16 @@ public class DefaultFlushEntityEventListener implements FlushEntityEventListener
 		}
 		else {
 			final Object entity = event.getEntity();
-			return isSelfDirtinessTracker( entity ) && asManagedEntity( entity ).$$_hibernate_useTracker()
-					? getDirtyPropertiesFromSelfDirtinessTracker( asSelfDirtinessTracker( entity ), event )
-					: getDirtyPropertiesFromCustomEntityDirtinessStrategy( event );
+			if ( isSelfDirtinessTracker( entity ) && asManagedEntity( entity ).$_hibernate_useTracker() ) {
+				// The tracker describes the Java instance, not the state saved for deletion.
+				// Use snapshot dirty checking for deleted entities, including FK nullification.
+				return event.getEntityEntry().getStatus() == Status.DELETED
+						? null
+						: getDirtyPropertiesFromSelfDirtinessTracker( asSelfDirtinessTracker( entity ), event );
+			}
+			else {
+				return getDirtyPropertiesFromCustomEntityDirtinessStrategy( event );
+			}
 		}
 	}
 

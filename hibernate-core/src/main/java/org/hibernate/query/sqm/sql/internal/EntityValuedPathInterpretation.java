@@ -451,7 +451,7 @@ public class EntityValuedPathInterpretation<T> extends AbstractSqmPathInterpreta
 			SqmToSqlAstConverter sqlAstCreationState) {
 		if ( sqlAstCreationState.getCurrentClauseStack().getCurrent() == Clause.GROUP
 				&& sqlAstCreationState.getCurrentProcessingState() instanceof SqlAstQueryPartProcessingState state
-				&& !state.isTopLevel()
+				&& ( !state.isTopLevel() || sqlAstCreationState.getCurrentClauseStack().getRoot() == Clause.WITH )
 				&& state.getInflightQueryPart() instanceof QuerySpec querySpec
 				&& mapping instanceof ToOneAttributeMapping toOne
 				&& toOne.getSideNature() == ForeignKeyDescriptor.Nature.KEY

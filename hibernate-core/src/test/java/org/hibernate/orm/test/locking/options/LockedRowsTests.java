@@ -4,6 +4,7 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.Timeout;
 import org.hibernate.PessimisticLockException;
 import org.hibernate.dialect.CockroachDialect;
+import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.dialect.lock.internal.PessimisticEntityLockException;
 import org.hibernate.jpa.SpecHints;
@@ -11,6 +12,7 @@ import org.hibernate.testing.orm.AsyncExecutor;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -163,6 +165,27 @@ public class LockedRowsTests {
 		factoryScope.inTransaction( (session) -> {
 			final Book book = session.find( Book.class, 1, PESSIMISTIC_WRITE, Timeout.seconds(3) );
 			assertThat( book ).isNotNull();
+		} );
+	}
+
+	@Test
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21458" )
+	@RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
+	void testFindWaitTimeout(SessionFactoryScope factoryScope) {
+		factoryScope.inTransaction( (session) -> {
+			session.find( Book.class, 1, PESSIMISTIC_WRITE );
+
+			factoryScope.inTransaction( (session2) -> {
+				final long start = System.nanoTime();
+				try {
+					session2.find( Book.class, 1, PESSIMISTIC_WRITE, Timeout.seconds( 1 ) );
+					fail( "Expecting a failure due to locked rows and timeout" );
+				}
+				catch (jakarta.persistence.LockTimeoutException expected) {
+				}
+				// without the timeout, MySQL waits for innodb_lock_wait_timeout (50 seconds by default)
+				assertThat( TimeUnit.NANOSECONDS.toSeconds( System.nanoTime() - start ) ).isLessThan( 10 );
+			} );
 		} );
 	}
 }

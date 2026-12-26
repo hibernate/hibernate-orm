@@ -66,6 +66,7 @@ class AuditForcedDiscriminatorTest {
 				car.id = (long) id;
 				car.name = "Car " + id;
 				car.horsepower = id * 100;
+				car.homeGarage = garage;
 				car.garage = garage;
 				garage.cars.add( car );
 				session.persist( garage );
@@ -116,6 +117,36 @@ class AuditForcedDiscriminatorTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21545")
+	void changesetIdWithInheritedAttribute(SessionFactoryScope scope) {
+		final var factory = scope.getSessionFactory();
+		final var hql = "select c.name, changesetId(c) from Car c";
+		try ( var session = factory.withOptions().atChangeset( 2 ).openSession() ) {
+			assertThat( session.createSelectionQuery( hql, Object[].class ).getSingleResult() )
+					.containsExactly( "Car 2", 1 );
+		}
+		try ( var session = factory.withOptions().atChangeset( ALL_CHANGESETS ).openSession() ) {
+			assertThat( session.createSelectionQuery( hql, Object[].class ).getResultList() )
+					.containsExactlyInAnyOrder(
+							new Object[] { "Car 1", 1 },
+							new Object[] { "Car 1", 2 },
+							new Object[] { "Car 2", 1 }
+					);
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21545")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	void inheritedAssociationAtEachRevision(SessionFactoryScope scope) {
+		try ( var session = scope.getSessionFactory().withOptions().atChangeset( ALL_CHANGESETS ).openSession() ) {
+			final var hql = "select g.id from Car c join c.homeGarage g";
+			assertThat( session.createSelectionQuery( hql, Long.class ).getResultList() )
+					.containsExactlyInAnyOrder( 1L, 1L, 2L );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21545")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void associationAtEachRevision(SessionFactoryScope scope) {
 		try ( var session = scope.getSessionFactory().withOptions().atChangeset( ALL_CHANGESETS ).openSession() ) {
@@ -160,6 +191,8 @@ class AuditForcedDiscriminatorTest {
 	static class Vehicle {
 		@Id Long id;
 		String name;
+		@ManyToOne(fetch = LAZY)
+		Garage homeGarage;
 	}
 
 	@Entity(name = "Car")

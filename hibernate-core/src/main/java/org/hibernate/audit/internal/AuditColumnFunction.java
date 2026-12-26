@@ -34,6 +34,7 @@ import org.hibernate.type.spi.TypeConfiguration;
 
 import static java.util.Collections.singletonList;
 import static org.hibernate.metamodel.mapping.internal.CurrentState.readsCurrentState;
+import static org.hibernate.metamodel.mapping.internal.CurrentState.revisionTable;
 
 /**
  * HQL function for accessing audit columns of temporal entities.
@@ -179,7 +180,7 @@ public class AuditColumnFunction extends AbstractSqmFunctionDescriptor {
 
 			// modificationType lives on the root (identifier) table, not subclass tables
 			final String originalTable = changesetId
-					? entityMapping.getMappedTableDetails().getTableName()
+					? revisionTable( entityMapping, entityTableGroup )
 					: entityMapping.getIdentifierTableDetails().getTableName();
 			final var selectableMapping = changesetId
 					? auditMapping.getChangesetIdMapping( originalTable )

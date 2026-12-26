@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.query.criteria;
 
+import java.util.List;
 import java.util.Locale;
 
 import jakarta.persistence.Entity;
@@ -11,6 +12,8 @@ import jakarta.persistence.criteria.JoinType;
 
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
 import org.hibernate.testing.orm.junit.Jpa;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,8 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Jpa(annotatedClasses = { OuterJoinSubqueryDereferenceTest.Employee.class, OuterJoinSubqueryDereferenceTest.Department.class }, useCollectingStatementInspector = true)
 class OuterJoinSubqueryDereferenceTest {
-	@Test
-	void referencesOuterJoinInsteadOfRejoiningDepartment(EntityManagerFactoryScope scope) {
+	@BeforeEach
+	void setUp(EntityManagerFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final Department matching = new Department( 1L, "matching" );
 			final Department other = new Department( 2L, "other" );
@@ -29,35 +32,58 @@ class OuterJoinSubqueryDereferenceTest {
 			em.persist( new Employee( 2L, "someone", other ) );
 			em.persist( new Employee( 3L, "unassigned", null ) );
 		} );
+	}
+
+	@AfterEach
+	void tearDown(EntityManagerFactoryScope scope) {
+		scope.inTransaction( em -> {
+			em.createQuery( "delete from CorrelationEmployee" ).executeUpdate();
+			em.createQuery( "delete from CorrelationDepartment" ).executeUpdate();
+		} );
+	}
+
+	@Test
+	void implicitInnerJoin(EntityManagerFactoryScope scope) {
+		assertQuery( scope, JoinType.INNER, false, List.of( 2L ) );
+	}
+
+	@Test
+	void implicitLeftJoin(EntityManagerFactoryScope scope) {
+		assertQuery( scope, JoinType.LEFT, false, List.of( 2L, 3L ) );
+	}
+
+	@Test
+	void explicitInnerCorrelation(EntityManagerFactoryScope scope) {
+		assertQuery( scope, JoinType.INNER, true, List.of( 2L ) );
+	}
+
+	private static void assertQuery(
+			EntityManagerFactoryScope scope,
+			JoinType joinType,
+			boolean explicitlyCorrelated,
+			List<Long> expected) {
 		final var inspector = scope.getCollectingStatementInspector();
 		scope.inTransaction( em -> {
 			inspector.clear();
-			assertEquals( 1L, count( em, JoinType.INNER, true ) );
-			assertOuterDepartment( inspector.getSqlQueries().get( 0 ) );
-			inspector.clear();
-			assertEquals( 1L, count( em, JoinType.INNER, false ) );
-			assertOuterDepartment( inspector.getSqlQueries().get( 0 ) );
-			inspector.clear();
-			assertEquals( 2L, count( em, JoinType.LEFT, false ) );
+			assertEquals( expected, selectIds( em, joinType, explicitlyCorrelated ) );
 			assertOuterDepartment( inspector.getSqlQueries().get( 0 ) );
 		} );
 	}
 
-	private static Long count(EntityManager em, JoinType joinType, boolean explicitlyCorrelated) {
+	private static List<Long> selectIds(EntityManager em, JoinType joinType, boolean explicitlyCorrelated) {
 		final var cb = em.getCriteriaBuilder();
 		final var query = cb.createQuery( Long.class );
 		final var root = query.from( Employee.class );
-		final var department = root.<Employee, Department>join( "department", joinType );
+		final var department = root.join( "department", joinType );
 		final var subquery = query.subquery( Integer.class );
 		final var subRoot = subquery.from( Employee.class );
-		if ( explicitlyCorrelated ) {
-			subquery.correlate( department );
-		}
+		final var reference = explicitlyCorrelated ? subquery.correlate( department ) : department;
 		subquery.select( cb.literal( 1 ) );
-		subquery.where( cb.equal( subRoot.get( "name" ), department.get( "name" ) ) );
-		query.select( cb.count( root ) );
+		subquery.where( cb.equal( subRoot.get( "name" ), reference.get( "name" ) ) );
+		query.select( root.get( "id" ) );
 		query.where( cb.not( cb.exists( subquery ) ) );
-		return em.createQuery( query ).getSingleResult();
+		query.orderBy( cb.asc( root.get( "id" ) ) );
+		return em.createQuery( query ).getResultList();
 	}
 
 	private static void assertOuterDepartment(String sql) {

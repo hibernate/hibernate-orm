@@ -4,6 +4,8 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Objects;
 
+import jakarta.persistence.Access;
+import jakarta.persistence.AccessType;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -21,7 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@DomainModel(annotatedClasses = { MixedAccessCompositeUserTypeTest.Purchase.class, MixedAccessCompositeUserTypeTest.FieldReference.class })
+@DomainModel(annotatedClasses = { MixedAccessCompositeUserTypeTest.Purchase.class, MixedAccessCompositeUserTypeTest.FieldReference.class, MixedAccessCompositeUserTypeTest.ExplicitPropertyReference.class })
 @SessionFactory
 class MixedAccessCompositeUserTypeTest {
 	@Test
@@ -38,12 +40,20 @@ class MixedAccessCompositeUserTypeTest {
 			reference.id = 1L;
 			reference.amount = amount;
 			session.persist( reference );
+			final ExplicitPropertyReference explicit = new ExplicitPropertyReference();
+			explicit.setId( 1L );
+			explicit.setAmount( fee );
+			session.persist( explicit );
 		} );
 		scope.inTransaction( session -> {
 			final Purchase purchase = session.find( Purchase.class, 1L );
 			assertEquals( amount, purchase.getAmount() );
 			assertEquals( fee, purchase.getFee() );
 			assertEquals( amount, session.find( FieldReference.class, 1L ).amount );
+			assertEquals( fee, session.find( ExplicitPropertyReference.class, 1L ).getAmount() );
+			assertEquals( "EUR", session.createQuery( "select p.amount.currency from MixedAccessPurchase p", String.class ).getSingleResult() );
+			assertEquals( new BigDecimal( "5.67" ), session.createQuery( "select p.fee.value from MixedAccessPurchase p", BigDecimal.class ).getSingleResult() );
+			assertEquals( "USD", session.createQuery( "select p.amount.currency from ExplicitPropertyReference p", String.class ).getSingleResult() );
 		} );
 	}
 
@@ -94,6 +104,53 @@ class MixedAccessCompositeUserTypeTest {
 		@AttributeOverride(name = "value", column = @Column(name = "reference_value"))
 		@AttributeOverride(name = "currency", column = @Column(name = "reference_currency"))
 		Amount amount;
+	}
+
+	@Entity(name = "ExplicitPropertyReference")
+	public static class ExplicitPropertyReference {
+		private Long id;
+		private Amount amount;
+
+		@Id
+		public Long getId() {
+			return id;
+		}
+
+		public void setId(Long id) {
+			this.id = id;
+		}
+
+		@CompositeType(PropertyAmountType.class)
+		@AttributeOverride(name = "value", column = @Column(name = "explicit_value"))
+		@AttributeOverride(name = "currency", column = @Column(name = "explicit_currency"))
+		public Amount getAmount() {
+			return amount;
+		}
+
+		public void setAmount(Amount amount) {
+			this.amount = amount;
+		}
+	}
+
+	public static class PropertyAmountType extends AmountType {
+		@Override
+		public Class<?> embeddable() {
+			return PropertyAmountEmbeddable.class;
+		}
+
+		@Access(AccessType.PROPERTY)
+		public static class PropertyAmountEmbeddable {
+			private String currency;
+			private BigDecimal value;
+
+			public String getCurrency() {
+				return currency;
+			}
+
+			public BigDecimal getValue() {
+				return value;
+			}
+		}
 	}
 
 	public record Amount(BigDecimal value, String currency) implements Serializable {

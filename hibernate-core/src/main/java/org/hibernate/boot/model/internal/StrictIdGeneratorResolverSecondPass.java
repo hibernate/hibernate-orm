@@ -205,7 +205,7 @@ public class StrictIdGeneratorResolverSecondPass extends AbstractEntityIdGenerat
 		}
 
 		// Implicit handling of UUID generation
-		if ( GeneratorAnnotationHelper.prefersUuidGeneration( idMember, buildingContext ) ) {
+		if ( GeneratorAnnotationHelper.prefersUuidGeneration( idMember, entityMapping, buildingContext ) ) {
 			handleUuidStrategy(
 					idValue,
 					idMember,

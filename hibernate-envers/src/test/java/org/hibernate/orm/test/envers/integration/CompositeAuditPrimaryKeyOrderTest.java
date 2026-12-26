@@ -12,8 +12,12 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 
@@ -36,7 +40,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @EnversTest
 @Jpa(
-		annotatedClasses = { CompositeAuditPrimaryKeyOrderTest.Root.class, CompositeAuditPrimaryKeyOrderTest.Child.class },
+		annotatedClasses = {
+				CompositeAuditPrimaryKeyOrderTest.Root.class,
+				CompositeAuditPrimaryKeyOrderTest.Child.class,
+				CompositeAuditPrimaryKeyOrderTest.Owner.class,
+				CompositeAuditPrimaryKeyOrderTest.Associated.class
+		},
 		integrationSettings = @Setting(name = "org.hibernate.envers.revision_field_name", value = "AUDIT_REV")
 )
 @RequiresDialect(H2Dialect.class)
@@ -80,6 +89,35 @@ class CompositeAuditPrimaryKeyOrderTest {
 			assertEquals( "second", second.label );
 			assertEquals( "updated details", second.details );
 			assertEquals( "updated child", second.childValue );
+		} );
+	}
+
+	@Test
+	void associationValuedIdentifierPrecedesRevision(EntityManagerFactoryScope scope) {
+		scope.inTransaction( em -> {
+			final Owner owner = new Owner();
+			owner.id = 1L;
+			em.persist( owner );
+			final Associated associated = new Associated();
+			associated.owner = owner;
+			associated.localId = 2L;
+			associated.label = "first";
+			em.persist( associated );
+			em.unwrap( Session.class ).doWork( connection -> {
+				final var key = primaryKeyColumns( connection, "AUDIT_ORDER_ASSOCIATED_AUD" );
+				assertEquals( 3, key.size() );
+				assertTrue( key.subList( 0, 2 ).containsAll( List.of( "OWNER_ID", "LOCAL_ID" ) ) );
+				assertEquals( "AUDIT_REV", key.get( 2 ) );
+			} );
+		} );
+		final AssociatedKey id = new AssociatedKey( 1L, 2L );
+		scope.inTransaction( em -> em.find( Associated.class, id ).label = "second" );
+		scope.inTransaction( em -> {
+			final var reader = AuditReaderFactory.get( em );
+			final var revisions = reader.getRevisions( Associated.class, id );
+			assertEquals( 2, revisions.size() );
+			assertEquals( "first", reader.find( Associated.class, id, revisions.get( 0 ) ).label );
+			assertEquals( "second", reader.find( Associated.class, id, revisions.get( 1 ) ).label );
 		} );
 	}
 
@@ -140,5 +178,52 @@ class CompositeAuditPrimaryKeyOrderTest {
 	@AuditTable(value = "audit_order_child_aud")
 	public static class Child extends Root {
 		String childValue;
+	}
+
+	@Entity(name = "AuditOrderOwner")
+	@Table(name = "audit_order_owner")
+	@Audited
+	public static class Owner {
+		@Id
+		Long id;
+	}
+
+	@Entity(name = "AuditOrderAssociated")
+	@Table(name = "audit_order_associated")
+	@AuditTable(value = "audit_order_associated_aud")
+	@Audited
+	@IdClass(AssociatedKey.class)
+	public static class Associated {
+		@Id
+		@ManyToOne
+		@JoinColumn(name = "owner_id")
+		Owner owner;
+		@Id
+		@Column(name = "local_id")
+		Long localId;
+		String label;
+	}
+
+	public static class AssociatedKey implements Serializable {
+		Long owner;
+		Long localId;
+
+		public AssociatedKey() {
+		}
+
+		AssociatedKey(Long owner, Long localId) {
+			this.owner = owner;
+			this.localId = localId;
+		}
+
+		@Override
+		public boolean equals(Object other) {
+			return other instanceof AssociatedKey key && Objects.equals( owner, key.owner ) && Objects.equals( localId, key.localId );
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hash( owner, localId );
+		}
 	}
 }

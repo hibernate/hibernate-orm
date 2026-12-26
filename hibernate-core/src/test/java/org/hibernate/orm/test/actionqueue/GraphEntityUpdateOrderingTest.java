@@ -57,6 +57,33 @@ class GraphEntityUpdateOrderingTest {
 		assertTrue( updates.get( 2 ).contains( "name_third" ), updates.toString() );
 	}
 
+	@Test
+	void repeatedStatementShapesDoNotLeapfrogLowerIdentifiers(EntityManagerFactoryScope scope) {
+		scope.inTransaction( em -> {
+			for ( long id = 11; id <= 13; id++ ) {
+				final Account account = new Account();
+				account.id = id;
+				em.persist( account );
+			}
+		} );
+		final var inspector = scope.getCollectingStatementInspector();
+		scope.inTransaction( em -> {
+			em.find( Account.class, 13L ).first = "updated";
+			em.find( Account.class, 11L ).first = "updated";
+			em.find( Account.class, 12L ).second = "updated";
+			inspector.clear();
+			em.flush();
+		} );
+		final List<String> updates = inspector.getSqlQueries().stream()
+				.map( sql -> sql.toLowerCase( Locale.ROOT ) )
+				.filter( sql -> sql.contains( "update graph_order_account" ) )
+				.toList();
+		assertEquals( 3, updates.size(), updates.toString() );
+		assertTrue( updates.get( 0 ).contains( "name_first" ), updates.toString() );
+		assertTrue( updates.get( 1 ).contains( "name_second" ), updates.toString() );
+		assertTrue( updates.get( 2 ).contains( "name_first" ), updates.toString() );
+	}
+
 	@Entity(name = "GraphOrderAccount")
 	@Table(name = "graph_order_account")
 	@DynamicUpdate

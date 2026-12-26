@@ -46,6 +46,7 @@ import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.lock.internal.EntityLockingStrategyRequestImpl;
 import org.hibernate.dialect.lock.spi.LockingStrategy;
+import org.hibernate.encryption.internal.EncryptionPlan;
 import org.hibernate.engine.FetchStyle;
 import org.hibernate.engine.FetchTiming;
 import org.hibernate.engine.OptimisticLockStyle;
@@ -1102,6 +1103,11 @@ public abstract class AbstractEntityPersister
 			return false;
 		}
 		else {
+			// Direct references bypass disassembly, including encryption.
+			final var encryption = factory.getExtension( EncryptionPlan.class );
+			if ( encryption != null && encryption.hasEncryptedAttributes( getRootEntityName() ) ) {
+				return false;
+			}
 			// 2) have no associations.
 			// Eventually we want to be a little more lenient with associations.
 			for ( var type : getSubclassPropertyTypeClosure() ) {

@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static java.util.Collections.emptyList;
 import static java.util.Collections.unmodifiableCollection;
+import static org.hibernate.encryption.internal.EncryptionPlan.isRotatingNaturalId;
 import static org.hibernate.engine.internal.CacheHelper.fromSharedCache;
 import static org.hibernate.engine.internal.CacheHelper.readsHistory;
 import static org.hibernate.engine.internal.NaturalIdLogging.NATURAL_ID_LOGGER;
@@ -194,7 +195,7 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 	private Object removeNaturalIdCrossReference(Object id, Object naturalId, EntityPersister persister) {
 		validateNaturalId( persister, naturalId );
 		final Object sessionCachedNaturalId = removeSessionCachedNaturalIdValue( id, persister );
-		if ( persister.hasNaturalIdCache() ) {
+		if ( persister.hasNaturalIdCache() && !isRotatingNaturalId( persister ) ) {
 			final var session = session();
 			evictCachedNaturalId( naturalId, persister, session );
 			if ( sessionCachedNaturalId != null
@@ -260,6 +261,13 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 		if ( cacheAccess != null ) {
 			final var rootEntityDescriptor = persister.getRootEntityDescriptor();
 			final var rootEntityPersister = rootEntityDescriptor.getEntityPersister();
+			if ( isRotatingNaturalId( rootEntityPersister ) ) {
+				if ( source == CachedNaturalIdValueSource.UPDATE
+						&& !Objects.deepEquals( previousNaturalIdValues, naturalIdValues ) ) {
+					invalidateRegion( session, cacheAccess );
+				}
+				return;
+			}
 			final Object cacheKey = cacheAccess.generateCacheKey( naturalIdValues, rootEntityPersister, session );
 			switch ( source ) {
 				case LOAD:
@@ -461,6 +469,20 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 		}
 	}
 
+	// During a rolling key change other factories may cache resolutions under
+	// either key. Invalidate both generations on a change or deletion.
+	private static void invalidateRegion(SharedSessionContractImplementor session, NaturalIdDataAccess cache) {
+		final var lock = cache.lockRegion( session );
+		cache.removeAll( session );
+		if ( session.isTransactionInProgress() ) {
+			session.getTransactionCompletionCallbacks()
+					.registerCallback( (success, completing) -> cache.unlockRegion( lock, completing ) );
+		}
+		else {
+			cache.unlockRegion( lock, session );
+		}
+	}
+
 	@Override
 	public void removeSharedResolution(
 			@Nonnull Object id,
@@ -474,6 +496,10 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 				//		(requires interaction from removeLocalNaturalIdCrossReference)
 				final var session = session();
 				final var persister = locatePersisterForKey( entityDescriptor.getEntityPersister() );
+				if ( isRotatingNaturalId( persister ) ) {
+					invalidateRegion( session, cacheAccess );
+					return;
+				}
 				final Object cacheKey = cacheAccess.generateCacheKey( naturalId, persister, session );
 				// Whether or not the removal is delayed, the resolution stays locked
 				// until the transaction completes, so that a transaction which read
@@ -609,7 +635,8 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 		}
 
 		// Session cache miss, see if second-level caching is enabled
-		if ( !persister.hasNaturalIdCache() || readsHistory( session(), persister ) ) {
+		if ( !persister.hasNaturalIdCache() || readsHistory( session(), persister )
+				|| isRotatingNaturalId( persister ) ) {
 			return null;
 		}
 		else {

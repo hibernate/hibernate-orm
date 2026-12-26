@@ -13,6 +13,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.HibernateException;
 import org.hibernate.LockMode;
+import org.hibernate.SharedSessionContract;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
@@ -109,6 +110,20 @@ public final class EncryptionKeys implements Extension {
 			return keys.decrypt( slot, stored );
 		}
 
+		// Cache puts can occur on a read outside a transaction. Use the newest
+		// configured key without consulting or locking the database rotation row.
+		@Nullable byte[] encryptForCache(@Nullable byte[] value) {
+			return forCache().encrypt( slot, value );
+		}
+
+		@Nullable byte[] cacheIndex(@Nullable byte[] value) {
+			return forCache().index( slot, value );
+		}
+
+		private @Nonnull EncryptionOperations forCache() {
+			return keys.hasNext() ? keys.next() : keys.current();
+		}
+
 		@Nullable byte[] transform(
 				@Nonnull Binding binding,
 				@Nullable byte[] plaintext,
@@ -132,11 +147,12 @@ public final class EncryptionKeys implements Extension {
 	}
 
 	static @Nonnull AttributeOperations operations(
-			@Nonnull SharedSessionContractImplementor session,
+			@Nullable SharedSessionContract contract,
 			@Nonnull EncryptionMapping mapping
 	) {
 		// Only Hibernate sessions have a validated tenant and a factory fixed at construction.
-		if ( !(session instanceof SessionImpl || session instanceof StatelessSessionImpl) ) {
+		if ( !(contract instanceof SharedSessionContractImplementor session)
+				|| !(session instanceof SessionImpl || session instanceof StatelessSessionImpl) ) {
 			throw new HibernateException( "Encrypted attributes require a Hibernate session" );
 		}
 		session.checkOpen();

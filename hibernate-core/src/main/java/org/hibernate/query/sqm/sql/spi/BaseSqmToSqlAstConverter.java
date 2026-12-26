@@ -6976,7 +6976,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		final var queryParameter = parameterMapping.getQueryParameter( sqmParameter );
 		final QueryParameterBinding binding = domainParameterBindings.getBinding( queryParameter );
 		binding.setType( valueMapping );
-		return new SqmParameterInterpretation( jdbcParametersForSqm, valueMapping );
+		return new SqmParameterInterpretation( jdbcParametersForSqm, valueMapping, queryParameter );
 	}
 
 	protected Expression consumeSqmParameter(SqmParameter<?> sqmParameter) {

@@ -2348,6 +2348,16 @@ The two versions must be distinct integers from 1 to 255. They apply to all tena
 Keep both version numbers fixed for the lifetime of the key manager. All writers and the schema management tool must agree on them.
 After the rotation and replication have completed, deploy a key manager returning 22 from `getCurrentVersion()` and `null` from `getNextVersion()`.
 
+====== Caches during key rotation
+
+A session factory configured with both keys can read entries encrypted with either key.
+It uses the next key for new cache entries, even before the database switches keys.
+This allows a read outside a transaction to populate the cache without consulting the rotation table.
+An entity or query result cached with an unavailable key version causes a cache miss.
+
+While both keys are configured, Hibernate bypasses the shared natural id cache for natural ids containing encrypted attributes.
+Changing or deleting such a natural id invalidates its cache region, since other nodes might use either generation of blind indexes.
+
 ====== Rotating again
 
 Hibernate retains the coordination table and any temporary columns for the next rotation.
@@ -2548,7 +2558,13 @@ Native SQL which writes the column does not maintain its blind index.
 
 [IMPORTANT]
 ====
-This feature encrypts database column storage. Entity state, caches, query parameters, and application logs may still contain plaintext.
+Hibernate stores encrypted attributes as authenticated ciphertext in the second-level entity cache and the query result cache.
+It disables direct reference caching for an entity hierarchy containing an encrypted attribute.
+Natural id cache keys and query cache keys use blind indexes for values compared with encrypted attributes.
+Like the database index, these keys reveal equal values.
+Clear existing cache regions when migrating from a version that cached plaintext.
+
+The persistence context, Java objects, query parameters in memory, and application logs may still contain plaintext.
 Use query parameters for sensitive values since SQL comments may include the original HQL text.
 Native SQL bypasses the transformations.
 Adding `@Encrypted` to an existing column requires migrating existing plaintext. To change keys, see <<mapping-column-encrypted-key-rotation>>.

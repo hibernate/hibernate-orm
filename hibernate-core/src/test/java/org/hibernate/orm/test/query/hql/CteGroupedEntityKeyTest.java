@@ -1,14 +1,15 @@
 package org.hibernate.orm.test.query.hql;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.hibernate.dialect.H2Dialect;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
-import org.hibernate.testing.orm.junit.JiraKey;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,11 +21,12 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @JiraKey("HHH-20239")
 @RequiresDialect(H2Dialect.class)
 @DomainModel(annotatedClasses = { CteGroupedEntityKeyTest.Author.class, CteGroupedEntityKeyTest.Book.class, CteGroupedEntityKeyTest.BookOwner.class })
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 class CteGroupedEntityKeyTest {
 	@BeforeEach
 	void setUp(SessionFactoryScope scope) {
@@ -57,6 +59,8 @@ class CteGroupedEntityKeyTest {
 
 	@Test
 	void groupByEntityAndAssociatedEntity(SessionFactoryScope scope) {
+		var observer = scope.getCollectingStatementObserver();
+		observer.clear();
 		scope.inTransaction( session -> assertEquals(
 				List.of( "Alice", "Alice", "Bob" ),
 				session.createQuery( """
@@ -68,6 +72,18 @@ class CteGroupedEntityKeyTest {
 						select f.author.firstName from Foo f order by f.author.firstName
 						""", String.class ).getResultList()
 		) );
+		assertEquals( 1, observer.getSqlQueries().size() );
+		String sql = observer.getSqlQueries().get( 0 );
+		// H2 accepts equivalent join columns in GROUP BY. Other databases require
+		// the projected columns themselves to occur in the grouping expressions.
+		var matcher = Pattern.compile(
+				"select\\s+([\\w.]+)\\s*,\\s*([\\w.]+)\\s+from\\s+cte_group_owner\\b.*?group\\s+by\\s+([^)]*)",
+				Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+		).matcher( sql );
+		assertTrue( matcher.find(), sql );
+		var groupingColumns = List.of( matcher.group( 3 ).replaceAll( "\\s+", "" ).split( "," ) );
+		assertTrue( groupingColumns.contains( matcher.group( 1 ) ), sql );
+		assertTrue( groupingColumns.contains( matcher.group( 2 ) ), sql );
 	}
 
 	@Test

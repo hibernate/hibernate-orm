@@ -204,3 +204,10 @@ and `@TimeZoneAdjustment` declares the zone of an attribute, so that it need not
 A value read from the database or from the second-level cache is returned in the declared zone, also with an explicit `@Mutability` plan,
 and the Java value which the application assigned is not changed.
 See the link:{userGuideBase}#basic-temporal-preservation[user guide] for details, including which databases and types are supported.
+
+[[envers-audit-primary-key-order]]
+== Envers audit primary key ordering
+
+With the standard column ordering strategy, the primary key of newly created root entity audit tables starts with the entity identifier columns, followed by the revision column.
+This layout better supports lookups by entity identifier without requiring another unique constraint.
+See the link:{migrationGuide}#envers-audit-primary-key-order[migration guide] for the effect on existing schemas.

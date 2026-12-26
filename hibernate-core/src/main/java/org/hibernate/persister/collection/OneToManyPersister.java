@@ -270,11 +270,7 @@ public class OneToManyPersister extends AbstractCollectionPersister {
 		return List.copyOf( columns );
 	}
 
-	public List<String> getWrittenElementColumns() {
-		return writtenElementColumns;
-	}
-
-	public boolean writesElementColumn(String columnExpression) {
+	private boolean writesElementColumn(String columnExpression) {
 		for ( var column : writtenElementColumns ) {
 			if ( Identifier.isQuoted( column )
 					? column.equals( columnExpression )

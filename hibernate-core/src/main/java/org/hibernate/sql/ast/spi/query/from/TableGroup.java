@@ -1,6 +1,7 @@
 package org.hibernate.sql.ast.spi.query.from;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
@@ -118,6 +119,29 @@ public interface TableGroup extends SqlAstNode, ColumnReferenceQualifier, PathIn
 	void applyAffectedTableNames(Consumer<String> nameCollector);
 
 	TableReference getPrimaryTableReference();
+
+	/** The group on which SQL restrictions and ordering expressions are resolved by default. */
+	default TableGroup getExpressionTableGroup() {
+		return this;
+	}
+
+	/**
+	 * The group supplying a particular column in a restriction or ordering expression.
+	 * Defaults to {@link #getExpressionTableGroup()}.
+	 * A wrapper returns itself when its delegate returns itself, preserving the
+	 * wrapper's table reference resolution unless the column is redirected elsewhere.
+	 */
+	default TableGroup getTableGroupForColumn(String columnExpression) {
+		return getExpressionTableGroup();
+	}
+
+	/**
+	 * Columns whose table references override the default qualification of an SQL fragment.
+	 * Column names retain their mapping quotes; unquoted names are matched without case.
+	 */
+	default Map<String, TableReference> getColumnReferenceOverrides() {
+		return Map.of();
+	}
 
 	List<TableReferenceJoin> getTableReferenceJoins();
 

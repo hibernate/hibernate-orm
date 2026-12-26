@@ -2,6 +2,7 @@ package org.hibernate.sql.ast.spi.query.from;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -43,6 +44,22 @@ public class CorrelatedTableGroup extends AbstractTableGroup {
 
 	public TableGroup getCorrelatedTableGroup() {
 		return correlatedTableGroup;
+	}
+
+	@Override
+	public TableGroup getExpressionTableGroup() {
+		return correlatedTableGroup.getExpressionTableGroup();
+	}
+
+	@Override
+	public TableGroup getTableGroupForColumn(String columnExpression) {
+		final var target = correlatedTableGroup.getTableGroupForColumn( columnExpression );
+		return target == correlatedTableGroup ? this : target;
+	}
+
+	@Override
+	public Map<String, TableReference> getColumnReferenceOverrides() {
+		return correlatedTableGroup.getColumnReferenceOverrides();
 	}
 
 	/**

@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
+import org.hibernate.persister.state.spi.MutationAssignments;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.spi.QueryParameterImplementor;
@@ -22,7 +23,6 @@ import org.hibernate.sql.exec.spi.JdbcParametersList;
 
 import jakarta.annotation.Nullable;
 
-import static org.hibernate.internal.util.collections.ArrayHelper.EMPTY_INT_ARRAY;
 import static org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter.omittingLockingAndPaging;
 
 /// The SQL AST used to choose the handler and then to build it. Only the
@@ -32,7 +32,7 @@ public record MutationTranslation(
 		MultiTableSqmMutationConverter converter,
 		List<Assignment> assignments,
 		@Nullable Predicate restriction,
-		int[] assignedAttributes,
+		MutationAssignments assignedAttributes,
 		@Nullable Assignment implicitVersion,
 		Parameters parameters
 ) {
@@ -57,20 +57,20 @@ public record MutationTranslation(
 				factory.getSqlTranslationEngine()
 		);
 		final List<Assignment> assignments;
-		final int[] assigned;
+		final MutationAssignments assigned;
 		final Assignment version;
 		if ( statement instanceof SqmUpdateStatement<?> update ) {
 			assignments = converter.visitSetClause( update.getSetClause() );
 			assigned = entity.getMutationQuerySupport() == null
-					? EMPTY_INT_ARRAY
-					: SqmMutationStrategyHelper.assignedAttributesForMutationLog( update, entity );
+					? MutationAssignments.EMPTY
+					: SqmMutationStrategyHelper.assignedAttributes( update, entity );
 			final var increment = SqmMutationStrategyHelper.requiresVersionIncrement( update, entity, assigned );
 			converter.addVersionedAssignment( assignments::add, update, increment );
 			version = increment ? assignments.get( assignments.size() - 1 ) : null;
 		}
 		else {
 			assignments = List.of();
-			assigned = EMPTY_INT_ARRAY;
+			assigned = MutationAssignments.EMPTY;
 			version = null;
 		}
 		final var restriction = converter.visitRestriction( statement.getWhereClause() );

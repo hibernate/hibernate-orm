@@ -38,6 +38,7 @@ public abstract class AbstractEntityResultGraphNode extends AbstractFetchParent 
 	private DomainResult<Object> rowIdResult;
 	private @Nullable DomainResult<?> auditChangesetIdResult;
 	private boolean currentState;
+	private boolean auxiliaryState;
 	private final EntityValuedModelPart fetchContainer;
 
 	@org.hibernate.SPI(org.hibernate.SPI.Role.IMPLEMENT)
@@ -61,6 +62,9 @@ public abstract class AbstractEntityResultGraphNode extends AbstractFetchParent 
 		final var sqlAstCreationState = creationState.getSqlAstCreationState();
 		currentState = hasHistory( getEntityValuedModelPart().getEntityMappingType() )
 				&& CurrentState.readsCurrentState( entityTableGroup, sqlAstCreationState );
+		final var auxiliary = getEntityValuedModelPart().getEntityMappingType().getAuxiliaryMapping();
+		auxiliaryState = !currentState && auxiliary != null
+				&& auxiliary.useAuxiliaryTable( sqlAstCreationState.getLoadQueryInfluencers() );
 		auditChangesetIdResult = currentState ? null : auditChangesetIdResult( creationState, entityTableGroup );
 
 		super.afterInitialize( fetchParent, creationState );
@@ -187,6 +191,11 @@ public abstract class AbstractEntityResultGraphNode extends AbstractFetchParent 
 	@Override
 	public boolean readsCurrentState() {
 		return currentState;
+	}
+
+	@Override
+	public boolean readsAuxiliaryState() {
+		return auxiliaryState;
 	}
 
 	public @Nullable DomainResult<?> getAuditChangesetIdResult() {

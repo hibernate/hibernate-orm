@@ -69,6 +69,7 @@ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.exec.internal.SqlTypedMappingJdbcParameter;
 import org.hibernate.sql.results.graph.BiDirectionalFetch;
+import org.hibernate.sql.results.graph.DefaultValueFetch;
 import org.hibernate.sql.results.graph.DomainResult;
 import org.hibernate.sql.results.graph.EntityGraphTraversalState;
 import org.hibernate.sql.results.graph.Fetch;
@@ -82,7 +83,6 @@ import org.hibernate.sql.results.internal.StandardEntityGraphTraversalStateImpl;
 
 
 import static java.util.Collections.singletonList;
-import static org.hibernate.boot.model.internal.AuditHelper.isFetchableAuditExcluded;
 import static org.hibernate.query.results.internal.ResultsHelper.attributeName;
 
 /**
@@ -950,10 +950,15 @@ public class LoaderSelectBuilder {
 			@Nonnull LoaderSqlAstCreationState creationState,
 			@Nonnull ImmutableFetchList.Builder fetches) {
 		return (fetchable, isKeyFetchable, isABag) -> {
-			if ( !fetchable.isSelectable() || isFetchableAuditExcluded( fetchParent, fetchable, creationState ) ) {
+			if ( !fetchable.isSelectable() ) {
 				return;
 			}
 
+			final var defaultFetch = DefaultValueFetch.forAuxiliaryMapping( fetchParent, fetchable, creationState );
+			if ( defaultFetch != null ) {
+				fetches.add( defaultFetch );
+				return;
+			}
 			final var fetchablePath = getFetchablePath( fetchParent, fetchable, isKeyFetchable );
 
 			final var mappedFetchOptions = fetchable.getMappedFetchOptions();

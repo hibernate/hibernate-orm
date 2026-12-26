@@ -3,8 +3,10 @@ package org.hibernate.metamodel.mapping.internal;
 import jakarta.annotation.Nonnull;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -15,13 +17,16 @@ import org.hibernate.audit.spi.AuditEntityLoader;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.mapping.Collection;
+import org.hibernate.mapping.Component;
 import org.hibernate.mapping.Property;
+import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.metamodel.model.domain.NavigableRole;
 import org.hibernate.query.sqm.function.AbstractSqmSelfRenderingFunctionDescriptor;
 import org.hibernate.query.sqm.function.FunctionRenderer;
 import org.hibernate.query.sqm.function.SelfRenderingAggregateFunctionSqlAstExpression;
@@ -128,6 +133,8 @@ public class AuditMappingImpl implements AuditMapping {
 	}
 
 	private final Map<String, TableAuditInfo> tableAuditInfoMap;
+	private final Set<NavigableRole> excludedAttributes;
+	private final List<String> membershipColumns;
 
 	private final JdbcMapping jdbcMapping;
 	private final BasicType<?> changesetIdBasicType;
@@ -148,7 +155,7 @@ public class AuditMappingImpl implements AuditMapping {
 			Map<String, TableAuditInfo> tableAuditInfoMap,
 			EntityMappingType entityMappingType,
 			AuxiliaryMappingCreationContext creationProcess) {
-		this( tableAuditInfoMap, entityMappingType, null, creationProcess );
+		this( tableAuditInfoMap, entityMappingType, null, List.of(), creationProcess );
 	}
 
 	/**
@@ -158,16 +165,22 @@ public class AuditMappingImpl implements AuditMapping {
 	public AuditMappingImpl(
 			Map<String, TableAuditInfo> tableAuditInfoMap,
 			PluralAttributeMapping collectionMapping,
-			AuxiliaryMappingCreationContext creationProcess) {
-		this( tableAuditInfoMap, null, collectionMapping, creationProcess );
+			List<String> membershipColumns,
+			AuxiliaryMappingCreationContext creationProcess
+	) {
+		this( tableAuditInfoMap, null, collectionMapping, membershipColumns, creationProcess );
 	}
 
 	private AuditMappingImpl(
 			Map<String, TableAuditInfo> tableAuditInfoMap,
 			@Nullable EntityMappingType entityMappingType,
 			@Nullable PluralAttributeMapping collectionMapping,
-			AuxiliaryMappingCreationContext creationProcess) {
+			List<String> membershipColumns,
+			AuxiliaryMappingCreationContext creationProcess
+	) {
 		this.tableAuditInfoMap = Map.copyOf( tableAuditInfoMap );
+		this.membershipColumns = List.copyOf( membershipColumns );
+		this.excludedAttributes = excludedAttributes( entityMappingType, creationProcess );
 		this.entityMappingType = entityMappingType;
 		this.collectionMapping = collectionMapping;
 		this.mappedByToOne = false;
@@ -190,6 +203,8 @@ public class AuditMappingImpl implements AuditMapping {
 	 */
 	private AuditMappingImpl(AuditMappingImpl elementMapping, PluralAttributeMapping collectionMapping) {
 		this.tableAuditInfoMap = elementMapping.tableAuditInfoMap;
+		this.excludedAttributes = Set.of();
+		this.membershipColumns = List.of();
 		this.entityMappingType = null;
 		this.collectionMapping = collectionMapping;
 		this.mappedByToOne = true;
@@ -224,6 +239,59 @@ public class AuditMappingImpl implements AuditMapping {
 	@Override
 	public AuditMapping forInverseCollection(@Nonnull Property inverseProperty) {
 		return inverseProperty.isAuditedExcluded() ? null : this;
+	}
+
+	private static Set<NavigableRole> excludedAttributes(
+			@Nullable EntityMappingType entity,
+			AuxiliaryMappingCreationContext context
+	) {
+		final var excluded = new HashSet<NavigableRole>();
+		if ( entity != null ) {
+			final var root = context.getCreationContext().getMetadata()
+					.getEntityBinding( entity.getEntityName() ).getRootClass();
+			for ( var type : root.getSubclassClosure() ) {
+				final var role = new NavigableRole( type.getEntityName() );
+				for ( var property : type.getPropertyClosure() ) {
+					collectExcludedAttributes( property, role, excluded );
+				}
+			}
+		}
+		return Set.copyOf( excluded );
+	}
+
+	private static void collectExcludedAttributes(
+			Property property,
+			NavigableRole parent,
+			Set<NavigableRole> excluded
+	) {
+		final var role = parent.append( property.getName() );
+		if ( property.isAuditedExcluded() ) {
+			excluded.add( role );
+		}
+		else if ( property.getValue() instanceof Component component
+				&& component.getAggregateColumn() == null
+				&& component.getParentAggregateColumn() == null ) {
+			// Only entity attributes are traversed. Identifiers, collection elements,
+			// map keys, and aggregate values are recorded in full.
+			for ( var member : component.getProperties() ) {
+				collectExcludedAttributes( member, role, excluded );
+			}
+		}
+	}
+
+	@Override
+	public boolean isAttributeIncluded(AttributeMapping attribute) {
+		for ( var role = attribute.getNavigableRole(); role != null; role = role.getParent() ) {
+			if ( excludedAttributes.contains( role ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	@Override
+	public List<String> getMembershipColumns() {
+		return membershipColumns;
 	}
 
 	private TableAuditInfo resolveInfo(String originalTableName) {

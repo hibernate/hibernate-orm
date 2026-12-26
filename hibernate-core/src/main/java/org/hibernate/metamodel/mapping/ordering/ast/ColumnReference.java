@@ -111,7 +111,7 @@ public class ColumnReference implements OrderingExpression, SequencePart {
 			if ( pluralAttribute.getElementDescriptor().getPartMappingType() instanceof EntityPersister entityPersister
 					&& pluralAttribute.getCollectionDescriptor() instanceof AbstractCollectionPersister persister ) {
 				if ( persister.isOneToMany() ) {
-					final var target = OrderingExpression.tableGroupForOrdering( tableGroup, columnExpression );
+					final var target = tableGroup.getTableGroupForColumn( columnExpression );
 					if ( target == tableGroup ) {
 						return tableGroup.getPrimaryTableReference();
 					}

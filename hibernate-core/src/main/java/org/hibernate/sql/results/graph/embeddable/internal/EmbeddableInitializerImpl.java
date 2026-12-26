@@ -38,6 +38,7 @@ import jakarta.annotation.Nullable;
 
 import static org.hibernate.engine.internal.ManagedTypeHelper.isPersistentAttributeInterceptableType;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
+import static org.hibernate.sql.results.graph.entity.EntityResultGraphNode.findContainingEntity;
 import static org.hibernate.sql.results.graph.entity.internal.BatchEntityInsideEmbeddableSelectFetchInitializer.BATCH_PROPERTY;
 
 /**
@@ -53,6 +54,9 @@ public class EmbeddableInitializerImpl
 	private final @Nullable InitializerParent<InitializerData> parent;
 	private final boolean isResultInitializer;
 	private final boolean isPartOfKey;
+	private final @Nullable EntityInitializer<?> auxiliaryOwner;
+	private final int embeddableTypeCount;
+	private final Initializer<InitializerData>[][] allSubInitializers;
 
 	protected final DomainResultAssembler<?>[][] assemblers;
 	private final CollectionSetter.RowSetter[] collectionSetters;
@@ -116,13 +120,15 @@ public class EmbeddableInitializerImpl
 		embedded = resultDescriptor.getReferencedMappingContainer();
 		embeddableMappingType = embedded.getEmbeddableTypeDescriptor();
 		isPartOfKey = embedded.isEntityIdentifierMapping() || Initializer.isPartOfKey( navigablePath, parent );
+		auxiliaryOwner = isPartOfKey ? null : findAuxiliaryOwner( resultDescriptor, parent );
 
 		// We never want to create empty composites for the FK target or PK, otherwise collections would break
 		final var concreteEmbeddableTypes = embeddableMappingType.getConcreteEmbeddableTypes();
-		final var assemblers = new DomainResultAssembler[concreteEmbeddableTypes.isEmpty() ? 1 : concreteEmbeddableTypes.size()][];
-		final @Nullable Initializer<InitializerData>[][] subInitializers = new Initializer[assemblers.length][];
-		final @Nullable Initializer<InitializerData>[][] eagerSubInitializers = new Initializer[subInitializers.length][];
-		final @Nullable Initializer<InitializerData>[][] collectionContainingSubInitializers = new Initializer[subInitializers.length][];
+		embeddableTypeCount = concreteEmbeddableTypes.isEmpty() ? 1 : concreteEmbeddableTypes.size();
+		var assemblers = new DomainResultAssembler[embeddableTypeCount][];
+		@Nullable Initializer<InitializerData>[][] subInitializers = new Initializer[assemblers.length][];
+		@Nullable Initializer<InitializerData>[][] eagerSubInitializers = new Initializer[subInitializers.length][];
+		@Nullable Initializer<InitializerData>[][] collectionContainingSubInitializers = new Initializer[subInitializers.length][];
 		fill( subInitializers );
 		fill( eagerSubInitializers );
 		fill( collectionContainingSubInitializers );
@@ -139,9 +145,7 @@ public class EmbeddableInitializerImpl
 			final var stateAssembler =
 					fetch != null
 							? fetch.createAssembler( this, creationState )
-							: embeddableMappingType.isAttributeAuditedExcluded( stateArrayPosition )
-									? DefaultValueAssembler.forUnfetchedAttribute( stateArrayContributor.asAttributeMapping() )
-									: new NullValueAssembler<>( stateArrayContributor.getJavaType() );
+							: new NullValueAssembler<>( stateArrayContributor.getJavaType() );
 
 			if ( concreteEmbeddableTypes.isEmpty() ) {
 				assemblers[0][stateArrayPosition] = stateAssembler;
@@ -187,6 +191,43 @@ public class EmbeddableInitializerImpl
 				}
 			}
 		}
+		allSubInitializers = subInitializers;
+		if ( auxiliaryOwner != null ) {
+			// Each entity type has a block containing all the embeddable's concrete types.
+			final var root = auxiliaryOwner.getEntityDescriptor().getRootEntityDescriptor();
+			final int entityTypeCount = root.getSubMappingTypes().size() + 1;
+			assemblers = copyForEntityTypes( assemblers, entityTypeCount );
+			subInitializers = copyForEntityTypes( subInitializers, entityTypeCount );
+			eagerSubInitializers = copyForEntityTypes( eagerSubInitializers, entityTypeCount );
+			collectionContainingSubInitializers = copyForEntityTypes( collectionContainingSubInitializers, entityTypeCount );
+			final var mappings = creationState.getSqlAstCreationContext().getMappingMetamodel();
+			for ( var entityName : root.getSubclassEntityNames() ) {
+				final var type = mappings.getEntityDescriptor( entityName );
+				final var auxiliary = type.getAuxiliaryMapping();
+				if ( auxiliary != null ) {
+					for ( int i = 0; i < numberOfFetchables; i++ ) {
+						final var attribute = embeddableMappingType.getAttributeMapping( i );
+						if ( !auxiliary.isAttributeIncluded( attribute ) ) {
+							for ( int j = 0; j < embeddableTypeCount; j++ ) {
+								final int index = type.getSubclassId() * embeddableTypeCount + j;
+								if ( assemblers[index][i] != null ) {
+									assemblers[index][i] = DefaultValueAssembler.forUnfetchedAttribute( attribute );
+								}
+								if ( subInitializers[index].length != 0 ) {
+									subInitializers[index][i] = null;
+								}
+								if ( eagerSubInitializers[index].length != 0 ) {
+									eagerSubInitializers[index][i] = null;
+								}
+								if ( collectionContainingSubInitializers[index].length != 0 ) {
+									collectionContainingSubInitializers[index][i] = null;
+								}
+							}
+						}
+					}
+				}
+			}
+		}
 		this.assemblers = assemblers;
 		collectionSetters = new CollectionSetter.RowSetter[assemblers.length];
 		for ( int i = 0; i < assemblers.length; i++ ) {
@@ -212,6 +253,51 @@ public class EmbeddableInitializerImpl
 
 	private static void fill(@Nullable Initializer<InitializerData>[][] initializers) {
 		Arrays.fill( initializers, Initializer.EMPTY_ARRAY );
+	}
+
+	private @Nullable EntityInitializer<?> findAuxiliaryOwner(
+			EmbeddableResultGraphNode result,
+			InitializerParent<?> parent
+	) {
+		final var entityResult = findContainingEntity( result );
+		if ( entityResult == null || !entityResult.readsAuxiliaryState() ) {
+			return null;
+		}
+		final var owner = Initializer.findOwningEntityInitializer( parent );
+		if ( owner != null ) {
+			final var root = owner.getEntityDescriptor().getRootEntityDescriptor();
+			final var rootMapping = root.getAuxiliaryMapping();
+			for ( var subtype : root.getSubMappingTypes() ) {
+				final var mapping = subtype.getAuxiliaryMapping();
+				if ( mapping != rootMapping ) {
+					for ( int i = 0; i < embeddableMappingType.getNumberOfAttributeMappings(); i++ ) {
+						final var attribute = embeddableMappingType.getAttributeMapping( i );
+						if ( ( rootMapping == null || rootMapping.isAttributeIncluded( attribute ) )
+								!= ( mapping == null || mapping.isAttributeIncluded( attribute ) ) ) {
+							return owner;
+						}
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	private static <T> T[][] copyForEntityTypes(T[][] source, int entityTypeCount) {
+		final var copies = Arrays.copyOf( source, source.length * entityTypeCount );
+		for ( int i = 0; i < copies.length; i++ ) {
+			copies[i] = source[i % source.length].clone();
+		}
+		return copies;
+	}
+
+	private int entityTypeOffset(EmbeddableInitializerData data) {
+		return auxiliaryOwner == null ? 0
+				: auxiliaryOwner.getConcreteDescriptor( data.getRowProcessingState() ).getSubclassId() * embeddableTypeCount;
+	}
+
+	private int assemblyIndex(EmbeddableInitializerData data) {
+		return entityTypeOffset( data ) + data.getSubclassId();
 	}
 
 	private static boolean isEnhancedForLazyLoading(EmbeddableMappingType embeddableMappingType) {
@@ -282,7 +368,7 @@ public class EmbeddableInitializerImpl
 			}
 			if ( isPartOfKey ) {
 				data.setState( State.KEY_RESOLVED );
-				if ( subInitializers[data.getSubclassId()].length == 0 ) {
+				if ( subInitializers[assemblyIndex( data )].length == 0 ) {
 					// Resolve the component early to know if the key is missing or not
 					resolveInstance( data );
 				}
@@ -299,7 +385,7 @@ public class EmbeddableInitializerImpl
 	@Override
 	public void resetResolvedEntityRegistrations(RowProcessingState rowProcessingState) {
 		final var data = getData( rowProcessingState );
-		for ( var initializer : subInitializers[data.getSubclassId()] ) {
+		for ( var initializer : subInitializers[assemblyIndex( data )] ) {
 			if ( initializer != null ) {
 				final var entityInitializer = initializer.asEntityInitializer();
 				if ( entityInitializer != null ) {
@@ -317,7 +403,7 @@ public class EmbeddableInitializerImpl
 
 	private void resolveKeySubInitializers(EmbeddableInitializerData data) {
 		final var rowProcessingState = data.getRowProcessingState();
-		for ( var initializer : subInitializers[data.getSubclassId()] ) {
+		for ( var initializer : subInitializers[assemblyIndex( data )] ) {
 			if ( initializer != null ) {
 				final var subData = initializer.getData( rowProcessingState );
 				initializer.resolveKey( subData );
@@ -338,7 +424,7 @@ public class EmbeddableInitializerImpl
 			else {
 				final var rowProcessingState = data.getRowProcessingState();
 				// When a previous row initialized this entity already, we only need to process collections
-				for ( var initializer : collectionContainingSubInitializers[data.getSubclassId()] ) {
+				for ( var initializer : collectionContainingSubInitializers[assemblyIndex( data )] ) {
 					if ( initializer != null ) {
 						initializer.resolveFromPreviousRow( rowProcessingState );
 					}
@@ -366,7 +452,7 @@ public class EmbeddableInitializerImpl
 		else {
 			data.setState( State.INITIALIZED );
 			data.setInstance( instance );
-			final int subclassId = data.getSubclassId();
+			final int subclassId = assemblyIndex( data );
 			final var rowProcessingState = data.getRowProcessingState();
 			resolveInstanceSubInitializers( subclassId, instance, rowProcessingState );
 			if ( rowProcessingState.needsResolveState() ) {
@@ -432,10 +518,11 @@ public class EmbeddableInitializerImpl
 
 	@Override
 	protected void forEachSubInitializer(BiConsumer<Initializer<?>, RowProcessingState> consumer, InitializerData data) {
-		final var embeddableInitializerData = (EmbeddableInitializerData) data;
-		final var rowProcessingState = embeddableInitializerData.getRowProcessingState();
-		if ( embeddableInitializerData.concreteEmbeddableType == null ) {
-			for ( var initializers : subInitializers ) {
+		final var embeddableData = (EmbeddableInitializerData) data;
+		final var rowProcessingState = data.getRowProcessingState();
+		if ( data.getState() == State.UNINITIALIZED ) {
+			// Every initializer needs its loading state before the owner's concrete type is known.
+			for ( var initializers : allSubInitializers ) {
 				for ( var initializer : initializers ) {
 					if ( initializer != null ) {
 						consumer.accept( initializer, rowProcessingState );
@@ -443,8 +530,18 @@ public class EmbeddableInitializerImpl
 				}
 			}
 		}
+		else if ( embeddableData.concreteEmbeddableType == null ) {
+			final int offset = entityTypeOffset( embeddableData );
+			for ( int i = 0; i < embeddableTypeCount; i++ ) {
+				for ( var initializer : subInitializers[offset + i] ) {
+					if ( initializer != null ) {
+						consumer.accept( initializer, rowProcessingState );
+					}
+				}
+			}
+		}
 		else {
-			for ( var initializer : subInitializers[embeddableInitializerData.getSubclassId()] ) {
+			for ( var initializer : subInitializers[assemblyIndex( embeddableData )] ) {
 				if ( initializer != null ) {
 					consumer.accept( initializer, rowProcessingState );
 				}
@@ -465,7 +562,7 @@ public class EmbeddableInitializerImpl
 		else {
 			data.setState( State.INITIALIZED );
 			final RowProcessingState rowProcessingState = data.getRowProcessingState();
-			for ( Initializer<?> initializer : subInitializers[data.getSubclassId()] ) {
+			for ( Initializer<?> initializer : subInitializers[assemblyIndex( data )] ) {
 				if ( initializer != null ) {
 					initializer.initializeInstanceFromParent( instance, rowProcessingState );
 				}
@@ -507,12 +604,12 @@ public class EmbeddableInitializerImpl
 		}
 		final var data = getData( rowProcessingState );
 		return FilteredAssociationHydration.collect( state, mapping,
-				assemblers[data.getSubclassId()], filteredAssociationIndexes[data.getSubclassId()], data.rowState, rowProcessingState );
+				assemblers[assemblyIndex( data )], filteredAssociationIndexes[assemblyIndex( data )], data.rowState, rowProcessingState );
 	}
 
 	protected void extractRowState(EmbeddableInitializerData data) {
 		boolean stateAllNull = true;
-		final var subAssemblers = assemblers[data.getSubclassId()];
+		final var subAssemblers = assemblers[assemblyIndex( data )];
 		final var rowProcessingState = data.getRowProcessingState();
 		final Object[] rowState = data.rowState;
 		for ( int i = 0; i < subAssemblers.length; i++ ) {
@@ -544,7 +641,7 @@ public class EmbeddableInitializerImpl
 	@Override
 	public void resolveState(EmbeddableInitializerData data) {
 		final var rowProcessingState = data.getRowProcessingState();
-		for ( var assembler : assemblers[data.getSubclassId()] ) {
+		for ( var assembler : assemblers[assemblyIndex( data )] ) {
 			assembler.resolveState( rowProcessingState );
 		}
 	}
@@ -560,7 +657,7 @@ public class EmbeddableInitializerImpl
 							: data.concreteEmbeddableType.getInstantiator();
 			final Object instance;
 			if ( instantiator instanceof StandardEmbeddableInstantiator
-					&& collectionSetters[data.getSubclassId()] != null ) {
+					&& collectionSetters[assemblyIndex( data )] != null ) {
 				instance = instantiator.instantiate( () -> null );
 				setValues( instance, data );
 			}
@@ -574,7 +671,7 @@ public class EmbeddableInitializerImpl
 	}
 
 	private void setValues(Object instance, EmbeddableInitializerData data) {
-		final var collectionSetter = collectionSetters[data.getSubclassId()];
+		final var collectionSetter = collectionSetters[assemblyIndex( data )];
 		if ( collectionSetter == null ) {
 			embeddableMappingType.setValues( instance, data.rowState );
 		}

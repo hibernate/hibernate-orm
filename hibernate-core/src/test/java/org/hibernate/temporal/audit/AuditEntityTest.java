@@ -9,13 +9,18 @@ import jakarta.persistence.Version;
 import org.hibernate.annotations.Audited;
 import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.cfg.StateManagementSettings;
+import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.AuditedTest;
+import org.hibernate.testing.orm.junit.BeforeClassTemplate;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.hibernate.SharedSessionContract;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
@@ -37,6 +42,48 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 		value = "org.hibernate.temporal.audit.AuditEntityTest$TxIdSupplier"))
 class AuditEntityTest {
 	private static int currentTxId;
+	private Object versionChangeset;
+
+	@BeforeClassTemplate
+	void createVersionedEntity(SessionFactoryScope scope) {
+		currentTxId = 800;
+		scope.inTransaction( session -> {
+			final var entity = new AuditEntity();
+			entity.id = 801L;
+			entity.text = "initial";
+			session.persist( entity );
+		} );
+		versionChangeset = scope.fromTransaction( session -> {
+			session.find( AuditEntity.class, 801L ).text = "updated";
+			return session.getCurrentChangesetIdentifier();
+		} );
+	}
+
+	@AfterClassTemplate
+	void cleanUp(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void testExcludedPrimitiveVersion(boolean query, SessionFactoryScope scope) {
+		try (var session = scope.getSessionFactory().withOptions().atChangeset( versionChangeset ).openSession()) {
+			final var entity = query
+					? session.createSelectionQuery( "from AuditEntity where id = 801", AuditEntity.class ).getSingleResult()
+					: session.find( AuditEntity.class, 801L );
+			assertEquals( "updated", entity.text );
+			assertEquals( 0, entity.version );
+			assertNull( session.getPersistenceContextInternal().getEntry( entity ).getVersion() );
+		}
+		scope.inSession( session -> {
+			final var entity = query
+					? session.createSelectionQuery( "from AuditEntity where id = 801", AuditEntity.class ).getSingleResult()
+					: session.find( AuditEntity.class, 801L );
+			assertEquals( 1, entity.version );
+			assertEquals( 1, session.getPersistenceContextInternal().getEntry( entity ).getVersion() );
+		} );
+	}
 
 	public static class TxIdSupplier implements ChangesetIdentifierSupplier<Integer> {
 		@Override

@@ -1,11 +1,14 @@
 package org.hibernate.sql.results.graph.entity;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.engine.spi.FetchOptions;
 import org.hibernate.graph.spi.GraphHelper;
 import org.hibernate.graph.spi.GraphImplementor;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.model.domain.JpaMetamodel;
 import org.hibernate.sql.results.graph.DomainResultGraphNode;
+import org.hibernate.sql.results.graph.Fetch;
 import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.spi.NavigablePath;
@@ -18,6 +21,19 @@ import org.hibernate.type.descriptor.java.JavaType;
  */
 @org.hibernate.SPI({ org.hibernate.SPI.Role.USE, org.hibernate.SPI.Role.IMPLEMENT })
 public interface EntityResultGraphNode extends DomainResultGraphNode, FetchParent {
+	/** The nearest entity in the fetch's parent hierarchy. */
+	static @Nullable EntityResultGraphNode findContainingEntity(FetchParent parent) {
+		while ( !( parent instanceof EntityResultGraphNode ) ) {
+			if ( parent instanceof Fetch fetch ) {
+				parent = fetch.getFetchParent();
+			}
+			else {
+				return null;
+			}
+		}
+		return (EntityResultGraphNode) parent;
+	}
+
 	@Override
 	NavigablePath getNavigablePath();
 
@@ -47,6 +63,11 @@ public interface EntityResultGraphNode extends DomainResultGraphNode, FetchParen
 	 * all-changesets session, rather than as a snapshot at a changeset.
 	 */
 	default boolean readsCurrentState() {
+		return false;
+	}
+
+	/** Whether attribute values are read using the auxiliary mapping's inclusion policy. */
+	default boolean readsAuxiliaryState() {
 		return false;
 	}
 

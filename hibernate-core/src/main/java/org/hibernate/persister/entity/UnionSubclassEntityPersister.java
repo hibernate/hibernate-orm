@@ -30,19 +30,16 @@ import org.hibernate.cache.spi.access.NaturalIdDataAccess;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.id.IdentityGenerator;
 import org.hibernate.mapping.Table;
+import org.hibernate.metamodel.mapping.AuxiliaryMapping;
 import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.persister.filter.internal.StaticFilterAliasGenerator;
 import org.hibernate.internal.util.collections.JoinedList;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.RootClass;
-import org.hibernate.metamodel.mapping.AttributeMapping;
-import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.metamodel.mapping.DiscriminatorValue;
-import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityDiscriminatorMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
-import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.TableDetails;
 import org.hibernate.metamodel.mapping.internal.SqlTypedMappingImpl;
@@ -635,7 +632,10 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 				tablesToUnion.add( persister.getRootTableName() );
 			}
 			// Collect selectables grouped by the table names in which they appear
-			persister.collectSelectableOwners( selectables, auxMapping instanceof AuditMapping );
+			persister.collectSelectableOwners(
+					selectables,
+					auxMapping == null ? null : persister.getAuxiliaryMapping()
+			);
 		}
 
 		if ( tablesToUnion.isEmpty() ) {
@@ -713,9 +713,10 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 
 	private void collectSelectableOwners(
 			@Nonnull LinkedHashMap<String, Map<String, SelectableMapping>> selectables,
-			boolean auditMapping) {
+			@Nullable AuxiliaryMapping auxiliaryMapping
+	) {
 		if ( !isAbstract() ) {
-			final SelectableConsumer selectableConsumer = (i, selectable) -> {
+			final Consumer<SelectableMapping> selectableConsumer = selectable -> {
 				var selectableMapping = selectables.computeIfAbsent(
 						selectable.getSelectionExpression(),
 						k -> new HashMap<>()
@@ -723,40 +724,29 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 				final String subclassTableName = hasSubclasses() ? getRootTableName() : getTableName();
 				selectableMapping.put( subclassTableName, selectable );
 			};
-			getIdentifierMapping().forEachSelectable( selectableConsumer );
+			getIdentifierMapping().forEachSelectable( (i, selectable) -> selectableConsumer.accept( selectable ) );
 			final var versionMapping = getVersionMapping();
 			if ( versionMapping != null ) {
-				versionMapping.forEachSelectable( selectableConsumer );
+				if ( auxiliaryMapping == null ) {
+					versionMapping.forEachSelectable( (i, selectable) -> selectableConsumer.accept( selectable ) );
+				}
+				else {
+					auxiliaryMapping.forEachSelectable(
+							versionMapping.getVersionAttribute(),
+							selectableConsumer
+					);
+				}
 			}
 			final var attributeMappings = getAttributeMappings();
 			for ( int i = 0, size = attributeMappings.size(); i < size; i++ ) {
 				final var attributeMapping = attributeMappings.get( i );
-				if ( !auditMapping ) {
-					attributeMapping.forEachSelectable( selectableConsumer );
+				if ( auxiliaryMapping == null ) {
+					attributeMapping.forEachSelectable( (index, selectable) -> selectableConsumer.accept( selectable ) );
 				}
-				else if ( !isPropertyAuditedExcluded( attributeMapping.getStateArrayPosition() ) ) {
-					collectAuditedSelectables( attributeMapping, selectableConsumer );
-				}
-			}
-		}
-	}
-
-	private static void collectAuditedSelectables(AttributeMapping attribute, SelectableConsumer consumer) {
-		if ( attribute instanceof EmbeddableValuedModelPart embedded
-				&& embedded.getEmbeddableTypeDescriptor().getAggregateMapping() == null ) {
-			final var mapping = embedded.getEmbeddableTypeDescriptor();
-			for ( int i = 0; i < mapping.getNumberOfAttributeMappings(); i++ ) {
-				if ( !mapping.isAttributeAuditedExcluded( i ) ) {
-					collectAuditedSelectables( mapping.getAttributeMapping( i ), consumer );
+				else {
+					auxiliaryMapping.forEachSelectable( attributeMapping, selectableConsumer );
 				}
 			}
-			final var discriminator = mapping.getDiscriminatorMapping();
-			if ( discriminator != null ) {
-				discriminator.forEachSelectable( consumer );
-			}
-		}
-		else {
-			attribute.forEachSelectable( consumer );
 		}
 	}
 

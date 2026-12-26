@@ -20,6 +20,9 @@ import org.hibernate.annotations.Formula;
 import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.audit.ModificationType;
 import org.hibernate.cfg.StateManagementSettings;
+import org.hibernate.persister.state.spi.MutationLog;
+import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
+import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
@@ -37,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -269,6 +273,41 @@ class AuditExcludedPropertyTest {
 			assertEquals( 2, history.size() );
 			assertEquals( 8, history.get( 1 ).entity().details.measurements.quantity );
 		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void mutationStrategyReceivesExcludedMembers(SessionFactoryScope scope) {
+		final var factory = scope.getSessionFactory();
+		final var entity = factory.getMappingMetamodel().getEntityDescriptor( MyEntity.class );
+		final var translator = factory.getQueryEngine().getHqlTranslator();
+		final var excludedUpdate = (SqmUpdateStatement<?>) translator.translate(
+				"update MyEntity e set e.details.measurements.attempts = 11",
+				null
+		);
+		final var excluded = SqmMutationStrategyHelper.assignedAttributes( excludedUpdate, entity );
+		assertEquals(
+				List.of( "attempts" ),
+				excluded.attributes().stream().map( attribute -> attribute.getAttributeName() ).toList()
+		);
+		assertArrayEquals(
+				new int[] { entity.findAttributeMapping( "details" ).getStateArrayPosition() },
+				excluded.attributeIndexes()
+		);
+		final var log = (MutationLog) entity.getMutationQuerySupport();
+		assertEquals( MutationLog.Change.NONE, log.updateKind( entity, excluded ) );
+
+		final var mixedUpdate = (SqmUpdateStatement<?>) translator.translate(
+				"update MyEntity e set e.details.note = 'private', e.details.label = 'public'",
+				null
+		);
+		final var mixed = SqmMutationStrategyHelper.assignedAttributes( mixedUpdate, entity );
+		assertEquals(
+				List.of( "note", "label" ),
+				mixed.attributes().stream().map( attribute -> attribute.getAttributeName() ).toList()
+		);
+		assertArrayEquals( excluded.attributeIndexes(), mixed.attributeIndexes() );
+		assertEquals( MutationLog.Change.UPDATE, log.updateKind( entity, mixed ) );
 	}
 
 	@Test

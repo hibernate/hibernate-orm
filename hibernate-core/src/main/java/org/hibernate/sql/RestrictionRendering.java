@@ -10,10 +10,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.hibernate.metamodel.mapping.EntityMappingType;
-import org.hibernate.persister.collection.OneToManyPersister;
 import org.hibernate.persister.entity.EntityNameUse;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
-import org.hibernate.sql.ast.spi.query.from.CollectionTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 
 import static org.hibernate.internal.util.StringHelper.replace;
@@ -74,29 +72,17 @@ public final class RestrictionRendering {
 	}
 
 	public static TableGroup restrictionTableGroup(TableGroup tableGroup) {
-		return tableGroup instanceof CollectionTableGroup collection
-				&& collection.getModelPart().getCollectionDescriptor().isOneToMany()
-				? collection.getElementTableGroup()
-				: tableGroup;
+		return tableGroup == null ? null : tableGroup.getExpressionTableGroup();
 	}
 
-	/**
-	 * In an audited one-to-many, the foreign key and index belong to the
-	 * membership table even when they are not mapped attributes of the child.
-	 * Qualify just these columns before resolving the remaining placeholders
-	 * against the child and its secondary tables.
-	 */
-	public static String qualifyMembershipColumns(
+	/** Applies the column qualification supplied by the table group before resolving default aliases. */
+	public static String qualifyColumnReferences(
 			String template,
 			String marker,
 			TableGroup tableGroup,
 			boolean useQualifier
 	) {
-		if ( tableGroup instanceof CollectionTableGroup collection
-				&& collection.getModelPart().getCollectionDescriptor() instanceof OneToManyPersister persister ) {
-			final var reference = collection.getPrimaryTableReference();
-			final var alias = !useQualifier || reference.getIdentificationVariable() == null
-					? reference.getTableId() : reference.getIdentificationVariable();
+		if ( tableGroup != null && !tableGroup.getColumnReferenceOverrides().isEmpty() ) {
 			final var result = new StringBuilder();
 			int start = 0;
 			for ( int i = template.indexOf( marker ); i >= 0; i = template.indexOf( marker, i + marker.length() ) ) {
@@ -106,10 +92,14 @@ public final class RestrictionRendering {
 					continue;
 				}
 				final int offset = skipWhitespace( template, dot + 1 );
-				for ( var column : persister.getWrittenElementColumns() ) {
+				for ( var entry : tableGroup.getColumnReferenceOverrides().entrySet() ) {
+					final var column = entry.getKey();
 					final int end = offset + column.length();
 					if ( template.regionMatches( !isQuoted( column ), offset, column, 0, column.length() )
 							&& ( end == template.length() || !Character.isJavaIdentifierPart( template.charAt( end ) ) ) ) {
+						final var reference = entry.getValue();
+						final var alias = !useQualifier || reference.getIdentificationVariable() == null
+								? reference.getTableId() : reference.getIdentificationVariable();
 						result.append( template, start, i ).append( alias );
 						start = i + marker.length();
 						break;
@@ -135,7 +125,7 @@ public final class RestrictionRendering {
 			boolean useQualifier,
 			TableGroup tableGroup,
 			SqlAstCreationState creationState) {
-		String result = qualifyMembershipColumns( template, Template.TEMPLATE, tableGroup, useQualifier );
+		String result = qualifyColumnReferences( template, Template.TEMPLATE, tableGroup, useQualifier );
 		tableGroup = restrictionTableGroup( tableGroup );
 		for ( var column : columns ) {
 			final var reference = tableGroup.resolveTableReference( column.table );

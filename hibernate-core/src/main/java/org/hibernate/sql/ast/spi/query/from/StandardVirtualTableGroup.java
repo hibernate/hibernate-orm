@@ -1,6 +1,7 @@
 package org.hibernate.sql.ast.spi.query.from;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
@@ -43,6 +44,22 @@ public class StandardVirtualTableGroup extends AbstractTableGroup implements Vir
 	@Override
 	public TableGroup getUnderlyingTableGroup() {
 		return underlyingTableGroup;
+	}
+
+	@Override
+	public TableGroup getExpressionTableGroup() {
+		return underlyingTableGroup.getExpressionTableGroup();
+	}
+
+	@Override
+	public TableGroup getTableGroupForColumn(String columnExpression) {
+		final var target = underlyingTableGroup.getTableGroupForColumn( columnExpression );
+		return target == underlyingTableGroup ? this : target;
+	}
+
+	@Override
+	public Map<String, TableReference> getColumnReferenceOverrides() {
+		return underlyingTableGroup.getColumnReferenceOverrides();
 	}
 
 	@Override

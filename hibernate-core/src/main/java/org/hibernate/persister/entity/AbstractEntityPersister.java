@@ -1905,20 +1905,20 @@ public abstract class AbstractEntityPersister
 		final String fetchGroup = lazyAttributesMetadata.getFetchGroupName( fieldName );
 		final var historical = entry.getEntityKey().isTemporal();
 		final var groupAttributes = lazyAttributesMetadata.getFetchGroupAttributeDescriptors( fetchGroup );
-		final boolean auditSnapshot = historical && getAuditMapping() != null;
-		final var fetchGroupAttributeDescriptors = auditSnapshot
+		final var auxiliary = auxiliaryMappingFor( entry, session );
+		final var fetchGroupAttributeDescriptors = auxiliary != null
 				? groupAttributes.stream()
-						.filter( attribute -> !isPropertyAuditedExcluded( attribute.getAttributeIndex() ) )
+						.filter( attribute -> auxiliary.isAttributeIncluded( getAttributeMapping( attribute.getAttributeIndex() ) ) )
 						.toList()
 				: groupAttributes;
 		try {
 			Object finalResult = null;
 			final var initializedLazyAttributeNames = interceptor.getInitializedLazyAttributeNames();
-			if ( auditSnapshot ) {
-				// An audit row has no columns for excluded attributes: they read as absent
+			if ( auxiliary != null ) {
+				// Attributes omitted by the auxiliary mapping read as absent.
 				for ( var attribute : groupAttributes ) {
 					final String attributeName = attribute.getName();
-					if ( isPropertyAuditedExcluded( attribute.getAttributeIndex() ) ) {
+					if ( !auxiliary.isAttributeIncluded( getAttributeMapping( attribute.getAttributeIndex() ) ) ) {
 						final int propertyIndex = getPropertyIndex( attributeName );
 						final Object absentValue = absentValue( getAttributeMapping( propertyIndex ) );
 						if ( fieldName.equals( attributeName ) ) {
@@ -1988,7 +1988,14 @@ public abstract class AbstractEntityPersister
 			@Nonnull SharedSessionContractImplementor session) {
 		// An eager property can be lazy because of an applied EntityGraph
 		final int propertyIndex = getPropertyIndex( fieldName );
-		final List<ModelPart> partsToSelect = List.of( getAttributeMapping( propertyIndex ) );
+		final var attribute = getAttributeMapping( propertyIndex );
+		final var auxiliary = auxiliaryMappingFor( entry, session );
+		if ( auxiliary != null && !auxiliary.isAttributeIncluded( attribute ) ) {
+			final var result = absentValue( attribute );
+			initializeLazyProperty( entity, entry, result, propertyIndex, getPropertyTypes()[propertyIndex] );
+			return result;
+		}
+		final List<ModelPart> partsToSelect = List.of( attribute );
 		try {
 			final var results = entry.getEntityKey().isTemporal()
 					? loadHistoricalLazyAttributes( partsToSelect, entry, session )
@@ -2026,6 +2033,21 @@ public abstract class AbstractEntityPersister
 		final var newLazyLoanPlan = createLazyLoadPlan( partsToSelect, new LoadQueryInfluencers( factory ) );
 		plans.put( fieldName, newLazyLoanPlan );
 		return newLazyLoanPlan;
+	}
+
+	private @Nullable AuxiliaryMapping auxiliaryMappingFor(
+			EntityEntry entry,
+			SharedSessionContractImplementor session
+	) {
+		final var key = entry.getEntityKey();
+		if ( auxiliaryMapping == null || !key.isTemporal() ) {
+			return null;
+		}
+		final var influencers = session.getLoadQueryInfluencers();
+		return influencers.withTemporalIdentifier(
+				key.getChangesetId(),
+				() -> auxiliaryMapping.useAuxiliaryTable( influencers )
+		) ? auxiliaryMapping : null;
 	}
 
 	/**

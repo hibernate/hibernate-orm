@@ -89,9 +89,6 @@ public class FinalEmbeddableFieldTest {
 
 	@Test
 	public void finalMutableFieldDirtyChecked(SessionFactoryScope scope) {
-		assumeFalse( Managed.class.isAssignableFrom( EntityWithFinalField.class ),
-				"https://hibernate.atlassian.net/browse/HHH-20541" );
-
 		var statementInspector = scope.getCollectingStatementObserver();
 
 		var persistedEntity = new EntityWithFinalField( new EmbeddableWithFinalField( "foo", "foo".toCharArray() ) );

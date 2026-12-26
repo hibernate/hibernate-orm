@@ -687,3 +687,11 @@ On Db2 for Linux, UNIX and Windows, with `hibernate.type.java_time_use_direct_jd
 instead of being converted to a `java.sql.Time`.
 It is therefore no longer affected by the time zone of the JVM, nor by `hibernate.jdbc.time_zone`.
 Review existing rows if they were written with `hibernate.jdbc.time_zone` set to a zone other than that of the JVM, since Hibernate does not convert them.
+
+[[envers-audit-primary-key-order]]
+=== Envers root audit table primary key order
+
+With the standard column ordering strategy, newly created root entity audit tables place the entity identifier columns before the revision column in their primary key.
+This affects the ordering of the generated primary key, not its columns or uniqueness, and does not create an additional unique constraint.
+Existing primary keys are not automatically reordered; applications that want the new index order for an existing database should manage that change with their schema migration tooling.
+Custom and legacy column ordering strategies are unaffected.

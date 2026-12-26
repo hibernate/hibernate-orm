@@ -50,7 +50,8 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 				|| property.getValueGeneratorCreator() != null ) {
 			throw invalid( role, "cannot be combined with database defaults or generated values" );
 		}
-		final var types = context.getBootstrapContext().getTypeConfiguration();
+		final var bootstrapContext = context.getBootstrapContext();
+		final var types = bootstrapContext.getTypeConfiguration();
 		if ( value.getResolution() != null || value.isLob()
 				|| value.getExplicitJdbcTypeAccess() != null && value.getExplicitJdbcTypeAccess().apply( types ) != null
 				|| value.getExplicitJavaTypeAccess() != null && value.getExplicitJavaTypeAccess().apply( types ) != null
@@ -62,7 +63,7 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		if ( entity.getCustomSQLInsert() != null || entity.getCustomSQLUpdate() != null ) {
 			throw invalid( role, "cannot be combined with custom SQL inserts or updates" );
 		}
-		final var javaType = value.impliedJavaType( context.getBootstrapContext().getTypeConfiguration() );
+		final var javaType = value.impliedJavaType( types );
 		if ( javaType != String.class && javaType != byte[].class ) {
 			throw invalid( role, "requires String or byte[]" );
 		}
@@ -93,16 +94,22 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		final var encryptionContext = annotation.context().isEmpty()
 				? escape( table.getNameIdentifier().getCanonicalName() ) + '.' + escape( column.getCanonicalName() )
 				: annotation.context();
+		final var mutabilityPlanAccess = value.getExplicitMutabilityPlanAccess();
 		final var mapping = new EncryptionMapping(
 				entity.getEntityName(),
-				binary,
+				types.getJavaTypeRegistry().getDescriptor( javaType ),
+				mutabilityPlanAccess == null ? null : mutabilityPlanAccess.apply( types ),
 				encryptionContext,
 				indexColumn,
 				storage,
 				dialect
 		);
-		value.setExplicitJdbcTypeAccess( ignored -> mapping.jdbcType() );
-		EncryptionIntegrator.registerMapping( context.getBootstrapContext(), mapping );
+		// Envers resolves the same type by name when building the audit mapping.
+		final var type = mapping.type();
+		bootstrapContext.registerAdHocBasicType( type );
+		value.setExplicitTypeName( type.getName() );
+		value.setExplicitMutabilityPlanAccess( ignored -> type.getMutabilityPlan() );
+		EncryptionIntegrator.registerMapping( bootstrapContext, mapping );
 		column.setValueTransformerFactory( mapping );
 	}
 

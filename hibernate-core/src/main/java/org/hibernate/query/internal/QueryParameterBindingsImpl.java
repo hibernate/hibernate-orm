@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.function.BiConsumer;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.QueryParameterException;
@@ -25,6 +26,7 @@ import org.hibernate.query.spi.QueryParameterBinding;
 import org.hibernate.query.spi.QueryParameterBindings;
 import org.hibernate.query.spi.QueryParameterImplementor;
 import org.hibernate.sql.exec.spi.JdbcParameterBinder;
+import org.hibernate.sql.exec.spi.JdbcParameterBinder.QueryCacheKeyBuilder;
 import org.hibernate.type.descriptor.java.JavaTypedExpressible;
 import org.hibernate.type.spi.TypeConfiguration;
 
@@ -287,7 +289,10 @@ public class QueryParameterBindingsImpl implements QueryParameterBindings {
 			final var queryParameter = entry.getKey();
 			final var binding = entry.getValue();
 			assert binding.isBound() : "Found unbound query parameter while generating cache key";
-			final var mappingType = determineMappingType( binding, queryParameter, typeConfiguration );
+			final var override = mutableCacheKey.parameterTypes == null
+					? null : mutableCacheKey.parameterTypes.get( queryParameter );
+			final var mappingType = override != null ? override
+					: determineMappingType( binding, queryParameter, typeConfiguration );
 			if ( binding.isMultiValued() ) {
 				for ( Object bindValue : binding.getBindValues() ) {
 					assert bindValue != null;
@@ -366,13 +371,25 @@ public class QueryParameterBindingsImpl implements QueryParameterBindings {
 		return typeConfiguration.getBasicTypeForJavaType( bindType.getJavaType() );
 	}
 
-	private static class MutableCacheKeyImpl implements MutableCacheKeyBuilder {
+	private static class MutableCacheKeyImpl implements QueryCacheKeyBuilder {
 
 		final List<Object> values;
+		private HashMap<QueryParameter<?>, MappingModelExpressible<?>> parameterTypes;
 		int hashCode;
 
 		public MutableCacheKeyImpl(int parameterBindingMapSize) {
 			values = new ArrayList<>( parameterBindingMapSize );
+		}
+
+		@Override
+		public void registerParameterType(
+				@Nonnull QueryParameter<?> parameter,
+				@Nonnull MappingModelExpressible<?> type
+		) {
+			if ( parameterTypes == null ) {
+				parameterTypes = new HashMap<>();
+			}
+			parameterTypes.putIfAbsent( parameter, type );
 		}
 
 		@Override

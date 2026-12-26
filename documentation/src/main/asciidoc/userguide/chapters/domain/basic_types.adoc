@@ -2548,7 +2548,6 @@ Native SQL which writes the column does not maintain its blind index.
 
 [IMPORTANT]
 ====
-This feature encrypts database column storage. Entity state, caches, query parameters, and application logs may still contain plaintext.
 Use query parameters for sensitive values since SQL comments may include the original HQL text.
 Native SQL bypasses the transformations.
 Adding `@Encrypted` to an existing column requires migrating existing plaintext. To change keys, see <<mapping-column-encrypted-key-rotation>>.

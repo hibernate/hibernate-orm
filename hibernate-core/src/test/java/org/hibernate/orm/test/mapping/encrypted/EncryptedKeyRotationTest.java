@@ -94,8 +94,8 @@ class EncryptedKeyRotationTest {
 		scope.dropData();
 	}
 
-	static org.hibernate.SessionFactory factory(StandardServiceRegistryBuilder builder, Class<?> entity) {
-		return new MetadataSources( builder.build() ).addAnnotatedClass( entity )
+	static org.hibernate.SessionFactory factory(StandardServiceRegistryBuilder builder, Class<?>... entities) {
+		return new MetadataSources( builder.build() ).addAnnotatedClasses( entities )
 				.buildMetadata().buildSessionFactory();
 	}
 

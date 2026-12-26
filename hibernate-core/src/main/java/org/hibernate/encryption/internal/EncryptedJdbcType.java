@@ -19,7 +19,6 @@ import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hibernate.type.SqlTypes.VARBINARY;
 import static org.hibernate.type.SqlTypes.VARCHAR;
 
@@ -84,7 +83,7 @@ final class EncryptedJdbcType implements JdbcType {
 		if ( value == null ) {
 			return null;
 		}
-		final var bytes = mapping.binary() ? (byte[]) value : ( (String) value ).getBytes( UTF_8 );
+		final var bytes = mapping.bytes( value );
 		return emptyIsNull && bytes.length == 0 ? null : bytes;
 	}
 
@@ -94,7 +93,7 @@ final class EncryptedJdbcType implements JdbcType {
 		}
 		final var attribute = EncryptionKeys.operations( options.getSession(), mapping );
 		final var value = attribute.decrypt( stored );
-		return mapping.binary() ? value : new String( value, UTF_8 );
+		return mapping.plaintext( value );
 	}
 
 	@Override

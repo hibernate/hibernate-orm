@@ -7,10 +7,14 @@ import jakarta.annotation.Nullable;
 import org.hibernate.Hibernate;
 import org.hibernate.Internal;
 import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.property.access.spi.PropertyValueAccessor;
+import org.hibernate.type.ComponentType;
 import org.hibernate.type.Type;
+import org.hibernate.type.internal.CustomCacheType;
 
 /**
  * Operations for assembly and disassembly of an array of property values.
@@ -115,6 +119,72 @@ public class CacheEntryHelper {
 	private static boolean isPlaceholder(Object value) {
 		return value == LazyPropertyInitializer.UNFETCHED_PROPERTY
 			|| value == PropertyValueAccessor.UNKNOWN;
+	}
+
+	/**
+	 * Check compatibility before assembly registers a partially loaded entity in the session.
+	 */
+	public static boolean canAssemble(@Nonnull EntityPersister persister, @Nonnull Object cached) {
+		final var factory = persister.getFactory();
+		final var registry = factory.getExtension( CustomCacheType.Registry.class );
+		if ( registry == null || !registry.contains( persister.getRootEntityName() ) ) {
+			return true;
+		}
+		final var entry = (CacheEntry) persister.getCacheEntryStructure().destructure( cached, factory );
+		if ( entry.isReferenceEntry() ) {
+			return false;
+		}
+		final var state = entry.getDisassembledState();
+		final var concrete = factory.getMappingMetamodel().getEntityDescriptor( entry.getSubclass() );
+		return state != null && canAssemble( concrete.getPropertyTypes(), state, factory );
+	}
+
+	public static boolean canAssemble(@Nonnull CollectionPersister persister, @Nonnull Object cached) {
+		final var factory = persister.getFactory();
+		final var registry = factory.getExtension( CustomCacheType.Registry.class );
+		final var indexType = registry == null ? null : registry.getMapKeyType( persister.getRole() );
+		if ( indexType == null ) {
+			return true;
+		}
+		final var entry = (CollectionCacheEntry) persister.getCacheEntryStructure().destructure( cached, factory );
+		final var state = entry.getState();
+		// PersistentMap stores alternating keys and values.
+		for ( int i = 0; i < state.length; i += 2 ) {
+			if ( !canAssemble( indexType, state[i], factory ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean canAssemble(
+			@Nonnull Type[] types,
+			@Nonnull Object[] state,
+			@Nonnull SessionFactoryImplementor factory
+	) {
+		for ( int i = 0; i < types.length; i++ ) {
+			if ( !canAssemble( types[i], state[i], factory ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean canAssemble(
+			@Nonnull Type type,
+			@Nullable Object value,
+			@Nonnull SessionFactoryImplementor factory
+	) {
+		if ( value == null || isPlaceholder( value ) ) {
+			return true;
+		}
+		if ( type instanceof CustomCacheType<?> custom ) {
+			return custom.canAssemble( value, factory );
+		}
+		if ( type instanceof ComponentType component && value instanceof Object[] values ) {
+			return canAssemble( component.getSubtypes(), values, factory );
+		}
+		return true;
 	}
 
 	@Nonnull

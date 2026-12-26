@@ -1584,6 +1584,14 @@ include::{example-dir-basic-mapping}/basic/NationalizedTest.java[tags=basic-nati
 [[basic-document-values]]
 ==== JSON and XML values
 
+[WARNING]
+====
+Application values may be untrusted, but their JSON or XML representation is expected to be produced by the application's trusted serialization solution.
+If the application accepts attacker-crafted JSON or XML for deserialization, it must rely on that solution's security controls and updates.
+Hibernate does not add a deserialization sandbox or compensate for unsafe configuration or vulnerabilities in that solution.
+See <<security-model-deserialization>>.
+====
+
 [[basic-json]]
 ===== JSON mapping
 

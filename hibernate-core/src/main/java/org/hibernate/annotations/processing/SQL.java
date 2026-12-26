@@ -92,6 +92,21 @@ import static java.lang.annotation.RetentionPolicy.CLASS;
  * type {@code EntityManager}, {@code Session},
  * {@code StatelessSession}, or {@code Mutiny.Session}.
  *
+ * <p>
+ * <strong>Security:</strong> The SQL declared by this annotation is trusted application code.
+ * Runtime values bound to its query parameters may be untrusted and retain their
+ * protection against query injection when used as data values.
+ * If the declared SQL interprets a bound value as executable code, the application is responsible
+ * for making that interpretation safe.
+ * <p>
+ * For example, SQL Server's {@code EXEC sys.sp_executesql @stmt = :statement}
+ * executes the supplied {@code statement} as SQL, even when it is passed as
+ * a bound parameter.
+ * <p>
+ * Hibernate does not add tenant predicates to native SQL. For discriminator-based
+ * tenancy, use explicit tenant restrictions or effective database row-level security policies.
+ * See the <a href="https://docs.hibernate.org/orm/current/userguide/html_single/#security-model">security model</a>.
+ *
  * @see HQL
  * @see Find
  *

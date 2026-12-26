@@ -2,7 +2,9 @@ package org.hibernate.orm.test.id;
 
 import java.math.BigInteger;
 
+import org.hibernate.action.internal.DelayedPostInsertIdentifier;
 import org.hibernate.dialect.H2Dialect;
+import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
@@ -68,6 +70,25 @@ class BigIntegerDelayedIdentityTest {
 			assertSame( terminal, session.find( Terminal.class, terminal.id ) );
 			session.remove( terminal );
 		} );
+	}
+
+	@Test
+	void delayedAndActualKeysRemainDistinct(SessionFactoryScope scope) {
+		final var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( Terminal.class );
+		final var delayed = new DelayedPostInsertIdentifier();
+		final var first = new EntityKey( delayed, persister );
+		final var same = new EntityKey( delayed, persister );
+		final var second = new EntityKey( new DelayedPostInsertIdentifier(), persister );
+		final var actualId = BigInteger.valueOf( delayed.hashCode() );
+		final var actual = new EntityKey( actualId, persister );
+		assertEquals( first, same );
+		assertEquals( first.hashCode(), same.hashCode() );
+		assertNotEquals( first, second );
+		assertNotEquals( second, first );
+		assertEquals( first.hashCode(), actual.hashCode() );
+		assertNotEquals( first, actual );
+		assertNotEquals( actual, first );
+		assertEquals( actual, new EntityKey( new BigInteger( actualId.toString() ), persister ) );
 	}
 
 	@Entity(name = "DelayedIdentityTerminal")

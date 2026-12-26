@@ -1226,7 +1226,11 @@ public class MappingModelCreationHelper {
 			if ( identifierOrUniqueKeyType instanceof ComponentType composite ) {
 				componentType = composite;
 				if ( bootValueMapping instanceof ToOne toOne ) {
-					assert toOne.isSorted();
+					// HBM not-found="ignore" skips the FK second pass that sorts the columns.
+					// Use the original component property order for this association instead.
+					assert toOne.isSorted()
+							|| toOne instanceof ManyToOne manyToOne && manyToOne.isIgnoreNotFound()
+									&& toOne.isReferenceToPrimaryKey();
 					sorted = toOne.isSorted();
 				}
 				else {

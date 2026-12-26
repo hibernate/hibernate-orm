@@ -1,5 +1,6 @@
 package org.hibernate.boot.model.internal;
 
+import jakarta.persistence.Access;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.DiscriminatorColumn;
@@ -515,6 +516,21 @@ public class EmbeddableBinder {
 				isIdClass,
 				subclassToSuperclass
 		);
+
+		// A composite user type's embeddable is a source of metadata, not the value's accessor.
+		// If inherited property access finds no attributes, try the documented field-based mapping.
+		if ( compositeUserType != null && classElements.isEmpty()
+				&& ( propertyAccessor == AccessType.PROPERTY || propertyAccessor == AccessType.DEFAULT )
+				&& !returnedClassOrElement.hasDirectAnnotationUsage( Access.class ) ) {
+			classElements.addAll( collectClassElements(
+					AccessType.FIELD,
+					context,
+					returnedClassOrElement,
+					annotatedTypeDetails,
+					isIdClass,
+					subclassToSuperclass
+			) );
+		}
 
 		if ( embeddable.isPolymorphic() ) {
 			validateInheritanceIsSupported( subholder, compositeUserType );

@@ -4,6 +4,7 @@ import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.metamodel.EntityType;
 import jakarta.annotation.Nullable;
 import org.hibernate.AssertionFailure;
+import org.hibernate.metamodel.mapping.DiscriminatorType;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.model.domain.DomainType;
 import org.hibernate.metamodel.model.domain.EmbeddableDomainType;
@@ -175,6 +176,19 @@ public class TypecheckUtil {
 			return isDiscriminatorTypeComparable( discriminatorSource, lhsDomainType, bindingContext);
 		}
 
+		// A discriminator projected by a CTE or derived table retains its domain type
+		// but no longer has an EntityDiscriminatorSqmPathSource.
+		if ( lhsDomainType instanceof DiscriminatorType<?> discriminatorType
+				&& rhsDomainType instanceof EntityType<?> entityType
+				&& isEntityDiscriminatorOfHierarchy( discriminatorType, entityType, bindingContext ) ) {
+			return true;
+		}
+		if ( rhsDomainType instanceof DiscriminatorType<?> discriminatorType
+				&& lhsDomainType instanceof EntityType<?> entityType
+				&& isEntityDiscriminatorOfHierarchy( discriminatorType, entityType, bindingContext ) ) {
+			return true;
+		}
+
 		// Treat the expressions as comparable if they belong to the same
 		// "family" of JDBC type. One could object to this approach since
 		// JDBC types can vary between databases, however it's the only
@@ -280,6 +294,21 @@ public class TypecheckUtil {
 		final var lhsEntity = getEntityDescriptor( bindingContext, lhsType.getName() );
 		final var rhsEntity = getEntityDescriptor( bindingContext, rhsType.getName() );
 		return lhsEntity.getRootEntityName().equals( rhsEntity.getRootEntityName() );
+	}
+
+	private static boolean isEntityDiscriminatorOfHierarchy(
+			DiscriminatorType<?> discriminatorType, EntityType<?> entityType, BindingContext bindingContext) {
+		final var root = getEntityDescriptor( bindingContext, entityType.getName() ).getRootEntityDescriptor();
+		if ( root.getEntityPersister().getDiscriminatorDomainType() == discriminatorType ) {
+			return true;
+		}
+		// The domain type is created per persister, so consider subtypes too.
+		for ( var subtype : root.getSubMappingTypes() ) {
+			if ( subtype.getEntityPersister().getDiscriminatorDomainType() == discriminatorType ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean isDiscriminatorTypeComparable(

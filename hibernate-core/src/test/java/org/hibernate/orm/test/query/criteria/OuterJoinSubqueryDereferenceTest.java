@@ -1,12 +1,15 @@
 package org.hibernate.orm.test.query.criteria;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.criteria.JoinType;
 
@@ -26,6 +29,7 @@ class OuterJoinSubqueryDereferenceTest {
 		scope.inTransaction( em -> {
 			final Department matching = new Department( 1L, "matching" );
 			final Department other = new Department( 2L, "other" );
+			other.parent = matching;
 			em.persist( matching );
 			em.persist( other );
 			em.persist( new Employee( 1L, "matching", matching ) );
@@ -38,6 +42,7 @@ class OuterJoinSubqueryDereferenceTest {
 	void tearDown(EntityManagerFactoryScope scope) {
 		scope.inTransaction( em -> {
 			em.createQuery( "delete from CorrelationEmployee" ).executeUpdate();
+			em.createQuery( "update CorrelationDepartment set parent = null" ).executeUpdate();
 			em.createQuery( "delete from CorrelationDepartment" ).executeUpdate();
 		} );
 	}
@@ -105,6 +110,55 @@ class OuterJoinSubqueryDereferenceTest {
 		assertEquals( 2, lower.split( "criteria_correlation_department", -1 ).length - 1, sql );
 	}
 
+	@Test
+	void nestedImplicitAssociationRemainsInSubquery(EntityManagerFactoryScope scope) {
+		final var inspector = scope.getCollectingStatementInspector();
+		scope.inTransaction( em -> {
+			final var cb = em.getCriteriaBuilder();
+			final var query = cb.createQuery( Long.class );
+			final var root = query.from( Employee.class );
+			final var department = root.join( "department", JoinType.LEFT );
+			final var subquery = query.subquery( Integer.class );
+			final var subRoot = subquery.from( Employee.class );
+			subquery.select( cb.literal( 1 ) );
+			subquery.where( cb.equal( subRoot.get( "name" ), department.get( "parent" ).get( "name" ) ) );
+			query.select( root.get( "id" ) );
+			query.where( cb.not( cb.exists( subquery ) ) );
+			query.orderBy( cb.asc( root.get( "id" ) ) );
+			inspector.clear();
+			assertEquals( List.of( 1L, 3L ), em.createQuery( query ).getResultList() );
+			final String sql = inspector.getSqlQueries().get( 0 ).toLowerCase( Locale.ROOT );
+			final String table = "criteria_correlation_department";
+			assertTrue( sql.indexOf( table ) < sql.indexOf( "exists" ), sql );
+			assertTrue( sql.lastIndexOf( table ) > sql.indexOf( "exists" ), sql );
+			assertEquals( 2, sql.split( table, -1 ).length - 1, sql );
+		} );
+	}
+
+	@Test
+	void pluralAttributeJoinIsDereferencedInItsOuterScope(EntityManagerFactoryScope scope) {
+		final var inspector = scope.getCollectingStatementInspector();
+		scope.inTransaction( em -> {
+			final var cb = em.getCriteriaBuilder();
+			final var query = cb.createQuery( Long.class );
+			final var root = query.from( Department.class );
+			final var employee = root.joinSet( "employees", JoinType.LEFT );
+			final var subquery = query.subquery( Integer.class );
+			final var subRoot = subquery.from( Department.class );
+			subquery.select( cb.literal( 1 ) );
+			subquery.where( cb.equal( subRoot.get( "name" ), employee.get( "name" ) ) );
+			query.select( root.get( "id" ) );
+			query.where( cb.not( cb.exists( subquery ) ) );
+			query.orderBy( cb.asc( root.get( "id" ) ) );
+			inspector.clear();
+			assertEquals( List.of( 2L ), em.createQuery( query ).getResultList() );
+			final String sql = inspector.getSqlQueries().get( 0 ).toLowerCase( Locale.ROOT );
+			final String table = "criteria_correlation_employee";
+			assertTrue( sql.indexOf( table ) >= 0 && sql.indexOf( table ) < sql.indexOf( "exists" ), sql );
+			assertEquals( 1, sql.split( table, -1 ).length - 1, sql );
+		} );
+	}
+
 	private static void assertQuery(
 			EntityManagerFactoryScope scope,
 			JoinType joinType,
@@ -167,6 +221,10 @@ class OuterJoinSubqueryDereferenceTest {
 		@Id
 		Long id;
 		String name;
+		@ManyToOne
+		Department parent;
+		@OneToMany(mappedBy = "department")
+		Set<Employee> employees = new HashSet<>();
 
 		public Department() {
 		}

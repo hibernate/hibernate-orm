@@ -1,10 +1,15 @@
 package org.hibernate.orm.test.mapping.basic;
 
+import java.util.Date;
+
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
+import jakarta.persistence.Temporal;
+import jakarta.persistence.TemporalType;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.engine.spi.Managed;
 import org.hibernate.testing.bytecode.enhancement.extension.BytecodeEnhanced;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -14,12 +19,13 @@ import org.hibernate.testing.util.ReflectionUtil;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
-@DomainModel(annotatedClasses = FinalEmbeddableFieldTest.EntityWithFinalField.class)
+@DomainModel(annotatedClasses = { FinalEmbeddableFieldTest.EntityWithFinalField.class, FinalEmbeddableFieldTest.MutableNestedEntity.class })
 @SessionFactory(useCollectingStatementObserver = true)
 @BytecodeEnhanced(runNotEnhancedAsWell = true)
 public class FinalEmbeddableFieldTest {
@@ -109,6 +115,86 @@ public class FinalEmbeddableFieldTest {
 		assertEquals( 2, statementInspector.getSqlQueries().size() );
 		assertTrue( statementInspector.getSqlQueries().get( 0 ).startsWith( "select" ) );
 		assertTrue( statementInspector.getSqlQueries().get( 1 ).startsWith( "update" ) );
+		scope.inTransaction( s -> assertArrayEquals(
+				"bar".toCharArray(), s.find( EntityWithFinalField.class, persistedEntity.getId() ).embeddable.mutable
+		) );
+	}
+
+	@Test
+	public void nestedAndDirectMutableChanges(SessionFactoryScope scope) {
+		scope.inTransaction( s -> s.persist( new MutableNestedEntity( 1L ) ) );
+		var observer = scope.getCollectingStatementObserver();
+		observer.clear();
+		scope.inTransaction( s -> s.find( MutableNestedEntity.class, 1L ) );
+		assertEquals( 1, observer.getSqlQueries().size() );
+		assertTrue( observer.getSqlQueries().get( 0 ).startsWith( "select" ) );
+
+		observer.clear();
+		scope.inTransaction( s -> {
+			var entity = s.find( MutableNestedEntity.class, 1L );
+			entity.nested.value.mutable[0] = 'b';
+			entity.nested.value.mutable[1] = 'a';
+			entity.nested.value.mutable[2] = 'r';
+			entity.bytes[0] = 9;
+			entity.date.setTime( 2000L );
+			entity.name = "changed";
+		} );
+		assertEquals( 2, observer.getSqlQueries().size() );
+		assertTrue( observer.getSqlQueries().get( 1 ).startsWith( "update" ) );
+		scope.inTransaction( s -> {
+			var entity = s.find( MutableNestedEntity.class, 1L );
+			assertArrayEquals( "bar".toCharArray(), entity.nested.value.mutable );
+			assertArrayEquals( new byte[] { 9, 2 }, entity.bytes );
+			assertEquals( 2000L, entity.date.getTime() );
+			assertEquals( "changed", entity.name );
+		} );
+	}
+
+	@Test
+	public void readOnlyMutableChangesNotFlushed(SessionFactoryScope scope) {
+		scope.inTransaction( s -> s.persist( new MutableNestedEntity( 2L ) ) );
+		var observer = scope.getCollectingStatementObserver();
+		observer.clear();
+		scope.inTransaction( s -> {
+			var entity = s.find( MutableNestedEntity.class, 2L );
+			s.setReadOnly( entity, true );
+			entity.nested.value.mutable[0] = 'b';
+			entity.bytes[0] = 9;
+			entity.date.setTime( 2000L );
+		} );
+		assertEquals( 1, observer.getSqlQueries().size() );
+		scope.inTransaction( s -> {
+			var entity = s.find( MutableNestedEntity.class, 2L );
+			assertArrayEquals( "foo".toCharArray(), entity.nested.value.mutable );
+			assertArrayEquals( new byte[] { 1, 2 }, entity.bytes );
+			assertEquals( 1000L, entity.date.getTime() );
+		} );
+	}
+
+	@Entity(name = "MutableNestedEntity")
+	@DynamicUpdate
+	public static class MutableNestedEntity {
+		@Id
+		private Long id;
+		private String name = "initial";
+		private byte[] bytes = { 1, 2 };
+		@Temporal(TemporalType.TIMESTAMP)
+		private Date date = new Date( 1000L );
+		@Embedded
+		private NestedValue nested = new NestedValue();
+
+		protected MutableNestedEntity() {
+		}
+
+		MutableNestedEntity(Long id) {
+			this.id = id;
+		}
+	}
+
+	@Embeddable
+	public static class NestedValue {
+		@Embedded
+		private EmbeddableWithFinalField value = new EmbeddableWithFinalField( "foo", "foo".toCharArray() );
 	}
 
 	@Entity(name = "EntityWithFinalField")

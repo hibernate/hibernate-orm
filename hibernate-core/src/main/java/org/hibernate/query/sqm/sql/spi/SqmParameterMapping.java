@@ -38,6 +38,9 @@ public interface SqmParameterMapping {
 		return false;
 	}
 
+	default void registerExactSize(QueryParameterImplementor<?> queryParameter, int size) {
+	}
+
 	/// Register an SQM parameter produced by expanding a multi-valued binding.
 	void addExpansion(
 			QueryParameterImplementor<?> queryParameter,

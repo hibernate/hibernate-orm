@@ -114,6 +114,7 @@ import static java.util.stream.Collectors.toList;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.collections.CollectionHelper.arrayList;
 import static org.hibernate.internal.util.collections.CollectionHelper.determineProperSizing;
+import static org.hibernate.query.sql.internal.NativeQueryParameterListHelper.determineBindValueMaxCount;
 import static org.hibernate.query.sqm.tree.spi.jpa.ParameterCollector.collectParameters;
 
 /**
@@ -613,6 +614,14 @@ public class SqmUtil {
 //		);
 //	}
 
+	public static int getExpandedSize(QueryParameterBinding<?> binding, SessionFactoryImplementor factory) {
+		return determineBindValueMaxCount(
+				factory.getSessionFactoryOptions().inClauseParameterPaddingEnabled(),
+				factory.getJdbcServices().getDialect().getParameterLimits().inExpressionCountLimit(),
+				binding.getBindValues().size()
+		);
+	}
+
 	public static JdbcParameterBindings createJdbcParameterBindings(
 			QueryParameterBindings domainParamBindings,
 			DomainParameterXref domainParameterXref,
@@ -692,29 +701,32 @@ public class SqmUtil {
 
 				// and then one for each of the expansions
 				final var expansions = domainParameterXref.getExpansions( sqmParameter );
-				final int expansionCount = bindValues.size() - 1;
+				final int expansionCount = getExpandedSize( domainParamBinding, session.getFactory() ) - 1;
 				final int parameterUseCount = jdbcParamsBinds.size();
 				assert expansions.size() == expansionCount * parameterUseCount;
-				int expansionPosition = 0;
-				while ( valueIterator.hasNext() ) {
-					final Object expandedValue = valueIterator.next();
+				Object expandedValue = firstValue;
+				for ( int expansionPosition = 0; expansionPosition < expansionCount; expansionPosition++ ) {
+					if ( valueIterator.hasNext() ) {
+						expandedValue = valueIterator.next();
+					}
 					for ( int j = 0; j < parameterUseCount; j++ ) {
 						final var expansionSqmParam = expansions.get( expansionPosition + j * expansionCount );
 						final var jdbcParamBinds = jdbcParamMap.get( expansionSqmParam );
-						for ( int i = 0; i < jdbcParamBinds.size(); i++ ) {
-							final var expansionJdbcParams = jdbcParamBinds.get( i );
-							createValueBindings(
-									jdbcParameterBindings,
-									queryParameter,
-									domainParamBinding,
-									parameterType,
-									expansionJdbcParams,
-									expandedValue,
-									session
-							);
+						if ( jdbcParamBinds != null ) {
+							for ( int i = 0; i < jdbcParamBinds.size(); i++ ) {
+								final var expansionJdbcParams = jdbcParamBinds.get( i );
+								createValueBindings(
+										jdbcParameterBindings,
+										queryParameter,
+										domainParamBinding,
+										parameterType,
+										expansionJdbcParams,
+										expandedValue,
+										session
+								);
+							}
 						}
 					}
-					expansionPosition++;
 				}
 			}
 			else {

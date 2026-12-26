@@ -2,9 +2,11 @@ package org.hibernate.query.sqm.internal;
 
 import jakarta.annotation.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -13,10 +15,15 @@ import org.hibernate.LockOptions;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.internal.FilterImpl;
 import org.hibernate.query.spi.QueryInterpretationCache;
+import org.hibernate.query.spi.QueryParameterBinding;
 import org.hibernate.query.sqm.spi.InterpretationsKeySource;
+import org.hibernate.query.sqm.spi.SqmBindableType;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
+import org.hibernate.type.BasicType;
+import org.hibernate.type.BindableType;
 
 import static org.hibernate.persister.filter.internal.FilterHelper.getParameterListSize;
+import static org.hibernate.query.sqm.internal.SqmUtil.getExpandedSize;
 
 
 /**
@@ -29,7 +36,8 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 	}
 
 	public static SqmInterpretationsKey createInterpretationsKey(InterpretationsKeySource keySource, LockOptions lockOptions) {
-		if ( isCacheable ( keySource ) ) {
+		final var boundCollections = isCacheable( keySource ) ? boundCollections( keySource ) : null;
+		if ( boundCollections != null ) {
 			final Object query = keySource.getQueryStringCacheKey();
 			final var influencers = keySource.getLoadQueryInfluencers();
 			final var filterParameterListSizes = filterParameterListSizes( influencers );
@@ -40,13 +48,14 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 			return new SqmInterpretationsKey(
 					query,
 					keySource.unnamedParameterIndices(),
-					31 * queryHashCode + filterParameterListSizes.hashCode(),
+					31 * ( 31 * queryHashCode + filterParameterListSizes.hashCode() ) + boundCollections.hashCode(),
 					keySource.getResultType(),
 					keySource.getQueryOptions().hasLimit(),
 					keySource.getQueryOptions().getTupleTransformer() != null,
 					lockOptions,
 					memoryEfficientDefensiveSetCopy( influencers.getEnabledFetchProfileNames() ),
 					filterParameterListSizes,
+					boundCollections,
 					influencers.getTemporalIdentifier() != null,
 					influencers.isAllRevisions(),
 					influencers.isAllChangesetsSession()
@@ -55,6 +64,37 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 		else {
 			return null;
 		}
+	}
+
+	@Nullable
+	private static List<BoundCollection> boundCollections(InterpretationsKeySource keySource) {
+		if ( !keySource.hasMultiValuedParameterBindingsChecker().getAsBoolean() ) {
+			return List.of();
+		}
+		final var factory = keySource.getLoadQueryInfluencers().getSessionFactory();
+		final List<BoundCollection> collections = new ArrayList<>();
+		keySource.getQueryParameterBindings().visitBindings( (parameter, binding) -> {
+			if ( parameter.allowsMultiValuedBinding() ) {
+				collections.add( isTranslatedBySizeAndType( binding )
+						? new BoundCollection( getExpandedSize( binding, factory ), binding.getBindType() )
+						: null );
+			}
+		} );
+		return collections.contains( null ) ? null : collections;
+	}
+
+	private static boolean isTranslatedBySizeAndType(QueryParameterBinding<?> binding) {
+		return binding.isMultiValued()
+			&& binding.getBindType() instanceof SqmBindableType<?> bindType
+			&& bindType.getSqmType() instanceof BasicType<?> basicType
+			&& !isCastToSizeOfValue( basicType );
+	}
+
+	private static boolean isCastToSizeOfValue(BasicType<?> basicType) {
+		return basicType.getJdbcType().isDecimal();
+	}
+
+	private record BoundCollection(int expandedSize, BindableType<?> type) {
 	}
 
 	private static Map<String, Map<String, Integer>> filterParameterListSizes(LoadQueryInfluencers influencers) {
@@ -105,14 +145,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 		return keySource.isQueryPlanCacheable()
 			&& keySource.getQueryOptions().isLimitInMemoryEnabled() != Boolean.TRUE
 				// At the moment we cannot cache query plan if it has an entity graph
-			&& keySource.getQueryOptions().getAppliedGraph().getSemantic() == null
-				// todo (6.0) : this one may be ok because of how I implemented multi-valued param handling
-				// - the expansion is done per-execution based on the "static" SQM
-				// - Note from Christian: The call to domainParameterXref.clearExpansions()
-				//   in ConcreteSqmSelectQueryPlan is a concurrency issue when cached
-				// - This could be solved by using a method-local clone of domainParameterXref
-				//   when multi-valued params exist
-			&& !keySource.hasMultiValuedParameterBindingsChecker().getAsBoolean();
+			&& keySource.getQueryOptions().getAppliedGraph().getSemantic() == null;
 	}
 
 	public static QueryInterpretationCache.Key generateNonSelectKey(InterpretationsKeySource keyDetails) {
@@ -134,6 +167,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 	private final LockOptions lockOptions;
 	private final Collection<String> enabledFetchProfiles;
 	private final Map<String, Map<String, Integer>> filterParameterListSizes;
+	private final List<BoundCollection> boundCollections;
 	private final boolean historical;
 	// an all-revisions query reads every revision, so it needs its own plan
 	private final boolean allRevisions;
@@ -151,6 +185,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 			LockOptions lockOptions,
 			Collection<String> enabledFetchProfiles,
 			Map<String, Map<String, Integer>> filterParameterListSizes,
+			List<BoundCollection> boundCollections,
 			boolean historical,
 			boolean allRevisions,
 			boolean allChangesetsSession
@@ -168,6 +203,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 		this.lockOptions = lockOptions;
 		this.enabledFetchProfiles = enabledFetchProfiles;
 		this.filterParameterListSizes = filterParameterListSizes;
+		this.boundCollections = boundCollections;
 	}
 
 	@Override
@@ -183,6 +219,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 				lockOptions.makeDefensiveCopy(),
 				enabledFetchProfiles,
 				filterParameterListSizes,
+				boundCollections,
 				historical,
 				allRevisions,
 				allChangesetsSession
@@ -213,6 +250,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 			&& Objects.equals( this.lockOptions, that.lockOptions )
 			&& Objects.equals( this.enabledFetchProfiles, that.enabledFetchProfiles )
 			&& this.filterParameterListSizes.equals( that.filterParameterListSizes )
+			&& this.boundCollections.equals( that.boundCollections )
 			&& this.historical == that.historical
 			&& this.allRevisions == that.allRevisions
 			&& this.allChangesetsSession == that.allChangesetsSession;

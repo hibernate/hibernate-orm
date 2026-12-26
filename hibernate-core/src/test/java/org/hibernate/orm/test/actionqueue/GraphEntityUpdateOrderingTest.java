@@ -84,6 +84,60 @@ class GraphEntityUpdateOrderingTest {
 		assertTrue( updates.get( 2 ).contains( "name_first" ), updates.toString() );
 	}
 
+	@Test
+	@Jpa(
+			annotatedClasses = GraphEntityUpdateOrderingTest.Account.class,
+			integrationSettings = {
+					@Setting(name = BatchSettings.ORDER_UPDATES, value = "false"),
+					@Setting(name = BatchSettings.STATEMENT_BATCH_SIZE, value = "0"),
+					@Setting(name = "hibernate.flush.queue.type", value = "graph")
+			},
+			useCollectingStatementInspector = true
+	)
+	void disabledOrderingRetainsEncounterOrder(EntityManagerFactoryScope scope) {
+		assertOrdering( scope, 21L, List.of( "name_third", "name_first", "name_second" ) );
+	}
+
+	@Test
+	@Jpa(
+			annotatedClasses = GraphEntityUpdateOrderingTest.Account.class,
+			integrationSettings = {
+					@Setting(name = BatchSettings.ORDER_UPDATES, value = "true"),
+					@Setting(name = BatchSettings.STATEMENT_BATCH_SIZE, value = "0"),
+					@Setting(name = "hibernate.flush.queue.type", value = "legacy")
+			},
+			useCollectingStatementInspector = true
+	)
+	void legacyOrderingRemainsTheReference(EntityManagerFactoryScope scope) {
+		assertOrdering( scope, 31L, List.of( "name_first", "name_second", "name_third" ) );
+	}
+
+	private static void assertOrdering(EntityManagerFactoryScope scope, long start, List<String> expected) {
+		scope.inTransaction( em -> {
+			for ( long id = start; id < start + 3; id++ ) {
+				final Account account = new Account();
+				account.id = id;
+				em.persist( account );
+			}
+		} );
+		final var inspector = scope.getCollectingStatementInspector();
+		scope.inTransaction( em -> {
+			em.find( Account.class, start + 2 ).third = "updated";
+			em.find( Account.class, start ).first = "updated";
+			em.find( Account.class, start + 1 ).second = "updated";
+			inspector.clear();
+			em.flush();
+		} );
+		final List<String> updates = inspector.getSqlQueries().stream()
+				.map( sql -> sql.toLowerCase( Locale.ROOT ) )
+				.filter( sql -> sql.contains( "update graph_order_account" ) )
+				.toList();
+		assertEquals( expected.size(), updates.size(), updates.toString() );
+		for ( int i = 0; i < expected.size(); i++ ) {
+			assertTrue( updates.get( i ).contains( expected.get( i ) ), updates.toString() );
+		}
+	}
+
 	@Entity(name = "GraphOrderAccount")
 	@Table(name = "graph_order_account")
 	@DynamicUpdate

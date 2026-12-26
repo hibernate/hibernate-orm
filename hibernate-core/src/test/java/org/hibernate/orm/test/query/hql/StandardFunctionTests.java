@@ -9,7 +9,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 
-import org.hibernate.community.dialect.CUBRIDDialect;
 import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.SpannerDialect;
@@ -19,6 +18,7 @@ import org.hibernate.testing.orm.domain.StandardDomainModel;
 import org.hibernate.testing.orm.domain.gambit.EntityOfBasics;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -927,8 +927,8 @@ public class StandardFunctionTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFormat.class)
-	@SkipForDialect(dialectClass = CUBRIDDialect.class, reason = "CUBRID to_char pads a day name to nine characters, the width of 'Wednesday', and rejects the fm prefix that would suppress the padding")
 	public void testFormat(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {

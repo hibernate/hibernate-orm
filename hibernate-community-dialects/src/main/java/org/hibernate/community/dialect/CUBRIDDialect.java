@@ -50,6 +50,7 @@ import org.hibernate.boot.model.FunctionContributions;
 import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.community.dialect.aggregate.internal.CUBRIDAggregateSupport;
 import org.hibernate.community.dialect.function.CUBRIDExtractFunction;
+import org.hibernate.community.dialect.function.CUBRIDFormatFunction;
 import org.hibernate.community.dialect.function.json.CUBRIDJsonArrayAggFunction;
 import org.hibernate.community.dialect.function.json.CUBRIDJsonArrayFunction;
 import org.hibernate.community.dialect.function.json.CUBRIDJsonExistsFunction;
@@ -61,7 +62,7 @@ import org.hibernate.community.dialect.sequence.CUBRIDSequenceSupport;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.sql.ast.spi.NullOrdering;
-import org.hibernate.dialect.OracleDialect;
+import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
 import org.hibernate.dialect.type.spi.MySQLJdbcTypes;
@@ -113,6 +114,7 @@ import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 import org.hibernate.query.common.TemporalUnit;
 import org.hibernate.query.sqm.CastType;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
+import org.hibernate.query.sqm.produce.function.FunctionParameterType;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
@@ -616,14 +618,17 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 		functionFactory.log2();
 		functionFactory.log10();
 		functionFactory.pi();
-		//CUBRID's rand() returns an integer; drand() returns a double in [0,1) like HQL rand()
-		functionContributions.getFunctionRegistry().namedDescriptorBuilder( "rand", "drand" )
-				.setArgumentCountBetween( 0, 1 )
-				.setInvariantType(
-						functionContributions.getTypeConfiguration().getBasicTypeRegistry()
-								.resolve( StandardBasicTypes.DOUBLE ) )
-				.setUseParenthesesWhenNoArgs( true )
-				.register();
+		//CUBRID's rand() returns an integer, and drand() returns the same value for every row of a statement.
+		//Use a pattern, since a named function reports its SQL name and core only recognizes 'rand' as random
+		functionContributions.getFunctionRegistry().registerNullaryUnaryPattern(
+				"rand",
+				functionContributions.getTypeConfiguration().getBasicTypeRegistry()
+						.resolve( StandardBasicTypes.DOUBLE ),
+				"drandom()",
+				"drandom(?1)",
+				FunctionParameterType.INTEGER,
+				functionContributions.getTypeConfiguration()
+		);
 		functionFactory.radians();
 		functionFactory.degrees();
 		functionFactory.systimestamp();
@@ -638,16 +643,19 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 		functionFactory.octetLength_pattern( "octet_length(?1)", "clob_length(?1)" );
 		functionFactory.bitLength_pattern( "bit_length(?1)", "clob_length(?1)*8" );
 		functionFactory.md5();
+		functionContributions.getFunctionRegistry().register(
+				"format",
+				new CUBRIDFormatFunction( functionContributions.getTypeConfiguration() )
+		);
 		//the native trunc() truncates dates only to day granularity, so emulate datetime truncation
-		//down to second by formatting via to_char and parsing back with to_datetime
-		functionFactory.format_toChar();
+		//down to second by formatting the value and parsing it back with str_to_date
 		functionContributions.getFunctionRegistry().register(
 				"trunc",
 				new TruncFunction(
 						"trunc(?1)",
 						"trunc(?1,?2)",
 						TruncFunction.DatetimeTrunc.FORMAT,
-						"to_datetime",
+						"str_to_date",
 						functionContributions.getTypeConfiguration()
 				)
 		);
@@ -970,15 +978,17 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 	@Override
 	@SPI({ USE, IMPLEMENT })
 	public void appendFormat(SqlAppender appender, String format) {
-		//CUBRID rejects the FM fill-mode modifier
 		appender.appendSql(
-				OracleDialect.datetimeFormat( format, false, false )
-				.replace("SSSSSS", "FF")
-				.replace("SSSSS", "FF")
-				.replace("SSSS", "FF")
-				.replace("SSS", "FF")
-				.replace("SS", "FF")
-				.replace("S", "FF")
+				MySQLDialect.datetimeFormat( format )
+				.replace("zzz", "%TZR")
+				.replace("zz", "%TZR")
+				.replace("z", "%TZR")
+				.replace("ZZZ", "%TZH%TZM")
+				.replace("ZZ", "%TZH%TZM")
+				.replace("Z", "%TZH%TZM")
+				.replace("xxx", "%TZH:%TZM")
+				.replace("xx", "%TZH%TZM")
+				.replace("x", "%TZH")
 				.result()
 		);
 	}

@@ -1,25 +1,36 @@
 package org.hibernate.orm.test.annotations.derivedidentities;
 
+import jakarta.persistence.Access;
+import jakarta.persistence.AccessType;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import org.hibernate.Hibernate;
+import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,12 +40,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 				OneToManyEmbeddableId.Parent.class,
 				OneToManyEmbeddableId.FirstChild.class,
 				OneToManyEmbeddableId.SecondChild.class,
+				OneToManyEmbeddableId.SiblingLink.class,
 		}
 )
 @SessionFactory
 @RequiresDialectFeature( feature = DialectFeatureChecks.SupportsNumericPrimaryKey.class )
 public class OneToManyEmbeddableId {
 	private static final BigDecimal FIRST_CHILD_CODE = new BigDecimal( 2 );
+	private static final BigDecimal SIBLING_CODE = BigDecimal.valueOf( 3 );
 
 	@BeforeAll
 	public static void init(SessionFactoryScope scope) {
@@ -44,11 +57,142 @@ public class OneToManyEmbeddableId {
 					FirstChild firstChild = new FirstChild( parent, BigDecimal.ONE, FIRST_CHILD_CODE );
 					SecondChild secondChild = new SecondChild( firstChild, BigDecimal.TEN, "Al" );
 					firstChild.addChild( secondChild );
+					firstChild.details.notes.add( "note" );
+					final var sibling = new FirstChild( parent, BigDecimal.TEN, SIBLING_CODE );
+					final var link = new SiblingLink();
+					link.id = new SiblingLinkId( firstChild, sibling );
 					session.persist( parent );
 					session.persist( firstChild );
 					session.persist( secondChild );
+					session.persist( sibling );
+					session.persist( link );
 				}
 		);
+	}
+
+	@AfterAll
+	void cleanup(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchAssignsUniqueKeyOnce(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var parent = session.createSelectionQuery(
+					"from FirstChild f join fetch f.children",
+					FirstChild.class
+			).getSingleResult();
+			assertThat( parent.codeAssignments ).isOne();
+			assertThat( parent.getCode() ).isEqualByComparingTo( FIRST_CHILD_CODE );
+			assertThat( parent.getChildren().get( 0 ).id.firstChild ).isSameAs( parent );
+			assertThat( parent.details.notes ).containsExactly( "note" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchReusesReferenceByCode(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var reference = new FirstChild();
+			reference.code = FIRST_CHILD_CODE;
+			final var child = session.getReference( SecondChild.class, new SecondChildId( BigDecimal.TEN, reference ) );
+			final var parent = session.createSelectionQuery(
+					"from FirstChild f join fetch f.children",
+					FirstChild.class
+			).getSingleResult();
+			assertThat( parent.getChildren().get( 0 ) ).isSameAs( child );
+			assertThat( parent.codeAssignments ).isOne();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchCollectionInsideEmbeddable(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var parent = session.createSelectionQuery(
+					"from FirstChild f join fetch f.children join fetch f.details.notes",
+					FirstChild.class
+			).getSingleResult();
+			assertThat( Hibernate.isInitialized( parent.details.notes ) ).isTrue();
+			assertThat( parent.details.notes ).containsExactly( "note" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchReusesSelectedUniqueKeyTarget(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var row = session.createSelectionQuery(
+					"select f, s from FirstChild f join f.children s join fetch s.id.firstChild",
+					Object[].class
+			).getSingleResult();
+			final var parent = (FirstChild) row[0];
+			final var child = (SecondChild) row[1];
+			assertThat( child.id.firstChild ).isSameAs( parent );
+			assertThat( parent.getCode() ).isEqualByComparingTo( FIRST_CHILD_CODE );
+			assertThat( parent.codeAssignments ).isOne();
+			assertThat( session.find( SecondChild.class, child.id ) ).isSameAs( child );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchBothUniqueKeyTargets(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var link = session.createSelectionQuery(
+					"from SiblingLink l join fetch l.id.source join fetch l.id.target",
+					SiblingLink.class
+			).getSingleResult();
+			assertThat( link.id.source().getCode() ).isEqualByComparingTo( FIRST_CHILD_CODE );
+			assertThat( link.id.target().getCode() ).isEqualByComparingTo( SIBLING_CODE );
+			assertThat( link.id.source().codeAssignments ).isOne();
+			assertThat( link.id.target().codeAssignments ).isOne();
+			assertThat( session.find( SiblingLink.class, link.id ) ).isSameAs( link );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void referenceByTwoUniqueKeys(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var source = new FirstChild();
+			source.code = FIRST_CHILD_CODE;
+			final var target = new FirstChild();
+			target.code = SIBLING_CODE;
+			final var id = new SiblingLinkId( source, target );
+			final var reference = session.getReference( SiblingLink.class, id );
+			final var managed = session.createSelectionQuery(
+					"from FirstChild f where f.code = :code",
+					FirstChild.class
+			).setParameter( "code", FIRST_CHILD_CODE ).getSingleResult();
+			final var mixedId = new SiblingLinkId( managed, target );
+			assertThat( session.getReference( SiblingLink.class, mixedId ) ).isSameAs( reference );
+			assertThat( Hibernate.isInitialized( reference ) ).isFalse();
+			final var link = session.createSelectionQuery(
+					"from SiblingLink l join fetch l.id.source join fetch l.id.target",
+					SiblingLink.class
+			).getSingleResult();
+			assertThat( link ).isSameAs( reference );
+			assertThat( session.find( SiblingLink.class, id ) ).isSameAs( link );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void bothForeignKeysContributeToHashCode(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var impl = session.unwrap( SessionImplementor.class );
+			final var descriptor = impl.getFactory().getMappingMetamodel().getEntityDescriptor( SiblingLink.class );
+			final var source = new FirstChild();
+			source.code = FIRST_CHILD_CODE;
+			final var target = new FirstChild();
+			target.code = SIBLING_CODE;
+			final var key = impl.generateEntityKey( new SiblingLinkId( source, target ), descriptor );
+			final var otherSource = impl.generateEntityKey( new SiblingLinkId( target, target ), descriptor );
+			final var otherTarget = impl.generateEntityKey( new SiblingLinkId( source, source ), descriptor );
+			assertThat( key.hashCode() ).isNotEqualTo( otherSource.hashCode() ).isNotEqualTo( otherTarget.hashCode() );
+		} );
 	}
 
 	@Test
@@ -90,13 +234,33 @@ public class OneToManyEmbeddableId {
 		}
 	}
 
+	@Embeddable
+	public static class Details {
+		@ElementCollection
+		private Set<String> notes = new HashSet<>();
+	}
+
 	@Entity(name = "FirstChild")
 	public static class FirstChild {
 		@EmbeddedId
 		private FirstChildId id;
 
+		@Embedded
+		private Details details = new Details();
+
+		private transient BigDecimal code;
+		private transient int codeAssignments;
+
+		@Access(AccessType.PROPERTY)
 		@Column(name = "FIRST_CHILD_CODE")
-		private BigDecimal code;
+		public BigDecimal getCode() {
+			return code;
+		}
+
+		public void setCode(BigDecimal code) {
+			this.code = code;
+			codeAssignments++;
+		}
 
 		@OneToMany(mappedBy = "id.firstChild")
 		private List<SecondChild> children = new ArrayList<>();
@@ -137,6 +301,23 @@ public class OneToManyEmbeddableId {
 			this.bigDecimalNum = bigDecimalNum;
 			this.parent = parent;
 		}
+	}
+
+	@Entity(name = "SiblingLink")
+	static class SiblingLink {
+		@EmbeddedId
+		SiblingLinkId id;
+	}
+
+	@Embeddable
+	record SiblingLinkId(
+			@ManyToOne
+			@JoinColumn(name = "source_code", referencedColumnName = "FIRST_CHILD_CODE")
+			FirstChild source,
+			@ManyToOne
+			@JoinColumn(name = "target_code", referencedColumnName = "FIRST_CHILD_CODE")
+			FirstChild target
+	) implements Serializable {
 	}
 
 	@Entity(name = "SecondChild")

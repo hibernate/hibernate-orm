@@ -28,9 +28,12 @@ import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 import org.hibernate.metamodel.spi.EmbeddableInstantiator;
 import org.hibernate.query.sqm.tree.spi.domain.SqmEmbeddableDomainType;
+import org.hibernate.sql.results.spi.LoadContexts;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.spi.CompositeTypeImplementor;
+
+import jakarta.annotation.Nullable;
 
 import static jakarta.persistence.metamodel.Type.PersistenceType.EMBEDDABLE;
 import static org.hibernate.internal.util.StringHelper.unqualify;
@@ -59,6 +62,7 @@ public class ComponentType extends AbstractType
 
 	private final boolean isAggregate;
 	private final boolean isKey;
+	private boolean hasUniqueKeyAssociation;
 	private boolean hasNotNullProperty;
 	private boolean hasNullProperty;
 
@@ -93,6 +97,10 @@ public class ComponentType extends AbstractType
 		for ( var property : component.getProperties() ) {
 			this.propertyNames[i] = property.getName();
 			this.propertyTypes[i] = property.getValue().getType();
+			if ( propertyTypes[i] instanceof EntityType association && association.getRHSUniqueKeyPropertyName() != null
+					|| propertyTypes[i] instanceof ComponentType nested && nested.hasUniqueKeyAssociation() ) {
+				hasUniqueKeyAssociation = true;
+			}
 			this.propertyNullability[i] = property.isOptional();
 			this.cascade[i] = property.getCascadeStyle();
 			this.joinedFetch[i] = property.getValue().getFetchStyle();
@@ -124,6 +132,46 @@ public class ComponentType extends AbstractType
 
 	public boolean isKey() {
 		return isKey;
+	}
+
+	public boolean hasUniqueKeyAssociation() {
+		return hasUniqueKeyAssociation && !( this instanceof UserComponentType<?> );
+	}
+
+	// Only substitute row values while the target of an association may
+	// still be uninitialized. Otherwise let EntityType read its unique key.
+	public @Nullable Object[] getLoadingIdentifierValues(Object id, SharedSessionContractImplementor session) {
+		final var context = session.getPersistenceContextInternal();
+		return context.hasLoadContext() && !context.getLoadContexts().isLoadingFinished()
+				? getLoadingIdentifierValues( id, context.getLoadContexts() )
+				: null;
+	}
+
+	private @Nullable Object[] getLoadingIdentifierValues(Object id, LoadContexts loads) {
+		Object[] values = null;
+		for ( int i = 0; i < propertySpan; i++ ) {
+			final var type = propertyTypes[i];
+			final Object key;
+			if ( type instanceof EntityType association && association.getRHSUniqueKeyPropertyName() != null ) {
+				key = loads.getIdentifierForeignKey(
+						association.getRHSUniqueKeyPropertyName(),
+						getPropertyValue( id, i )
+				);
+			}
+			else if ( type instanceof ComponentType nested && nested.hasUniqueKeyAssociation() ) {
+				key = nested.getLoadingIdentifierValues( getPropertyValue( id, i ), loads );
+			}
+			else {
+				continue;
+			}
+			if ( key != null ) {
+				if ( values == null ) {
+					values = id instanceof Object[] array ? array.clone() : getPropertyValues( id );
+				}
+				values[i] = key;
+			}
+		}
+		return values;
 	}
 
 	@Override

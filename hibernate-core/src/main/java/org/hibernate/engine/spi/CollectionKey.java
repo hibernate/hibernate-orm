@@ -6,6 +6,7 @@ import java.io.ObjectOutputStream;
 import java.io.Serializable;
 
 import org.hibernate.AssertionFailure;
+import org.hibernate.engine.internal.CompositeId;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.type.Type;
 
@@ -55,7 +56,7 @@ public sealed class CollectionKey implements Serializable permits TemporalCollec
 		this.keyType = keyType;
 		this.factory = factory;
 		//cache the hash-code
-		this.hashCode = generateHashCode( role, key, keyType, factory, changesetIdHashCode );
+		this.hashCode = generateHashCode( role, comparisonValue(), keyType, factory, changesetIdHashCode );
 	}
 
 	private static int generateHashCode(
@@ -76,7 +77,11 @@ public sealed class CollectionKey implements Serializable permits TemporalCollec
 	}
 
 	public Object getKey() {
-		return key;
+		return CompositeId.domainValue( key );
+	}
+
+	private Object comparisonValue() {
+		return CompositeId.comparisonValue( key );
 	}
 
 	/**
@@ -99,7 +104,7 @@ public sealed class CollectionKey implements Serializable permits TemporalCollec
 		final CollectionPersister collectionDescriptor =
 				factory.getMappingMetamodel()
 						.getCollectionDescriptor( role );
-		return "CollectionKey" + collectionInfoString( collectionDescriptor, key, factory );
+		return "CollectionKey" + collectionInfoString( collectionDescriptor, getKey(), factory );
 	}
 
 	@Override
@@ -117,8 +122,12 @@ public sealed class CollectionKey implements Serializable permits TemporalCollec
 	}
 
 	private boolean sameKey(final CollectionKey that) {
-		return this.key == that.key
-			|| (keyType == null ? this.key.equals( that.key ) : keyType.isEqual( this.key, that.key, factory ));
+		if ( key == that.key ) {
+			return true;
+		}
+		return keyType == null
+				? getKey().equals( that.getKey() )
+				: keyType.isEqual( comparisonValue(), that.comparisonValue(), factory );
 	}
 
 	/**

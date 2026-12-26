@@ -1237,6 +1237,18 @@ public class ToOneAttributeMapping
 		return null;
 	}
 
+	private boolean isUniqueKeyInIdentifier(FetchParent parent) {
+		if ( !isReferenceToPrimaryKey() ) {
+			while ( parent instanceof Fetch fetch && fetch.getFetchedMapping() instanceof EmbeddableValuedFetchable ) {
+				if ( parent.getNavigablePath() instanceof EntityIdentifierNavigablePath ) {
+					return true;
+				}
+				parent = fetch.getFetchParent();
+			}
+		}
+		return false;
+	}
+
 	private DomainResult<?> determineCircularKeyResult(
 			FetchParent fetchParent,
 			NavigablePath fetchablePath,
@@ -1467,8 +1479,10 @@ public class ToOneAttributeMapping
 			// If this is the key side, we must ensure that the key is not null, so we create a domain result for it
 			// In the CircularBiDirectionalFetchImpl we return null if the key is null instead of the bidirectional value
 			final DomainResult<?> keyDomainResult;
-			// For now, we don't do this if the key table is nullable to avoid an additional join
-			if ( sideNature == ForeignKeyDescriptor.Nature.KEY && !isKeyTableNullable ) {
+			// Avoid an extra join for a nullable key table unless the row key
+			// is needed to match a composite identifier in the persistence context.
+			if ( sideNature == ForeignKeyDescriptor.Nature.KEY
+					&& ( !isKeyTableNullable || isUniqueKeyInIdentifier( fetchParent ) ) ) {
 				keyDomainResult = foreignKeyDescriptor.createKeyDomainResult(
 						fetchablePath,
 						createTableGroupForDelayedFetch(
@@ -1788,7 +1802,8 @@ public class ToOneAttributeMapping
 						if ( sideNature == ForeignKeyDescriptor.Nature.KEY ) {
 							// If the key side is non-nullable we also need to add the keyResult
 							// to be able to manually check invalid foreign key references
-							if ( hasNotFoundAction() || !isInternalLoadNullable || affectedByEnabledFilters ) {
+							if ( hasNotFoundAction() || !isInternalLoadNullable || affectedByEnabledFilters
+									|| isUniqueKeyInIdentifier( fetchParent ) ) {
 								keyResult = foreignKeyDescriptor.createKeyDomainResult(
 										fetchablePath,
 										tableGroup,
@@ -3170,6 +3185,23 @@ public class ToOneAttributeMapping
 		return foreignKeyDescriptor.forEachDisassembledJdbcValue( value, offset, x, y, valuesConsumer, session );
 	}
 
+	// A secondary select may bind a composite id before the joined
+	// target has been hydrated. Use the same key as for identifier equality.
+	public @Nullable Object getAssociationKeyForBinding(
+			@Nullable Object value,
+			@Nullable SharedSessionContractImplementor session
+	) {
+		if ( referencedPropertyName != null && sideNature == ForeignKeyDescriptor.Nature.KEY
+				&& session != null && session.getPersistenceContextInternal().hasLoadContext() ) {
+			final var loads = session.getPersistenceContextInternal().getLoadContexts();
+			final var key = loads.getIdentifierForeignKey( referencedPropertyName, value );
+			if ( key != null ) {
+				return key;
+			}
+		}
+		return foreignKeyDescriptor.getAssociationKeyFromSide( value, sideNature.inverse(), session );
+	}
+
 	@Override
 	public <X, Y> int forEachJdbcValue(
 			@Nullable Object value,
@@ -3182,7 +3214,7 @@ public class ToOneAttributeMapping
 				foreignKeyDescriptor.disassemble(
 						value instanceof FilteredAssociationState.Key key
 						? key.value()
-						: foreignKeyDescriptor.getAssociationKeyFromSide( value, sideNature.inverse(), session ),
+						: getAssociationKeyForBinding( value, session ),
 						session
 				),
 				offset,

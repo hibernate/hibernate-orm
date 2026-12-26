@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.Table;
+import org.hibernate.Hibernate;
 import org.hibernate.annotations.Audited;
 import org.hibernate.annotations.Changelog;
 import org.hibernate.annotations.ColumnTransformer;
@@ -335,6 +336,27 @@ class EntityTrackingChangesetListenerTest {
 						tuple( TrackedItem.class, base, ModificationType.MOD ),
 						tuple( SpecialItem.class, special, ModificationType.DEL )
 				);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void updateAfterSuperclassReferenceUsesConcreteType(SessionFactoryScope scope) {
+		final var id = new ItemId( 16, 12 );
+		scope.inTransaction( session -> {
+			final var item = new SpecialItem();
+			item.id = id;
+			item.name = "original";
+			session.persist( item );
+		} );
+		TrackingListener.changes.clear();
+		scope.inTransaction( session -> {
+			final var reference = session.getReference( TrackedItem.class, id );
+			Hibernate.unproxy( reference, TrackedItem.class ).name = "changed";
+		} );
+		assertThat( TrackingListener.changes )
+				.extracting( EntityChange::entityClass, EntityChange::entityId, EntityChange::modificationType )
+				.containsExactly( tuple( SpecialItem.class, id, ModificationType.MOD ) );
+		scope.dropData();
 	}
 
 	private void createCollectionOwner(SessionFactoryScope scope, long id) {

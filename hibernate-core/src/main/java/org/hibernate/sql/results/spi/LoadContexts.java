@@ -1,11 +1,14 @@
 package org.hibernate.sql.results.spi;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 
 import jakarta.annotation.Nullable;
 
+import org.hibernate.Hibernate;
+import org.hibernate.Internal;
 import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.PersistenceContext;
 import org.hibernate.spi.StandardStack;
@@ -28,6 +31,7 @@ public class LoadContexts {
 	private final StandardStack<JdbcValuesSourceProcessingState> jdbcValuesSourceProcessingStateStack = new StandardStack<>();
 
 	private IdentityHashMap<Object, Object[]> loadingEmbeddables;
+	private HashMap<String, IdentityHashMap<Object, Object>> identifierForeignKeys;
 	private List<Runnable> collectionSnapshots;
 	private List<JdbcValuesSourceProcessingState> deferredPostLoads;
 	private List<Runnable> cachedPostLoads;
@@ -94,6 +98,27 @@ public class LoadContexts {
 		return false;
 	}
 
+	// A circular fetch may rebuild an identifier before the joined target
+	// has been hydrated. Keep its unique key until the outer load finishes.
+	@Internal
+	public void registerIdentifierForeignKey(String property, @Nullable Object target, Object value) {
+		if ( target == null || isLoadingFinished() ) {
+			return;
+		}
+		if ( identifierForeignKeys == null ) {
+			identifierForeignKeys = new HashMap<>();
+		}
+		identifierForeignKeys.computeIfAbsent( property, key -> new IdentityHashMap<>() ).put( target, value );
+	}
+
+	@Internal
+	public @Nullable Object getIdentifierForeignKey(String property, @Nullable Object target) {
+		final var values = identifierForeignKeys == null ? null : identifierForeignKeys.get( property );
+		return values != null && target != null && Hibernate.isInitialized( target )
+				? values.get( Hibernate.unproxy( target ) )
+				: null;
+	}
+
 	/**
 	 * Retain hydrated values while an embeddable's collection properties are unset.
 	 * Snapshots and cache entries must use these values instead of constructor defaults.
@@ -154,6 +179,7 @@ public class LoadContexts {
 	}
 
 	private void clearDeferredState() {
+		identifierForeignKeys = null;
 		loadingEmbeddables = null;
 		collectionSnapshots = null;
 		deferredPostLoads = null;

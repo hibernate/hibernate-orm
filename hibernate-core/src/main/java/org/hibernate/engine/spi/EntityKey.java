@@ -7,8 +7,8 @@ import java.io.Serializable;
 
 import org.hibernate.AssertionFailure;
 import org.hibernate.Internal;
+import org.hibernate.engine.internal.CompositeId;
 import org.hibernate.persister.entity.EntityPersister;
-import org.hibernate.type.ComponentType;
 import org.hibernate.type.Type;
 
 import jakarta.annotation.Nullable;
@@ -64,23 +64,13 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 		this.hashCode = generateHashCode( comparisonValue(), persister, changesetIdHashCode );
 	}
 
-	// Keep the domain id even when comparing keys by foreign key values
-	// from the row, before a joined target has been initialized.
-	private record CompositeId(Object id, Object[] values) implements Serializable {}
-
 	@Internal
 	public static Object identifier(
 			Object id,
 			EntityPersister persister,
 			SharedSessionContractImplementor session
 	) {
-		if ( id != null && !( id instanceof CompositeId )
-				&& persister.getIdentifierType() instanceof ComponentType type
-				&& type.hasUniqueKeyAssociation() ) {
-			final var values = type.getLoadingIdentifierValues( id, session );
-			return values == null ? id : new CompositeId( id, values );
-		}
-		return id;
+		return CompositeId.forKey( id, persister.getIdentifierType(), session );
 	}
 
 	private static int generateHashCode(Object id, EntityPersister persister, int changesetIdHashCode) {
@@ -102,7 +92,7 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 	}
 
 	public Object getIdentifier() {
-		return identifier instanceof CompositeId composite ? composite.id() : identifier;
+		return CompositeId.domainValue( identifier );
 	}
 
 	public String getEntityName() {
@@ -145,7 +135,7 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 	}
 
 	private Object comparisonValue() {
-		return identifier instanceof CompositeId composite ? composite.values() : identifier;
+		return CompositeId.comparisonValue( identifier );
 	}
 
 	private boolean sameIdentifier(EntityKey otherKey) {

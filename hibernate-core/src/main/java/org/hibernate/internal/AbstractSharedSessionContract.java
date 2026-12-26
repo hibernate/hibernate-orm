@@ -61,6 +61,7 @@ import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.extension.spi.ExtensionIntegration;
 import org.hibernate.engine.extension.spi.ExtensionIntegrationContext;
 import org.hibernate.engine.extension.spi.ExtensionIntegrationService;
+import org.hibernate.engine.internal.CompositeId;
 import org.hibernate.engine.internal.SessionEventListenerManagerImpl;
 import org.hibernate.engine.jdbc.LobCreator;
 import org.hibernate.engine.jdbc.connections.spi.JdbcConnectionAccess;
@@ -1604,6 +1605,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 	@Override
 	@Nonnull
 	public CollectionKey generateCollectionKey(@Nonnull CollectionPersister persister, @Nonnull Object key) {
+		key = CompositeId.forKey( key, persister.getKeyType(), this );
 		final Object temporalId = getLoadQueryInfluencers().getTemporalIdentifier();
 		return temporalId != null
 			&& temporalId != AuditLog.ALL_CHANGESETS

@@ -1,6 +1,8 @@
 package org.hibernate.orm.test.annotations.derivedidentities;
 
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 import org.hibernate.Hibernate;
 import org.hibernate.Interceptor;
@@ -16,13 +18,17 @@ import org.junit.jupiter.api.Test;
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
@@ -33,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DomainModel(annotatedClasses = {
 		UniqueKeyInIdCycleTest.Boss.class,
 		UniqueKeyInIdCycleTest.Worker.class,
+		UniqueKeyInIdCycleTest.Team.class,
 		UniqueKeyInIdCycleTest.Assignment.class,
 		UniqueKeyInIdCycleTest.RegionalBoss.class,
 		UniqueKeyInIdCycleTest.RegionalWorker.class
@@ -48,7 +55,13 @@ class UniqueKeyInIdCycleTest {
 			session.persist( boss );
 			final var worker = new Worker();
 			worker.id = new WorkerId( boss, "W1" );
+			worker.labels.add( "blue" );
 			session.persist( worker );
+			final var team = new Team();
+			team.boss = boss;
+			team.teamNumber = 1;
+			team.members.add( worker );
+			session.persist( team );
 			final var assignment = new Assignment();
 			assignment.id = new AssignmentId( worker.id, 1 );
 			session.persist( assignment );
@@ -218,6 +231,11 @@ class UniqueKeyInIdCycleTest {
 			assertThat( stored ).isEqualTo( byBoss ).hasSameHashCodeAs( byBoss );
 			assertThat( byCode ).isEqualTo( byBoss );
 			assertThat( context.getEntity( byCode ) ).isSameAs( boss.favorite );
+			final var labels = session.getFactory().getMappingMetamodel()
+					.getCollectionDescriptor( Worker.class.getName() + ".labels" );
+			final var collectionKey = session.generateCollectionKey( labels, byCode.getIdentifier() );
+			assertThat( context.getCollection( collectionKey ) ).isSameAs( boss.favorite.labels );
+			assertThat( Hibernate.isInitialized( boss.favorite.labels ) ).isFalse();
 			final var other = new Boss();
 			other.code = "ZZ";
 			assertThat( session.generateEntityKey( new WorkerId( other, "W1" ), persister ) )
@@ -266,6 +284,72 @@ class UniqueKeyInIdCycleTest {
 			).getSingleResult();
 			assertThat( worker.id.boss().favorite ).isSameAs( worker );
 			observer.assertQueries().hasSize( 1 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void joinFetchWorkerCollection(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var worker = session.createSelectionQuery(
+					"from Worker w join fetch w.id.boss join fetch w.labels",
+					Worker.class
+			).getSingleResult();
+			assertThat( Hibernate.isInitialized( worker.labels ) ).isTrue();
+			assertThat( worker.labels ).containsExactly( "blue" );
+			assertThat( worker.id.boss().favorite ).isSameAs( worker );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void eagerCollectionWithIdClass(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var team = session.createSelectionQuery(
+					"from Team t join fetch t.boss",
+					Team.class
+			).getSingleResult();
+			assertThat( Hibernate.isInitialized( team.members ) ).isTrue();
+			assertThat( team.members ).containsExactly( team.boss.favorite );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void scrollWorkersWithLazyCollection(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var query = session.createSelectionQuery(
+					"from Worker w join fetch w.id.boss",
+					Worker.class
+			);
+			try ( var rows = query.scroll() ) {
+				assertThat( rows.next() ).isTrue();
+				final var worker = rows.get();
+				assertThat( Hibernate.isInitialized( worker.labels ) ).isFalse();
+				assertThat( worker.id.boss().favorite ).isSameAs( worker );
+			}
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void refreshBossReference(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var reference = session.getReference( Boss.class, 1 );
+			session.refresh( reference );
+			final var boss = Hibernate.unproxy( reference, Boss.class );
+			assertThat( boss.favorite.labels ).containsExactly( "blue" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void statelessLoadWithWorkerCollection(SessionFactoryScope scope) {
+		scope.inStatelessTransaction( session -> {
+			final var boss = session.get( Boss.class, 1 );
+			assertThat( boss.favorite ).isNotNull();
+			session.fetch( boss.favorite.labels );
+			assertThat( boss.favorite.labels ).containsExactly( "blue" );
 		} );
 	}
 
@@ -399,6 +483,7 @@ class UniqueKeyInIdCycleTest {
 			session.persist( other );
 			final var worker = new Worker();
 			worker.id = new WorkerId( other, "W1" );
+			worker.labels.add( "green" );
 			session.persist( worker );
 			session.flush();
 			other.favorite = worker;
@@ -428,6 +513,14 @@ class UniqueKeyInIdCycleTest {
 			assertThat( first.favorite ).isNotNull().isNotSameAs( second.favorite );
 			assertThat( first.favorite.id.boss() ).isSameAs( first );
 			assertThat( second.favorite.id.boss() ).isSameAs( second );
+			assertThat( Hibernate.isInitialized( first.favorite.labels ) ).isFalse();
+			assertThat( first.favorite.labels ).containsExactly( "green" );
+			assertThat( second.favorite.labels ).containsExactly( "blue" );
+			second.favorite.labels.add( "red" );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.find( Boss.class, 0 ).favorite.labels ).containsExactly( "green" );
+			assertThat( session.find( Boss.class, 1 ).favorite.labels ).containsExactlyInAnyOrder( "blue", "red" );
 		} );
 	}
 
@@ -461,6 +554,9 @@ class UniqueKeyInIdCycleTest {
 	static class Worker {
 		@EmbeddedId
 		WorkerId id;
+
+		@ElementCollection
+		Set<String> labels = new HashSet<>();
 	}
 
 	@Embeddable
@@ -468,6 +564,23 @@ class UniqueKeyInIdCycleTest {
 			@ManyToOne @JoinColumn(name = "boss_code", referencedColumnName = "code") Boss boss,
 			@Column(name = "worker_code", length = 8) String workerCode
 	) {}
+
+	@Entity(name = "Team")
+	@IdClass(TeamId.class)
+	static class Team {
+		@Id
+		@ManyToOne
+		@JoinColumn(name = "boss_code", referencedColumnName = "code")
+		Boss boss;
+
+		@Id
+		int teamNumber;
+
+		@OneToMany(fetch = FetchType.EAGER)
+		Set<Worker> members = new HashSet<>();
+	}
+
+	record TeamId(Boss boss, int teamNumber) {}
 
 	@Entity(name = "Assignment")
 	static class Assignment {

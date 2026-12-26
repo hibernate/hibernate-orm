@@ -24,6 +24,7 @@ import java.util.BitSet;
 
 import static org.hibernate.metamodel.mapping.internal.CurrentState.hasHistory;
 import static org.hibernate.metamodel.mapping.internal.CurrentState.ownerRevision;
+import static org.hibernate.metamodel.mapping.internal.CurrentState.revisionTable;
 
 /**
  * AbstractFetchParent sub-class for entity-valued graph nodes
@@ -120,12 +121,16 @@ public abstract class AbstractEntityResultGraphNode extends AbstractFetchParent 
 			// The target of a to-one, or an element, is the target as of its owner's revision,
 			// however it is joined, and anything else is the snapshot its own row holds
 			final var ownerRevision = association ? ownerRevision( navigablePath, sqlAstCreationState ) : null;
-			final String table = entityMappingType.getMappedTableDetails().getTableName();
-			changesetId = ownerRevision != null ? ownerRevision
-					: expressionResolver.resolveSqlExpression(
-							entityTableGroup.resolveTableReference( table ),
-							auditMapping.getChangesetIdMapping( table )
-					);
+			if ( ownerRevision != null ) {
+				changesetId = ownerRevision;
+			}
+			else {
+				final var table = revisionTable( entityMappingType, entityTableGroup );
+				changesetId = expressionResolver.resolveSqlExpression(
+						entityTableGroup.resolveTableReference( table ),
+						auditMapping.getChangesetIdMapping( table )
+				);
+			}
 		}
 		else if ( association && temporalMapping != null ) {
 			// A temporal target or element of an audit snapshot is read as of the snapshot's revision

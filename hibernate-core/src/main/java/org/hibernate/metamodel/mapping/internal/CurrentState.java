@@ -121,6 +121,17 @@ public final class CurrentState {
 	}
 
 	/**
+	 * Every table of a joined hierarchy carries the same revision. With a forced
+	 * discriminator the root table is primary and the subclass join may be pruned.
+	 */
+	public static @Nonnull String revisionTable(@Nonnull EntityMappingType entity, @Nonnull TableGroup group) {
+		final var rootTable = entity.getIdentifierTableDetails().getTableName();
+		return group.getPrimaryTableReference().getTableReference( rootTable ) != null
+				? rootTable
+				: entity.getMappedTableDetails().getTableName();
+	}
+
+	/**
 	 * In an all-revisions query, the revision column of the audit snapshot owning the
 	 * association with the given path, or the collection whose element has the given
 	 * path, which bounds the state of the target or element. A snapshot reached by an
@@ -157,7 +168,7 @@ public final class CurrentState {
 			}
 			final var auditMapping = entityMappingType.getAuditMapping();
 			if ( auditMapping != null ) {
-				final String table = entityMappingType.getMappedTableDetails().getTableName();
+				final var table = revisionTable( entityMappingType, owner );
 				return new ColumnReference(
 						owner.resolveTableReference( table ),
 						auditMapping.getChangesetIdMapping( table )

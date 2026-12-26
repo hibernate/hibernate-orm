@@ -486,7 +486,16 @@ public class FlushCoordinator {
 			List<PreparedCollectionMutation> collectionCreations,
 			List<EntityDeleteAction> deletions) {
 
-		decomposer.beginFlush( insertions, updates, orphanRemovals, deletions );
+		final boolean orderUpdates = session.getFactory().getSessionFactoryOptions().isOrderUpdatesEnabled();
+		final List<EntityUpdateAction> orderedUpdates;
+		if ( orderUpdates && updates.size() > 1 ) {
+			orderedUpdates = new ArrayList<>( updates );
+			orderedUpdates.sort( EntityUpdateAction::compareTo );
+		}
+		else {
+			orderedUpdates = updates;
+		}
+		decomposer.beginFlush( insertions, orderedUpdates, orphanRemovals, deletions );
 
 		final ArrayList<FlushOperation> operations = new ArrayList<>();
 		final Consumer<FlushOperation> operationCollector = operations::add;
@@ -496,7 +505,9 @@ public class FlushCoordinator {
 		ordinalBase = decomposeCollectionPhase( orphanCollectionRemovals, ordinalBase, operationCollector );
 		ordinalBase = decomposePhase( orphanRemovals, ordinalBase, operationCollector );
 		ordinalBase = decomposePhase( insertions, ordinalBase, operationCollector );
-		ordinalBase = decomposePhase( updates, ordinalBase, operationCollector );
+		final int orderedUpdateStart = operations.size();
+		ordinalBase = decomposePhase( orderedUpdates, ordinalBase, operationCollector );
+		final int orderedUpdateEnd = operations.size();
 		ordinalBase = decomposeCollectionPhase( collectionQueuedOps, ordinalBase, operationCollector );
 		ordinalBase = decomposeCollectionPhase( collectionRemovals, ordinalBase, operationCollector );
 		ordinalBase = decomposeCollectionPhase( collectionUpdates, ordinalBase, operationCollector );
@@ -506,7 +517,9 @@ public class FlushCoordinator {
 		decomposer.endFlush();
 
 		// Group operations by shape
-		return groupOperations(operations);
+		return orderUpdates
+				? groupOperations( operations, orderedUpdateStart, orderedUpdateEnd )
+				: groupOperations( operations );
 	}
 
 	private int decomposePhase(
@@ -547,10 +560,20 @@ public class FlushCoordinator {
 	/// @param operations the raw operations from decomposition
 	/// @return grouped operations
 	List<FlushOperationGroup> groupOperations(List<FlushOperation> operations) {
+		return groupOperations( operations, 0, 0 );
+	}
+
+	private List<FlushOperationGroup> groupOperations(
+			List<FlushOperation> operations,
+			int orderedUpdateStart,
+			int orderedUpdateEnd) {
 		if (operations.isEmpty()) {
 			return List.of();
 		}
-		final FlushOperationGroup singleGroup = tryBuildSingleOperationGroup( operations );
+		final FlushOperationGroup singleGroup = orderedUpdateStart == orderedUpdateEnd
+				|| ( orderedUpdateStart == 0 && orderedUpdateEnd == operations.size() )
+				? tryBuildSingleOperationGroup( operations )
+				: null;
 		if ( singleGroup != null ) {
 			return List.of( singleGroup );
 		}
@@ -559,9 +582,25 @@ public class FlushCoordinator {
 		// Also separate by cascade source to preserve cascade metadata fidelity
 		final Map<OperationGroupKey, OperationGroupBuilder> builders = new LinkedHashMap<>();
 
-		for (FlushOperation operation : operations) {
+		OperationGroupKey previousOrderedKey = null;
+		int orderedGroupStart = -1;
+		for ( int i = 0; i < operations.size(); i++ ) {
+			final FlushOperation operation = operations.get( i );
 			final StatementShapeKey shapeKey = operation.getShapeKey();
-			final OperationGroupKey key = groupKey( operation, shapeKey );
+			final OperationGroupKey baseKey = groupKey( operation, shapeKey );
+			final OperationGroupKey key;
+			if ( i >= orderedUpdateStart && i < orderedUpdateEnd && operation.getKind() == MutationKind.UPDATE ) {
+				// Only combine adjacent ordered entity updates; otherwise A, B, A becomes A, A, B.
+				if ( !baseKey.equals( previousOrderedKey ) ) {
+					orderedGroupStart = i;
+				}
+				previousOrderedKey = baseKey;
+				key = new OrderedUpdateGroupKey( baseKey, orderedGroupStart );
+			}
+			else {
+				previousOrderedKey = null;
+				key = baseKey;
+			}
 
 			var builder = builders.get(key);
 			if (builder == null) {
@@ -756,6 +795,10 @@ public class FlushCoordinator {
 	private record CompositeOperationGroupKey(
 			StatementShapeKey shapeKey,
 			int ordinalBase) implements OperationGroupKey {
+	}
+
+	/// Operation group key preserving a contiguous run of ordered entity updates.
+	private record OrderedUpdateGroupKey(OperationGroupKey baseKey, int start) implements OperationGroupKey {
 	}
 
 	/// Operation group key that includes ordinal information for self-referential tables.

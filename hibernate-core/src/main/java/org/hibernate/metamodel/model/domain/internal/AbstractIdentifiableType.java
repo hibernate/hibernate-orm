@@ -141,11 +141,21 @@ public abstract class AbstractIdentifiableType<J>
 			return id;
 		}
 		else if ( getSuperType() != null ) {
-			return getSuperType().findIdAttribute();
+			final var inheritedId = getSuperType().findIdAttribute();
+			final var concreteId = findDeclaredConcreteIdAttribute( inheritedId );
+			return concreteId == null ? inheritedId : concreteId;
 		}
 		else {
 			return null;
 		}
+	}
+
+	private @Nullable SqmSingularPersistentAttribute<J, ?> findDeclaredConcreteIdAttribute(
+			@Nullable SqmSingularPersistentAttribute<? super J, ?> inheritedId) {
+		return inheritedId != null
+				&& findDeclaredConcreteGenericAttribute( inheritedId.getName() ) instanceof SqmSingularPersistentAttribute<J, ?> concreteId
+				? concreteId
+				: null;
 	}
 
 	private void checkType(SingularPersistentAttribute<?, ?> attribute, Class<?> javaType) {
@@ -430,6 +440,10 @@ public abstract class AbstractIdentifiableType<J>
 
 		final var superType = getSuperType();
 		if ( superType != null ) {
+			final var concreteId = findDeclaredConcreteIdAttribute( superType.findIdAttribute() );
+			if ( concreteId != null ) {
+				return pathSource( concreteId );
+			}
 			final var idDescriptor = superType.getIdentifierDescriptor();
 			if ( idDescriptor != null ) {
 				return idDescriptor;

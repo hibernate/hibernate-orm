@@ -14,9 +14,13 @@ import org.hibernate.MappingException;
 import org.hibernate.boot.Metadata;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.mapping.RootClass;
 import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer.Equality;
 import org.hibernate.metamodel.mapping.transform.spi.OpaqueColumnValueTransformer;
 import org.hibernate.metamodel.mapping.transform.spi.OpaqueColumnValueTransformer.AdditionalWrite;
+import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.type.ComponentType;
+import org.hibernate.type.Type;
 
 /// Immutable mapping decisions for one session factory. The boot model and
 /// its JDBC types never retain key versions, slots, or runtime indexes.
@@ -51,6 +55,7 @@ public final class EncryptionPlan implements Extension {
 	private final @Nonnull Map<EncryptionMapping, Attribute> attributes;
 	private final @Nonnull Set<String> tenantEntities;
 	private final @Nonnull Set<String> tenantSuperclasses;
+	private final @Nonnull Set<String> rotatingNaturalIds;
 
 	public EncryptionPlan(
 			@Nonnull Metadata metadata,
@@ -96,10 +101,52 @@ public final class EncryptionPlan implements Extension {
 		this.attributes = Map.copyOf( attributes );
 		this.tenantEntities = Set.copyOf( tenantEntities );
 		this.tenantSuperclasses = Set.copyOf( tenantSuperclasses );
+		rotatingNaturalIds = rotating ? encryptedNaturalIds( metadata ) : Set.of();
 	}
 
 	@Nonnull Attribute attribute(@Nonnull EncryptionMapping mapping) {
 		return attributes.get( mapping );
+	}
+
+	/// Two generations of blind indexes may be in use by different nodes.
+	/// Neither generation alone can observe every natural-id invalidation.
+	public static boolean isRotatingNaturalId(@Nonnull EntityPersister persister) {
+		final var plan = persister.getFactory().getExtension( EncryptionPlan.class );
+		return plan != null && plan.rotatingNaturalIds.contains( persister.getRootEntityName() );
+	}
+
+	private static @Nonnull Set<String> encryptedNaturalIds(@Nonnull Metadata metadata) {
+		final var roots = new HashSet<String>();
+		for ( var entity : metadata.getEntityBindings() ) {
+			if ( entity instanceof RootClass && entity.hasNaturalId() ) {
+				for ( var property : entity.getProperties() ) {
+					if ( property.isNaturalIdentifier() && isEncrypted( property.getType() ) ) {
+						roots.add( entity.getEntityName() );
+						break;
+					}
+				}
+			}
+		}
+		return Set.copyOf( roots );
+	}
+
+	private static boolean isEncrypted(@Nonnull Type type) {
+		if ( type instanceof ComponentType component ) {
+			for ( var subtype : component.getSubtypes() ) {
+				if ( isEncrypted( subtype ) ) {
+					return true;
+				}
+			}
+		}
+		return type instanceof EncryptedBasicType<?>;
+	}
+
+	int cacheKeyVersion() {
+		return versions.next() == null ? versions.current() : versions.next();
+	}
+
+	boolean canRead(int version) {
+		return version == versions.current() || versions.next() != null && version == versions.next();
 	}
 
 	/// Can this mutation affect tenant-specific encrypted attributes?

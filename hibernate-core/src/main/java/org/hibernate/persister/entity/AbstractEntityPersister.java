@@ -245,6 +245,7 @@ import org.hibernate.type.ManyToOneType;
 import org.hibernate.type.MappingContext;
 import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.internal.CustomCacheType;
 import org.hibernate.type.spi.TypeConfiguration;
 import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
@@ -1102,6 +1103,11 @@ public abstract class AbstractEntityPersister
 			return false;
 		}
 		else {
+			// Direct references bypass custom cache representations.
+			final var registry = factory.getExtension( CustomCacheType.Registry.class );
+			if ( registry != null && registry.contains( getRootEntityName() ) ) {
+				return false;
+			}
 			// 2) have no associations.
 			// Eventually we want to be a little more lenient with associations.
 			for ( var type : getSubclassPropertyTypeClosure() ) {

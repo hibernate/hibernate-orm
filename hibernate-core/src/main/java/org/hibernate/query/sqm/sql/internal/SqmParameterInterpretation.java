@@ -2,11 +2,14 @@ package org.hibernate.query.sqm.sql.internal;
 
 import java.util.List;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.metamodel.mapping.DiscriminatedAssociationModelPart;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityAssociationMapping;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
+import org.hibernate.query.QueryParameter;
 import org.hibernate.query.SemanticException;
 import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
@@ -25,12 +28,15 @@ import org.hibernate.sql.results.graph.basic.BasicResult;
 public class SqmParameterInterpretation implements Expression, DomainResultProducer, SqlTupleContainer {
 	private final MappingModelExpressible<?> valueMapping;
 	private final List<JdbcParameter> jdbcParameters;
+	private final @Nonnull QueryParameter<?> queryParameter;
 	private Expression resolvedExpression;
 
 	public SqmParameterInterpretation(
-			List<JdbcParameter> jdbcParameters,
-			MappingModelExpressible<?> valueMapping) {
-
+			@Nonnull List<JdbcParameter> jdbcParameters,
+			@Nonnull MappingModelExpressible<?> valueMapping,
+			@Nonnull QueryParameter<?> queryParameter
+	) {
+		this.queryParameter = queryParameter;
 		if ( valueMapping instanceof EntityAssociationMapping mapping ) {
 			this.valueMapping = mapping.getForeignKeyDescriptor().getPart( mapping.getSideNature() );
 		}
@@ -45,6 +51,10 @@ public class SqmParameterInterpretation implements Expression, DomainResultProdu
 		assert !jdbcParameters.isEmpty();
 
 		this.jdbcParameters = jdbcParameters;
+	}
+
+	public @Nonnull QueryParameter<?> getQueryParameter() {
+		return queryParameter;
 	}
 
 	private Expression determineResolvedExpression(List<JdbcParameter> jdbcParameters, MappingModelExpressible<?> valueMapping) {

@@ -8,7 +8,6 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
-import org.hibernate.cache.MutableCacheKeyBuilder;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
@@ -43,8 +42,8 @@ import static org.hibernate.engine.internal.CacheHelper.addBasicValueToCacheKey;
 /// @see JdbcParameterBinder#addToQueryCacheKey
 ///
 /// @author Gavin King
-/// @since 8.0
-@Incubating(since = "8.0")
+/// @since 8.1
+@Incubating(since = "8.1")
 public abstract class SessionJdbcParameter implements JdbcParameter, JdbcParameterBinder, SqlTypedExpression {
 	private final SqlTypedMapping sqlTypedMapping;
 	private final ParameterContext parameterContext;
@@ -145,9 +144,10 @@ public abstract class SessionJdbcParameter implements JdbcParameter, JdbcParamet
 
 	@Override
 	public final void addToQueryCacheKey(
-			@Nonnull MutableCacheKeyBuilder cacheKey,
+			@Nonnull QueryCacheKeyBuilder cacheKey,
 			int position,
-			@Nonnull SharedSessionContractImplementor session) {
+			@Nonnull SharedSessionContractImplementor session
+	) {
 		// The same SQL may also be executed with explicit parameters in these positions.
 		cacheKey.addValue( new Position( position ) );
 		cacheKey.addHashCode( position );

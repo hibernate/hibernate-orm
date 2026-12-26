@@ -9,6 +9,8 @@ import jakarta.annotation.Nonnull;
 import org.hibernate.Incubating;
 import org.hibernate.cache.MutableCacheKeyBuilder;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.metamodel.mapping.MappingModelExpressible;
+import org.hibernate.query.QueryParameter;
 import org.hibernate.type.descriptor.ParameterContext;
 
 /**
@@ -49,7 +51,8 @@ public interface JdbcParameterBinder {
 	 * the value bound by this binder, when that is not already part of
 	 * the key. The arguments of the query, the limit, and the tenant of
 	 * the session are always part of the key, so by default, a binder
-	 * contributes nothing.
+	 * contributes nothing. This method is called before the query arguments
+	 * are added to the key.
 	 *
 	 * @param cacheKey the key being built
 	 * @param position the position of this binder among the
@@ -59,12 +62,23 @@ public interface JdbcParameterBinder {
 	 *
 	 * @see SessionJdbcParameter
 	 *
-	 * @since 8.0
+	 * @since 8.1
 	 */
+	@Incubating(since = "8.1")
 	default void addToQueryCacheKey(
-			@Nonnull MutableCacheKeyBuilder cacheKey,
+			@Nonnull QueryCacheKeyBuilder cacheKey,
 			int position,
-			@Nonnull SharedSessionContractImplementor session) {
+			@Nonnull SharedSessionContractImplementor session
+	) {
+	}
+
+	/// A binder may require a particular cache representation of a query
+	/// parameter even when another occurrence determines its bind type.
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	interface QueryCacheKeyBuilder extends MutableCacheKeyBuilder {
+		void registerParameterType(@Nonnull QueryParameter<?> parameter, @Nonnull MappingModelExpressible<?> type);
 	}
 
 	/// Whether this binder obtains its value from the session, independently

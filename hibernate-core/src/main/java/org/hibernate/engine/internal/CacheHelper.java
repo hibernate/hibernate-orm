@@ -8,6 +8,7 @@ import org.hibernate.cache.spi.access.CachedDomainDataAccess;
 import org.hibernate.cache.spi.access.CollectionDataAccess;
 import org.hibernate.cache.spi.access.EntityDataAccess;
 import org.hibernate.cache.spi.access.SoftLock;
+import org.hibernate.cache.spi.entry.CacheEntryHelper;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.internal.EntityCollectionPart;
@@ -15,6 +16,7 @@ import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.internal.CustomCacheType;
 
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -164,6 +166,11 @@ public final class CacheHelper {
 		final var cacheGetEvent = eventMonitor.beginCacheGetEvent();
 		try {
 			cachedValue = cacheAccess.get( session, cacheKey );
+			if ( cachedValue != null && !isNaturalKey
+					&& !CacheEntryHelper.canAssemble( persister, cachedValue ) ) {
+				cacheAccess.remove( session, cacheKey );
+				cachedValue = null;
+			}
 		}
 		finally {
 			eventMonitor.completeCacheGetEvent(
@@ -194,6 +201,11 @@ public final class CacheHelper {
 		final var cacheGetEvent = eventMonitor.beginCacheGetEvent();
 		try {
 			cachedValue = cacheAccess.get( session, cacheKey );
+			if ( cachedValue != null && persister.hasIndex()
+					&& !CacheEntryHelper.canAssemble( persister, cachedValue ) ) {
+				cacheAccess.remove( session, cacheKey );
+				cachedValue = null;
+			}
 		}
 		finally {
 			eventMonitor.completeCacheGetEvent(
@@ -285,6 +297,10 @@ public final class CacheHelper {
 			Object value,
 			JdbcMapping jdbcMapping,
 			SharedSessionContractImplementor session) {
+		if ( jdbcMapping instanceof CustomCacheType<?> type ) {
+			type.addToCacheKey( cacheKey, value, session );
+			return;
+		}
 		final BasicValueConverter converter = jdbcMapping.getValueConverter();
 		final Object convertedValue;
 		final JavaType javaType;

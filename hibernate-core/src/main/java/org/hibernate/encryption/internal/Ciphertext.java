@@ -79,6 +79,10 @@ public final class Ciphertext {
 		}
 	}
 
+	static int keyVersion(@Nonnull byte[] stored) {
+		return stored.length < HEADER_SIZE ? 0 : Byte.toUnsignedInt( stored[1] );
+	}
+
 	static boolean hasVersion(@Nonnull byte[] stored, int version) {
 		return stored.length >= HEADER_SIZE && stored[0] == FORMAT_VERSION && stored[1] == (byte) version;
 	}

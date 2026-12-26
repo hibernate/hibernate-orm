@@ -113,6 +113,25 @@ class EncryptedTenantTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void cachedAttributeUsesSessionTenant(SessionFactoryScope scope) {
+		final var factory = scope.getSessionFactory();
+		final var entity = factory.getMappingMetamodel().getEntityDescriptor( TenantSecret.class );
+		final var token = entity.findAttributeMapping( "token" );
+		final var type = entity.getPropertyTypes()[token.getStateArrayPosition()];
+		final var cached = scope.fromSession( session -> type.disassemble( TOKEN, session, null ) );
+		scope.inSession( session -> assertThat( type.assemble( cached, session, null ) ).isEqualTo( TOKEN ) );
+		try ( var other = factory.withOptions().tenantIdentifier( "globex" ).openSession() ) {
+			assertThatThrownBy( () -> type.assemble( cached, other, null ) )
+					.isInstanceOf( EncryptedValueException.class );
+		}
+		try ( var root = factory.withOptions().tenantIdentifier( "root" ).openSession() ) {
+			assertThatThrownBy( () -> type.assemble( cached, root, null ) )
+					.isInstanceOf( HibernateException.class ).hasMessageContaining( "root tenant" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void rejectUnvalidatedSession(SessionFactoryScope scope) {
 		final var entity = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( TenantSecret.class );
 		final var token = (BasicValuedModelPart) entity.findAttributeMapping( "token" );

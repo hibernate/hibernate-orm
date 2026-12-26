@@ -57,6 +57,54 @@ class OuterJoinSubqueryDereferenceTest {
 		assertQuery( scope, JoinType.INNER, true, List.of( 2L ) );
 	}
 
+	@Test
+	void distinctOuterLeftJoinAliasesRemainDistinct(EntityManagerFactoryScope scope) {
+		final var inspector = scope.getCollectingStatementInspector();
+		scope.inTransaction( em -> {
+			inspector.clear();
+			assertEquals( List.of( 2L, 3L ), selectWithRestrictedAliases( em, true ) );
+			assertTwoOuterDepartments( inspector.getSqlQueries().get( 0 ) );
+			inspector.clear();
+			assertEquals( List.of( 1L, 2L, 3L ), selectWithRestrictedAliases( em, false ) );
+			assertTwoOuterDepartments( inspector.getSqlQueries().get( 0 ) );
+		} );
+	}
+
+	private static List<Long> selectWithRestrictedAliases(EntityManager em, boolean matchingAlias) {
+		final var cb = em.getCriteriaBuilder();
+		final var query = cb.createQuery( Long.class );
+		final var root = query.from( Employee.class );
+		root.alias( "outerEmployee" );
+		final var matching = root.join( "department", JoinType.LEFT );
+		matching.alias( "matchingDepartment" );
+		matching.on( cb.equal( matching.get( "name" ), "matching" ) );
+		final var other = root.join( "department", JoinType.LEFT );
+		other.alias( "otherDepartment" );
+		other.on( cb.equal( other.get( "name" ), "other" ) );
+		final var subquery = query.subquery( Integer.class );
+		final var subRoot = subquery.from( Employee.class );
+		subRoot.alias( "innerEmployee" );
+		final var reference = matchingAlias ? matching : other;
+		subquery.select( cb.literal( 1 ) );
+		subquery.where( cb.equal( subRoot.get( "name" ), reference.get( "name" ) ) );
+		query.select( root.get( "id" ) );
+		query.where( cb.and(
+				cb.or( cb.isNotNull( matching.get( "name" ) ), cb.isNotNull( other.get( "name" ) ), cb.isNull( root.get( "department" ) ) ),
+				cb.not( cb.exists( subquery ) )
+		) );
+		query.orderBy( cb.asc( root.get( "id" ) ) );
+		return em.createQuery( query ).getResultList();
+	}
+
+	private static void assertTwoOuterDepartments(String sql) {
+		final String lower = sql.toLowerCase( Locale.ROOT );
+		final String join = "join criteria_correlation_department";
+		final int first = lower.indexOf( join );
+		final int second = lower.indexOf( join, first + join.length() );
+		assertTrue( first >= 0 && second > first && second < lower.indexOf( "exists" ), sql );
+		assertEquals( 2, lower.split( "criteria_correlation_department", -1 ).length - 1, sql );
+	}
+
 	private static void assertQuery(
 			EntityManagerFactoryScope scope,
 			JoinType joinType,

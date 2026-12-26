@@ -9,8 +9,11 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 
+import org.hibernate.cfg.JpaComplianceSettings;
+
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
 import org.hibernate.testing.orm.junit.Jpa;
+import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -22,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 		GenericGeneratedIdentifierTest.UuidDescendant.class,
 		GenericGeneratedIdentifierTest.NumericEntity.class,
 		GenericGeneratedIdentifierTest.ExplicitUuidEntity.class
-})
+}, integrationSettings = @Setting(name = JpaComplianceSettings.JPA_ID_GENERATOR_GLOBAL_SCOPE_COMPLIANCE, value = "false"))
 class GenericGeneratedIdentifierTest {
 	@Test
 	void concreteIdentifierTypes(EntityManagerFactoryScope scope) {

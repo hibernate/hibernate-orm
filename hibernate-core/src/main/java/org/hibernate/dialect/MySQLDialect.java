@@ -722,6 +722,7 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 		functionFactory.octetLength();
 		functionFactory.ascii();
 		functionFactory.instr();
+		functionFactory.findInSet();
 		functionFactory.substr();
 		//also natively supports ANSI-style substring()
 		functionFactory.position();

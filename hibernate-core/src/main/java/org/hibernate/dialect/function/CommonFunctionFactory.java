@@ -1008,6 +1008,18 @@ public class CommonFunctionFactory {
 				.register();
 	}
 
+	/**
+	 * For MySQL and MariaDB
+	 */
+	public void findInSet() {
+		functionRegistry.namedDescriptorBuilder( "find_in_set" )
+				.setInvariantType(integerType)
+				.setExactArgumentCount( 2 )
+				.setParameterTypes(STRING, STRING)
+				.setArgumentListSignature( "(STRING string, STRING list)" )
+				.register();
+	}
+
 	public void substr() {
 		functionRegistry.namedDescriptorBuilder( "substr" )
 				.setInvariantType(stringType)

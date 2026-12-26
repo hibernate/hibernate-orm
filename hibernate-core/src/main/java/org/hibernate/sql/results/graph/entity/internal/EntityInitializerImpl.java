@@ -1329,8 +1329,10 @@ public class EntityInitializerImpl
 				resolveEntityInstance1( data );
 				if ( data.uniqueKeyAttributePath != null ) {
 					final var concreteDescriptor = getConcreteDescriptor( data );
+					// A circular fetch looks up the association by its declared target type.
+					final var keyDescriptor = isResultInitializer ? concreteDescriptor : entityDescriptor;
 					final var entityUniqueKey = new EntityUniqueKey(
-							concreteDescriptor.getEntityName(),
+							keyDescriptor.getEntityName(),
 							data.uniqueKeyAttributePath,
 							isResultInitializer
 									? rowProcessingState.getEntityUniqueKey()

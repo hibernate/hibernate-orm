@@ -269,7 +269,8 @@ public final class EntityEntryImpl implements Serializable, EntityEntry {
 	}
 
 	void setEntityKey(@Nonnull EntityKey key) {
-		cachedEntityKey = key;
+		// The holder might have been created for a proxy of a superclass.
+		cachedEntityKey = persister == null ? key : key.withPersister( persister );
 	}
 
 	@Override

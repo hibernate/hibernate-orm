@@ -38,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /// An update to the boss must leave the favorite's foreign key intact.
 @DomainModel(annotatedClasses = {
 		UniqueKeyInIdCycleTest.Boss.class,
+		UniqueKeyInIdCycleTest.Manager.class,
 		UniqueKeyInIdCycleTest.Worker.class,
 		UniqueKeyInIdCycleTest.Team.class,
 		UniqueKeyInIdCycleTest.Assignment.class,
@@ -473,11 +474,8 @@ class UniqueKeyInIdCycleTest {
 		} );
 	}
 
-	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
-	void sameWorkerCodeForDifferentBosses(SessionFactoryScope scope) {
+	private static void createSecondBoss(SessionFactoryScope scope, Boss other) {
 		scope.inTransaction( session -> {
-			final var other = new Boss();
 			other.id = 0;
 			other.code = "XX";
 			session.persist( other );
@@ -488,6 +486,34 @@ class UniqueKeyInIdCycleTest {
 			session.flush();
 			other.favorite = worker;
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void uniqueKeyDeclaredOnSuperclass(SessionFactoryScope scope) {
+		createSecondBoss( scope, new Manager() );
+		scope.inTransaction( session -> {
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
+			final var boss = session.find( Boss.class, 0 );
+			assertThat( boss ).isInstanceOf( Manager.class );
+			assertThat( boss.favorite.id.boss() ).isSameAs( boss );
+			observer.assertQueries().hasSize( 1 );
+		} );
+		scope.inTransaction( session -> {
+			final var worker = session.createSelectionQuery(
+					"from Worker w join fetch w.id.boss b where b.id = 0",
+					Worker.class
+			).getSingleResult();
+			assertThat( worker.id.boss() ).isInstanceOf( Manager.class );
+			assertThat( worker.id.boss().favorite ).isSameAs( worker );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void sameWorkerCodeForDifferentBosses(SessionFactoryScope scope) {
+		createSecondBoss( scope, new Boss() );
 		scope.inTransaction( session -> {
 			final var other = session.find( Boss.class, 0 );
 			final var reference = new Boss();
@@ -549,6 +575,9 @@ class UniqueKeyInIdCycleTest {
 		@JoinColumn(name = "fav_worker", referencedColumnName = "worker_code")
 		Worker favorite;
 	}
+
+	@Entity(name = "Manager")
+	static class Manager extends Boss {}
 
 	@Entity(name = "Worker")
 	static class Worker {

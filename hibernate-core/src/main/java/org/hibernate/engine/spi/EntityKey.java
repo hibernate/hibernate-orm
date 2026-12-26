@@ -83,6 +83,18 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 		return result;
 	}
 
+	@Internal
+	public EntityKey withPersister(EntityPersister concretePersister) {
+		if ( persister == concretePersister ) {
+			return this;
+		}
+		// Keep the original comparison values as well as the domain identifier.
+		final var changesetId = getChangesetId();
+		return changesetId == null
+				? new EntityKey( identifier, concretePersister )
+				: new TemporalEntityKey( identifier, concretePersister, changesetId );
+	}
+
 	public boolean isBatchLoadable(LoadQueryInfluencers influencers) {
 		return influencers.effectivelyBatchLoadable( persister );
 	}

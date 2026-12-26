@@ -30,9 +30,12 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * {@linkplain Audited audit log} or {@linkplain Temporal.HistoryTable
  * history table}.
  * <p>
- * Encryption and decryption are performed in Java, so that derived
- * keys and plaintext values never leave the JVM, protecting sensitive
- * data and the keys themselves from exposure in database logs.
+ * Hibernate encrypts the value in Java before binding it to a JDBC
+ * statement or storing it in the second-level cache or query result
+ * cache. A cache hit authenticates and decrypts the value. Natural-id
+ * cache keys and query cache keys use blind indexes for comparisons
+ * with encrypted attributes. The persistence context and the Java
+ * object itself hold plaintext.
  * <p>
  * A randomly generated 256-bit master key must be supplied by the
  * application program via:

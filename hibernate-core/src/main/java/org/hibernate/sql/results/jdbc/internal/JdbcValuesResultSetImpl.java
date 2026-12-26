@@ -7,6 +7,7 @@ import java.util.BitSet;
 
 import org.hibernate.QueryTimeoutException;
 import org.hibernate.cache.spi.QueryKey;
+import org.hibernate.encryption.internal.EncryptedBasicType;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.exception.DataException;
 import org.hibernate.exception.LockAcquisitionException;
@@ -40,6 +41,7 @@ public class JdbcValuesResultSetImpl extends AbstractJdbcValues {
 	private final BitSet initializedIndexes;
 	private final Object[] currentRowJdbcValues;
 	private final Object[] cacheRowJdbcValues;
+	private final boolean hasEncryptedValues;
 	private final int[] valueIndexesToCacheIndexes;
 	// Is only meaningful if valueIndexesToCacheIndexes is not null
 	// Contains the size of the row to cache, or if the value is negative,
@@ -78,6 +80,7 @@ public class JdbcValuesResultSetImpl extends AbstractJdbcValues {
 		this.initializedIndexes = new BitSet( rowSize );
 		this.currentRowJdbcValues = new Object[rowSize];
 		this.cacheRowJdbcValues = queryCachePutManager == null ? null : new Object[rowSize];
+		this.hasEncryptedValues = metadataForCache != null && metadataForCache.hasEncryptedValues();
 		if ( queryCachePutManager == null ) {
 			this.valueIndexesToCacheIndexes = null;
 			this.rowToCacheSize = -1;
@@ -380,8 +383,14 @@ public class JdbcValuesResultSetImpl extends AbstractJdbcValues {
 		}
 		// Take the snapshot before an assembler or converter can modify the
 		// extracted value or expose it to application code.
-		final var mutabilityPlan = (MutabilityPlan<Object>)
-				sqlSelections[valueIndex].getJdbcJavaType().getMutabilityPlan();
+		final var selection = sqlSelections[valueIndex];
+		if ( hasEncryptedValues ) {
+			final var encrypted = EncryptedBasicType.forSelection( selection );
+			if ( encrypted != null ) {
+				return encrypted.disassemble( value, executionContext.getSession(), null );
+			}
+		}
+		final var mutabilityPlan = (MutabilityPlan<Object>) selection.getJdbcJavaType().getMutabilityPlan();
 		return mutabilityPlan.deepCopy( value );
 	}
 

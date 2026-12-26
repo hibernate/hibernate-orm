@@ -1,13 +1,18 @@
 package org.hibernate.encryption.internal;
 
+import java.util.Arrays;
 import java.util.List;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.boot.model.naming.NamingHelper;
+import org.hibernate.boot.spi.BootstrapContext;
+import org.hibernate.cache.MutableCacheKeyBuilder;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.mapping.JdbcMapping;
@@ -18,8 +23,10 @@ import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformerFacto
 import org.hibernate.metamodel.mapping.transform.spi.OpaqueColumnValueTransformer.AdditionalWrite;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.StandardBasicTypes;
+import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hibernate.encryption.internal.EncryptionKeys.Binding.CURRENT_INDEX;
 import static org.hibernate.encryption.internal.EncryptionKeys.Binding.NEXT_INDEX;
 import static org.hibernate.encryption.internal.EncryptionKeys.Binding.WRITE_INDEX;
@@ -34,14 +41,15 @@ public final class EncryptionMapping implements ColumnValueTransformerFactory {
 	private final @Nullable Column indexColumn;
 
 	private final @Nonnull EncryptedJdbcType jdbcType;
+	private final @Nonnull EncryptedBasicType<?> type;
 
-	/// @param binary whether the plaintext is binary, rather than character, data
+	/// @param javaType the plaintext attribute type
 	/// @param context the encryption context of the attribute
 	/// @param indexColumn the column holding the blind index, if any
 	/// @param storage the type of the column holding the ciphertext
 	public EncryptionMapping(
 			@Nonnull String entityName,
-			boolean binary,
+			@Nonnull JavaType<?> javaType,
 			@Nonnull String context,
 			@Nullable Column indexColumn,
 			@Nonnull BasicType<byte[]> storage,
@@ -49,9 +57,33 @@ public final class EncryptionMapping implements ColumnValueTransformerFactory {
 	) {
 		this.entityName = entityName;
 		this.context = context;
-		this.binary = binary;
+		this.binary = javaType.getJavaTypeClass() == byte[].class;
 		this.indexColumn = indexColumn;
 		jdbcType = new EncryptedJdbcType( this, storage, dialect );
+		type = new EncryptedBasicType<>( javaType, this );
+	}
+
+	@Nonnull EncryptedBasicType<?> type() {
+		return type;
+	}
+
+	public void bindType(@Nonnull BasicValue value, @Nonnull BootstrapContext context) {
+		context.registerAdHocBasicType( type );
+		value.setExplicitTypeName( type.getName() );
+		value.setExplicitMutabilityPlanAccess( ignored -> type.getMutabilityPlan() );
+	}
+
+	// Both equality and the cached hash code must be derived from the blind
+	// index. Randomized ciphertext would never match a subsequent lookup.
+	void addToCacheKey(
+			@Nonnull MutableCacheKeyBuilder cacheKey,
+			@Nullable Object value,
+			@Nullable SharedSessionContractImplementor session
+	) {
+		final var index = value == null ? null
+				: EncryptionKeys.operations( session, this ).cacheIndex( bytes( value ) );
+		cacheKey.addValue( index );
+		cacheKey.addHashCode( Arrays.hashCode( index ) );
 	}
 
 	public @Nonnull JdbcType jdbcType() {
@@ -81,14 +113,14 @@ public final class EncryptionMapping implements ColumnValueTransformerFactory {
 		final var column = indexMapping( tableName, indexColumn, binaryType, dialect );
 		final var current = jdbcType.getIndexBinder( binaryType, CURRENT_INDEX );
 		final var comparison = new BlindIndex.Comparison(
-				new BlindIndex( column, current ),
-				rotating ? new BlindIndex( column, jdbcType.getIndexBinder( binaryType, NEXT_INDEX ) ) : null
+				new BlindIndex( this, column, current ),
+				rotating ? new BlindIndex( this, column, jdbcType.getIndexBinder( binaryType, NEXT_INDEX ) ) : null
 		);
-		final var permanent = new BlindIndex( column, jdbcType.getIndexBinder( binaryType, WRITE_INDEX ) );
+		final var permanent = new BlindIndex( this, column, jdbcType.getIndexBinder( binaryType, WRITE_INDEX ) );
 		final List<AdditionalWrite> writes;
 		if ( rotating && isUniqueIndex( table, indexColumn ) ) {
 			final var temporary = indexMapping( tableName, temporaryColumn( indexColumn, dialect ), binaryType, dialect );
-			writes = List.of( permanent, new BlindIndex( temporary, current ) );
+			writes = List.of( permanent, new BlindIndex( this, temporary, current ) );
 		}
 		else {
 			writes = List.of( permanent );
@@ -149,6 +181,14 @@ public final class EncryptionMapping implements ColumnValueTransformerFactory {
 
 	public @Nonnull String context() {
 		return context;
+	}
+
+	@Nonnull byte[] bytes(@Nonnull Object value) {
+		return binary ? (byte[]) value : ( (String) value ).getBytes( UTF_8 );
+	}
+
+	@Nonnull Object plaintext(@Nonnull byte[] value) {
+		return binary ? value : new String( value, UTF_8 );
 	}
 
 	public boolean binary() {

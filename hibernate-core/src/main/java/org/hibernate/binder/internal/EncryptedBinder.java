@@ -95,13 +95,13 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 				: annotation.context();
 		final var mapping = new EncryptionMapping(
 				entity.getEntityName(),
-				binary,
+				types.getJavaTypeRegistry().getDescriptor( javaType ),
 				encryptionContext,
 				indexColumn,
 				storage,
 				dialect
 		);
-		value.setExplicitJdbcTypeAccess( ignored -> mapping.jdbcType() );
+		mapping.bindType( value, context.getBootstrapContext() );
 		EncryptionIntegrator.registerMapping( context.getBootstrapContext(), mapping );
 		column.setValueTransformerFactory( mapping );
 	}

@@ -1,0 +1,398 @@
+package org.hibernate.orm.test.mapping.encrypted;
+
+import java.util.List;
+import java.util.Set;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import org.hibernate.annotations.Cache;
+import org.hibernate.annotations.CacheConcurrencyStrategy;
+import org.hibernate.annotations.Encrypted;
+import org.hibernate.annotations.Immutable;
+import org.hibernate.annotations.NaturalId;
+import org.hibernate.annotations.NaturalIdCache;
+import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.cache.spi.QueryKey;
+import org.hibernate.cache.spi.entry.CacheEntry;
+import org.hibernate.cache.spi.support.StorageAccess;
+import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.community.dialect.InformixDialect;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.exception.EncryptedValueException;
+import org.hibernate.internal.util.SerializationHelper;
+
+import org.hibernate.testing.cache.CachingRegionFactory;
+import org.hibernate.testing.cache.MapStorageAccessImpl;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
+import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.SessionFactory;
+import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.testing.orm.junit.SkipForDialect;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest.NEW_KEY;
+import static org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest.rotation;
+import static org.hibernate.orm.test.mapping.encrypted.EncryptionTestSupport.blindIndex;
+import static org.hibernate.orm.test.mapping.encrypted.EncryptionTestSupport.decryptAuthenticated;
+
+@RequiresDialectFeature(feature = DialectFeatureChecks.PreservesTrailingZeroBytes.class)
+@ServiceRegistry(settings = {
+		@Setting(name = AvailableSettings.ENCRYPTION_KEY, value = EncryptedAttributeTest.KEY),
+		@Setting(name = AvailableSettings.USE_SECOND_LEVEL_CACHE, value = "true"),
+		@Setting(name = AvailableSettings.USE_DIRECT_REFERENCE_CACHE_ENTRIES, value = "true"),
+		@Setting(name = AvailableSettings.USE_QUERY_CACHE, value = "true"),
+		@Setting(name = AvailableSettings.QUERY_CACHE_LAYOUT, value = "FULL"),
+		@Setting(name = AvailableSettings.CACHE_REGION_FACTORY,
+				value = "org.hibernate.orm.test.mapping.encrypted.EncryptedCacheTest$RegionFactory")
+})
+@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix cannot compare binary blind indexes")
+@DomainModel(annotatedClasses = EncryptedCacheTest.Secret.class)
+@SessionFactory(generateStatistics = true)
+class EncryptedCacheTest {
+	private static final String EMAIL = "alice@example.org";
+	private static final String OTHER = "bob@example.org";
+	private static final byte[] DATA = "confidential binary value".getBytes( UTF_8 );
+
+	@BeforeEach
+	void prepare(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.persist( new Secret( 1, EMAIL, DATA.clone() ) );
+			session.persist( new Secret( 2, OTHER, null ) );
+		} );
+		scope.getSessionFactory().getCache().evictAllRegions();
+		scope.getSessionFactory().getStatistics().clear();
+	}
+
+	@AfterEach
+	void cleanup(SessionFactoryScope scope) {
+		scope.getSessionFactory().getCache().evictAllRegions();
+		scope.dropData();
+	}
+
+	private static CacheEntry cachedEntry(SessionFactoryImplementor factory) {
+		final var persister = factory.getMappingMetamodel().getEntityDescriptor( Secret.class );
+		final var cache = persister.getCacheAccessStrategy();
+		try ( var session = factory.openSession() ) {
+			final var key = cache.generateCacheKey( 1, persister, factory, null );
+			return (CacheEntry) cache.get( session, key );
+		}
+	}
+
+	private static void cacheEntry(SessionFactoryImplementor factory, CacheEntry entry) {
+		final var persister = factory.getMappingMetamodel().getEntityDescriptor( Secret.class );
+		final var cache = persister.getCacheAccessStrategy();
+		try ( var session = factory.openSession() ) {
+			final var key = cache.generateCacheKey( 1, persister, factory, null );
+			cache.putFromLoad( session, key, entry, null );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void entityAndNaturalId(SessionFactoryScope scope) throws Exception {
+		final var factory = scope.getSessionFactory();
+		final var persister = factory.getMappingMetamodel().getEntityDescriptor( Secret.class );
+		assertThat( persister.canUseReferenceCacheEntries() ).isFalse();
+		scope.inSession( session -> session.find( Secret.class, 1 ).data[0]++ );
+		final var state = cachedEntry( factory ).getDisassembledState();
+		final var names = List.of( persister.getPropertyNames() );
+		assertThat( decryptAuthenticated( "secret.email", (byte[]) state[names.indexOf( "email" )] ) )
+				.isEqualTo( EMAIL.getBytes( UTF_8 ) );
+		assertThat( decryptAuthenticated( "secret.data", (byte[]) state[names.indexOf( "data" )] ) )
+				.isEqualTo( DATA );
+
+		final var naturalId = persister.getNaturalIdCacheAccessStrategy();
+		final var key = scope.fromSession( session -> naturalId.generateCacheKey( EMAIL, persister, session ) );
+		final var values = (Object[]) naturalId.getNaturalIdValues( key );
+		assertThat( values[0] ).isEqualTo( blindIndex( "secret.email", EMAIL.getBytes( UTF_8 ) ) );
+		factory.getStatistics().clear();
+		scope.inSession( session -> {
+			final var secret = session.bySimpleNaturalId( Secret.class ).load( EMAIL );
+			assertThat( secret.email ).isEqualTo( EMAIL );
+			assertThat( secret.data ).isEqualTo( DATA );
+		} );
+		assertThat( factory.getStatistics().getNaturalIdCacheHitCount() ).isOne();
+		assertThat( factory.getStatistics().getSecondLevelCacheHitCount() ).isOne();
+		assertThat( factory.getStatistics().getPrepareStatementCount() ).isZero();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void queryArgumentsAndResults(SessionFactoryScope scope) throws Exception {
+		final var factory = scope.getSessionFactory();
+		final var hql = "select s.email, s.data from Secret s where s.email = :email";
+		for ( int i = 0; i < 2; i++ ) {
+			scope.inSession( session -> {
+				final var row = session.createQuery( hql, Object[].class )
+						.setParameter( "email", EMAIL ).setCacheable( true ).getSingleResult();
+				assertThat( row[0] ).isEqualTo( EMAIL );
+				assertThat( row[1] ).isEqualTo( DATA );
+				( (byte[]) row[1] )[0]++;
+			} );
+		}
+		assertThat( factory.getStatistics().getQueryCacheHitCount() ).isOne();
+		final var key = lastQueryKey( scope );
+		final var serialized = SerializationHelper.serialize( key );
+		assertThat( new String( serialized, ISO_8859_1 ) ).doesNotContain( EMAIL );
+		assertThat( serialized ).containsSequence( blindIndex( "secret.email", EMAIL.getBytes( UTF_8 ) ) );
+		final var results = scope.fromSession( session -> factory.getCache().getQueryResultsCache( null )
+				.get( key, Set.of( "secret" ), session ) );
+		final var cached = (Object[]) results.get( results.size() - 2 );
+		assertThat( decryptAuthenticated( "secret.email", (byte[]) cached[0] ) ).isEqualTo( EMAIL.getBytes( UTF_8 ) );
+		assertThat( decryptAuthenticated( "secret.data", (byte[]) cached[1] ) ).isEqualTo( DATA );
+
+		scope.inSession( session -> {
+			final var row = session.createQuery( hql, Object[].class )
+					.setParameter( "email", OTHER ).setCacheable( true ).getSingleResult();
+			assertThat( row[0] ).isEqualTo( OTHER );
+			assertThat( row[1] ).isNull();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void authenticateCachedValue(SessionFactoryScope scope) {
+		scope.inSession( session -> session.find( Secret.class, 1 ) );
+		final var cached = cachedEntry( scope.getSessionFactory() ).getDisassembledState();
+		final var ciphertext = (byte[]) cached[0];
+		ciphertext[ciphertext.length - 1] ^= 1;
+		assertThatThrownBy( () -> scope.inSession( session -> session.find( Secret.class, 1 ) ) )
+				.isInstanceOf( EncryptedValueException.class );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void repeatedParameter(SessionFactoryScope scope) throws Exception {
+		scope.inSession( session -> assertThat( session.createQuery(
+				"select id from Secret where email = :value or :value is null",
+				Integer.class
+		).setParameter( "value", EMAIL, String.class ).setCacheable( true ).getSingleResult() ).isOne() );
+		final var key = SerializationHelper.serialize( lastQueryKey( scope ) );
+		assertThat( new String( key, ISO_8859_1 ) ).doesNotContain( EMAIL );
+		assertThat( key ).containsSequence( blindIndex( "secret.email", EMAIL.getBytes( UTF_8 ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void sameParameterInTwoContexts(SessionFactoryScope scope) {
+		for ( var email : List.of( EMAIL, OTHER, EMAIL, OTHER ) ) {
+			scope.inSession( session -> assertThat( session.createQuery(
+					"select email from Secret where email = :value or recovery = :value",
+					String.class
+			).setParameter( "value", email ).setCacheable( true ).getSingleResult() ).isEqualTo( email ) );
+			final var key = SerializationHelper.serialize( lastQueryKey( scope ) );
+			assertThat( new String( key, ISO_8859_1 ) ).doesNotContain( email );
+		}
+		assertThat( scope.getSessionFactory().getStatistics().getQueryCacheHitCount() ).isEqualTo( 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void sameParameterWithPlainAttribute(SessionFactoryScope scope) throws Exception {
+		for ( var hql : List.of(
+				"select id from Secret where email = :value or nickname = :value",
+				"select id from Secret where nickname = :value or email = :value"
+		) ) {
+			for ( int i = 0; i < 2; i++ ) {
+				scope.inSession( session -> assertThat( session.createQuery( hql, Integer.class )
+						.setParameter( "value", EMAIL ).setCacheable( true ).getSingleResult() ).isOne() );
+				final var key = SerializationHelper.serialize( lastQueryKey( scope ) );
+				assertThat( new String( key, ISO_8859_1 ) ).doesNotContain( EMAIL );
+				assertThat( key ).containsSequence( blindIndex( "secret.email", EMAIL.getBytes( UTF_8 ) ) );
+			}
+		}
+		assertThat( scope.getSessionFactory().getStatistics().getQueryCacheHitCount() ).isEqualTo( 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void parameterList(SessionFactoryScope scope) throws Exception {
+		final var factory = scope.getSessionFactory();
+		for ( int i = 0; i < 2; i++ ) {
+			scope.inSession( session -> assertThat( session.createQuery(
+					"select id from Secret where email in (:emails) order by id",
+					Integer.class
+			).setParameterList( "emails", List.of( EMAIL, OTHER ) ).setCacheable( true ).getResultList() )
+					.containsExactly( 1, 2 ) );
+		}
+		final var key = SerializationHelper.serialize( lastQueryKey( scope ) );
+		assertThat( new String( key, ISO_8859_1 ) ).doesNotContain( EMAIL, OTHER );
+		assertThat( key ).containsSequence( blindIndex( "secret.email", EMAIL.getBytes( UTF_8 ) ) )
+				.containsSequence( blindIndex( "secret.email", OTHER.getBytes( UTF_8 ) ) );
+		assertThat( factory.getStatistics().getQueryCacheHitCount() ).isOne();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void literalAndScalar(SessionFactoryScope scope) {
+		for ( var email : List.of( EMAIL, OTHER, EMAIL, OTHER ) ) {
+			scope.inSession( session -> assertThat( session.createQuery(
+					"select email from Secret where email = '" + email + "'",
+					String.class
+			).setCacheable( true ).getSingleResult() ).isEqualTo( email ) );
+		}
+		assertThat( scope.getSessionFactory().getStatistics().getQueryCacheHitCount() ).isEqualTo( 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void fullEntityQuery(SessionFactoryScope scope) {
+		for ( int i = 0; i < 2; i++ ) {
+			scope.getSessionFactory().getCache().evictEntityData();
+			scope.inSession( session -> {
+				final var secret = session.createQuery( "from Secret where id = 1", Secret.class )
+						.setCacheable( true ).getSingleResult();
+				assertThat( secret.email ).isEqualTo( EMAIL );
+				assertThat( secret.data ).isEqualTo( DATA );
+			} );
+		}
+		assertThat( scope.getSessionFactory().getStatistics().getQueryCacheHitCount() ).isOne();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsKeyRotation.class)
+	void rollingKeyChange(SessionFactoryScope scope) {
+		final var original = scope.getSessionFactory();
+		final var manager = original.getSchemaManager();
+		final var hql = "select email from Secret where id = 1";
+		scope.inSession( session -> {
+			session.find( Secret.class, 1 );
+			session.createQuery( hql, String.class ).setCacheable( true ).getSingleResult();
+		} );
+		final var oldEntry = cachedEntry( original );
+		final var persister = original.getMappingMetamodel().getEntityDescriptor( Secret.class );
+		final var oldKey = scope.fromSession( session ->
+				persister.getNaturalIdCacheAccessStrategy().generateCacheKey( OTHER, persister, session ) );
+		final var queryKey = lastQueryKey( scope );
+		final var oldResults = scope.fromSession( session -> original.getCache().getQueryResultsCache( null )
+				.get( queryKey, Set.of( "secret" ), session ) );
+
+		manager.beginKeyRotation().toCompletableFuture().join();
+		try ( var rotating = cachedFactory( rotation() ) ) {
+			cacheEntry( rotating, oldEntry );
+			rotating.inSession( session -> assertThat( session.find( Secret.class, 1 ).email ).isEqualTo( EMAIL ) );
+			assertThat( rotating.getStatistics().getSecondLevelCacheHitCount() ).isOne();
+			rotating.getCache().evictEntityData();
+			// A cache put before the database switches keys needs no transaction.
+			rotating.inSession( session -> assertThat( session.find( Secret.class, 1 ).data ).isEqualTo( DATA ) );
+			assertThat( (byte[]) cachedEntry( rotating ).getDisassembledState()[0] ).startsWith( 1, 2 );
+			assertThat( rotating.getStatistics().getNaturalIdCachePutCount() ).isZero();
+			// Another node may still cache a resolution under the original key.
+			final var naturalId = rotating.getMappingMetamodel().getEntityDescriptor( Secret.class )
+					.getNaturalIdCacheAccessStrategy();
+			try ( var session = rotating.openSession() ) {
+				naturalId.putFromLoad( session, oldKey, 2, null );
+			}
+			assertThat( naturalId.contains( oldKey ) ).isTrue();
+			rotating.inTransaction( session -> session.remove( session.find( Secret.class, 2 ) ) );
+			assertThat( naturalId.contains( oldKey ) ).isFalse();
+			rotating.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
+		}
+		manager.endKeyRotation().toCompletableFuture().join();
+
+		final var settings = new StandardServiceRegistryBuilder()
+				.applySetting( AvailableSettings.ENCRYPTION_KEY, NEW_KEY )
+				.applySetting( AvailableSettings.ENCRYPTION_KEY_VERSION, 2 );
+		try ( var retired = cachedFactory( settings ) ) {
+			// Simulate entries left in a shared region by the original deployment.
+			cacheEntry( retired, oldEntry );
+			try ( var session = retired.openSession() ) {
+				retired.getCache().getQueryResultsCache( null ).put( queryKey, oldResults, session );
+			}
+			for ( int i = 0; i < 2; i++ ) {
+				retired.inSession( session -> {
+					assertThat( session.find( Secret.class, 1 ).email ).isEqualTo( EMAIL );
+					assertThat( session.createQuery( hql, String.class ).setCacheable( true ).getSingleResult() )
+							.isEqualTo( EMAIL );
+				} );
+			}
+			final var statistics = retired.getStatistics();
+			assertThat( statistics.getSecondLevelCacheMissCount() ).isOne();
+			assertThat( statistics.getSecondLevelCacheHitCount() ).isOne();
+			assertThat( statistics.getQueryCacheMissCount() ).isOne();
+			assertThat( statistics.getQueryCacheHitCount() ).isOne();
+		}
+	}
+
+	private static SessionFactoryImplementor cachedFactory(StandardServiceRegistryBuilder settings) {
+		return EncryptedKeyRotationTest.factory(
+				settings.applySetting( AvailableSettings.USE_SECOND_LEVEL_CACHE, true )
+						.applySetting( AvailableSettings.USE_QUERY_CACHE, true )
+						.applySetting( AvailableSettings.GENERATE_STATISTICS, true )
+						.applySetting( AvailableSettings.CACHE_REGION_FACTORY, RegionFactory.class ),
+				Secret.class
+		).unwrap( SessionFactoryImplementor.class );
+	}
+
+	private static QueryKey lastQueryKey(SessionFactoryScope scope) {
+		final var regions = (RegionFactory) scope.getSessionFactory().getCache().getRegionFactory();
+		return regions.lastKey;
+	}
+
+	public static class RegionFactory extends CachingRegionFactory {
+		private QueryKey lastKey;
+
+		@Override
+		protected StorageAccess createQueryResultsRegionStorageAccess(
+				String regionName,
+				SessionFactoryImplementor sessionFactory
+		) {
+			return new MapStorageAccessImpl() {
+				@Override
+				public void putIntoCache(
+						Object key,
+						Object value,
+						SharedSessionContractImplementor session
+				) {
+					lastKey = (QueryKey) key;
+					super.putIntoCache( key, value, session );
+				}
+			};
+		}
+	}
+
+	@Entity(name = "Secret")
+	@Table(name = "secret")
+	@Immutable
+	@Cache(usage = CacheConcurrencyStrategy.READ_ONLY)
+	@NaturalIdCache
+	static class Secret {
+		@Id
+		int id;
+
+		@NaturalId
+		@Encrypted(indexColumn = "email_idx")
+		String email;
+
+		@Encrypted(indexColumn = "recovery_idx")
+		String recovery;
+
+		@Encrypted
+		byte[] data;
+
+		String nickname;
+
+		Secret() {
+		}
+
+		Secret(int id, String email, byte[] data) {
+			this.id = id;
+			this.email = email;
+			this.data = data;
+		}
+	}
+}

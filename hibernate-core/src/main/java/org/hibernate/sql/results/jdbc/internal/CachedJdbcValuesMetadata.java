@@ -1,10 +1,15 @@
 package org.hibernate.sql.results.jdbc.internal;
 
 import java.io.Serializable;
+import java.util.Objects;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
+import org.hibernate.encryption.internal.EncryptedBasicType;
+import org.hibernate.encryption.internal.EncryptionPlan;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMapping;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMetadata;
 import org.hibernate.type.BasicType;
@@ -16,34 +21,67 @@ public final class CachedJdbcValuesMetadata implements JdbcValuesMetadata, Seria
 	private final JdbcColumnType[] columnTypes;
 	private final ValueType[] valueTypes;
 	private final int[] valueIndexesToCacheIndexes;
+	private final int keyVersion;
 
 	// The extracted value precedes any attribute conversion. Use the full type
 	// name to distinguish e.g. List<String> from List<Integer>, even after a
 	// serialization round trip which loses JavaType descriptor identity.
-	private record ValueType(@Nonnull String typeName, @Nonnull String descriptorName) implements Serializable {
-		ValueType(@Nonnull JavaType<?> type) {
-			this( type.getTypeName(), type.getClass().getName() );
+	private record ValueType(
+			@Nonnull String typeName,
+			@Nonnull String descriptorName,
+			@Nullable String encryptionContext
+	) implements Serializable {
+		ValueType(@Nonnull JavaType<?> type, @Nullable EncryptedBasicType<?> encrypted) {
+			this( type.getTypeName(), type.getClass().getName(), encrypted == null ? null : encrypted.context() );
 		}
 
-		boolean matches(@Nonnull JavaType<?> type) {
-			return typeName.equals( type.getTypeName() ) && descriptorName.equals( type.getClass().getName() );
+		boolean matches(@Nonnull SqlSelection selection) {
+			final var type = selection.getJdbcJavaType();
+			final var encrypted = EncryptedBasicType.forSelection( selection );
+			return typeName.equals( type.getTypeName() ) && descriptorName.equals( type.getClass().getName() )
+					&& Objects.equals( encryptionContext, encrypted == null ? null : encrypted.context() );
 		}
+	}
+
+	public static boolean hasEncryptedValues(
+			@Nonnull JdbcValuesMapping mapping,
+			@Nonnull SessionFactoryImplementor factory
+	) {
+		if ( factory.getExtension( EncryptionPlan.class ) == null ) {
+			return false;
+		}
+		final var indexes = mapping.getValueIndexesToCacheIndexes();
+		for ( var selection : mapping.getSqlSelections() ) {
+			if ( isCached( indexes, selection.getValuesArrayPosition() )
+					&& EncryptedBasicType.forSelection( selection ) != null ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public CachedJdbcValuesMetadata(
 			@Nonnull String[] columnNames,
 			@Nonnull JdbcColumnType[] columnTypes,
 			@Nonnull JdbcValuesMapping mapping,
-			@Nonnull ResultSetAccess resultSetAccess
+			@Nonnull ResultSetAccess resultSetAccess,
+			@Nonnull SessionFactoryImplementor factory
 	) {
 		this.columnNames = columnNames;
 		this.columnTypes = columnTypes;
 		this.valueIndexesToCacheIndexes = mapping.getValueIndexesToCacheIndexes();
 		this.valueTypes = new ValueType[mapping.getRowSize()];
+		int version = 0;
 		for ( var selection : mapping.getSqlSelections() ) {
 			final int index = selection.getValuesArrayPosition();
 			if ( isCached( valueIndexesToCacheIndexes, index ) ) {
-				valueTypes[index] = new ValueType( selection.getJdbcJavaType() );
+				final var encrypted = EncryptedBasicType.forSelection( selection );
+				valueTypes[index] = new ValueType( selection.getJdbcJavaType(), encrypted );
+				if ( encrypted != null && version == 0 ) {
+					final var plan = factory.getExtension( EncryptionPlan.class );
+					assert plan != null;
+					version = plan.cacheKeyVersion();
+				}
 				// Entity results obtain types from the mapping. A tuple reading
 				// the same SQL still needs the actual column type for discovery.
 				final int position = selection.getJdbcResultSetIndex();
@@ -52,6 +90,11 @@ public final class CachedJdbcValuesMetadata implements JdbcValuesMetadata, Seria
 				}
 			}
 		}
+		keyVersion = version;
+	}
+
+	boolean hasEncryptedValues() {
+		return keyVersion != 0;
 	}
 
 	public int[] getValueIndexesToCacheIndexes() {
@@ -62,13 +105,19 @@ public final class CachedJdbcValuesMetadata implements JdbcValuesMetadata, Seria
 		return index >= 0 && ( indexes == null || index < indexes.length && indexes[index] >= 0 );
 	}
 
-	boolean isCompatibleWith(@Nonnull JdbcValuesMapping mapping) {
+	boolean isCompatibleWith(@Nonnull JdbcValuesMapping mapping, @Nonnull SessionFactoryImplementor factory) {
+		if ( keyVersion != 0 ) {
+			final var plan = factory.getExtension( EncryptionPlan.class );
+			if ( plan == null || !plan.canRead( keyVersion ) ) {
+				return false;
+			}
+		}
 		final var required = mapping.getValueIndexesToCacheIndexes();
 		for ( var selection : mapping.getSqlSelections() ) {
 			final int index = selection.getValuesArrayPosition();
 			if ( isCached( required, index ) ) {
 				final var stored = index < valueTypes.length ? valueTypes[index] : null;
-				if ( stored == null || !stored.matches( selection.getJdbcJavaType() ) ) {
+				if ( stored == null || !stored.matches( selection ) ) {
 					return false;
 				}
 			}

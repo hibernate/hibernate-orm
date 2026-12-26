@@ -730,8 +730,9 @@ Encryption is preserved when data is replicated in an <<audit-logs,audit log>> o
 
 The encrypted format uses a 128-bit random IV and an HMAC-SHA256 tag authenticating the format version, key version, IV, and ciphertext.
 
-Encryption and decryption are performed in Java so that derived keys and plaintext values never leave the JVM.
-This protects sensitive data and the keys themselves from exposure in database logs.
+Hibernate encrypts the value in Java before sending it to the database or storing it in the second-level cache or query result cache.
+The Java attribute itself holds plaintext.
+For natural id lookups and query arguments compared with encrypted attributes, Hibernate uses blind indexes in cache keys.
 
 ==== Master keys
 

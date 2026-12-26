@@ -287,7 +287,10 @@ public class QueryParameterBindingsImpl implements QueryParameterBindings {
 			final var queryParameter = entry.getKey();
 			final var binding = entry.getValue();
 			assert binding.isBound() : "Found unbound query parameter while generating cache key";
-			final var mappingType = determineMappingType( binding, queryParameter, typeConfiguration );
+			final var override = mutableCacheKey.parameterTypes == null
+					? null : mutableCacheKey.parameterTypes.get( queryParameter );
+			final var mappingType = override != null ? override
+					: determineMappingType( binding, queryParameter, typeConfiguration );
 			if ( binding.isMultiValued() ) {
 				for ( Object bindValue : binding.getBindValues() ) {
 					assert bindValue != null;
@@ -366,13 +369,28 @@ public class QueryParameterBindingsImpl implements QueryParameterBindings {
 		return typeConfiguration.getBasicTypeForJavaType( bindType.getJavaType() );
 	}
 
-	private static class MutableCacheKeyImpl implements MutableCacheKeyBuilder {
+	/// A JDBC binder can require a specific cache representation for a parameter
+	/// even when another occurrence of the parameter determines its bind type.
+	public interface QueryCacheKeyBuilder extends MutableCacheKeyBuilder {
+		void registerParameterType(QueryParameter<?> parameter, MappingModelExpressible<?> type);
+	}
+
+	private static class MutableCacheKeyImpl implements QueryCacheKeyBuilder {
 
 		final List<Object> values;
+		private HashMap<QueryParameter<?>, MappingModelExpressible<?>> parameterTypes;
 		int hashCode;
 
 		public MutableCacheKeyImpl(int parameterBindingMapSize) {
 			values = new ArrayList<>( parameterBindingMapSize );
+		}
+
+		@Override
+		public void registerParameterType(QueryParameter<?> parameter, MappingModelExpressible<?> type) {
+			if ( parameterTypes == null ) {
+				parameterTypes = new HashMap<>();
+			}
+			parameterTypes.putIfAbsent( parameter, type );
 		}
 
 		@Override

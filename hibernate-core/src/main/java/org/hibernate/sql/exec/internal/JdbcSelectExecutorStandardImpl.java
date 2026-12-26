@@ -467,7 +467,7 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 								: resultSetAccess;
 				final var resolvedMapping =
 						mappingProducer.resolve( valuesMetadata, loadQueryInfluencers, factory );
-				final var cacheHit = new JdbcValuesCacheHit( cachedResults, resolvedMapping );
+				final var cacheHit = new JdbcValuesCacheHit( cachedResults, resolvedMapping, session );
 				if ( cacheHit.isCacheCompatible() ) {
 					return cacheHit;
 				}
@@ -488,7 +488,7 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 			// If we need to put the values into the cache, we need to be able to capture the JdbcValuesMetadata
 			final var capturingMetadata = new CapturingJdbcValuesMetadata( resultSetAccess );
 			jdbcValuesMapping = mappingProducer.resolve( capturingMetadata, loadQueryInfluencers, factory );
-			metadataForCache = capturingMetadata.resolveMetadataForCache( jdbcValuesMapping );
+			metadataForCache = capturingMetadata.resolveMetadataForCache( jdbcValuesMapping, factory );
 		}
 		return new JdbcValuesResultSetImpl(
 				resultSetAccess,
@@ -587,9 +587,18 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 					: columnType.resolve( explicitJavaType, typeConfiguration );
 		}
 
-		public @Nullable CachedJdbcValuesMetadata resolveMetadataForCache(@Nonnull JdbcValuesMapping jdbcValuesMapping) {
-			return columnNames == null ? null
-					: new CachedJdbcValuesMetadata( columnNames, columnTypes, jdbcValuesMapping, resultSetAccess );
+		public @Nullable CachedJdbcValuesMetadata resolveMetadataForCache(
+				@Nonnull JdbcValuesMapping jdbcValuesMapping,
+				@Nonnull SessionFactoryImplementor factory
+		) {
+			if ( columnNames == null ) {
+				if ( !CachedJdbcValuesMetadata.hasEncryptedValues( jdbcValuesMapping, factory ) ) {
+					return null;
+				}
+				// Even a fully mapped query needs the encryption context and key version.
+				initializeArrays();
+			}
+			return new CachedJdbcValuesMetadata( columnNames, columnTypes, jdbcValuesMapping, resultSetAccess, factory );
 		}
 	}
 

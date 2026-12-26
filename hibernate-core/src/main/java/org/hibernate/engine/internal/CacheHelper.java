@@ -8,6 +8,8 @@ import org.hibernate.cache.spi.access.CachedDomainDataAccess;
 import org.hibernate.cache.spi.access.CollectionDataAccess;
 import org.hibernate.cache.spi.access.EntityDataAccess;
 import org.hibernate.cache.spi.access.SoftLock;
+import org.hibernate.encryption.internal.EncryptedBasicType;
+import org.hibernate.encryption.internal.EncryptionPlan;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.internal.EntityCollectionPart;
@@ -164,6 +166,13 @@ public final class CacheHelper {
 		final var cacheGetEvent = eventMonitor.beginCacheGetEvent();
 		try {
 			cachedValue = cacheAccess.get( session, cacheKey );
+			if ( cachedValue != null && !isNaturalKey ) {
+				final var encryption = session.getFactory().getExtension( EncryptionPlan.class );
+				if ( encryption != null && !encryption.canReadCacheEntry( persister, cachedValue ) ) {
+					cacheAccess.remove( session, cacheKey );
+					cachedValue = null;
+				}
+			}
 		}
 		finally {
 			eventMonitor.completeCacheGetEvent(
@@ -285,6 +294,10 @@ public final class CacheHelper {
 			Object value,
 			JdbcMapping jdbcMapping,
 			SharedSessionContractImplementor session) {
+		if ( jdbcMapping instanceof EncryptedBasicType<?> encrypted ) {
+			encrypted.addToCacheKey( cacheKey, value, session );
+			return;
+		}
 		final BasicValueConverter converter = jdbcMapping.getValueConverter();
 		final Object convertedValue;
 		final JavaType javaType;

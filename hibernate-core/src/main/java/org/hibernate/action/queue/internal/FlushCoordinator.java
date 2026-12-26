@@ -797,10 +797,11 @@ public class FlushCoordinator {
 			int ordinalBase) implements OperationGroupKey {
 	}
 
-	/// Operation group key that includes ordinal information for self-referential tables.
+	/// Operation group key preserving a contiguous run of ordered entity updates.
 	private record OrderedUpdateGroupKey(OperationGroupKey baseKey, int start) implements OperationGroupKey {
 	}
 
+	/// Operation group key that includes ordinal information for self-referential tables.
 	private record OrdinalAwareOperationGroupKey(
 			StatementShapeKey shapeKey,
 			Integer ordinalBase) implements OperationGroupKey {

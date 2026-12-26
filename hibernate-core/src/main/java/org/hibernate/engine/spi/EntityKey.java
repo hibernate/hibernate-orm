@@ -6,6 +6,7 @@ import java.io.ObjectOutputStream;
 import java.io.Serializable;
 
 import org.hibernate.AssertionFailure;
+import org.hibernate.action.internal.DelayedPostInsertIdentifier;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.Type;
 
@@ -66,7 +67,10 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 		int result = 17;
 		final String rootEntityName = persister.getRootEntityName();
 		result = 37 * result + rootEntityName.hashCode();
-		final Type identifierType = persister.getIdentifierType().getTypeForEqualsHashCode();
+		// A delayed identity is an internal stand-in, not a value of the identifier type.
+		final Type identifierType = id instanceof DelayedPostInsertIdentifier
+				? null
+				: persister.getIdentifierType().getTypeForEqualsHashCode();
 		result = 37 * result + ( identifierType == null ? id.hashCode() : identifierType.getHashCode( id, persister.getFactory() ) );
 		result = 37 * result + changesetIdHashCode;
 		return result;
@@ -124,10 +128,19 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 	}
 
 	private boolean sameIdentifier(final EntityKey otherKey) {
-		final Type identifierType;
-		return this.identifier == otherKey.identifier || (
-				(identifierType = persister.getIdentifierType().getTypeForEqualsHashCode()) == null && identifier.equals( otherKey.identifier )
-						|| identifierType != null && identifierType.isEqual( otherKey.identifier, this.identifier, persister.getFactory() ) );
+		if ( identifier == otherKey.identifier ) {
+			return true;
+		}
+		if ( identifier instanceof DelayedPostInsertIdentifier delayedIdentifier ) {
+			return delayedIdentifier.equals( otherKey.identifier );
+		}
+		if ( otherKey.identifier instanceof DelayedPostInsertIdentifier ) {
+			return false;
+		}
+		final Type identifierType = persister.getIdentifierType().getTypeForEqualsHashCode();
+		return identifierType == null
+				? identifier.equals( otherKey.identifier )
+				: identifierType.isEqual( otherKey.identifier, identifier, persister.getFactory() );
 	}
 
 	/**

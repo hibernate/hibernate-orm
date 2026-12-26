@@ -204,3 +204,15 @@ and `@TimeZoneAdjustment` declares the zone of an attribute, so that it need not
 A value read from the database or from the second-level cache is returned in the declared zone, also with an explicit `@Mutability` plan,
 and the Java value which the application assigned is not changed.
 See the link:{userGuideBase}#basic-temporal-preservation[user guide] for details, including which databases and types are supported.
+
+[[direct-proxy-method-calls]]
+== Direct method calls from initialized proxies
+
+Once a lazy proxy which extends the entity class is initialized, calling a public method of the entity through the proxy no longer uses reflection or allocates an argument array: the proxy class calls the method of the loaded entity directly.
+Some calls deliberately keep the previous dispatch through the interceptor:
+
+* methods which are not public,
+* methods inherited from a generic superclass, which the proxy overrides with a specialized signature,
+* `equals()` and `hashCode()`, and the identifier setter,
+* every method of an entity with a virtual embedded identifier,
+* calls through a proxy whose interceptor is a subclass of `ByteBuddyInterceptor`.

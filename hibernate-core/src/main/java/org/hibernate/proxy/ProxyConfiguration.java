@@ -4,6 +4,8 @@ import java.lang.reflect.Method;
 
 import org.hibernate.engine.spi.PrimeAmongSecondarySupertypes;
 
+import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
+
 import net.bytebuddy.implementation.bind.annotation.AllArguments;
 import net.bytebuddy.implementation.bind.annotation.FieldValue;
 import net.bytebuddy.implementation.bind.annotation.Origin;
@@ -39,6 +41,33 @@ public interface ProxyConfiguration extends PrimeAmongSecondarySupertypes {
 	}
 
 	/**
+	 * Hands out the proxy instead of the proxied object when a method returns {@code this},
+	 * so that the proxied object does not escape its proxy.
+	 * <p>
+	 * Generated proxy classes call this method after invoking a method of the proxied object directly,
+	 * see {@link Interceptor#getTargetForDirectCall(String)}.
+	 *
+	 * @param returnValue The value returned by the method.
+	 * @param target The proxied object the method was invoked on.
+	 * @param proxy The proxy.
+	 *
+	 * @return The proxy if the method returned the proxied object and the proxy can stand in for it,
+	 * the returned value otherwise.
+	 */
+	static Object replaceTargetByProxy(Object returnValue, Object target, Object proxy) {
+		if ( returnValue == target ) {
+			final var returnValueClass = returnValue.getClass();
+			if ( returnValueClass.isInstance( proxy ) ) {
+				return proxy;
+			}
+			else {
+				CORE_LOGGER.narrowingProxy( returnValueClass );
+			}
+		}
+		return returnValue;
+	}
+
+	/**
 	 * An interceptor object that is responsible for invoking a proxy's method.
 	 */
 	interface Interceptor {
@@ -56,6 +85,24 @@ public interface ProxyConfiguration extends PrimeAmongSecondarySupertypes {
 		 */
 		@RuntimeType
 		Object intercept(@This Object instance, @Origin Method method, @AllArguments Object[] arguments) throws Throwable;
+
+		/**
+		 * The object on which a proxy may invoke the public method with the given name directly,
+		 * without calling {@link #intercept}, or {@code null} if the call must be intercepted.
+		 * <p>
+		 * Proxy classes which extend the proxied class ask before calling one of its public methods,
+		 * and invoke the method on the returned object, which must be an instance of the proxied class.
+		 * A direct call skips {@link #intercept}, so an interceptor may only return an object for methods
+		 * whose interception would merely invoke the same method on that object.
+		 * {@link ProxyConfiguration#replaceTargetByProxy} is applied to the result.
+		 *
+		 * @param methodName The name of the invoked method.
+		 *
+		 * @return The object to invoke the method on, or {@code null} to intercept the call.
+		 */
+		default Object getTargetForDirectCall(String methodName) {
+			return null;
+		}
 	}
 
 	/**

@@ -19,12 +19,21 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DomainModel(annotatedClasses = { DirtyEntityRemovalTest.Parent.class, DirtyEntityRemovalTest.Child.class })
+@DomainModel(annotatedClasses = {
+		DirtyEntityRemovalTest.Parent.class,
+		DirtyEntityRemovalTest.Child.class,
+		DirtyEntityRemovalTest.CycleNode.class
+})
 @SessionFactory(useCollectingStatementInspector = true)
-@BytecodeEnhanced(runNotEnhancedAsWell = true, testEnhancedClasses = { DirtyEntityRemovalTest.Parent.class, DirtyEntityRemovalTest.Child.class })
+@BytecodeEnhanced(runNotEnhancedAsWell = true, testEnhancedClasses = {
+		DirtyEntityRemovalTest.Parent.class,
+		DirtyEntityRemovalTest.Child.class,
+		DirtyEntityRemovalTest.CycleNode.class
+})
 @Jira("https://hibernate.atlassian.net/browse/HHH-20203")
 class DirtyEntityRemovalTest {
 	@Test
@@ -32,13 +41,13 @@ class DirtyEntityRemovalTest {
 		persistParentAndChild( scope );
 		final var inspector = scope.getCollectingStatementInspector();
 		inspector.clear();
-		scope.inTransaction( session -> {
-			final var child = session.find( Child.class, "b1" );
-			child.getParent().children.remove( child );
-			child.setParent( null );
-			session.remove( child );
-		} );
 		try {
+			scope.inTransaction( session -> {
+				final var child = session.find( Child.class, "b1" );
+				child.getParent().children.remove( child );
+				child.setParent( null );
+				session.remove( child );
+			} );
 			inspector.assertNoUpdate();
 			scope.inTransaction( session -> {
 				assertNull( session.find( Child.class, "b1" ) );
@@ -70,6 +79,41 @@ class DirtyEntityRemovalTest {
 		}
 		finally {
 			cleanUp( scope );
+		}
+	}
+
+	@Test
+	void removeCyclicReferencesRequiresNullification(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var first = new CycleNode( 1 );
+			final var second = new CycleNode( 2 );
+			session.persist( first );
+			session.persist( second );
+			session.flush();
+			first.setPeer( second );
+			second.setPeer( first );
+		} );
+		final var inspector = scope.getCollectingStatementInspector();
+		inspector.clear();
+		try {
+			scope.inTransaction( session -> {
+				final var first = session.find( CycleNode.class, 1 );
+				final var second = session.find( CycleNode.class, 2 );
+				session.remove( first );
+				session.remove( second );
+			} );
+			final var queries = inspector.getSqlQueries().stream().map( sql -> sql.toLowerCase( Locale.ROOT ) ).toList();
+			final int update = queries.indexOf( queries.stream().filter( sql -> sql.startsWith( "update" ) ).findFirst().orElseThrow() );
+			final int delete = queries.indexOf( queries.stream().filter( sql -> sql.startsWith( "delete" ) ).findFirst().orElseThrow() );
+			assertTrue( update < delete );
+			scope.inTransaction( session -> assertEquals( 0L,
+					session.createQuery( "select count(n) from DirtyRemovalCycleNode n", Long.class ).getSingleResult() ) );
+		}
+		finally {
+			scope.inTransaction( session -> {
+				session.createMutationQuery( "update DirtyRemovalCycleNode set peer = null" ).executeUpdate();
+				session.createMutationQuery( "delete from DirtyRemovalCycleNode" ).executeUpdate();
+			} );
 		}
 	}
 
@@ -118,6 +162,25 @@ class DirtyEntityRemovalTest {
 
 		void setParent(Parent parent) {
 			this.parent = parent;
+		}
+	}
+	@Entity(name = "DirtyRemovalCycleNode")
+	static class CycleNode {
+		@Id
+		Integer id;
+
+		@ManyToOne
+		CycleNode peer;
+
+		CycleNode() {
+		}
+
+		CycleNode(Integer id) {
+			this.id = id;
+		}
+
+		void setPeer(CycleNode peer) {
+			this.peer = peer;
 		}
 	}
 }

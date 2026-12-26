@@ -11,7 +11,9 @@ import org.hibernate.dialect.schema.spi.ConstraintControlMode;
 import org.hibernate.dialect.schema.spi.TruncateMode;
 import org.hibernate.engine.jdbc.internal.FormatStyle;
 import org.hibernate.engine.jdbc.internal.Formatter;
+import org.hibernate.mapping.ForeignKey;
 import org.hibernate.mapping.Table;
+import org.hibernate.tool.schema.internal.exec.GenerationTargetToDatabase;
 import org.hibernate.tool.schema.spi.GenerationTarget;
 import org.hibernate.tool.schema.spi.ContributableMatcher;
 import org.hibernate.tool.schema.spi.ExecutionOptions;
@@ -21,7 +23,9 @@ import org.hibernate.tool.schema.spi.SchemaTruncator;
 import org.hibernate.tool.schema.spi.SqlScriptCommandExtractor;
 import org.hibernate.tool.schema.spi.TargetDescriptor;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -111,26 +115,32 @@ public class SchemaTruncatorImpl extends AbstractSchemaPopulator implements Sche
 
 		for ( var namespace : database.getNamespaces() ) {
 			if ( schemaFilter.includeNamespace( namespace ) ) {
-				disableConstraints( namespace, metadata, formatter, options, schemaFilter, context,
-						contributableInclusionFilter, targets );
-				applySqlStrings( dialect.getTableCleaner().getSqlBeforeStrings(), formatter, options, targets );
-
-				// now it's safe to drop the tables
-				final List<Table> tablesToTruncate = new ArrayList<>( namespace.getTables().size() );
+				final List<Table> mappedTables = new ArrayList<>( namespace.getTables().size() );
 				for ( var table : namespace.getTables() ) {
 					if ( table.isPhysicalTable()
 							&& schemaFilter.includeTable( table )
 							&& contributableInclusionFilter.matches( table ) ) {
 						checkExportIdentifier( table, exportIdentifiers );
-						tablesToTruncate.add( table );
+						mappedTables.add( table );
 					}
 				}
-				applySqlStrings(
-						dialect.getTableCleaner().getSqlTruncateStrings( tablesToTruncate, metadata, context ),
-						formatter, options, targets
-				);
-				// reset sequences back to their initial values
-				for ( var table : tablesToTruncate ) {
+				final var tablesToTruncate = selectTablesToTruncate( mappedTables, dialect, context, targets );
+				final Set<Table> truncated = new HashSet<>( tablesToTruncate );
+
+				disableConstraints( namespace, metadata, formatter, options, schemaFilter, context,
+						contributableInclusionFilter, truncated, targets );
+				applySqlStrings( dialect.getTableCleaner().getSqlBeforeStrings(), formatter, options, targets );
+
+				// now it's safe to truncate the tables
+				if ( !tablesToTruncate.isEmpty() ) {
+					applySqlStrings(
+							dialect.getTableCleaner().getSqlTruncateStrings( tablesToTruncate, metadata, context ),
+							formatter, options, targets
+					);
+				}
+				// reset sequences back to their initial values,
+				// including those of tables which were not truncated
+				for ( var table : mappedTables ) {
 					for ( var command : table.getResetCommands( context ) ) {
 						applySqlStrings( command.initCommands(), formatter, options, targets );
 					}
@@ -138,13 +148,71 @@ public class SchemaTruncatorImpl extends AbstractSchemaPopulator implements Sche
 
 				applySqlStrings( dialect.getTableCleaner().getSqlAfterStrings(), formatter, options, targets );
 				enableConstraints( namespace, metadata, formatter, options, schemaFilter, context,
-						contributableInclusionFilter, targets );
+						contributableInclusionFilter, truncated, targets );
 			}
 		}
 
 		final var commandExtractor = tool.getServiceRegistry().getService( SqlScriptCommandExtractor.class );
 		final boolean format = interpretFormattingEnabled( options.getConfigurationValues() );
 		applyImportSources( options, commandExtractor, format, dialect, targets );
+	}
+
+	/**
+	 * Leaves out the tables which hold no rows, when that can be determined
+	 * and truncating them would have no other effect.
+	 */
+	private static List<Table> selectTablesToTruncate(
+			List<Table> mappedTables,
+			Dialect dialect,
+			SqlStringGenerationContext context,
+			GenerationTarget... targets) {
+		// a multi-table truncate is a single statement, and must name every
+		// table which references a truncated table
+		if ( dialect.getTableCleaner().truncateMode() != TruncateMode.PER_TABLE
+				|| targets.length != 1
+				|| !( targets[0] instanceof GenerationTargetToDatabase database ) ) {
+			return mappedTables;
+		}
+		final List<Table> tablesToTruncate = new ArrayList<>( mappedTables.size() );
+		for ( var table : mappedTables ) {
+			if ( mustTruncate( table, context ) || mayHaveRows( table, context, database ) ) {
+				tablesToTruncate.add( table );
+			}
+		}
+		return tablesToTruncate;
+	}
+
+	private static boolean mustTruncate(Table table, SqlStringGenerationContext context) {
+		// truncation is followed by the init commands of the table
+		if ( !table.getInitCommands( context ).isEmpty() ) {
+			return true;
+		}
+		// truncation restarts an identity column on some databases
+		for ( var column : table.getColumns() ) {
+			if ( column.isIdentity() ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean mayHaveRows(
+			Table table,
+			SqlStringGenerationContext context,
+			GenerationTargetToDatabase database) {
+		try {
+			return database.hasRows( context.format( table.getQualifiedTableName() ) );
+		}
+		catch (SQLException e) {
+			return true;
+		}
+	}
+
+	private static boolean involves(ForeignKey foreignKey, Set<Table> truncated) {
+		final var referencedTable = foreignKey.getReferencedTable();
+		return truncated.contains( foreignKey.getTable() )
+			|| referencedTable == null
+			|| truncated.contains( referencedTable );
 	}
 
 	private void disableConstraints(
@@ -155,6 +223,7 @@ public class SchemaTruncatorImpl extends AbstractSchemaPopulator implements Sche
 			SchemaFilter schemaFilter,
 			SqlStringGenerationContext context,
 			ContributableMatcher contributableInclusionFilter,
+			Set<Table> truncated,
 			GenerationTarget... targets) {
 		final var dialect = metadata.getDatabase().getJdbcEnvironment().getDialect();
 		for ( var table : namespace.getTables() ) {
@@ -162,6 +231,9 @@ public class SchemaTruncatorImpl extends AbstractSchemaPopulator implements Sche
 					&& schemaFilter.includeTable( table )
 					&& contributableInclusionFilter.matches( table ) ) {
 				for ( var foreignKey : table.getForeignKeyCollection() ) {
+					if ( !involves( foreignKey, truncated ) ) {
+						continue;
+					}
 					if ( dialect.getTableCleaner().constraintControlMode() == ConstraintControlMode.PER_CONSTRAINT ) {
 						applySqlStrings(
 								dialect.getTableCleaner()
@@ -194,6 +266,7 @@ public class SchemaTruncatorImpl extends AbstractSchemaPopulator implements Sche
 			SchemaFilter schemaFilter,
 			SqlStringGenerationContext context,
 			ContributableMatcher contributableInclusionFilter,
+			Set<Table> truncated,
 			GenerationTarget... targets) {
 		final var dialect = metadata.getDatabase().getJdbcEnvironment().getDialect();
 		for ( var table : namespace.getTables() ) {
@@ -201,6 +274,9 @@ public class SchemaTruncatorImpl extends AbstractSchemaPopulator implements Sche
 					&& schemaFilter.includeTable( table )
 					&& contributableInclusionFilter.matches( table ) ) {
 				for ( var foreignKey : table.getForeignKeyCollection() ) {
+					if ( !involves( foreignKey, truncated ) ) {
+						continue;
+					}
 					if ( dialect.getTableCleaner().constraintControlMode() == ConstraintControlMode.PER_CONSTRAINT ) {
 						applySqlStrings(
 								dialect.getTableCleaner().getSqlEnableConstraintStrings( foreignKey, metadata, context ),

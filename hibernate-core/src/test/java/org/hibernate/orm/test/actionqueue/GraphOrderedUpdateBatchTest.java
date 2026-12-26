@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.actionqueue;
 
+import java.io.Serializable;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -10,9 +11,13 @@ import java.util.Map;
 
 import jakarta.annotation.Nonnull;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.cfg.AvailableSettings;
@@ -29,15 +34,17 @@ import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DomainModel(annotatedClasses = { GraphOrderedUpdateBatchTest.Account.class, GraphOrderedUpdateBatchTest.UniqueAccount.class })
+@DomainModel(annotatedClasses = { GraphOrderedUpdateBatchTest.Account.class, GraphOrderedUpdateBatchTest.UniqueAccount.class, GraphOrderedUpdateBatchTest.VersionedAccount.class, GraphOrderedUpdateBatchTest.CompositeAccount.class })
 @ServiceRegistry(settings = {
 		@Setting(name = BatchSettings.ORDER_UPDATES, value = "true"),
 		@Setting(name = BatchSettings.STATEMENT_BATCH_SIZE, value = "5"),
 		@Setting(name = "hibernate.flush.queue.type", value = "graph"),
 		@Setting(name = AvailableSettings.CONNECTION_PROVIDER, value = "org.hibernate.orm.test.actionqueue.GraphOrderedUpdateBatchTest$RecordingConnectionProvider")
 })
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 class GraphOrderedUpdateBatchTest {
 	@Test
 	void contiguousShapesBatchWithoutLeapfrogging(SessionFactoryScope scope) {
@@ -95,6 +102,67 @@ class GraphOrderedUpdateBatchTest {
 		} );
 	}
 
+	@Test
+	void versionedSecondaryRowsAreUpdatedInsertedAndDeleted(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.persist( new VersionedAccount( 1L, "original", "old detail" ) );
+			session.persist( new VersionedAccount( 2L, "original", null ) );
+			session.persist( new VersionedAccount( 3L, "original", "other detail" ) );
+		} );
+		scope.inTransaction( session -> {
+			final var third = session.find( VersionedAccount.class, 3L );
+			third.name = "new";
+			third.detail = "updated detail";
+			final var first = session.find( VersionedAccount.class, 1L );
+			first.name = "new";
+			first.detail = null;
+			final var second = session.find( VersionedAccount.class, 2L );
+			second.name = "new";
+			second.detail = "inserted detail";
+			session.flush();
+		} );
+		scope.inTransaction( session -> {
+			assertNull( session.find( VersionedAccount.class, 1L ).detail );
+			assertEquals( "inserted detail", session.find( VersionedAccount.class, 2L ).detail );
+			assertEquals( "updated detail", session.find( VersionedAccount.class, 3L ).detail );
+			for ( long id = 1; id <= 3; id++ ) {
+				final var account = session.find( VersionedAccount.class, id );
+				assertEquals( "new", account.name );
+				assertEquals( 1, account.version );
+			}
+		} );
+	}
+
+	@Test
+	void entityNamesAndCompositeIdentifiersDetermineOrder(SessionFactoryScope scope) {
+		final var low = new CompositeId( 1L, 1L );
+		final var middle = new CompositeId( 1L, 2L );
+		final var high = new CompositeId( 2L, 1L );
+		scope.inTransaction( session -> {
+			for ( var id : List.of( low, middle, high ) ) {
+				final var account = new CompositeAccount();
+				account.id = id;
+				session.persist( account );
+			}
+			session.persist( new UniqueAccount( 21L, "old code" ) );
+		} );
+		final var observer = scope.getCollectingStatementObserver();
+		scope.inTransaction( session -> {
+			session.find( UniqueAccount.class, 21L ).code = "new code";
+			session.find( CompositeAccount.class, high ).third = "changed";
+			session.find( CompositeAccount.class, low ).first = "changed";
+			session.find( CompositeAccount.class, middle ).second = "changed";
+			observer.clear();
+			session.flush();
+		} );
+		final var sql = observer.getSqlQueries().stream().map( s -> s.toLowerCase( Locale.ROOT ) ).toList();
+		assertEquals( 4, sql.size(), sql.toString() );
+		assertTrue( sql.get( 0 ).contains( "name_first" ), sql.toString() );
+		assertTrue( sql.get( 1 ).contains( "name_second" ), sql.toString() );
+		assertTrue( sql.get( 2 ).contains( "name_third" ), sql.toString() );
+		assertTrue( sql.get( 3 ).contains( "graph_unique_account" ), sql.toString() );
+	}
+
 	private static RecordingConnectionProvider recorder(SessionFactoryScope scope) {
 		return (RecordingConnectionProvider) scope.getSessionFactory().getServiceRegistry().getService( ConnectionProvider.class );
 	}
@@ -136,6 +204,47 @@ class GraphOrderedUpdateBatchTest {
 			this.id = id;
 			this.code = code;
 		}
+	}
+
+	@Entity(name = "GraphVersionedAccount")
+	@Table(name = "graph_versioned_account")
+	@SecondaryTable(name = "graph_versioned_detail")
+	@DynamicUpdate
+	public static class VersionedAccount {
+		@Id
+		Long id;
+		@Version
+		int version;
+		String name;
+		@Column(table = "graph_versioned_detail")
+		String detail;
+
+		public VersionedAccount() {
+		}
+
+		VersionedAccount(Long id, String name, String detail) {
+			this.id = id;
+			this.name = name;
+			this.detail = detail;
+		}
+	}
+
+	@Embeddable
+	public record CompositeId(Long groupId, Long itemId) implements Serializable {
+	}
+
+	@Entity(name = "GraphCompositeAccount")
+	@Table(name = "graph_composite_account")
+	@DynamicUpdate
+	public static class CompositeAccount {
+		@EmbeddedId
+		CompositeId id;
+		@Column(name = "name_first")
+		String first;
+		@Column(name = "name_second")
+		String second;
+		@Column(name = "name_third")
+		String third;
 	}
 
 	public static class RecordingConnectionProvider extends ConnectionProviderDelegate {

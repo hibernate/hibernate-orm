@@ -59,6 +59,9 @@ import org.hibernate.sql.exec.spi.Callback;
 import org.hibernate.sql.results.graph.entity.EntityInitializer;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingState;
 import org.hibernate.sql.results.spi.LoadContexts;
+import org.hibernate.type.CollectionType;
+import org.hibernate.type.CompositeType;
+import org.hibernate.type.Type;
 
 
 import jakarta.annotation.Nonnull;
@@ -1831,7 +1834,9 @@ class StatefulPersistenceContext implements PersistenceContext {
 		}
 		if ( entry.setReadOnly( readOnly, entity ) ) {
 			hasNonReadOnlyEntities = hasNonReadOnlyEntities || !readOnly;
-			if ( collectionEntries != null && entry.getPersister().hasCollections() ) {
+			final var persister = entry.getPersister();
+			if ( collectionEntries != null && persister.hasCollections()
+					&& !setLoadedCollectionsReadOnly( entity, entry.getId(), persister.getPropertyTypes(), readOnly ) ) {
 				forEachCollectionEntry(
 						(collection, collectionEntry) -> {
 							if ( collection.getOwner() == entity ) {
@@ -1842,6 +1847,34 @@ class StatefulPersistenceContext implements PersistenceContext {
 				);
 			}
 		}
+	}
+
+	// Switches the loaded collections of the entity, which are looked up by key to
+	// avoid a scan of all collection entries. Returns false if one is not found this
+	// way: it is new, not fetched yet or moved to another entity, or its key is not
+	// the id of the entity.
+	private boolean setLoadedCollectionsReadOnly(Object owner, Object ownerId, Type[] types, boolean readOnly) {
+		for ( var type : types ) {
+			if ( type instanceof CollectionType collectionType ) {
+				if ( !collectionType.useLHSPrimaryKey() ) {
+					return false;
+				}
+				final var persister = collectionType.getPersister( session.getFactory() );
+				final var collection = getCollection( session.generateCollectionKey( persister, ownerId ) );
+				final var collectionEntry = collection == null ? null : getCollectionEntry( collection );
+				if ( collectionEntry == null
+						|| collectionEntry.getLoadedPersister() != persister
+						|| collection.getOwner() != owner ) {
+					return false;
+				}
+				collectionEntry.setReadOnly( readOnly, collection );
+			}
+			else if ( type instanceof CompositeType compositeType
+					&& !setLoadedCollectionsReadOnly( owner, ownerId, compositeType.getSubtypes(), readOnly ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	@Override

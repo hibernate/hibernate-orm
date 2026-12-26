@@ -619,6 +619,7 @@ public class Table implements Serializable, ContributableDatabaseObject {
 
 		if ( keyName != null ) {
 			foreignKey.setName( keyName );
+			foreignKey.setNameExplicit( true );
 		}
 
 		return foreignKey;

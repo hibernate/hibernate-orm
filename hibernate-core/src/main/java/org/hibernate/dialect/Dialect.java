@@ -218,6 +218,7 @@ import org.hibernate.type.spi.TypeConfiguration;
 import java.io.IOException;
 import java.sql.Blob;
 import java.sql.Clob;
+import java.sql.DatabaseMetaData;
 import java.sql.NClob;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -3111,6 +3112,28 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	@SPI({ USE, IMPLEMENT })
 	public void augmentRecognizedTableTypes(List<String> tableTypesList) {
 		// nothing to do
+	}
+
+	/// Whether the database compares quoted column names case-sensitively, so that
+	/// `"Code"` and `"code"` name distinct columns.
+	///
+	/// Schema tooling looks up a mapped column in the extracted metadata by its exact
+	/// name first. If no column has exactly that name, it falls back to a column whose
+	/// name differs only in case, unless the mapped name is quoted and this method
+	/// returns `true`. The same applies to the names of indexes and foreign keys.
+	///
+	/// The default implementation returns `false`, preserving that fallback, since
+	/// [DatabaseMetaData#supportsMixedCaseQuotedIdentifiers()] cannot be relied on for
+	/// every database. The drivers for MySQL and MariaDB report the case sensitivity of
+	/// table names, while column names are never case-sensitive, and the driver for
+	/// SQL Server reports `true` whatever the collation of the database.
+	///
+	/// @param metadata the JDBC metadata of the database
+	///
+	/// @since 8.1
+	@SPI({ USE, IMPLEMENT })
+	public boolean areQuotedColumnNamesCaseSensitive(DatabaseMetaData metadata) throws SQLException {
+		return false;
 	}
 
 	/// Whether every table partition key must also occur in its primary key.

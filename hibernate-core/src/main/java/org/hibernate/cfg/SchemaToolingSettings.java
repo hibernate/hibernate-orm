@@ -5,6 +5,7 @@ import org.hibernate.query.sqm.mutation.internal.temptable.GlobalTemporaryTableS
 import org.hibernate.query.sqm.mutation.internal.temptable.LocalTemporaryTableStrategy;
 import org.hibernate.query.sqm.mutation.internal.temptable.PersistentTableStrategy;
 import org.hibernate.tool.schema.JdbcMetadataAccessStrategy;
+import org.hibernate.tool.schema.NullabilityValidation;
 import org.hibernate.tool.schema.UniqueConstraintSchemaUpdateStrategy;
 import org.hibernate.tool.schema.ValidationConstraintDdlInfluence;
 
@@ -447,6 +448,63 @@ public interface SchemaToolingSettings {
 	///
 	/// @since 7.3
 	String UNIQUE_KEY_VALIDATION =  "hibernate.tooling.schema.unique_key_validation";
+
+	/// Whether {@linkplain org.hibernate.tool.schema.Action#VALIDATE schema validation}
+	/// reports tables whose primary key is missing, or has other columns than the mapping.
+	/// Tables which are views are not checked.
+	///
+	/// @settingDefault {@code false}
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	String PRIMARY_KEY_VALIDATION = "hibernate.tooling.schema.primary_key_validation";
+
+	/// Which mapped foreign keys missing in the database are reported by
+	/// {@linkplain org.hibernate.tool.schema.Action#VALIDATE schema validation}.
+	/// Valid values are defined by [org.hibernate.tool.schema.internal.ConstraintValidationType]:
+	/// `named` checks only foreign keys with an explicit name. A foreign key matches
+	/// only if each of its columns references the same column of the same table; a foreign
+	/// key with the mapped name, but another definition, is reported as wrong. Foreign keys
+	/// are checked only for dialects whose foreign keys Hibernate creates using
+	/// {@code alter table}, and not for views.
+	///
+	/// @settingDefault {@code none}
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	String FOREIGN_KEY_VALIDATION = "hibernate.tooling.schema.foreign_key_validation";
+
+	/// Which differences in column nullability are reported by
+	/// {@linkplain org.hibernate.tool.schema.Action#VALIDATE schema validation}.
+	///
+	/// Valid values are defined by [NullabilityValidation].
+	///
+	/// @settingDefault {@link NullabilityValidation#NONE}
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	String NULLABILITY_VALIDATION = "hibernate.tooling.schema.nullability_validation";
+
+	/// Whether {@linkplain org.hibernate.tool.schema.Action#VALIDATE schema validation}
+	/// reports columns whose length, precision, or scale differs from the mapping.
+	/// Since the size of an existing column often deliberately differs from the size
+	/// Hibernate would generate, for example in a legacy schema, this is disabled by default.
+	///
+	/// @settingDefault {@code false}
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	String LENGTH_VALIDATION = "hibernate.tooling.schema.length_validation";
+
+	/// Whether {@linkplain org.hibernate.tool.schema.Action#VALIDATE schema validation}
+	/// reports columns, indexes, unique constraints, and foreign keys which exist on a
+	/// mapped table in the database, but are not mapped.
+	///
+	/// @settingDefault {@code false}
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	String UNMAPPED_OBJECT_VALIDATION = "hibernate.tooling.schema.unmapped_object_validation";
 
 	/// Whether constraints from Jakarta Validation annotations (for example,
 	/// {@link jakarta.validation.constraints.NotNull @NotNull},

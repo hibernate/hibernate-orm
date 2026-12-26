@@ -164,6 +164,7 @@ import org.hibernate.type.descriptor.jdbc.XmlJdbcType;
 import org.hibernate.type.descriptor.jdbc.spi.JdbcTypeRegistry;
 import org.hibernate.type.spi.TypeConfiguration;
 
+import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.temporal.ChronoField;
@@ -1752,5 +1753,11 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	@SPI({ IMPLEMENT, SUPPLY })
 	public TemporalTableSupport getTemporalTableSupport() {
 		return new PostgreSQLTemporalTableSupport( this );
+	}
+
+	@Override
+	public boolean areQuotedColumnNamesCaseSensitive(DatabaseMetaData metadata) throws SQLException {
+		// quoted identifiers are case-sensitive
+		return metadata.supportsMixedCaseQuotedIdentifiers();
 	}
 }

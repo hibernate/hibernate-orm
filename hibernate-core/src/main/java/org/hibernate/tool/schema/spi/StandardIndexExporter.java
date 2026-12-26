@@ -88,7 +88,8 @@ public final class StandardIndexExporter implements Exporter<Index> {
 			);
 		}
 		else {
-			return index.getName();
+			// preserve explicit quotes, since they make the name case-sensitive
+			return index.getQuotedName( dialect );
 		}
 	}
 
@@ -118,8 +119,8 @@ public final class StandardIndexExporter implements Exporter<Index> {
 			final String tableName = context.format( index.getTable().getQualifiedTableName() );
 			final String indexNameForCreation = dialect.getIndexDdlSupport().nameQualification()
 					== IndexNameQualification.QUALIFIED
-					? qualify( tableName, index.getName() )
-					: index.getName();
+					? qualify( tableName, index.getQuotedName( dialect ) )
+					: index.getQuotedName( dialect );
 			return new String[] {"drop index " + indexNameForCreation};
 		}
 	}

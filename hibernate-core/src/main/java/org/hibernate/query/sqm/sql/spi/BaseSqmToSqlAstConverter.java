@@ -69,6 +69,7 @@ import org.hibernate.metamodel.mapping.internal.OneToManyCollectionPart;
 import org.hibernate.metamodel.mapping.internal.SqlTypedMappingImpl;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.metamodel.mapping.ordering.spi.OrderByFragment;
+import org.hibernate.metamodel.mapping.transform.spi.OpaqueColumnValueTransformer;
 import org.hibernate.metamodel.model.domain.AnyMappingDomainType;
 import org.hibernate.metamodel.model.domain.BasicDomainType;
 import org.hibernate.metamodel.model.domain.EmbeddableDomainType;
@@ -10305,6 +10306,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		final var resolvedNavigablePath = fetchParent.resolveNavigablePath( fetchable );
 		final var sqlSelectionsToTrack = trackedFetchSelections( resolvedNavigablePath );
+		if ( sqlSelectionsToTrack != null ) {
+			// The query is ordered by the selections of this fetch, which are read as stored
+			fetchable.forEachSelectable( (index, selectable) -> {
+				if ( selectable.getValueTransformer() instanceof OpaqueColumnValueTransformer opaque ) {
+					throw new SemanticException( "Cannot use " + opaque.getValueDescription() + " in a SQL expression" );
+				}
+			} );
+		}
 		final int sqlSelectionStartIndexForFetch =
 				sqlSelectionsToTrack == null
 						? -1

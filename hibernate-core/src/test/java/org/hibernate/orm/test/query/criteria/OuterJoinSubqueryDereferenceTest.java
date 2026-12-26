@@ -1,0 +1,105 @@
+package org.hibernate.orm.test.query.criteria;
+
+import java.util.Locale;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Id;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.persistence.criteria.JoinType;
+
+import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
+import org.hibernate.testing.orm.junit.Jpa;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@Jpa(annotatedClasses = { OuterJoinSubqueryDereferenceTest.Employee.class, OuterJoinSubqueryDereferenceTest.Department.class }, useCollectingStatementInspector = true)
+class OuterJoinSubqueryDereferenceTest {
+	@Test
+	void referencesOuterJoinInsteadOfRejoiningDepartment(EntityManagerFactoryScope scope) {
+		scope.inTransaction( em -> {
+			final Department matching = new Department( 1L, "matching" );
+			final Department other = new Department( 2L, "other" );
+			em.persist( matching );
+			em.persist( other );
+			em.persist( new Employee( 1L, "matching", matching ) );
+			em.persist( new Employee( 2L, "someone", other ) );
+			em.persist( new Employee( 3L, "unassigned", null ) );
+		} );
+		final var inspector = scope.getCollectingStatementInspector();
+		scope.inTransaction( em -> {
+			inspector.clear();
+			assertEquals( 1L, count( em, JoinType.INNER, true ) );
+			assertOuterDepartment( inspector.getSqlQueries().get( 0 ) );
+			inspector.clear();
+			assertEquals( 1L, count( em, JoinType.INNER, false ) );
+			assertOuterDepartment( inspector.getSqlQueries().get( 0 ) );
+			inspector.clear();
+			assertEquals( 2L, count( em, JoinType.LEFT, false ) );
+			assertOuterDepartment( inspector.getSqlQueries().get( 0 ) );
+		} );
+	}
+
+	private static Long count(EntityManager em, JoinType joinType, boolean explicitlyCorrelated) {
+		final var cb = em.getCriteriaBuilder();
+		final var query = cb.createQuery( Long.class );
+		final var root = query.from( Employee.class );
+		final var department = root.<Employee, Department>join( "department", joinType );
+		final var subquery = query.subquery( Integer.class );
+		final var subRoot = subquery.from( Employee.class );
+		if ( explicitlyCorrelated ) {
+			subquery.correlate( department );
+		}
+		subquery.select( cb.literal( 1 ) );
+		subquery.where( cb.equal( subRoot.get( "name" ), department.get( "name" ) ) );
+		query.select( cb.count( root ) );
+		query.where( cb.not( cb.exists( subquery ) ) );
+		return em.createQuery( query ).getSingleResult();
+	}
+
+	private static void assertOuterDepartment(String sql) {
+		final String lower = sql.toLowerCase( Locale.ROOT );
+		final String table = "criteria_correlation_department";
+		final int first = lower.indexOf( table );
+		assertTrue( first >= 0 && first < lower.indexOf( "exists" ), sql );
+		assertEquals( first, lower.lastIndexOf( table ), sql );
+	}
+
+	@Entity(name = "CorrelationEmployee")
+	@Table(name = "criteria_correlation_employee")
+	public static class Employee {
+		@Id
+		Long id;
+		String name;
+		@ManyToOne
+		Department department;
+
+		public Employee() {
+		}
+
+		Employee(Long id, String name, Department department) {
+			this.id = id;
+			this.name = name;
+			this.department = department;
+		}
+	}
+
+	@Entity(name = "CorrelationDepartment")
+	@Table(name = "criteria_correlation_department")
+	public static class Department {
+		@Id
+		Long id;
+		String name;
+
+		public Department() {
+		}
+
+		Department(Long id, String name) {
+			this.id = id;
+			this.name = name;
+		}
+	}
+}

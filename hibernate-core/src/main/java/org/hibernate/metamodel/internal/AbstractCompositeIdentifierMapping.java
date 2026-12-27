@@ -197,11 +197,8 @@ public abstract class AbstractCompositeIdentifierMapping
 				final Object object = embeddableTypeDescriptor.getValue( value, i );
 				if ( attributeMapping instanceof ToOneAttributeMapping toOneAttributeMapping ) {
 					final var foreignKeyDescriptor = toOneAttributeMapping.getForeignKeyDescriptor();
-					final var inverse = toOneAttributeMapping.getSideNature().inverse();
-					final Object identifier =
-							foreignKeyDescriptor.getAssociationKeyFromSide( object, inverse, session );
 					span += foreignKeyDescriptor.forEachJdbcValue(
-							identifier,
+							toOneAttributeMapping.getAssociationKeyForBinding( object, session ),
 							span + offset,
 							x,
 							y,

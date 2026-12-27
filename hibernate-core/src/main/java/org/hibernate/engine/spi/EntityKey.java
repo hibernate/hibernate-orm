@@ -6,6 +6,7 @@ import java.io.ObjectOutputStream;
 import java.io.Serializable;
 
 import org.hibernate.AssertionFailure;
+import org.hibernate.engine.internal.CompositeId;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.Type;
 
@@ -59,7 +60,7 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 			throw new AssertionFailure( "null identifier (" + persister.getEntityName() + ")" );
 		}
 		this.identifier = id;
-		this.hashCode = generateHashCode( id, persister, changesetIdHashCode );
+		this.hashCode = generateHashCode( comparisonValue(), persister, changesetIdHashCode );
 	}
 
 	private static int generateHashCode(Object id, EntityPersister persister, int changesetIdHashCode) {
@@ -72,16 +73,42 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 		return result;
 	}
 
+	/**
+	 * Return an equivalent key for another persister in the same entity
+	 * hierarchy, retaining the identifier, its comparison values and any
+	 * changeset id. For example, a proxy may have been created for a
+	 * superclass before the concrete type was known.
+	 *
+	 * @return this key if the persister is unchanged, or an equal key for the given persister
+	 * @throws IllegalArgumentException if the persister belongs to a different hierarchy
+	 * @since 8.1
+	 */
+	public EntityKey withPersister(EntityPersister concretePersister) {
+		if ( persister == concretePersister ) {
+			return this;
+		}
+		if ( persister.getRootEntityDescriptor() != concretePersister.getRootEntityDescriptor() ) {
+			throw new IllegalArgumentException(
+					"Entities '" + getEntityName() + "' and '" + concretePersister.getEntityName()
+							+ "' belong to different hierarchies"
+			);
+		}
+		final var changesetId = getChangesetId();
+		return changesetId == null
+				? new EntityKey( identifier, concretePersister )
+				: new TemporalEntityKey( identifier, concretePersister, changesetId );
+	}
+
 	public boolean isBatchLoadable(LoadQueryInfluencers influencers) {
 		return influencers.effectivelyBatchLoadable( persister );
 	}
 
 	public Object getIdentifierValue() {
-		return identifier;
+		return getIdentifier();
 	}
 
 	public Object getIdentifier() {
-		return identifier;
+		return CompositeId.domainValue( identifier );
 	}
 
 	public String getEntityName() {
@@ -123,11 +150,19 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 
 	}
 
-	private boolean sameIdentifier(final EntityKey otherKey) {
-		final Type identifierType;
-		return this.identifier == otherKey.identifier || (
-				(identifierType = persister.getIdentifierType().getTypeForEqualsHashCode()) == null && identifier.equals( otherKey.identifier )
-						|| identifierType != null && identifierType.isEqual( otherKey.identifier, this.identifier, persister.getFactory() ) );
+	private Object comparisonValue() {
+		return CompositeId.comparisonValue( identifier );
+	}
+
+	private boolean sameIdentifier(EntityKey otherKey) {
+		if ( identifier == otherKey.identifier ) {
+			return true;
+		}
+		final var type = persister.getIdentifierType().getTypeForEqualsHashCode();
+		if ( type == null ) {
+			return getIdentifier().equals( otherKey.getIdentifier() );
+		}
+		return type.isEqual( comparisonValue(), otherKey.comparisonValue(), persister.getFactory() );
 	}
 
 	/**
@@ -154,7 +189,7 @@ public sealed class EntityKey implements Serializable permits TemporalEntityKey 
 
 	@Override
 	public String toString() {
-		return "EntityKey" + infoString( this.persister, identifier, persister.getFactory() );
+		return "EntityKey" + infoString( this.persister, getIdentifier(), persister.getFactory() );
 	}
 
 	/**

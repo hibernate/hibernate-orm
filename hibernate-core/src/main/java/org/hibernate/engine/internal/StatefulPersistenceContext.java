@@ -46,7 +46,6 @@ import org.hibernate.engine.spi.PersistentAttributeInterceptable;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.engine.spi.Status;
-import org.hibernate.engine.spi.TemporalEntityKey;
 import org.hibernate.event.service.spi.EventListenerGroup;
 import org.hibernate.event.spi.PostLoadEvent;
 import org.hibernate.event.spi.PostLoadEventListener;
@@ -607,9 +606,11 @@ class StatefulPersistenceContext implements PersistenceContext {
 			final var holder = entitiesByKey.remove( key );
 			if ( entitiesByUniqueKey != null ) {
 				final Object entity = holder == null ? null : holder.entity;
+				final var proxy = holder == null ? null : holder.proxy;
 				final var itr = entitiesByUniqueKey.values().iterator();
 				while ( itr.hasNext() ) {
-					if ( itr.next() == entity ) {
+					final var value = itr.next();
+					if ( value == entity || proxy != null && value == proxy ) {
 						itr.remove();
 					}
 				}
@@ -903,6 +904,11 @@ class StatefulPersistenceContext implements PersistenceContext {
 			if ( entityHolder != null ) {
 				final Object proxy = entityHolder.proxy;
 				entityHolder.proxy = null;
+				final var entity = entityHolder.entity;
+				if ( proxy != null && entity != null && entitiesByUniqueKey != null ) {
+					// After narrowing, lookups by unique key must also return the managed entity.
+					entitiesByUniqueKey.replaceAll( (uniqueKey, value) -> value == proxy ? entity : value );
+				}
 				return proxy;
 			}
 		}
@@ -2349,9 +2355,8 @@ class StatefulPersistenceContext implements PersistenceContext {
 		public void setEntityEntry(@Nullable EntityEntry entityEntry) {
 			this.entityEntry = entityEntry;
 			// The entry must report the key it is actually registered under
-			if ( entityKey instanceof TemporalEntityKey temporalKey
-					&& entityEntry instanceof EntityEntryImpl entry ) {
-				entry.setChangesetId( temporalKey.getChangesetId() );
+			if ( entityEntry instanceof EntityEntryImpl entry ) {
+				entry.setEntityKey( entityKey );
 			}
 		}
 

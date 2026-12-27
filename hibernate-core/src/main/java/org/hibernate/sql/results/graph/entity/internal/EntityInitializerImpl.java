@@ -24,6 +24,7 @@ import org.hibernate.cache.spi.access.AccessType;
 import org.hibernate.cache.spi.access.EntityDataAccess;
 import org.hibernate.cache.spi.entry.CacheEntry;
 import org.hibernate.engine.FetchTiming;
+import org.hibernate.engine.internal.CompositeId;
 import org.hibernate.engine.internal.FilteredAssociationState;
 import org.hibernate.engine.internal.ForeignKeys;
 import org.hibernate.cascade.spi.CascadingActions;
@@ -45,6 +46,7 @@ import org.hibernate.loader.ast.spi.CascadingFetchProfile;
 import org.hibernate.metamodel.mapping.AttributeMetadata;
 import org.hibernate.metamodel.mapping.CompositeIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
+import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.internal.EntityCollectionPart;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
@@ -171,19 +173,25 @@ public class EntityInitializerImpl
 			lockMode = rowProcessingState.determineEffectiveLockMode( initializer.sourceAlias );
 			if ( initializer.isResultInitializer() ) {
 				uniqueKeyAttributePath = rowProcessingState.getEntityUniqueKeyAttributePath();
-				uniqueKeyPropertyTypes =
-						uniqueKeyAttributePath != null
-								? initializer.getParentEntityAttributeTypes( uniqueKeyAttributePath )
-								: null;
-				canUseEmbeddedIdentifierInstanceAsEntity =
-						rowProcessingState.getEntityId() != null
-								&& initializer.couldUseEmbeddedIdentifierInstanceAsEntity;
+			}
+			else if ( initializer.isPartOfKey && initializer.keyAssembler != null
+					&& initializer.referencedModelPart instanceof ToOneAttributeMapping toOne
+					&& toOne.getSideNature() == ForeignKeyDescriptor.Nature.KEY
+					&& !toOne.isReferenceToPrimaryKey() ) {
+				// A circular fetch by this key must find the joined instance
+				// before its properties have been assigned.
+				uniqueKeyAttributePath = toOne.getReferencedPropertyName();
 			}
 			else {
 				uniqueKeyAttributePath = null;
-				uniqueKeyPropertyTypes = null;
-				canUseEmbeddedIdentifierInstanceAsEntity = false;
 			}
+			uniqueKeyPropertyTypes =
+					uniqueKeyAttributePath != null
+							? initializer.getParentEntityAttributeTypes( uniqueKeyAttributePath )
+							: null;
+			canUseEmbeddedIdentifierInstanceAsEntity = initializer.isResultInitializer()
+					&& rowProcessingState.getEntityId() != null
+					&& initializer.couldUseEmbeddedIdentifierInstanceAsEntity;
 			hasCallbackActions = rowProcessingState.hasCallbackActions();
 			allRevisionsQuery = rowProcessingState.getSession().getLoadQueryInfluencers().isAllRevisions();
 			allRevisions = allRevisionsQuery && initializer.auditChangesetIdAssembler != null;
@@ -885,6 +893,7 @@ public class EntityInitializerImpl
 			}
 		}
 	}
+
 	protected void resolveEntityKey(EntityInitializerData data, Object id) {
 		var concreteDescriptor = data.concreteDescriptor;
 		if ( concreteDescriptor == null ) {
@@ -892,6 +901,11 @@ public class EntityInitializerImpl
 			assert concreteDescriptor != null;
 		}
 		final var rowProcessingState = data.getRowProcessingState();
+		final var session = rowProcessingState.getSession();
+		// These paths can construct a key directly, bypassing session.generateEntityKey().
+		if ( currentState || data.allRevisionsQuery || auditChangesetIdAssembler != null ) {
+			id = CompositeId.forKey( id, concreteDescriptor.getIdentifierType(), session );
+		}
 		if ( auditChangesetIdAssembler != null ) {
 			final Object changesetId = auditChangesetIdAssembler.assemble( rowProcessingState );
 			if ( changesetId != null ) {
@@ -902,7 +916,7 @@ public class EntityInitializerImpl
 		// Current state, and an entity without an audit mapping in an all-revisions query, has no changeset
 		data.entityKey = currentState || data.allRevisionsQuery
 				? new EntityKey( id, concreteDescriptor )
-				: rowProcessingState.getSession().generateEntityKey( id, concreteDescriptor );
+				: session.generateEntityKey( id, concreteDescriptor );
 	}
 
 	@Override
@@ -1317,15 +1331,26 @@ public class EntityInitializerImpl
 				resolveEntityInstance1( data );
 				if ( data.uniqueKeyAttributePath != null ) {
 					final var concreteDescriptor = getConcreteDescriptor( data );
+					// A circular fetch looks up the association by its declared target type.
+					final var keyDescriptor = isResultInitializer ? concreteDescriptor : entityDescriptor;
 					final var entityUniqueKey = new EntityUniqueKey(
-							concreteDescriptor.getEntityName(),
+							keyDescriptor.getEntityName(),
 							data.uniqueKeyAttributePath,
-							rowProcessingState.getEntityUniqueKey(),
+							isResultInitializer
+									? rowProcessingState.getEntityUniqueKey()
+									: keyAssembler.assemble( rowProcessingState ),
 							data.uniqueKeyPropertyTypes[concreteDescriptor.getSubclassId()],
 							data.entityKey.getChangesetId(),
 							session.getFactory()
 					);
 					persistenceContext.addEntity( entityUniqueKey, data.getInstance() );
+					if ( !isResultInitializer ) {
+						persistenceContext.getLoadContexts().registerIdentifierForeignKey(
+								data.uniqueKeyAttributePath,
+								data.entityInstanceForNotify,
+								entityUniqueKey.getKey()
+						);
+					}
 				}
 			}
 

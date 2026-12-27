@@ -32,6 +32,12 @@ public class UserComponentType<T> extends ComponentType {
 	}
 
 	@Override
+	public boolean canUseForeignKeyForComparison() {
+		// The user type expects its domain value for equality and hashing.
+		return false;
+	}
+
+	@Override
 	public boolean isEqual(Object x, Object y) throws HibernateException {
 		return x==y || compositeUserType.equals( (T) x, (T) y );
 	}

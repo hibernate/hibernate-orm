@@ -1,11 +1,13 @@
 package org.hibernate.sql.results.spi;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 
 import jakarta.annotation.Nullable;
 
+import org.hibernate.Hibernate;
 import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.PersistenceContext;
 import org.hibernate.spi.StandardStack;
@@ -28,6 +30,7 @@ public class LoadContexts {
 	private final StandardStack<JdbcValuesSourceProcessingState> jdbcValuesSourceProcessingStateStack = new StandardStack<>();
 
 	private IdentityHashMap<Object, Object[]> loadingEmbeddables;
+	private HashMap<String, IdentityHashMap<Object, Object>> identifierForeignKeys;
 	private List<Runnable> collectionSnapshots;
 	private List<JdbcValuesSourceProcessingState> deferredPostLoads;
 	private List<Runnable> cachedPostLoads;
@@ -95,6 +98,43 @@ public class LoadContexts {
 	}
 
 	/**
+	 * Record the foreign key of an association in a composite identifier.
+	 * Nested loads can use the value from the row before the target's
+	 * properties have been assigned. The registration lasts until the
+	 * outermost load finishes.
+	 *
+	 * @param property the name of the referenced unique key property
+	 * @param target the target entity instance, unproxied
+	 * @param value the foreign key assembled from the row
+	 * @since 8.1
+	 */
+	public void registerIdentifierForeignKey(String property, @Nullable Object target, Object value) {
+		if ( target == null || isLoadingFinished() ) {
+			return;
+		}
+		if ( identifierForeignKeys == null ) {
+			identifierForeignKeys = new HashMap<>();
+		}
+		identifierForeignKeys.computeIfAbsent( property, key -> new IdentityHashMap<>() ).put( target, value );
+	}
+
+	/**
+	 * Look up the foreign key registered for the given property and target
+	 * by entity instance identity, without initializing a proxy.
+	 *
+	 * @return the value from the row, or {@code null} if no value is
+	 *         registered or the target is an uninitialized proxy
+	 * @see #registerIdentifierForeignKey(String, Object, Object)
+	 * @since 8.1
+	 */
+	public @Nullable Object getIdentifierForeignKey(String property, @Nullable Object target) {
+		final var values = identifierForeignKeys == null ? null : identifierForeignKeys.get( property );
+		return values != null && target != null && Hibernate.isInitialized( target )
+				? values.get( Hibernate.unproxy( target ) )
+				: null;
+	}
+
+	/**
 	 * Retain hydrated values while an embeddable's collection properties are unset.
 	 * Snapshots and cache entries must use these values instead of constructor defaults.
 	 */
@@ -154,6 +194,7 @@ public class LoadContexts {
 	}
 
 	private void clearDeferredState() {
+		identifierForeignKeys = null;
 		loadingEmbeddables = null;
 		collectionSnapshots = null;
 		deferredPostLoads = null;

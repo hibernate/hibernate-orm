@@ -14,6 +14,7 @@ import java.util.ArrayList;
 
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.hibernate.HibernateException;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.internal.build.AllowReflection;
@@ -185,6 +186,10 @@ public class ArrayJdbcType implements JdbcType {
 	 * For Java time types, {@link java.sql.Array#getArray()} may return legacy
 	 * JDBC values that lose sub-millisecond precision or offsets, or shift
 	 * dates and date-times via the JVM default time zone.
+	 * <p>
+	 * Only the {@link SqlTypes} which are used when the configuration option
+	 * {@link MappingSettings#JAVA_TIME_USE_DIRECT_JDBC} is set to {@code true}
+	 * are supported here by default - override this method if you need to change it.
 	 * <p>
 	 * Limit typed extraction to the Java time mappings defined by JDBC 4.2.
 	 * For example, the PostgreSQL JDBC driver rejects {@link ResultSet#getObject(int, Class)}

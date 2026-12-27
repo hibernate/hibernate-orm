@@ -10,6 +10,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.ArrayList;
 
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.hibernate.HibernateException;
@@ -179,8 +180,28 @@ public class ArrayJdbcType implements JdbcType {
 	protected <X> X getArray(BasicExtractor<X> extractor, java.sql.Array array, WrapperOptions options)
 			throws SQLException {
 		final var javaType = extractor.getJavaType();
+		final var elementJdbcType = getElementJdbcType();
+		if ( array != null
+				&& ( elementJdbcType instanceof LocalDateJdbcType
+				  || elementJdbcType instanceof LocalTimeJdbcType
+				  || elementJdbcType instanceof LocalDateTimeJdbcType
+			) ) {
+			// Array.getArray() may lose sub-millisecond precision via java.sql.Time
+			// or shift dates and date-times via the JVM default time zone.
+			final var elementExtractor = elementJdbcType.getExtractor( elementJavaType( javaType ) );
+			final var elements = new ArrayList<>();
+			try ( var resultSet = array.getResultSet() ) {
+				while ( resultSet.next() ) {
+					// The first column holds the index, the second holds the element.
+					elements.add( elementExtractor.extract( resultSet, 2, options ) );
+				}
+			} finally {
+				array.free();
+			}
+			return javaType.wrap( elements, options );
+		}
 		return array != null
-			&& getElementJdbcType() instanceof AggregateJdbcType aggregateJdbcType
+			&& elementJdbcType instanceof AggregateJdbcType aggregateJdbcType
 			&& aggregateJdbcType.getEmbeddableMappingType() != null
 				? javaType.wrap( toJavaArray( array, options, aggregateJdbcType ), options )
 				: javaType.wrap( array, options );

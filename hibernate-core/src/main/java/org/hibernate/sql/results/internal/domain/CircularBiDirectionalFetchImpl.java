@@ -94,7 +94,11 @@ public class CircularBiDirectionalFetchImpl implements BiDirectionalFetch {
 		return new CircularBiDirectionalFetchAssembler(
 				getResultJavaType(),
 				keyResult == null ? null : keyResult.createResultAssembler( parent, creationState ),
-				resolveCircularInitializer( parent )
+				resolveCircularInitializer( parent ),
+				keyResult != null && Initializer.isPartOfKey( navigablePath, parent )
+						&& !fetchedModelPart.isReferenceToPrimaryKey()
+						? fetchedModelPart.getReferencedPropertyName()
+						: null
 		);
 	}
 
@@ -108,13 +112,17 @@ public class CircularBiDirectionalFetchImpl implements BiDirectionalFetch {
 
 	private static class CircularBiDirectionalFetchAssembler implements DomainResultAssembler<Object> {
 		private final JavaType<Object> javaType;
+		private final @Nullable String uniqueKeyPropertyName;
 		private final @Nullable DomainResultAssembler<?> keyDomainResultAssembler;
 		private final EntityInitializer<InitializerData> initializer;
 
 		public CircularBiDirectionalFetchAssembler(
 				JavaType<?> javaType,
 				@Nullable DomainResultAssembler<?> keyDomainResultAssembler,
-				EntityInitializer<?> initializer) {
+				EntityInitializer<?> initializer,
+				@Nullable String uniqueKeyPropertyName
+		) {
+			this.uniqueKeyPropertyName = uniqueKeyPropertyName;
 			//noinspection unchecked
 			this.javaType = (JavaType<Object>) javaType;
 			this.keyDomainResultAssembler = keyDomainResultAssembler;
@@ -123,11 +131,11 @@ public class CircularBiDirectionalFetchImpl implements BiDirectionalFetch {
 
 		@Override
 		public Object assemble(RowProcessingState rowProcessingState) {
-			if ( keyDomainResultAssembler != null ) {
-				final Object foreignKey = keyDomainResultAssembler.assemble( rowProcessingState );
-				if ( foreignKey == null ) {
-					return null;
-				}
+			final var foreignKey = keyDomainResultAssembler == null
+					? null
+					: keyDomainResultAssembler.assemble( rowProcessingState );
+			if ( keyDomainResultAssembler != null && foreignKey == null ) {
+				return null;
 			}
 			final InitializerData data = initializer.getData( rowProcessingState );
 			final Initializer.State state = data.getState();
@@ -135,6 +143,14 @@ public class CircularBiDirectionalFetchImpl implements BiDirectionalFetch {
 				initializer.resolveInstance( data );
 			}
 			final Object initializedInstance = initializer.getResolvedInstance( data );
+			if ( uniqueKeyPropertyName != null && foreignKey != null ) {
+				rowProcessingState.getSession().getPersistenceContextInternal().getLoadContexts()
+						.registerIdentifierForeignKey(
+								uniqueKeyPropertyName,
+								initializer.getTargetInstance( data ),
+								foreignKey
+						);
+			}
 			final LazyInitializer lazyInitializer = HibernateProxy.extractLazyInitializer( initializedInstance );
 			if ( lazyInitializer != null ) {
 				final Class<?> concreteProxyClass = initializer.getConcreteDescriptor( data ).getConcreteProxyClass();

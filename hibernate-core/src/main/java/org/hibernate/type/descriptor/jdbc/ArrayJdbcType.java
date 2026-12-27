@@ -18,6 +18,7 @@ import org.hibernate.engine.jdbc.Size;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.internal.build.AllowReflection;
 import org.hibernate.type.BasicPluralType;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.WrapperOptions;
@@ -177,17 +178,36 @@ public class ArrayJdbcType implements JdbcType {
 						.getJavaTypeClass();
 	}
 
+	/**
+	 * Whether to read each element from {@link java.sql.Array#getResultSet()}
+	 * using the same extractor as for a scalar value.
+	 * <p>
+	 * For Java time types, {@link java.sql.Array#getArray()} may return legacy
+	 * JDBC values that lose sub-millisecond precision or offsets, or shift
+	 * dates and date-times via the JVM default time zone.
+	 * <p>
+	 * Limit typed extraction to the Java time mappings defined by JDBC 4.2.
+	 * For example, the PostgreSQL JDBC driver rejects {@link ResultSet#getObject(int, Class)}
+	 * for {@link java.time.Instant} and {@link java.time.ZonedDateTime}, so these
+	 * types still use {@link java.sql.Array#getArray()}.
+	 */
+	protected boolean shouldReadArrayFromResultSet(JdbcType jdbcType) {
+		return switch ( jdbcType.getJdbcTypeCode() ) {
+			case SqlTypes.LOCAL_DATE,
+					SqlTypes.LOCAL_TIME,
+					SqlTypes.LOCAL_DATE_TIME,
+					SqlTypes.OFFSET_TIME,
+					SqlTypes.OFFSET_DATE_TIME -> true;
+			default -> false;
+		};
+	}
+
 	protected <X> X getArray(BasicExtractor<X> extractor, java.sql.Array array, WrapperOptions options)
 			throws SQLException {
 		final var javaType = extractor.getJavaType();
 		final var elementJdbcType = getElementJdbcType();
 		if ( array != null
-				&& ( elementJdbcType instanceof LocalDateJdbcType
-				  || elementJdbcType instanceof LocalTimeJdbcType
-				  || elementJdbcType instanceof LocalDateTimeJdbcType
-			) ) {
-			// Array.getArray() may lose sub-millisecond precision via java.sql.Time
-			// or shift dates and date-times via the JVM default time zone.
+				&& shouldReadArrayFromResultSet( elementJdbcType ) ) {
 			final var elementExtractor = elementJdbcType.getExtractor( elementJavaType( javaType ) );
 			final var elements = new ArrayList<>();
 			try ( var resultSet = array.getResultSet() ) {

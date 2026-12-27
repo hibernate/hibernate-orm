@@ -195,7 +195,8 @@ public class ArrayJdbcType implements JdbcType {
 					// The first column holds the index, the second holds the element.
 					elements.add( elementExtractor.extract( resultSet, 2, options ) );
 				}
-			} finally {
+			}
+			finally {
 				array.free();
 			}
 			return javaType.wrap( elements, options );

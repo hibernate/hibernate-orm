@@ -69,6 +69,7 @@ import org.hibernate.metamodel.mapping.internal.OneToManyCollectionPart;
 import org.hibernate.metamodel.mapping.internal.SqlTypedMappingImpl;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.metamodel.mapping.ordering.spi.OrderByFragment;
+import org.hibernate.metamodel.mapping.transform.spi.OpaqueColumnValueTransformer;
 import org.hibernate.metamodel.model.domain.AnyMappingDomainType;
 import org.hibernate.metamodel.model.domain.BasicDomainType;
 import org.hibernate.metamodel.model.domain.EmbeddableDomainType;
@@ -7189,7 +7190,28 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 //		else {
 //			bindingTypeExplicit = binding.getExplicitTemporalPrecision() != null;
 //		}
-		return determineValueMapping( sqmParameter, paramType, bindingTypeExplicit );
+		final var mapping = determineValueMapping( sqmParameter, paramType, bindingTypeExplicit );
+		if ( hasOpaqueComparison( mapping ) ) {
+			// An opaque comparison supplies its own binder. If the parameter is shared
+			// with a plain column, use that column's mapping for the shared binding.
+			final var inferred = getInferredValueMapping();
+			// The binding may already have been reset to NullType by conflicting mappings.
+			final var other = hasOpaqueComparison( inferred )
+					? sqmParameterMappingModelTypes.get( sqmParameter )
+					: inferred;
+			if ( other instanceof SelectableMapping column
+					&& column.getValueTransformer() == null
+					&& column.getJdbcMapping().getValueConverter() == null ) {
+				return other;
+			}
+		}
+		return mapping;
+	}
+
+	private static boolean hasOpaqueComparison(@Nullable MappingModelExpressible<?> mapping) {
+		return mapping instanceof SelectableMapping column
+			&& column.getValueTransformer() instanceof OpaqueColumnValueTransformer opaque
+			&& opaque.getEqualityComparison() != null;
 	}
 
 	private MappingModelExpressible<?> determineValueMapping
@@ -9572,11 +9594,43 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			inferrableTypeAccessStack.pop();
 		}
 		else {
-			expression = (Expression)
-					visitWithInferredType( predicate.getExpression(),
-							() -> basicType( Object.class ) );
+			expression = nullnessOperand( predicate.getExpression() );
 		}
 		return new NullnessPredicate( expression, predicate.isNegated(), getBooleanType() );
+	}
+
+	private Expression nullnessOperand(SqmExpression<?> operand) {
+		if ( operand instanceof SqmParameter<?> parameter
+				&& parameter.getAnticipatedType() instanceof SqmBasicValuedSimplePath<?> path ) {
+			final var mapping = resolveMappingModelExpressible( path, domainModel, getFromClauseIndex()::findTableGroup );
+			if ( hasOpaqueComparison( mapping ) ) {
+				return nullnessIndicator( parameter );
+			}
+		}
+		return (Expression) visitWithInferredType( operand, () -> basicType( Object.class ) );
+	}
+
+	private Expression nullnessIndicator(SqmParameter<?> parameter) {
+		// A null check contributes no type information. Preserve the mapping
+		// of a plain column compared with this parameter earlier in the query.
+		final var expression = (Expression) visitWithInferredType(
+				parameter,
+				() -> sqmParameterMappingModelTypes.get( parameter )
+		);
+		if ( !( expression instanceof SqmParameterInterpretation interpretation )
+				|| !( interpretation.getResolvedExpression() instanceof JdbcParameter source ) ) {
+			return expression;
+		}
+		// A bare "? is null" might not accept the stored binary value.
+		// Bind only a null indicator to avoid sending the plaintext.
+		final var integer = basicType( Integer.class );
+		return JdbcParameterFactory.custom(
+				integer,
+				(statement, position, bindings, context) -> {
+					final Integer indicator = bindings.getBinding( source ).getBindValue() == null ? null : 1;
+					integer.getJdbcValueBinder().bind( statement, indicator, position, context.getSession() );
+				}
+		);
 	}
 
 	@Override

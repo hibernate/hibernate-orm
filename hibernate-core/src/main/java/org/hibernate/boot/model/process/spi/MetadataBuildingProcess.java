@@ -70,6 +70,7 @@ import org.hibernate.boot.spi.MappingDefaults;
 import org.hibernate.boot.spi.MetadataBuildingOptions;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.engine.jdbc.Size;
+import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.internal.util.ReflectHelper;
 import org.hibernate.mapping.Table;
@@ -95,6 +96,8 @@ import org.hibernate.type.internal.NamedBasicTypeImpl;
 import org.hibernate.type.spi.TypeConfiguration;
 import org.hibernate.usertype.CompositeUserType;
 
+import static org.hibernate.cfg.MappingSettings.VALIDATE_XML;
+import static org.hibernate.cfg.MappingSettings.XML_ALLOW_DTD_AND_EXTERNAL_ENTITIES;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getPreferredSqlTypeCodeForArray;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getPreferredSqlTypeCodeForDuration;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getPreferredSqlTypeCodeForInstant;
@@ -473,6 +476,25 @@ public class MetadataBuildingProcess {
 		}
 	}
 
+	/**
+	 * Binder for XML contributed via {@link AdditionalMappingContributions#contributeBinding(InputStream)}.
+	 * Schema validation stays disabled for these streams; only
+	 * {@value org.hibernate.cfg.MappingSettings#XML_ALLOW_DTD_AND_EXTERNAL_ENTITIES} is honored, when enabled.
+	 */
+	private static MappingBinder additionalMappingBinder(
+			ClassLoaderService classLoaderService,
+			MetadataBuildingOptions options) {
+		final var settings = options.getServiceRegistry().requireService( ConfigurationService.class ).getSettings();
+		return new MappingBinder(
+				classLoaderService,
+				settingName -> switch ( settingName ) {
+					case VALIDATE_XML -> Boolean.FALSE;
+					case XML_ALLOW_DTD_AND_EXTERNAL_ENTITIES -> settings.get( XML_ALLOW_DTD_AND_EXTERNAL_ENTITIES );
+					default -> null;
+				}
+		);
+	}
+
 	private static void processAdditionalMappingContributions(
 			InFlightMetadataCollectorImpl metadataCollector,
 			MetadataBuildingOptions options,
@@ -484,7 +506,7 @@ public class MetadataBuildingProcess {
 						metadataCollector,
 						options,
 						options.isXmlMappingEnabled()
-								? new MappingBinder( classLoaderService, () -> false )
+								? additionalMappingBinder( classLoaderService, options )
 								: null,
 						rootMetadataBuildingContext
 				);

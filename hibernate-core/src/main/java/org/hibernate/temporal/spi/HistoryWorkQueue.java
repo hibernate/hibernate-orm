@@ -9,11 +9,11 @@ import java.util.Map;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
+import org.hibernate.Internal;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.engine.spi.TransactionCompletionCallbacks;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.collection.mutation.CollectionHistoryWriter;
 import org.hibernate.persister.entity.mutation.HistoryRevisionWriter;
@@ -49,10 +49,9 @@ import org.hibernate.persister.entity.mutation.PartitionKeyValue;
 /// @author Gavin King
 /// @since 8.0
 @Incubating(since = "8.0")
-public class HistoryWorkQueue implements TransactionCompletionCallbacks.BeforeCompletionCallback {
+public class HistoryWorkQueue {
 	private final Map<EntityKey, Change> changes = new LinkedHashMap<>();
 	private final Map<CollectionKey, CollectionChange> collectionChanges = new LinkedHashMap<>();
-	private boolean registered;
 
 	/// Record the insertion of the current row of an entity.
 	public void entityInserted(Object id, HistoryRevisionWriter writer, SharedSessionContractImplementor session) {
@@ -131,40 +130,24 @@ public class HistoryWorkQueue implements TransactionCompletionCallbacks.BeforeCo
 	/// Outside of a transaction, the recorded entities and collections are
 	/// reconciled at once.
 	public void currentRowsWritten(SharedSessionContractImplementor session) {
-		if ( !registered && ( !changes.isEmpty() || !collectionChanges.isEmpty() ) ) {
+		if ( !session.isTransactionInProgress() && ( !changes.isEmpty() || !collectionChanges.isEmpty() ) ) {
 			writeRevisions( session );
 		}
 	}
 
 	private void add(Object id, Change change, SharedSessionContractImplementor session) {
-		register( session );
 		changes.merge( session.generateEntityKey( id, change.writer.getEntityPersister() ), change, Change::followedBy );
 	}
 
 	private CollectionChange collectionChange(
 			CollectionHistoryWriter writer, Object key, SharedSessionContractImplementor session) {
-		register( session );
 		return collectionChanges.computeIfAbsent(
 				session.generateCollectionKey( writer.getCollectionPersister(), key ),
 				collectionKey -> new CollectionChange( writer, key ) );
 	}
 
-	private void register(SharedSessionContractImplementor session) {
-		if ( !registered && session.isTransactionInProgress() ) {
-			final var callbacks = session.getTransactionCompletionCallbacks();
-			callbacks.registerCallback( this );
-			// Rollback never invokes the before-completion callback.
-			callbacks.registerCallback( (success, completingSession) -> clear() );
-			registered = true;
-		}
-	}
-
-	@Override
-	public void doBeforeTransactionCompletion(SharedSessionContractImplementor session) {
-		writeRevisions( session );
-	}
-
-	private void writeRevisions(SharedSessionContractImplementor session) {
+	/// Write the final revisions after all participating sessions have flushed.
+	public void writeRevisions(SharedSessionContractImplementor session) {
 		try {
 			// End every superseded revision before opening any new one,
 			// since a new revision is itself an open revision of its entity.
@@ -198,10 +181,11 @@ public class HistoryWorkQueue implements TransactionCompletionCallbacks.BeforeCo
 		}
 	}
 
-	private void clear() {
+	/// Discard pending work when writing finishes or the owning transaction completes.
+	@Internal
+	public void clear() {
 		changes.clear();
 		collectionChanges.clear();
-		registered = false;
 	}
 
 	/// The rows of one collection which were written during the changeset.

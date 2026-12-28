@@ -51,13 +51,7 @@ abstract class AbstractAuditCoordinator extends AbstractMutationCoordinator {
 			@Nonnull EntityKey entityKey,
 			@Nonnull ModificationType modificationType,
 			@Nonnull SharedSessionContractImplementor session) {
-		if ( session.isEventSource() ) {
-			// the action queue of a stateful session decides where its audit entries are collected
-			session.asEventSource().getActionQueue().addAuditEntry( entityKey, modificationType );
-		}
-		else {
-			session.getAuditWorkQueue().enqueue( entityKey, modificationType, auditSupport, session );
-		}
+		session.getAuditWorkQueue().enqueue( entityKey, modificationType, auditSupport );
 	}
 
 	@Nonnull

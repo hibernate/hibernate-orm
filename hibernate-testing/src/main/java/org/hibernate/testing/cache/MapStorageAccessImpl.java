@@ -5,6 +5,7 @@ import jakarta.annotation.Nullable;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Predicate;
 
 import org.hibernate.Internal;
 import org.hibernate.cache.spi.support.DomainDataStorageAccess;
@@ -27,6 +28,12 @@ public class MapStorageAccessImpl implements DomainDataStorageAccess {
 	@Override
 	public boolean contains(@Nonnull Object key) {
 		return data != null && data.containsKey( key );
+	}
+
+	@Override
+	public boolean contains(@Nonnull Object key, @Nonnull Predicate<Object> condition) {
+		final Object item = getFromData( key );
+		return item != null && condition.test( item );
 	}
 
 	@Override

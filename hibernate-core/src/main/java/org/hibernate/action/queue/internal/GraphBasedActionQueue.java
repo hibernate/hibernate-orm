@@ -19,17 +19,14 @@ import org.hibernate.action.internal.EntityIdentityInsertAction;
 import org.hibernate.action.internal.EntityInsertAction;
 import org.hibernate.action.internal.EntityUpdateAction;
 import org.hibernate.action.internal.OrphanRemovalAction;
-import org.hibernate.action.queue.internal.audit.GraphAuditMutationCollector;
 import org.hibernate.action.queue.internal.constraint.ConstraintModel;
 import org.hibernate.action.queue.internal.constraint.DeferrableConstraintMode;
 import org.hibernate.action.queue.internal.plan.FlushPlan;
 import org.hibernate.action.queue.internal.support.GraphBasedActionQueueFactory;
 import org.hibernate.action.spi.Executable;
-import org.hibernate.audit.ModificationType;
 import org.hibernate.engine.internal.TransactionCompletionCallbacksImpl;
 import org.hibernate.engine.internal.FlushProcessingContext;
 import org.hibernate.engine.spi.EntityEntry;
-import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.engine.spi.TransactionCompletionCallbacksImplementor;
 import org.hibernate.event.spi.EventSource;
@@ -59,7 +56,6 @@ import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
 public class GraphBasedActionQueue implements ActionQueue {
 	private final SessionImplementor session;
 	private final FlushCoordinator flushCoordinator;
-	private final GraphAuditMutationCollector auditMutationCollector;
 	private final boolean deferIdentityInserts;
 
 	// Phase lists maintain the legacy phase order while collections use graph-native mutations.
@@ -98,7 +94,6 @@ public class GraphBasedActionQueue implements ActionQueue {
 				entityPersistersByTable,
 				session
 		);
-		this.auditMutationCollector = new GraphAuditMutationCollector();
 		this.deferIdentityInserts = deferIdentityInserts;
 
 		this.orphanCollectionRemovals = new ArrayList<>();
@@ -134,7 +129,6 @@ public class GraphBasedActionQueue implements ActionQueue {
 			SessionImplementor session) {
 		this.session = session;
 		this.flushCoordinator = flushCoordinator;
-		this.auditMutationCollector = new GraphAuditMutationCollector();
 		this.deferIdentityInserts = deferIdentityInserts;
 
 		this.orphanCollectionRemovals = orphanCollectionRemovals;
@@ -178,10 +172,6 @@ public class GraphBasedActionQueue implements ActionQueue {
 
 	public void setDeferrableConstraintMode(DeferrableConstraintMode deferrableConstraintMode) {
 		flushCoordinator.setDeferrableConstraintMode( deferrableConstraintMode );
-	}
-
-	public GraphAuditMutationCollector getAuditMutationCollector() {
-		return auditMutationCollector;
 	}
 
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1027,26 +1017,9 @@ public class GraphBasedActionQueue implements ActionQueue {
 	/// Execute any registered [org.hibernate.action.spi.BeforeTransactionCompletionProcess].
 	public void beforeTransactionCompletion() {
 		if (!isTransactionCoordinatorShared) {
-			auditMutationCollector.executeAuditMutations( session );
 			transactionCompletionCallbacks.beforeTransactionCompletion();
 			session.getJdbcCoordinator().executeBatch();
 		}
-	}
-
-	@Override
-	public void setAuditChangesetContext(Object changelog, org.hibernate.Session changesetSession) {
-		// Graph audit execution resolves changelog context directly from the session.
-	}
-
-	@Override
-	public void addAuditEntry(EntityKey entityKey, ModificationType modificationType) {
-		// The audit rows of this queue are written from the changes it collects,
-		// which the entry of an immediately executed insert must be merged with.
-		auditMutationCollector.entityChanged(
-				entityKey,
-				modificationType,
-				entityKey.getPersister().getEntityAuditSupport()
-		);
 	}
 
 	/// Performs cleanup of any held cache soft locks.
@@ -1054,7 +1027,6 @@ public class GraphBasedActionQueue implements ActionQueue {
 	/// @param success Was the transaction successful
 	public void afterTransactionCompletion(boolean success) {
 		if (!isTransactionCoordinatorShared) {
-			auditMutationCollector.clear();
 			transactionCompletionCallbacks.afterTransactionCompletion(success);
 		}
 	}

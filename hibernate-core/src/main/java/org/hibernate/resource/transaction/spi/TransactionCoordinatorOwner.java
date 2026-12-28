@@ -52,6 +52,11 @@ public interface TransactionCoordinatorOwner {
 	 */
 	void beforeTransactionCompletion();
 
+	/// Final database work after completion callbacks and shared-session flushes,
+	/// but before the physical commit. Not invoked if an earlier callback failed.
+	default void beforeTransactionCommit() {
+	}
+
 	/**
 	 * An after-completion callback from the coordinator to its owner.
 	 *

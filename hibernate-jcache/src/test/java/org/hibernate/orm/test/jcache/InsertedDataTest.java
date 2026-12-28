@@ -180,8 +180,23 @@ public class InsertedDataTest {
 				}
 		);
 
-		assertTrue( sessionFactory().getCache().containsEntity( CacheableItem.class, 1L ) );
+		assertTrue( hasCacheEntry( 1L ) );
 
+	}
+
+	/**
+	 * Whether the cache holds an entry for the item, which may be a soft lock
+	 * rather than data, unlike {@link org.hibernate.Cache#containsEntity}.
+	 */
+	private boolean hasCacheEntry(Long id) {
+		final var region = (DomainDataRegionTemplate) sessionFactory().getCache().getRegion( "item" );
+		final Object key = region.getEffectiveKeysFactory().createEntityKey(
+				id,
+				sessionFactory().getMappingMetamodel().getEntityDescriptor( CacheableItem.class ),
+				sessionFactory(),
+				null
+		);
+		return region.getCacheStorageAccess().contains( key );
 	}
 
 	@Test

@@ -25,7 +25,6 @@ import org.hibernate.CacheMode;
 import org.hibernate.EntityNameResolver;
 import org.hibernate.StatementObserver;
 import org.hibernate.audit.AuditLog;
-import org.hibernate.audit.spi.ChangelogSupplier;
 import org.hibernate.audit.spi.AuditWorkQueue;
 import org.hibernate.temporal.spi.HistoryWorkQueue;
 import org.hibernate.Filter;
@@ -260,8 +259,6 @@ abstract class AbstractSharedSessionContract
 
 	@Nullable
 	private transient Object currentChangesetId;
-	@Nullable
-	private transient Object currentChangesetContext;
 
 	private boolean criteriaCopyTreeEnabled;
 	private boolean criteriaPlanCacheEnabled;
@@ -935,7 +932,10 @@ abstract class AbstractSharedSessionContract
 	}
 
 	protected void removeSharedSessionTransactionObserver(@Nonnull TransactionCoordinator transactionCoordinator) {
-		transactionCoordinator.invalidate();
+		// A child closing must not invalidate the transaction still owned by its parent.
+		if ( !isTransactionCoordinatorShared ) {
+			transactionCoordinator.invalidate();
+		}
 	}
 
 	protected void prepareForAutoClose() {
@@ -1251,28 +1251,7 @@ abstract class AbstractSharedSessionContract
 	}
 
 	private Object generateCurrentChangesetIdentifier() {
-		if ( changesetIdSupplier == null ) {
-			return null;
-		}
-		if ( changesetIdSupplier instanceof ChangelogSupplier<?> changelogSupplier ) {
-			final var changesetContext = changelogSupplier.generateContext( this );
-			currentChangesetContext = changesetContext;
-			changelogSupplier.registerLegacyContext( this, changesetContext );
-			return changesetContext.changesetId();
-		}
-		return changesetIdSupplier.generateIdentifier( this );
-	}
-
-	@Override
-	public @Nullable Object getCurrentChangesetContext() {
-		if ( transactionOwner != null ) {
-			return transactionOwner.getCurrentChangesetContext();
-		}
-		else if ( currentChangesetContext != null ) {
-			return currentChangesetContext;
-		}
-		getCurrentChangesetIdentifier();
-		return currentChangesetContext;
+		return changesetIdSupplier == null ? null : changesetIdSupplier.generateIdentifier( this );
 	}
 
 	@Override
@@ -1335,7 +1314,12 @@ abstract class AbstractSharedSessionContract
 
 	protected void clearTransactionStartInstant() {
 		currentChangesetId = null;
-		currentChangesetContext = null;
+		if ( auditWorkQueue != null ) {
+			auditWorkQueue.clear();
+		}
+		if ( historyWorkQueue != null ) {
+			historyWorkQueue.clear();
+		}
 	}
 
 	@Override
@@ -1545,6 +1529,19 @@ abstract class AbstractSharedSessionContract
 		if ( readOnly && manageReadOnly() ) {
 			connection.setReadOnly( false );
 		}
+	}
+
+	@Override
+	public void beforeTransactionCommit() {
+		// Current rows must include the work of callbacks and every shared session.
+		jdbcCoordinator.executeBatch();
+		if ( historyWorkQueue != null ) {
+			historyWorkQueue.writeRevisions( this );
+		}
+		if ( auditWorkQueue != null ) {
+			auditWorkQueue.writeAuditRows( this );
+		}
+		jdbcCoordinator.executeBatch();
 	}
 
 	private transient AuditWorkQueue auditWorkQueue;

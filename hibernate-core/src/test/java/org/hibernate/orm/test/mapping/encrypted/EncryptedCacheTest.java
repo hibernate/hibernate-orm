@@ -84,7 +84,9 @@ class EncryptedCacheTest {
 			final var alice = new Secret( 1, EMAIL, DATA.clone() );
 			alice.token = DATA.clone();
 			session.persist( alice );
-			session.persist( new Secret( 2, OTHER, null ) );
+			final var bob = new Secret( 2, OTHER, null );
+			bob.nickname = EMAIL;
+			session.persist( bob );
 			final var directory = new Directory();
 			directory.id = 1;
 			directory.owner = new Address( EMAIL );
@@ -249,6 +251,24 @@ class EncryptedCacheTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void repeatedParameter(SessionFactoryScope scope) throws Exception {
+		for ( var hql : List.of(
+				"select id from Secret where email = :value or :value is null",
+				"select id from Secret where :value is null or email = :value"
+		) ) {
+			scope.inSession( session -> assertThat( session.createQuery( hql, Integer.class )
+					.setParameter( "value", EMAIL, String.class ).setCacheable( true ).getSingleResult() ).isOne() );
+			final var key = SerializationHelper.serialize( lastQueryKey( scope ) );
+			assertThat( new String( key, ISO_8859_1 ) ).doesNotContain( EMAIL );
+			assertThat( key ).containsSequence( blindIndex( "secret.email", EMAIL.getBytes( UTF_8 ) ) );
+			scope.inSession( session -> assertThat( session.createQuery( hql, Integer.class )
+					.setParameter( "value", null, String.class ).setCacheable( true ).getResultList() )
+					.containsExactlyInAnyOrder( 1, 2 ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void sameParameterInTwoContexts(SessionFactoryScope scope) {
 		for ( var email : List.of( EMAIL, OTHER, EMAIL, OTHER ) ) {
 			scope.inSession( session -> assertThat( session.createQuery(
@@ -259,6 +279,56 @@ class EncryptedCacheTest {
 			assertThat( new String( key, ISO_8859_1 ) ).doesNotContain( email );
 		}
 		assertThat( scope.getSessionFactory().getStatistics().getQueryCacheHitCount() ).isEqualTo( 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void sameParameterWithPlainAttribute(SessionFactoryScope scope) throws Exception {
+		for ( var hql : List.of(
+				"select id from Secret where email = :value or nickname = :value",
+				"select id from Secret where nickname = :value or email = :value"
+		) ) {
+			for ( int i = 0; i < 2; i++ ) {
+				scope.inSession( session -> assertThat( session.createQuery( hql, Integer.class )
+						.setParameter( "value", EMAIL ).setCacheable( true ).getResultList() )
+						.containsExactlyInAnyOrder( 1, 2 ) );
+				final var key = SerializationHelper.serialize( lastQueryKey( scope ) );
+				assertThat( new String( key, ISO_8859_1 ) ).doesNotContain( EMAIL );
+				assertThat( key ).containsSequence( blindIndex( "secret.email", EMAIL.getBytes( UTF_8 ) ) );
+			}
+		}
+		assertThat( scope.getSessionFactory().getStatistics().getQueryCacheHitCount() ).isEqualTo( 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void sharedParameterWithNullCheckInCachedPlan(SessionFactoryScope scope) {
+		for ( var hql : List.of(
+				"select id from Secret where :value is null or nickname = :value or email = :value",
+				"select id from Secret where nickname = :value or :value is null or email = :value"
+		) ) {
+			checkCachedPlan( scope, hql, 1, 2 );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void sharedParameterWithTwoEncryptedAttributesInCachedPlan(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var carol = new Secret( 3, "carol@example.org", null );
+			carol.recovery = EMAIL;
+			session.persist( carol );
+		} );
+		final var hql = "select id from Secret where email = :value or nickname = :value or recovery = :value";
+		checkCachedPlan( scope, hql, 1, 2, 3 );
+	}
+
+	private static void checkCachedPlan(SessionFactoryScope scope, String hql, Integer... expectedIds) {
+		for ( int i = 1; i <= 2; i++ ) {
+			final var ids = scope.fromSession( session -> session.createQuery( hql, Integer.class )
+					.setParameter( "value", EMAIL ).setCacheable( false ).getResultList() );
+			assertThat( ids ).as( "execution %d", i ).containsExactlyInAnyOrder( expectedIds );
+		}
 	}
 
 	@Test

@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OneToOne;
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.CompositeType;
 import org.hibernate.engine.spi.SessionImplementor;
@@ -36,6 +37,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
+import static jakarta.persistence.metamodel.Attribute.PersistentAttributeType.MANY_TO_ONE;
+import static jakarta.persistence.metamodel.Attribute.PersistentAttributeType.ONE_TO_ONE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @JiraKey("HHH-18702")
@@ -67,7 +70,7 @@ public class OneToManyEmbeddableId {
 					final var link = new SiblingLink();
 					link.id = new SiblingLinkId( firstChild, sibling );
 					final var pair = new SiblingPair();
-					pair.id = new SiblingPairId( link.id );
+					pair.id = new SiblingPairId( firstChild, sibling );
 					session.persist( parent );
 					session.persist( firstChild );
 					session.persist( secondChild );
@@ -165,15 +168,30 @@ public class OneToManyEmbeddableId {
 	void compositeUserTypeDefinesIdentifierEquality(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var pair = session.createSelectionQuery(
-					"from SiblingPair p join fetch p.id.link.source join fetch p.id.link.target",
+					"from SiblingPair p join fetch p.id.source join fetch p.id.target",
 					SiblingPair.class
 			).getSingleResult();
 			// The custom type treats the pair as unordered.
-			final var link = pair.id.link();
-			final var reversed = new SiblingPairId( new SiblingLinkId( link.target(), link.source() ) );
+			final var reversed = new SiblingPairId( pair.id.target(), pair.id.source() );
 			assertThat( reversed ).isNotEqualTo( pair.id );
 			assertThat( session.find( SiblingPair.class, reversed ) ).isSameAs( pair );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void compositeUserTypeManyToOne(SessionFactoryScope scope) {
+		final var type = scope.getSessionFactory().getMetamodel().embeddable( SiblingPairId.class );
+		final var source = type.getSingularAttribute( "source", FirstChild.class );
+		assertThat( source.getPersistentAttributeType() ).isEqualTo( MANY_TO_ONE );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void compositeUserTypeOneToOne(SessionFactoryScope scope) {
+		final var type = scope.getSessionFactory().getMetamodel().embeddable( SiblingPairId.class );
+		final var target = type.getSingularAttribute( "target", FirstChild.class );
+		assertThat( target.getPersistentAttributeType() ).isEqualTo( ONE_TO_ONE );
 	}
 
 	@Test
@@ -341,7 +359,14 @@ public class OneToManyEmbeddableId {
 	}
 
 	@Embeddable
-	record SiblingPairId(@Embedded SiblingLinkId link) implements Serializable {}
+	record SiblingPairId(
+			@ManyToOne
+			@JoinColumn(name = "source_code", referencedColumnName = "FIRST_CHILD_CODE")
+			FirstChild source,
+			@OneToOne
+			@JoinColumn(name = "target_code", referencedColumnName = "FIRST_CHILD_CODE")
+			FirstChild target
+	) implements Serializable {}
 
 	public static class SiblingPairType implements CompositeUserType<SiblingPairId> {
 		@Override
@@ -356,25 +381,28 @@ public class OneToManyEmbeddableId {
 
 		@Override
 		public Object getPropertyValue(SiblingPairId id, int property) {
-			return id.link();
+			return property == 0 ? id.source() : id.target();
 		}
 
 		@Override
 		public SiblingPairId instantiate(ValueAccess values) {
-			return new SiblingPairId( values.getValue( 0, SiblingLinkId.class ) );
+			return new SiblingPairId(
+					values.getValue( 0, FirstChild.class ),
+					values.getValue( 1, FirstChild.class )
+			);
 		}
 
 		@Override
 		public boolean equals(SiblingPairId x, SiblingPairId y) {
 			return Objects.equals( x, y )
 				|| x != null && y != null
-					&& x.link().source() == y.link().target()
-					&& x.link().target() == y.link().source();
+					&& x.source() == y.target()
+					&& x.target() == y.source();
 		}
 
 		@Override
 		public int hashCode(SiblingPairId id) {
-			return id.link().source().hashCode() + id.link().target().hashCode();
+			return id.source().hashCode() + id.target().hashCode();
 		}
 
 		@Override

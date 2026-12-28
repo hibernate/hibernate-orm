@@ -61,7 +61,6 @@ import org.hibernate.usertype.internal.OffsetTimeCompositeUserType;
 import org.hibernate.usertype.internal.ZonedDateTimeCompositeUserType;
 
 import jakarta.persistence.ManyToMany;
-import jakarta.persistence.OneToOne;
 import jakarta.persistence.metamodel.Attribute;
 
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
@@ -457,13 +456,14 @@ public class AttributeFactory {
 					AttributeClassification.ANY
 			);
 		}
-		else if ( type instanceof EntityType ) {
-			// entity
+		else if ( type instanceof EntityType entityType ) {
 			return new SingularAttributeMetadataImpl<>(
 					propertyMapping,
 					attributeContext.getOwnerType(),
 					member,
-					determineSingularAssociationClassification( member )
+					entityType.isLogicalOneToOne()
+							? AttributeClassification.ONE_TO_ONE
+							: AttributeClassification.MANY_TO_ONE
 			);
 		}
 		else if ( type instanceof CollectionType ) {
@@ -578,25 +578,6 @@ public class AttributeFactory {
 		}
 		else {
 			return AttributeClassification.BASIC;
-		}
-	}
-
-	public static AttributeClassification determineSingularAssociationClassification(Member member) {
-		if ( member instanceof Field field ) {
-			return field.getAnnotation( OneToOne.class ) != null
-					? AttributeClassification.ONE_TO_ONE
-					: AttributeClassification.MANY_TO_ONE;
-		}
-		else if ( member instanceof MapMember ) {
-			return AttributeClassification.MANY_TO_ONE; // curious to see how this works for non-annotated methods
-		}
-		else if ( member instanceof Method method) {
-			return method.getAnnotation( OneToOne.class ) != null
-					? AttributeClassification.ONE_TO_ONE
-					: AttributeClassification.MANY_TO_ONE;
-		}
-		else {
-			throw new AssertionFailure( "Unexpected member type" );
 		}
 	}
 

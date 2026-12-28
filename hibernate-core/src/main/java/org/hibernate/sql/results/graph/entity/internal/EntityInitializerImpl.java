@@ -23,6 +23,7 @@ import org.hibernate.bytecode.enhance.spi.interceptor.LazyAttributeLoadingInterc
 import org.hibernate.cache.spi.access.AccessType;
 import org.hibernate.cache.spi.access.EntityDataAccess;
 import org.hibernate.cache.spi.entry.CacheEntry;
+import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.FetchTiming;
 import org.hibernate.engine.internal.FilteredAssociationState;
 import org.hibernate.engine.internal.ForeignKeys;
@@ -38,7 +39,9 @@ import org.hibernate.engine.spi.PersistenceContext;
 import org.hibernate.engine.spi.PersistentAttributeInterceptor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.engine.spi.Status;
+import org.hibernate.event.internal.EvictVisitor;
 import org.hibernate.event.monitor.spi.EventMonitor;
+import org.hibernate.event.spi.EventSource;
 import org.hibernate.event.spi.PreLoadEventListener;
 import org.hibernate.internal.util.ImmutableBitSet;
 import org.hibernate.loader.ast.spi.CascadingFetchProfile;
@@ -62,6 +65,7 @@ import org.hibernate.sql.results.graph.InitializerParent;
 import org.hibernate.sql.results.graph.UnfetchedResultAssembler;
 import org.hibernate.sql.results.graph.basic.BasicResultAssembler;
 import org.hibernate.sql.results.graph.collection.internal.AbstractImmediateCollectionInitializer;
+import org.hibernate.sql.results.graph.collection.internal.SelectEagerCollectionInitializer;
 import org.hibernate.sql.results.graph.collection.internal.UnfetchedCollectionAssembler;
 import org.hibernate.sql.results.graph.entity.EntityInitializer;
 import org.hibernate.sql.results.graph.entity.EntityResultGraphNode;
@@ -70,6 +74,7 @@ import org.hibernate.sql.results.internal.DefaultValueAssembler;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingOptions;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.sql.results.spi.CollectionSetter;
+import org.hibernate.type.CollectionType;
 import org.hibernate.type.ManyToOneType;
 import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.java.MutabilityPlan;
@@ -78,6 +83,7 @@ import jakarta.annotation.Nullable;
 
 import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
 import static org.hibernate.engine.internal.CacheHelper.putFromLoad;
+import static org.hibernate.engine.internal.CacheHelper.usingCache;
 import static org.hibernate.engine.internal.CacheHelper.writingToCache;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asPersistentAttributeInterceptable;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isPersistentAttributeInterceptable;
@@ -879,12 +885,66 @@ public class EntityInitializerImpl
 
 	protected void resolveKeySubInitializers(EntityInitializerData data) {
 		final var rowProcessingState = data.getRowProcessingState();
-		for ( var initializer : subInitializers[data.concreteDescriptor.getSubclassId()] ) {
+		final var initializers = subInitializers[data.concreteDescriptor.getSubclassId()];
+		if ( data.getState() == State.RESOLVED && isRefreshingCascadeAssociation( data ) ) {
+			evictInitializedElementCollections( data, initializers );
+		}
+		for ( var initializer : initializers ) {
 			if ( initializer != null ) {
 				initializer.resolveKey( rowProcessingState );
 			}
 		}
 	}
+
+	private void evictInitializedElementCollections(EntityInitializerData data, Initializer<?>[] initializers) {
+		final var session = data.getRowProcessingState().getSession();
+		if ( !(session instanceof EventSource eventSource) ) {
+			return;
+		}
+		final var persistenceContext = session.getPersistenceContextInternal();
+		final Object entity = data.entityInstanceForNotify;
+		final var entry = entity == null ? null : persistenceContext.getEntry( entity );
+		if ( entry == null || entry.getStatus() != Status.MANAGED && entry.getStatus() != Status.READ_ONLY ) {
+			return;
+		}
+		final var types = data.concreteDescriptor.getPropertyTypes();
+		final var loadedState = entry.getLoadedState();
+		final var values = loadedState == null ? data.concreteDescriptor.getValues( entity ) : loadedState;
+		for ( int i = 0; i < types.length && i < initializers.length; i++ ) {
+			if ( (initializers[i] instanceof AbstractImmediateCollectionInitializer<?>
+						|| initializers[i] instanceof SelectEagerCollectionInitializer)
+					&& types[i] instanceof CollectionType collectionType
+					&& !collectionType.hasHolder()
+					&& !collectionType.getElementType( session.getFactory() ).isEntityType()
+					&& values[i] instanceof PersistentCollection<?> collection
+					&& collection.wasInitialized() ) {
+				final var collectionEntry = persistenceContext.getCollectionEntry( collection );
+				final var collectionKey = collectionEntry == null ? null : collectionEntry.getLoadedCollectionKey();
+				if ( collectionKey != null
+						&& persistenceContext.getCollection( collectionKey ) == collection
+						&& persistenceContext.getLoadContexts().findLoadingCollectionEntry( collectionKey ) == null ) {
+					// A cascaded refresh reuses the managed entity instead of invoking the root refresh listener.
+					// Remove its initialized element collection before the collection initializer resolves its wrapper.
+					final var collectionPersister = collectionEntry.getLoadedPersister();
+					usingCache( collectionPersister, cache -> {
+						final Object cacheKey = cache.generateCacheKey(
+								collectionKey.getKey(),
+								collectionPersister,
+								session.getFactory(),
+								session.getTenantIdentifier()
+						);
+						final var lock = cache.lockItem( eventSource, cacheKey, null );
+						cache.remove( eventSource, cacheKey );
+						eventSource.getActionQueue().registerCallback(
+								(success, s) -> cache.unlockItem( s, cacheKey, lock )
+						);
+					} );
+					new EvictVisitor( eventSource, entity ).evictCollection( collection, collectionType );
+				}
+			}
+		}
+	}
+
 	protected void resolveEntityKey(EntityInitializerData data, Object id) {
 		var concreteDescriptor = data.concreteDescriptor;
 		if ( concreteDescriptor == null ) {

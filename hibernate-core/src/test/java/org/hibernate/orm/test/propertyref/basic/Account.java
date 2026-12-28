@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.propertyref.basic;
 
+import jakarta.persistence.OneToOne;
 
 /**
  * @author Gavin King
@@ -11,6 +12,7 @@ public class Account {
 	/**
 	 * @return Returns the user.
 	 */
+	@OneToOne // Overridden by the many-to-one in Person.orm.xml
 	public Person getUser() {
 		return user;
 	}

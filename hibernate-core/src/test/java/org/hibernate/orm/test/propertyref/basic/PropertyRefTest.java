@@ -11,12 +11,15 @@ import org.hibernate.mapping.ForeignKey;
 import org.hibernate.mapping.PersistentClass;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.Test;
 
+import static jakarta.persistence.metamodel.Attribute.PersistentAttributeType.MANY_TO_ONE;
+import static jakarta.persistence.metamodel.Attribute.PersistentAttributeType.ONE_TO_ONE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -113,6 +116,45 @@ public class PropertyRefTest {
 					session.createMutationQuery( "delete Person" ).executeUpdate();
 				}
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void associationTypesInXmlMapping(SessionFactoryScope scope) {
+		final var metamodel = scope.getSessionFactory().getMetamodel();
+		final var address = metamodel.entity( Person.class ).getSingularAttribute( "address", Address.class );
+		final var person = metamodel.entity( Address.class ).getSingularAttribute( "person", Person.class );
+		assertEquals( ONE_TO_ONE, address.getPersistentAttributeType() );
+		assertEquals( MANY_TO_ONE, person.getPersistentAttributeType() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void collectionFetchWithXmlManyToOneOverride(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var person = new Person();
+			person.setUserId( "steve" );
+			session.persist( person );
+			for ( char type : new char[] { 'a', 'b' } ) {
+				final var account = new Account();
+				account.setType( type );
+				account.setUser( person );
+				session.persist( account );
+			}
+			session.flush();
+			session.clear();
+
+			final var users = session.createQuery(
+					"select p from Account a join a.user p join fetch p.accounts order by a.accountId",
+					Person.class
+			).getResultList();
+			assertEquals( 2, users.size() );
+			assertSame( users.get( 0 ), users.get( 1 ) );
+			final var accounts = users.get( 0 ).getAccounts();
+			assertTrue( Hibernate.isInitialized( accounts ) );
+			assertEquals( 2, accounts.size() );
+			session.getTransaction().setRollbackOnly();
+		} );
 	}
 
 	@Test

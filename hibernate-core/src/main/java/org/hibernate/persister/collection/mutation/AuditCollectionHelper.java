@@ -16,6 +16,7 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.metamodel.mapping.ModelPart.JdbcValueConsumer;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.internal.OneToManyCollectionPart;
 import org.hibernate.persister.collection.mutation.CollectionAuditSupport.AuditCollectionChange;
@@ -123,6 +124,23 @@ public final class AuditCollectionHelper {
 		return attribute.getIdentifierDescriptor() == null && !isIndexedElementCollection( attribute );
 	}
 
+	/**
+	 * Visit the identifier or index columns written to the audit table.
+	 * A derived {@code @MapKey} belongs to the element and has no column here.
+	 */
+	public static void forEachIdentifierOrIndex(
+			@Nonnull PluralAttributeMapping attribute,
+			@Nonnull SelectableConsumer consumer
+	) {
+		final var identifier = attribute.getIdentifierDescriptor();
+		if ( identifier != null ) {
+			identifier.forEachSelectable( consumer );
+		}
+		else if ( attribute.getIndexDescriptor() != null ) {
+			attribute.getIndexDescriptor().forEachInsertable( consumer );
+		}
+	}
+
 	@Nullable
 	MutationOperationGroup getAuditInsertOperationGroup() {
 		if ( auditInsertOperationGroup == null ) {
@@ -152,17 +170,7 @@ public final class AuditCollectionHelper {
 	private void applyAuditInsertDetails(@Nonnull TableInsertBuilderStandard insertBuilder) {
 		final var attributeMapping = mutationTarget.getTargetPart();
 		attributeMapping.getKeyDescriptor().getKeyPart().forEachSelectable( insertBuilder );
-
-		final var identifierDescriptor = attributeMapping.getIdentifierDescriptor();
-		if ( identifierDescriptor != null ) {
-			identifierDescriptor.forEachSelectable( insertBuilder );
-		}
-		else {
-			final var indexDescriptor = attributeMapping.getIndexDescriptor();
-			if ( indexDescriptor != null ) {
-				indexDescriptor.forEachInsertable( insertBuilder );
-			}
-		}
+		forEachIdentifierOrIndex( attributeMapping, insertBuilder );
 
 		final var elementDescriptor = attributeMapping.getElementDescriptor();
 		if ( elementDescriptor instanceof OneToManyCollectionPart oneToMany ) {
@@ -186,21 +194,10 @@ public final class AuditCollectionHelper {
 
 		updateBuilder.addValueColumn( changesetExpression, transactionEndMapping );
 
-		// Match the owner and the collection id, index, or element.
-		attributeMapping.getKeyDescriptor()
-				.getKeyPart()
-				.forEachSelectable( (index, selectable) -> updateBuilder.addKeyRestrictionBinding( selectable ) );
-
-		final var identifierDescriptor = attributeMapping.getIdentifierDescriptor();
-		if ( identifierDescriptor != null ) {
-			identifierDescriptor.forEachSelectable( (index, selectable) -> updateBuilder.addKeyRestrictionBinding( selectable ) );
-		}
-		else {
-			final var indexDescriptor = attributeMapping.getIndexDescriptor();
-			if ( indexDescriptor != null ) {
-				indexDescriptor.forEachSelectable( (index, selectable) -> updateBuilder.addKeyRestrictionBinding( selectable ) );
-			}
-		}
+		// Match the same owner, identifier and index columns as the insert.
+		final SelectableConsumer restrict = (index, column) -> updateBuilder.addKeyRestrictionBinding( column );
+		attributeMapping.getKeyDescriptor().getKeyPart().forEachSelectable( restrict );
+		forEachIdentifierOrIndex( attributeMapping, restrict );
 
 		// WHERE REVEND IS NULL
 		final var revEndColumnRef = new ColumnReference(

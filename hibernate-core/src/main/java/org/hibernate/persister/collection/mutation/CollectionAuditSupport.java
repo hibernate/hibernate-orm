@@ -213,7 +213,7 @@ public class CollectionAuditSupport {
 			try {
 				for ( var change : changes ) {
 					// The first update closes every occurrence of this value.
-					if ( closed != null && !closed.add( bagElement( persister, change.rawEntry() ) ) ) {
+					if ( closed != null && !closed.add( elementKey( persister, change.rawEntry() ) ) ) {
 						continue;
 					}
 					auditHelper.bindTransactionEndValues(
@@ -371,12 +371,17 @@ public class CollectionAuditSupport {
 	}
 
 	@Nonnull
-	private static AuditKey bagElement(@Nonnull CollectionPersister persister, @Nonnull Object element) {
+	private static AuditKey elementKey(@Nonnull CollectionPersister persister, @Nonnull Object element) {
 		return new AuditKey( persister.getElementType(), element, persister.getFactory() );
 	}
 
 	@Nullable
-	private static Object mapKey(@Nonnull CollectionPersister persister, @Nullable Object key) {
+	private static Object mapEntryKey(@Nonnull CollectionPersister persister, @Nonnull Map.Entry<?, ?> entry) {
+		// A derived @MapKey belongs to the element and may change without changing the association.
+		if ( persister.getAttributeMapping().getIndexMetadata().getIndexPropertyName() != null ) {
+			return elementKey( persister, entry.getValue() );
+		}
+		final var key = entry.getKey();
 		final var type = persister.getIndexType();
 		return key != null && type != null && ( type.isEntityType() || type.isComponentType() )
 				? new AuditKey( type, key, persister.getFactory() )
@@ -400,14 +405,14 @@ public class CollectionAuditSupport {
 		final var counts = new LinkedHashMap<AuditKey, Multiplicity>();
 		for ( var element : snapshot ) {
 			if ( element != null ) {
-				counts.computeIfAbsent( bagElement( persister, element ), key -> new Multiplicity() ).before++;
+				counts.computeIfAbsent( elementKey( persister, element ), key -> new Multiplicity() ).before++;
 			}
 		}
 		final var entries = collection.entries( persister );
 		while ( entries.hasNext() ) {
 			final var element = collection.getElement( entries.next() );
 			if ( element != null ) {
-				counts.computeIfAbsent( bagElement( persister, element ), key -> new Multiplicity() ).after++;
+				counts.computeIfAbsent( elementKey( persister, element ), key -> new Multiplicity() ).after++;
 			}
 		}
 		final var changes = new ArrayList<AuditCollectionChange>();
@@ -435,7 +440,7 @@ public class CollectionAuditSupport {
 		final Map<Object, Map.Entry<?, ?>> remaining = linkedMapOfSize( snapshot.size() );
 		for ( var entry : snapshot.entrySet() ) {
 			if ( entry.getValue() != null ) {
-				remaining.put( mapKey( collectionDescriptor, entry.getKey() ), entry );
+				remaining.put( mapEntryKey( collectionDescriptor, entry ), entry );
 			}
 		}
 
@@ -444,7 +449,7 @@ public class CollectionAuditSupport {
 		while ( entries.hasNext() ) {
 			final var entry = (Map.Entry<?, ?>) entries.next();
 			if ( entry.getValue() != null ) {
-				final var key = mapKey( collectionDescriptor, entry.getKey() );
+				final var key = mapEntryKey( collectionDescriptor, entry );
 				final var previous = remaining.get( key );
 				final boolean same = previous != null
 						&& isSameElement( collectionDescriptor, entry.getValue(), previous.getValue() );

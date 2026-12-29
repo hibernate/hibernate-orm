@@ -20,8 +20,10 @@ import jakarta.persistence.Version;
 import org.hibernate.Session;
 import org.hibernate.annotations.Temporal;
 import org.hibernate.dialect.MariaDBDialect;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -57,6 +59,8 @@ class JoinedInheritanceHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21517")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@SessionFactory
 	@ServiceRegistry(settings = {
 			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
@@ -139,6 +143,8 @@ class JoinedInheritanceHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21511")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@SessionFactory
 	@ServiceRegistry(settings = {
 			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
@@ -272,6 +278,8 @@ class JoinedInheritanceHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21517")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@SessionFactory
 	@ServiceRegistry(settings = {
 			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
@@ -284,6 +292,8 @@ class JoinedInheritanceHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21511")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@SessionFactory
 	@ServiceRegistry(settings = {
 			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),

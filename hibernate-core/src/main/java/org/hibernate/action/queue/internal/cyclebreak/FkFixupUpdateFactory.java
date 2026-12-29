@@ -62,7 +62,6 @@ public final class FkFixupUpdateFactory {
 		final var jdbcUpdate = tableUpdate.buildJdbcUpdate();
 
 		final var bindPlan = new FixupBindPlan(
-				tableDescriptor,
 				persister,
 				entityId,
 				cycleBrokenOp.getIntendedFkValues()

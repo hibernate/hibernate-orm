@@ -5,7 +5,6 @@ import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.action.queue.spi.bind.BindPlan;
 import org.hibernate.action.queue.spi.bind.JdbcValueBindings;
 import org.hibernate.action.queue.spi.bind.OperationResultChecker;
-import org.hibernate.action.queue.spi.meta.EntityTableDescriptor;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -17,17 +16,11 @@ import java.util.Map;
 
 /// @author Steve Ebersole
 public class FixupBindPlan implements BindPlan, OperationResultChecker {
-	private final EntityTableDescriptor tableDescriptor;
 	private final EntityPersister entityPersister;
 	private final Object identifier;
 	private final Map<String,Object> intendedValues;
 
-	public FixupBindPlan(
-			EntityTableDescriptor tableDescriptor,
-			EntityPersister entityPersister,
-			Object identifier,
-			Map<String, Object> intendedValues) {
-		this.tableDescriptor = tableDescriptor;
+	public FixupBindPlan(EntityPersister entityPersister, Object identifier, Map<String, Object> intendedValues) {
 		this.entityPersister = entityPersister;
 		this.identifier = identifier;
 		this.intendedValues = intendedValues;
@@ -48,7 +41,7 @@ public class FixupBindPlan implements BindPlan, OperationResultChecker {
 		}
 
 		// WHERE key columns, which the updated table might not name in the same way as the entity's identifier mapping
-		final var keyDescriptor = tableDescriptor.keyDescriptor();
+		final var keyDescriptor = flushOperation.getMutatingTableDescriptor().keyDescriptor();
 		entityPersister.getIdentifierMapping().breakDownJdbcValues(
 				identifier,
 				(valueIndex, value, jdbcValueMapping) -> {

@@ -65,7 +65,6 @@ public final class UniqueSwapUpdateFactory {
 				MutationKind.UPDATE,
 				jdbcUpdate,
 				new FixupBindPlan(
-						tableDescriptor,
 						persister,
 						entityId,
 						cycleBrokenOp.getIntendedUniqueValues()

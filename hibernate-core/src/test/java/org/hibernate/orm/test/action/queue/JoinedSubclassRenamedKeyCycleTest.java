@@ -2,7 +2,7 @@ package org.hibernate.orm.test.action.queue;
 
 import org.hibernate.cfg.FlushSettings;
 import org.hibernate.testing.orm.junit.DomainModel;
-import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -25,7 +25,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /// The update which completes a broken cycle restricts the root table `cycle_vehicle`, so it must use the key column of
 /// that table, `id`, and not the renamed key column `car_id` of the subclass table.
-@JiraKey("HHH-21553")
 @ServiceRegistry(settings = {
 		@Setting(name = FlushSettings.FLUSH_QUEUE_TYPE, value = "graph"),
 		@Setting(name = FlushSettings.ORDER_BY_UNIQUE_KEY, value = "true")
@@ -44,6 +43,7 @@ public class JoinedSubclassRenamedKeyCycleTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21553")
 	void insertsSubclassWithForeignKeyInRootTable(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final Owner owner = new Owner( 1L );
@@ -59,6 +59,7 @@ public class JoinedSubclassRenamedKeyCycleTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21553")
 	void insertsInstancesWhichReferenceEachOther(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final Owner owner = new Owner( 1L );
@@ -77,6 +78,7 @@ public class JoinedSubclassRenamedKeyCycleTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21553")
 	void swapsUniqueValuesInRootTable(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.persist( new Car( 1L, "A", null ) );

@@ -1,7 +1,6 @@
 package org.hibernate.action.queue.internal.decompose.collection;
 
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationPlanContributor;
-import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
 
 import java.util.function.Consumer;
 
@@ -21,13 +20,7 @@ public class AuditCollectionMutationPlanContributor implements CollectionMutatio
 			CollectionPersister persister,
 			SessionFactoryImplementor sessionFactory) {
 		this.persister = persister;
-		this.auditSupport = new CollectionAuditSupport(
-				(CollectionMutationTarget) persister,
-				sessionFactory,
-				persister.getIndexColumnIsSettable(),
-				persister.getElementColumnIsSettable(),
-				persister.getAttributeMapping().getAuditMapping()
-		);
+		this.auditSupport = new CollectionAuditSupport( persister, sessionFactory );
 	}
 
 	@Override
@@ -51,7 +44,7 @@ public class AuditCollectionMutationPlanContributor implements CollectionMutatio
 	@Override
 	public void contributeAdditionalRemove(RemoveContext context, Consumer<FlushOperation> operations) {
 		final var collection = context.collection();
-		if ( collection != null ) {
+		if ( collection != null && CollectionAuditSupport.shouldAuditRemoval( persister, collection ) ) {
 			// Capture the snapshot while the current collection rows still exist.
 			collection.forceInitialization();
 			final var snapshot = collection.getStoredSnapshot();

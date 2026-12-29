@@ -26,9 +26,13 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.persister.collection.CollectionPersister;
+import org.hibernate.persister.entity.mutation.CollectionAuditRemoval;
 import org.hibernate.persister.entity.mutation.EntityAuditSupport;
+import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.type.Type;
 
+import static org.hibernate.engine.internal.Collections.isOwnerDeletedOrGone;
+import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.collections.CollectionHelper.linkedMapOfSize;
 import static org.hibernate.metamodel.CollectionClassification.BAG;
 import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.isIndexedElementCollection;
@@ -97,6 +101,16 @@ public class CollectionAuditSupport {
 			(collection, ownerId, originalSnapshot, session) ->
 					writeAuditRows( collection, ownerId, originalSnapshot, true, session );
 
+	public CollectionAuditSupport(@Nonnull CollectionPersister persister, @Nonnull SessionFactoryImplementor factory) {
+		this(
+				(CollectionMutationTarget) persister,
+				factory,
+				persister.getIndexColumnIsSettable(),
+				persister.getElementColumnIsSettable(),
+				castNonNull( persister.getAttributeMapping().getAuditMapping() )
+		);
+	}
+
 	public CollectionAuditSupport(
 			@Nonnull CollectionMutationTarget mutationTarget,
 			@Nonnull SessionFactoryImplementor sessionFactory,
@@ -132,6 +146,36 @@ public class CollectionAuditSupport {
 	@Nonnull
 	public CollectionAuditWriter getRemovalWriter() {
 		return removalWriter;
+	}
+
+	/// With a non-nullable foreign key the collection cannot clear the key.
+	/// Membership still ends when orphans are deleted or the owner is removed.
+	public static boolean shouldAuditRemoval(
+			@Nonnull CollectionPersister persister,
+			@Nonnull PersistentCollection<?> collection
+	) {
+		return persister.needsRemove() || persister.hasOrphanDelete() || isOwnerDeletedOrGone( collection );
+	}
+
+	/// Clearing or replacing a collection with a non-nullable foreign key may
+	/// discard the original snapshot without issuing any collection SQL. Save it
+	/// in case the owner is later deleted, without initializing a lazy collection.
+	/// Return whether a removal must be audited even if the current snapshot is empty.
+	public static boolean prepareRemovalSnapshot(
+			@Nonnull CollectionPersister persister,
+			@Nonnull PersistentCollection<?> collection,
+			@Nullable Object id,
+			boolean dereferenced,
+			@Nonnull SharedSessionContractImplementor session
+	) {
+		if ( id != null && persister.isOneToMany() && !persister.isInverse()
+				&& persister.isRowInsertEnabled() && !persister.isRowDeleteEnabled()
+				&& !persister.hasOrphanDelete() && persister.getAttributeMapping().getAuditMapping() != null ) {
+			final var owner = collection.getOwner();
+			final var entry = owner == null ? null : session.getPersistenceContextInternal().getEntry( owner );
+			return session.getAuditWorkQueue().prepareRemovalSnapshot( persister, id, collection, entry, dereferenced );
+		}
+		return false;
 	}
 
 	/// Resolve the collection snapshot before flush replaces it.
@@ -195,19 +239,48 @@ public class CollectionAuditSupport {
 	}
 
 	/// Write the net collection changes through the mutation executor.
-	private void writeAuditRows(PersistentCollection<?> collection, Object ownerId, Object originalSnapshot,
-			boolean removed, SharedSessionContractImplementor session) {
+	private void writeAuditRows(
+			@Nonnull PersistentCollection<?> collection,
+			@Nonnull Object ownerId,
+			@Nullable Object originalSnapshot,
+			boolean removed,
+			@Nonnull SharedSessionContractImplementor session
+	) {
 		final var operationGroup = auditHelper.getAuditInsertOperationGroup();
 		if ( operationGroup == null ) {
 			return;
 		}
-		final var changes = resolveChanges( collection, originalSnapshot, removed );
-		if ( changes.isEmpty() ) {
-			return;
+		final var persister = mutationTarget.getTargetPart().getCollectionDescriptor();
+		final var removal = session.getAuditWorkQueue().getRemovalSnapshot( persister, ownerId );
+		final var snapshot = removal == null ? originalSnapshot : removal.snapshot();
+		final var changes = resolveChanges( collection, snapshot, removed );
+		final boolean hasChanges = !changes.isEmpty();
+		if ( hasChanges ) {
+			writeChanges( collection, ownerId, changes, persister, operationGroup, session );
 		}
+		if ( removal != null && snapshot == null ) {
+			// The original collection was never loaded. Write any recreated memberships
+			// first so that only the remaining old memberships receive a DEL.
+			CollectionAuditRemoval.remove(
+					persister,
+					ownerId,
+					hasChanges,
+					auditHelper.getCurrentTimestampFunctionName(),
+					session
+			);
+		}
+	}
+
+	private void writeChanges(
+			@Nonnull PersistentCollection<?> collection,
+			@Nonnull Object ownerId,
+			@Nonnull List<AuditCollectionChange> changes,
+			@Nonnull CollectionPersister persister,
+			@Nonnull MutationOperationGroup operationGroup,
+			@Nonnull SharedSessionContractImplementor session
+	) {
 		final var updateGroup = auditHelper.getTransactionEndUpdateGroup();
 		if ( updateGroup != null ) {
-			final var persister = mutationTarget.getTargetPart().getCollectionDescriptor();
 			final var closed = isBag( persister ) ? new HashSet<AuditKey>() : null;
 			final var executor = mutationExecutorService.createExecutor( () -> transactionEndBatchKey, updateGroup, session );
 			try {

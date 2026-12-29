@@ -57,7 +57,9 @@ public class RemoveCoordinatorAudit implements RemoveCoordinator {
 		// Get the collection from the persistence context BEFORE bulk removal
 		final var collectionKey = new CollectionKey( collectionDescriptor, key );
 		final var collection = session.getPersistenceContextInternal().getCollection( collectionKey );
-		if ( collection != null && !collection.wasInitialized() ) {
+		final boolean auditRemoval = collection != null
+				&& CollectionAuditSupport.shouldAuditRemoval( collectionDescriptor, collection );
+		if ( auditRemoval && !collection.wasInitialized() ) {
 			collection.forceInitialization();
 		}
 
@@ -65,7 +67,7 @@ public class RemoveCoordinatorAudit implements RemoveCoordinator {
 		standardCoordinator.deleteAllRows( key, session );
 
 		// A subsequent recreation replaces the removal writer while retaining the first snapshot.
-		if ( collection != null ) {
+		if ( auditRemoval ) {
 			session.getAuditWorkQueue().enqueueCollection(
 					collectionDescriptor,
 					collection,

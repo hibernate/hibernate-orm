@@ -1,5 +1,8 @@
 package org.hibernate.action.queue.internal.decompose.collection;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import org.hibernate.action.queue.spi.decompose.collection.CollectionJdbcOperations;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationPlanContributor;
 import org.hibernate.action.queue.spi.decompose.collection.OneToManyDecomposer;
@@ -276,8 +279,12 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 			}
 		}
 
-		if ( !operations.isEmpty() ) {
+		// With a non-nullable foreign key, deleting orphans may be the only work.
+		// The entity actions delete the children, so there is no collection SQL.
+		if ( !operations.isEmpty() || hasAuditedOrphans( collection, interpretation ) ) {
 			contributeCollectionChange( collection, key, ordinalBase, session, operations::add );
+		}
+		if ( !operations.isEmpty() ) {
 			DecompositionSupport.attachExecutionMonitor(
 					operations,
 					CollectionExecutionMonitor.Kind.UPDATE,
@@ -296,6 +303,23 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 					postExecutionCallback
 			) );
 		}
+	}
+
+	private boolean hasAuditedOrphans(
+			@Nonnull PersistentCollection<?> collection,
+			@Nullable CollectionMutationInterpretation interpretation
+	) {
+		if ( !persister.hasOrphanDelete()
+				|| persister.getAttributeMapping().getAuditMapping() == null
+				|| !collection.wasInitialized() ) {
+			return false;
+		}
+		// Reuse the removals already identified during flush, especially for bags.
+		if ( interpretation != null
+				&& interpretation.physicalMutation() instanceof PhysicalCollectionMutation.RowChanges rows ) {
+			return !rows.changes().removals().isEmpty();
+		}
+		return collection.hasDeletes( persister );
 	}
 
 	private void applyInterpretation(
@@ -355,25 +379,67 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 		);
 	}
 
-	/// Plans the removal of every row of the collection as part of an update,
-	/// with one operation for each table which holds its rows.
-	protected void planRemoveAll(
-			Object key,
+	@Override
+	public final void decomposeRemove(
+			@Nonnull PreparedCollectionMutation action,
 			int ordinalBase,
-			Consumer<FlushOperation> operationConsumer) {
-		final var tableDescriptor = persister.getCollectionTableDescriptor();
-		planRemoveAll( tableDescriptor, buildRemoveOperation( tableDescriptor ), key, ordinalBase, operationConsumer );
+			@Nonnull SharedSessionContractImplementor session,
+			@Nonnull DecompositionContext decompositionContext,
+			@Nonnull Consumer<FlushOperation> operationConsumer
+	) {
+		final var postRemove = new PostCollectionRemoveHandling(
+				persister,
+				action.getCollection(),
+				action.getAffectedOwner(),
+				action.getAffectedOwnerId(),
+				DecompositionSupport.generateCacheKey( action, session )
+		);
+
+		final var operations = new ArrayList<FlushOperation>();
+		if ( !action.isEmptySnapshot() ) {
+			// Audit the collection once, even when deleting children requires no collection SQL.
+			if ( persister.needsRemove() || persister.getAttributeMapping().getAuditMapping() != null ) {
+				contributeAdditionalRemove( action, ordinalBase, operationConsumer );
+			}
+			planRemoveAll( action.getKey(), ordinalBase, operations::add );
+		}
+		if ( operations.isEmpty() ) {
+			operationConsumer.accept( DecompositionSupport.createNoOpCallbackCarrier(
+					persister.getCollectionTableDescriptor(),
+					calculateOrdinal( ordinalBase, Slot.DELETE ),
+					postRemove
+			) );
+		}
+		else {
+			DecompositionSupport.attachExecutionMonitor(
+					operations,
+					CollectionExecutionMonitor.Kind.REMOVE,
+					action.getKey(),
+					persister.getRole()
+			);
+			recordRemovedElementRevisions( operations.get( 0 ), action.getKey() );
+			operations.get( operations.size() - 1 ).setPostExecutionCallback( postRemove );
+			operations.forEach( operationConsumer );
+		}
 	}
 
-	protected final void planRemoveAll(
-			TableDescriptor tableDescriptor,
-			MutationOperation removeOperation,
-			Object key,
+	/// Plan one operation per table for a collection removal or a clear during an update.
+	protected abstract void planRemoveAll(
+			@Nonnull Object key,
 			int ordinalBase,
-			Consumer<FlushOperation> operationConsumer) {
+			@Nonnull Consumer<FlushOperation> operationConsumer
+	);
+
+	protected final void planRemoveAll(
+			@Nonnull CollectionJdbcOperations jdbcOperations,
+			@Nonnull Object key,
+			int ordinalBase,
+			@Nonnull Consumer<FlushOperation> operationConsumer
+	) {
+		final var removeOperation = jdbcOperations.removeOperation();
 		if ( removeOperation != null ) {
 			operationConsumer.accept( new FlushOperation(
-					tableDescriptor,
+					jdbcOperations.tableDescriptor(),
 					MutationKind.UPDATE,
 					removeOperation,
 					new RemoveBindPlan( key, persister, mutationPlanContributor ),
@@ -994,10 +1060,30 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 		}
 	}
 
+	private void contributeAdditionalRemove(
+			@Nonnull PreparedCollectionMutation action,
+			int ordinalBase,
+			@Nonnull Consumer<FlushOperation> operationConsumer
+	) {
+		mutationPlanContributor.contributeAdditionalRemove(
+				new CollectionMutationPlanContributor.RemoveContext(
+						persister,
+						persister.getCollectionTableDescriptor(),
+						factory,
+						null,
+						action.getCollection(),
+						action.getKey(),
+						ordinalBase,
+						persister.getSqlWhereString()
+				),
+				operationConsumer
+		);
+	}
+
 	/// Records the elements whose rows are written by the removal of every row
 	/// of a collection, when a revision of an element holds a column written
 	/// by the collection. The elements are identified just before the removal.
-	protected final void recordRemovedElementRevisions(FlushOperation removeOperation, Object key) {
+	private void recordRemovedElementRevisions(@Nonnull FlushOperation removeOperation, @Nonnull Object key) {
 		if ( persister.hasElementRevisions() ) {
 			removeOperation.setPreExecutionCallback( executionSession -> {
 				persister.recordElementRevisions( persister.getRemovedElements( key, executionSession ), executionSession );

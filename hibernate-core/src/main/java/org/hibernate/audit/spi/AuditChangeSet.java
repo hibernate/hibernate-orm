@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import jakarta.annotation.Nonnull;
 
 import org.hibernate.audit.ModificationType;
 import org.hibernate.collection.spi.PersistentCollection;
@@ -62,6 +63,10 @@ public class AuditChangeSet<E, C> {
 	public void addIndexedElementChange(EntityEntry entry, Function<EntityPersister, E> handler) {
 		entityChanges.computeIfAbsent( entry.getEntityKey(),
 				key -> new MutableEntityChange<>( ModificationType.MOD, handler.apply( entry.getPersister() ) ) );
+	}
+
+	boolean hasCollectionChange(@Nonnull CollectionKey key) {
+		return collectionChanges.containsKey( key );
 	}
 
 	/// Add or merge a collection audit change.

@@ -101,6 +101,11 @@ public final class AuditCollectionHelper {
 				: "?";
 	}
 
+	@Nullable
+	String getCurrentTimestampFunctionName() {
+		return useServerTransactionTimestamps ? changesetExpression : null;
+	}
+
 	/**
 	 * An indexed element collection identifies a slot by owner and index/key,
 	 * independently of the value stored in that slot.

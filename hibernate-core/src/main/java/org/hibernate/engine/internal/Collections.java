@@ -1,5 +1,7 @@
 package org.hibernate.engine.internal;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.AssertionFailure;
 import org.hibernate.Hibernate;
 import org.hibernate.HibernateException;
@@ -318,9 +320,11 @@ public final class Collections {
 		}
 	}
 
-	private static boolean isOwnerDeletedOrGone(PersistentCollection<?> collection) {
-		final Object owner = collection.getOwner();
-		assert owner != null;
+	public static boolean isOwnerDeletedOrGone(@Nonnull PersistentCollection<?> collection) {
+		final var owner = collection.getOwner();
+		if ( owner == null ) {
+			return false;
+		}
 		final var session = collection.getSession();
 		assert session != null;
 		final var entry = session.getPersistenceContextInternal().getEntry( owner );

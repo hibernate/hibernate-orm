@@ -172,16 +172,22 @@ final class BulkAuditMapping {
 	/// @param columns the columns the audit table copies from the collection table
 	/// @param keyColumns the columns of the foreign key to the owner
 	/// @param identityColumns the columns which identify an element of the collection
-	/// @param targetTable the table of the owner which holds the target of the foreign key
-	/// @param targetColumns the target columns of the foreign key
-	record AuditedCollection(
+	record CollectionTable(
 			String auditTableName,
 			List<Column> columns,
 			List<Column> keyColumns,
 			List<Column> identityColumns,
 			SelectableMapping changesetIdMapping,
 			SelectableMapping modificationTypeMapping,
-			@Nullable SelectableMapping invalidatingChangesetIdMapping,
+			@Nullable SelectableMapping invalidatingChangesetIdMapping
+	) {
+	}
+
+	/// The collection table and the owner columns used to identify removed owners in the change log.
+	/// @param targetTable the table of the owner which holds the target of the foreign key
+	/// @param targetColumns the target columns of the foreign key
+	record AuditedCollection(
+			CollectionTable table,
 			AuditedTable targetTable,
 			List<Column> targetColumns
 	) {
@@ -212,7 +218,7 @@ final class BulkAuditMapping {
 					// the rows of the join table of a to-one association are audited along with the element
 					&& audit.getModificationTypeMapping( collectionTableName( collection ) ) != null
 					&& collection.getOwnerEntityPersister().getRootEntityName().equals( root.getEntityName() ) ) {
-				result.add( auditedCollection( collection, attribute, audit ) );
+				result.add( auditedCollection( attribute, audit ) );
 			}
 		} );
 		return List.copyOf( result );
@@ -222,12 +228,21 @@ final class BulkAuditMapping {
 		return ( (CollectionMutationTarget) collection ).getCollectionTableMapping().getTableName();
 	}
 
-	private AuditedCollection auditedCollection(
-			CollectionPersister collection,
-			PluralAttributeMapping attribute,
-			AuditMapping audit
-	) {
-		final String tableName = collectionTableName( collection );
+	@Nonnull
+	private AuditedCollection auditedCollection(@Nonnull PluralAttributeMapping attribute, @Nonnull AuditMapping audit) {
+		final var key = attribute.getKeyDescriptor();
+		final var target = targetTable( key.getTargetTable() );
+		final List<Column> targetColumns = new ArrayList<>();
+		key.getTargetPart().forEachSelectable( (index, selectable) -> {
+			final String name = selectable.getSelectionExpression();
+			targetColumns.add( new Column( name, types.get( target.tableName, name ) ) );
+		} );
+		return new AuditedCollection( collectionTable( attribute, audit ), target, List.copyOf( targetColumns ) );
+	}
+
+	@Nonnull
+	static CollectionTable collectionTable(@Nonnull PluralAttributeMapping attribute, @Nonnull AuditMapping audit) {
+		final String tableName = collectionTableName( attribute.getCollectionDescriptor() );
 		final var key = attribute.getKeyDescriptor();
 		final List<Column> columns = new ArrayList<>();
 		key.getKeyPart().forEachSelectable( (index, selectable) -> columns.add( new Column( selectable ) ) );
@@ -238,22 +253,14 @@ final class BulkAuditMapping {
 		addElement( attribute, columns );
 		final var identity = elementIdentifiesRow( attribute ) ? columns : columns.subList( 0, identitySize );
 
-		final var target = targetTable( key.getTargetTable() );
-		final List<Column> targetColumns = new ArrayList<>();
-		key.getTargetPart().forEachSelectable( (index, selectable) -> {
-			final String name = selectable.getSelectionExpression();
-			targetColumns.add( new Column( name, types.get( target.tableName, name ) ) );
-		} );
-		return new AuditedCollection(
+		return new CollectionTable(
 				audit.resolveTableName( tableName ),
 				List.copyOf( columns ),
 				keyColumns,
 				List.copyOf( identity ),
 				audit.getChangesetIdMapping( tableName ),
 				castNonNull( audit.getModificationTypeMapping( tableName ) ),
-				audit.getInvalidatingChangesetIdMapping( tableName ),
-				target,
-				List.copyOf( targetColumns )
+				audit.getInvalidatingChangesetIdMapping( tableName )
 		);
 	}
 

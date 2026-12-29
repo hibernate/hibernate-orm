@@ -76,6 +76,9 @@ class AuditUnidirectionalOneToManyJoinColumnTest {
 	private int revUpdCreate; // Department(20) + Employee(20)
 	private int revUpdMod;    // update Employee(20) name only
 	private int revRestricted;
+	private int revOriginal;
+	private int revReused;
+	private int revReplaced;
 
 	@BeforeClassTemplate
 	void initData(SessionFactoryScope scope) {
@@ -173,11 +176,53 @@ class AuditUnidirectionalOneToManyJoinColumnTest {
 			session.persist( department );
 		} );
 		revRestricted = currentTxId;
+
+		sf.inTransaction( session -> {
+			var department = new Department( 40L, "Original" );
+			department.employees.add( session.find( Employee.class, 1L ) );
+			session.persist( department );
+		} );
+		revOriginal = currentTxId;
+		sf.inTransaction( session -> session.remove( session.find( Department.class, 40L ) ) );
+		sf.inTransaction( session -> {
+			var department = new Department( 40L, "Replacement" );
+			department.employees.add( session.find( Employee.class, 2L ) );
+			session.persist( department );
+		} );
+		revReused = currentTxId;
+		sf.inTransaction( session -> {
+			var department = session.find( Department.class, 40L );
+			department.employees = new ArrayList<>( List.of( session.find( Employee.class, 1L ) ) );
+		} );
+		revReplaced = currentTxId;
 	}
 
 	@AfterClassTemplate
 	void cleanUp(SessionFactoryScope scope) {
 		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21304")
+	void reuseDepartmentId(SessionFactoryScope scope) {
+		var factory = scope.getSessionFactory();
+		try ( var session = factory.withOptions().atChangeset( revOriginal ).openSession() ) {
+			var department = session.find( Department.class, 40L );
+			assertEquals( List.of( 1L ), department.employees.stream().map( employee -> employee.id ).toList() );
+		}
+		try ( var session = factory.withOptions().atChangeset( revReused ).openSession() ) {
+			var department = session.find( Department.class, 40L );
+			assertEquals( List.of( 2L ), department.employees.stream().map( employee -> employee.id ).toList() );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21304")
+	void replaceEmployees(SessionFactoryScope scope) {
+		try ( var session = scope.getSessionFactory().withOptions().atChangeset( revReplaced ).openSession() ) {
+			var department = session.find( Department.class, 40L );
+			assertEquals( List.of( 1L ), department.employees.stream().map( employee -> employee.id ).toList() );
+		}
 	}
 
 	@Test

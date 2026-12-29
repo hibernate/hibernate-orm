@@ -6,9 +6,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.audit.ModificationType;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.mutation.BulkAuditMapping.AuditedTable;
-import org.hibernate.persister.entity.mutation.BulkAuditMapping.Column;
 import org.hibernate.persister.entity.mutation.EntityBulkChangeSupport.Changes;
 import org.hibernate.persister.entity.mutation.EntityBulkChangeSupport.Logged;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
@@ -17,8 +15,6 @@ import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
-import org.hibernate.sql.ast.spi.query.update.Assignment;
-import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.persister.entity.mutation.BulkAuditMapping.references;
@@ -29,47 +25,28 @@ import static org.hibernate.persister.entity.mutation.BulkStatement.greaterThan;
 import static org.hibernate.persister.entity.mutation.BulkStatement.not;
 import static org.hibernate.persister.entity.mutation.BulkStatement.notEqual;
 import static org.hibernate.persister.entity.mutation.BulkStatement.table;
-import static org.hibernate.persister.entity.mutation.EntityBulkChangeSupport.changesetId;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.addInsertSelection;
 
 /// Expressions and predicates shared by the entity and collection audit
 /// statements for one changeset. All statements share the parameter bindings.
-final class BulkAuditChangeset {
+final class BulkAuditChangeset extends AuditStatements {
 	private final EntityBulkAuditSupport log;
 	private final Changes changes;
-	private final @Nullable String timestampFunction;
-	private final @Nullable Object id;
 	final BulkAuditMapping mapping;
-	final BulkStatement statement;
 
 	BulkAuditChangeset(EntityBulkAuditSupport log, Changes changes, SharedSessionContractImplementor session) {
+		super(
+				log.newStatement(),
+				castNonNull( log.getRootPersister().getEntityAuditSupport() ).getCurrentTimestampFunctionName(),
+				session
+		);
 		this.log = log;
 		this.changes = changes;
 		mapping = log.mapping();
-		final var audit = castNonNull( log.getRootPersister().getEntityAuditSupport() );
-		timestampFunction = audit.getCurrentTimestampFunctionName();
-		id = timestampFunction == null ? session.getCurrentChangesetIdentifier() : null;
-		statement = log.newStatement();
-	}
-
-	Expression value(SelectableMapping mapping) {
-		return changesetId( statement, timestampFunction, id, mapping );
-	}
-
-	Expression modificationType(ModificationType type, SelectableMapping mapping) {
-		return statement.cast( statement.parameter( type, mapping.getJdbcMapping() ), mapping );
 	}
 
 	Predicate logged(List<? extends Expression> key, Logged kind) {
 		return log.logged( statement, key, changes, kind );
-	}
-
-	UpdateStatement closeRows(NamedTableReference audit, SelectableMapping end, Predicate restriction) {
-		return new UpdateStatement(
-				audit,
-				List.of( new Assignment( column( audit, end ), value( end ) ) ),
-				restriction
-		);
 	}
 
 	/// Copies rows to the audit table. An optional secondary table takes its key
@@ -94,19 +71,6 @@ final class BulkAuditChangeset {
 		return insert;
 	}
 
-	void copyColumns(
-			InsertSelectStatement insert,
-			NamedTableReference target,
-			NamedTableReference source,
-			List<Column> columns,
-			SelectableMapping changeset
-	) {
-		for ( var column : columns ) {
-			addInsertSelection( insert, column.reference( target ), column.reference( source ) );
-		}
-		addInsertSelection( insert, column( target, changeset ), value( changeset ) );
-	}
-
 	/// Restricts rows to those whose key the current table holds.
 	Predicate exists(List<? extends Expression> key, AuditedTable table) {
 		final var current = table( table.tableName(), "c" );
@@ -114,11 +78,7 @@ final class BulkAuditChangeset {
 	}
 
 	static Predicate matchingKey(AuditedTable table, NamedTableReference row, List<? extends Expression> key) {
-		final var restrictions = new Predicate[key.size()];
-		for ( int i = 0; i < key.size(); i++ ) {
-			restrictions[i] = equal( table.keyColumns().get( i ).reference( row ), key.get( i ) );
-		}
-		return and( restrictions );
+		return matchingKey( table.keyColumns(), row, key );
 	}
 
 	/// Restricts rows to those of entities whose last root audit row of an earlier

@@ -30,7 +30,7 @@ public class TypeSizingProfileTest {
 		assertProfile( new GaussDBDialect(), 38, 6, 6, LOB, 24, 53, 10_485_760, 10_485_760, L32, 1_073_741_727, 10_485_760, L32 );
 		assertProfile( new H2LegacyDialect(), 38, 6, 9, LOB, 24, 53, 1_048_576, 1_048_576, 1_048_576, 1_048_576, 1_048_576, 1_048_576 );
 		assertProfile( new HANALegacyDialect(), 34, 7, 9, LOB, 24, 53, 5000, 5000, 5000, 5000, 5000, 5000 );
-		assertProfile( new InformixDialect(), 32, 3, 9, LOB, 8, 16, 32_739, 32_739, NO, 32_739, 32_739, NO );
+		assertProfile( new InformixDialect(), 32, 3, 9, LOB, 8, 16, 32_739, 32_739, 253, 32_739, 32_739, 253 );
 		assertProfile( new IngresDialect(), 39, 6, 9, LOB, 24, 53, 32_000, 16_000, 32_000, 32_000, 16_000, 32_000 );
 		assertProfile( new InterSystemsIRISDialect(), 38, 6, 9, LOB, 24, 53, 32_767, 32_767, 32_767, 32_767, 32_767, 32_767 );
 		assertProfile( new MaxDBDialect(), 38, 6, 9, LOB, 24, 53, L32, L32, NO, L32, L32, NO );

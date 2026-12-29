@@ -8,7 +8,6 @@ import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
-import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -23,7 +22,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 
-import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.type.descriptor.java.PrimitiveByteArrayJavaType;
 
 import org.assertj.core.api.Assertions;
@@ -43,7 +41,6 @@ import static org.hamcrest.Matchers.is;
 public class LiteralTests {
 
 	@Test
-	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix does not support binary literals")
 	public void testBinaryLiteral(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {

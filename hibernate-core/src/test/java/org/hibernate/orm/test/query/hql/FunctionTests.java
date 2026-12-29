@@ -1224,7 +1224,7 @@ public class FunctionTests {
 	@SkipForDialect(dialectClass = OracleDialect.class, reason = "Oracle treats the cast value as a hexadecimal literal")
 	@SkipForDialect(dialectClass = HSQLDialect.class, reason = "HSQL treats the cast value as a hexadecimal literal")
 	@SkipForDialect(dialectClass = AltibaseDialect.class, reason = "Altibase doesn't support casting varchar to binary")
-	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix doesn't support casting varchar to byte")
+	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix treats the cast value as a hexadecimal literal")
 	public void testCastFunctionBinary(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
@@ -1237,6 +1237,7 @@ public class FunctionTests {
 	@Test
 	@RequiresDialect(OracleDialect.class)
 	@RequiresDialect(HSQLDialect.class)
+	@RequiresDialect(InformixDialect.class)
 	public void testCastFunctionHexToBinary(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
@@ -1286,7 +1287,7 @@ public class FunctionTests {
 	@SkipForDialect(dialectClass = OracleDialect.class, reason = "Oracle cast to raw does not do truncation")
 	@SkipForDialect(dialectClass = DB2Dialect.class, majorVersion = 10, minorVersion = 5, reason = "On this version the length of the cast to the parameter appears to be > 2")
 	@SkipForDialect(dialectClass = HSQLDialect.class, reason = "HSQL interprets string as hex literal and produces error")
-	@SkipForDialect(dialectClass = InformixDialect.class, reason = "No cast from varchar to byte")
+	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix treats the cast value as a hexadecimal literal and binaryvar doesn't have a length")
 	@SkipForDialect(dialectClass = GaussDBDialect.class, reason = "GaussDB bytea doesn't have a length")
 	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner bytea doesn't have a length")
 	@SkipForDialect(dialectClass = CUBRIDDialect.class, reason = "CUBRID cannot cast character varying to bit varying, and the cast is only rejected once a row is present")
@@ -1304,7 +1305,6 @@ public class FunctionTests {
 
 	@Test
 	@SkipForDialect(dialectClass = DerbyDialect.class, reason = "Derby doesn't support casting varchar to binary")
-	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix does not support binary literals")
 	@SkipForDialect(dialectClass = SpannerDialect.class, reason = "Spanner does not support casting with length")
 	public void testCastBinaryWithLengthForOracle(SessionFactoryScope scope) {
 		scope.inTransaction(
@@ -1320,7 +1320,6 @@ public class FunctionTests {
 	@SkipForDialect(dialectClass = PostgreSQLDialect.class, reason = "PostgreSQL bytea doesn't have a length")
 	@SkipForDialect(dialectClass = PostgresPlusDialect.class, reason = "PostgresPlus bytea doesn't have a length")
 	@SkipForDialect(dialectClass = CockroachDialect.class, reason = "CockroachDB bytes doesn't have a length")
-	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix does not support binary literals")
 	@SkipForDialect(dialectClass = SpannerDialect.class, reason = "Spanner does not support casting with length")
 	public void testCastBinaryWithLengthForDerby(SessionFactoryScope scope) {
 		scope.inTransaction(
@@ -2952,7 +2951,7 @@ public class FunctionTests {
 
 	@Test
 	@SkipForDialect(dialectClass = SybaseASEDialect.class)
-	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix does not support binary literals")
+	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix has no hex function for binary values")
 	@SkipForDialect( dialectClass = SpannerPostgreSQLDialect.class,
 			reason = "Spanner doesn't support encode/decode functions")
 	public void testHexFunction(SessionFactoryScope scope) {

@@ -1,6 +1,7 @@
 package org.hibernate.community.dialect;
 
 import org.hibernate.dialect.Dialect;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.boot.model.TypeContributions;
@@ -69,6 +70,24 @@ public class DdlTypeConstructionTest {
 
 		final DdlTypeRegistry mimerRegistry = contributeTypes( new MimerSQLDialect() );
 		assertThat( mimerRegistry.getTypeName( SqlTypes.FLOAT, Size.precision( 10 ), null ) ).isEqualTo( "float(3)" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21490")
+	void informixUsesBinaryvarBlobAndClob() {
+		final var registry = contributeTypes( new InformixDialect() );
+
+		assertThat( registry.getTypeName( SqlTypes.VARBINARY, Size.length( 253 ), null ) ).isEqualTo( "binaryvar" );
+		assertThat( registry.getTypeName( SqlTypes.VARBINARY, Size.length( 254 ), null ) ).isEqualTo( "blob" );
+		assertThat( registry.getTypeName( SqlTypes.VARBINARY, Size.length( 255 ), null ) ).isEqualTo( "blob" );
+		assertThat( registry.getTypeName( SqlTypes.BINARY, Size.length( 16 ), null ) ).isEqualTo( "binaryvar" );
+		assertThat( registry.getTypeName( SqlTypes.BINARY, Size.length( 255 ), null ) ).isEqualTo( "blob" );
+		assertThat( registry.getTypeName( SqlTypes.LONG32VARBINARY, Size.length( 255 ), null ) ).isEqualTo( "blob" );
+		assertThat( registry.getTypeName( SqlTypes.VARCHAR, Size.length( 32_739 ), null ) ).isEqualTo( "lvarchar(32739)" );
+		assertThat( registry.getTypeName( SqlTypes.VARCHAR, Size.length( 32_740 ), null ) ).isEqualTo( "clob" );
+		assertThat( registry.getTypeName( SqlTypes.LONG32VARCHAR, Size.length( 255 ), null ) ).isEqualTo( "clob" );
+		assertThat( registry.getTypeName( SqlTypes.LONG32NVARCHAR, Size.length( 255 ), null ) ).isEqualTo( "clob" );
+		assertThat( registry.getRawTypeName( SqlTypes.VARBINARY ) ).isEqualTo( "binaryvar" );
 	}
 
 	private static DdlTypeRegistry contributeTypes(Dialect dialect) {

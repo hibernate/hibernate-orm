@@ -36,6 +36,11 @@ public final class EncryptedBasicType<T> extends BasicTypeImpl<T> implements Cus
 	}
 
 	@Override
+	public @Nonnull String toLoggableString(@Nullable Object value, SessionFactoryImplementor factory) {
+		return value == null ? "null" : "****";
+	}
+
+	@Override
 	public @Nonnull MutabilityPlan<T> getMutabilityPlan() {
 		return plan;
 	}

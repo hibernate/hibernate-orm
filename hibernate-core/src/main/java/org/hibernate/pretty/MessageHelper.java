@@ -1,5 +1,7 @@
 package org.hibernate.pretty;
 
+import java.util.StringJoiner;
+
 import org.hibernate.Internal;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.EntityEntry;
@@ -11,6 +13,7 @@ import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.Type;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 /**
@@ -24,6 +27,26 @@ import jakarta.annotation.Nullable;
 public final class MessageHelper {
 
 	private MessageHelper() {
+	}
+
+	public static @Nonnull String naturalIdInfoString(@Nonnull EntityMappingType entity, @Nullable Object naturalId) {
+		if ( naturalId == null ) {
+			return "null";
+		}
+		final var persister = entity.getEntityPersister();
+		final var factory = persister.getFactory();
+		final var types = persister.getPropertyTypes();
+		final var attributes = entity.requireNaturalIdMapping().getNaturalIdAttributes();
+		if ( attributes.size() == 1 ) {
+			return types[attributes.get( 0 ).getStateArrayPosition()].toLoggableString( naturalId, factory );
+		}
+		final var values = (Object[]) naturalId;
+		final var result = new StringJoiner( ", ", "[", "]" );
+		for ( int i = 0; i < attributes.size(); i++ ) {
+			final var type = types[attributes.get( i ).getStateArrayPosition()];
+			result.add( type.toLoggableString( values[i], factory ) );
+		}
+		return result.toString();
 	}
 
 

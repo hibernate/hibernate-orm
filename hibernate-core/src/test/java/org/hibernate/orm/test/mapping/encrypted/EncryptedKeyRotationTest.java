@@ -78,6 +78,7 @@ import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_DATABASE_A
 import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_SCRIPTS_ACTION;
 import static org.hibernate.cfg.SchemaToolingSettings.SCHEMA_MANAGEMENT_TOOL;
 import static org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest.KEY;
+import static org.hibernate.pretty.MessageHelper.naturalIdInfoString;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsKeyRotation.class)
@@ -658,6 +659,16 @@ class EncryptedKeyRotationTest {
 					.setParameter( "data", DATA )
 					.getResultList() ).containsExactlyInAnyOrder( 1, 3 );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void compositeNaturalIdLogging(SessionFactoryScope scope) {
+		final var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( Contact.class );
+		final var contact = new Contact( 1, "EU", "alice" );
+		final var naturalId = persister.requireNaturalIdMapping().extractNaturalIdFromEntity( contact );
+		assertThat( naturalIdInfoString( persister, naturalId ) )
+				.contains( "EU", "****" ).doesNotContain( "alice" );
 	}
 
 	@Test

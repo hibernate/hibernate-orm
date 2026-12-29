@@ -27,9 +27,11 @@ import org.hibernate.cache.spi.entry.CollectionCacheEntry;
 import org.hibernate.cache.spi.support.StorageAccess;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.community.dialect.InformixDialect;
+import org.hibernate.engine.internal.NaturalIdLogging;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.exception.EncryptedValueException;
+import org.hibernate.internal.util.EntityPrinter;
 import org.hibernate.internal.util.SerializationHelper;
 import org.hibernate.sql.results.jdbc.internal.CachedJdbcValuesMetadata;
 import org.hibernate.sql.results.jdbc.internal.CachedJdbcValuesMetadata.CacheMetadataIncompleteException;
@@ -40,12 +42,19 @@ import org.hibernate.testing.cache.MapStorageAccessImpl;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.Logger;
+import org.hibernate.testing.orm.junit.MessageKeyInspection;
+import org.hibernate.testing.orm.junit.MessageKeyWatcher;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SkipForDialect;
+
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.config.Configurator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -148,6 +157,50 @@ class EncryptedCacheTest {
 		assertThat( factory.getStatistics().getNaturalIdCacheHitCount() ).isOne();
 		assertThat( factory.getStatistics().getSecondLevelCacheHitCount() ).isOne();
 		assertThat( factory.getStatistics().getPrepareStatementCount() ).isZero();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void entityLogging(SessionFactoryScope scope) {
+		final var printer = new EntityPrinter( scope.getSessionFactory() );
+		scope.inSession( session -> {
+			assertThat( printer.toString( Secret.class.getName(), session.find( Secret.class, 1 ) ) )
+					.contains( "email=****", "data=****" ).doesNotContain( EMAIL );
+			assertThat( printer.toString( Secret.class.getName(), session.find( Secret.class, 2 ) ) )
+					.contains( "nickname=" + EMAIL ).doesNotContain( OTHER );
+			assertThat( printer.toString( Directory.class.getName(), session.find( Directory.class, 1 ) ) )
+					.contains( "email=****" ).doesNotContain( EMAIL );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@MessageKeyInspection(logger = @Logger(loggerName = NaturalIdLogging.LOGGER_NAME), messageKey = "HHH0900")
+	void naturalIdLogging(SessionFactoryScope scope, MessageKeyWatcher watcher) {
+		final var logger = NaturalIdLogging.LOGGER_NAME;
+		final var previousLevel = LogManager.getLogger( logger ).getLevel();
+		try {
+			Configurator.setLevel( logger, Level.TRACE );
+			scope.inSession( session -> {
+				session.find( Secret.class, 1 );
+				session.bySimpleNaturalId( Secret.class ).load( EMAIL );
+				session.find( Directory.class, 1 );
+			} );
+			scope.inSession( session -> {
+				session.bySimpleNaturalId( Secret.class ).load( EMAIL );
+				session.bySimpleNaturalId( Secret.class ).getReference( OTHER );
+			} );
+			scope.inTransaction( session -> session.remove( session.find( Secret.class, 2 ) ) );
+			assertThat( watcher.getTriggeredMessages() )
+					.anyMatch( message -> message.startsWith( "HHH090003" ) )
+					.anyMatch( message -> message.startsWith( "HHH090004" ) )
+					.anyMatch( message -> message.startsWith( "HHH090005" ) )
+					.anyMatch( message -> message.startsWith( "HHH090006" ) )
+					.allSatisfy( message -> assertThat( message ).contains( "****" ).doesNotContain( EMAIL, OTHER ) );
+		}
+		finally {
+			Configurator.setLevel( logger, previousLevel );
+		}
 	}
 
 	@Test

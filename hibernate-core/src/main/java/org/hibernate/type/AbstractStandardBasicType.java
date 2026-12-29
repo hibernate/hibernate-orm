@@ -263,7 +263,7 @@ public abstract class AbstractStandardBasicType<T>
 	}
 
 	@Override
-	public final String toLoggableString(@Nullable Object value, SessionFactoryImplementor factory) {
+	public String toLoggableString(@Nullable Object value, SessionFactoryImplementor factory) {
 		return value == LazyPropertyInitializer.UNFETCHED_PROPERTY
 			|| !Hibernate.isInitialized( value )
 				? "<uninitialized>"

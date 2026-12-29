@@ -40,13 +40,14 @@ public class FixupBindPlan implements BindPlan, OperationResultChecker {
 			);
 		}
 
-		// WHERE key columns
+		// WHERE key columns, which the updated table might not name in the same way as the entity's identifier mapping
+		final var keyDescriptor = flushOperation.getMutatingTableDescriptor().keyDescriptor();
 		entityPersister.getIdentifierMapping().breakDownJdbcValues(
 				identifier,
 				(valueIndex, value, jdbcValueMapping) -> {
 					valueBindings.bindValue(
 							value,
-							jdbcValueMapping.getSelectableName(),
+							keyDescriptor.getSelectable( valueIndex ).getSelectionExpression(),
 							ParameterUsage.RESTRICT
 					);
 				},

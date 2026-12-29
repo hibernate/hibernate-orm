@@ -180,6 +180,7 @@ class AuditOneToManyIndexTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21559")
 	void mapKeyAttributeOfJoinColumn(SessionFactoryScope scope) {
 		final Object first = scope.fromTransaction( session -> {
 			final var directory = new Directory();
@@ -193,6 +194,13 @@ class AuditOneToManyIndexTest {
 		} );
 		final Object third = scope.fromTransaction( session -> {
 			session.find( Directory.class, 1 ).entries.remove( "a" );
+			return session.getCurrentChangesetIdentifier();
+		} );
+		final var fourth = scope.fromTransaction( session -> {
+			final var entries = session.find( Directory.class, 1 ).entries;
+			final var entry = entries.remove( "b" );
+			entry.code = "c";
+			entries.put( entry.code, entry );
 			return session.getCurrentChangesetIdentifier();
 		} );
 
@@ -213,6 +221,9 @@ class AuditOneToManyIndexTest {
 			assertNull( Hibernate.get( entries, "a" ) );
 			assertSame( session.find( DirectoryEntry.class, 2 ), Hibernate.get( entries, "b" ) );
 			assertEquals( Map.of( "b", 2 ), codes( entries ) );
+		}
+		try ( var session = scope.getSessionFactory().withOptions().atChangeset( fourth ).openSession() ) {
+			assertEquals( Map.of( "c", 2 ), codes( session.find( Directory.class, 1 ).entries ) );
 		}
 	}
 

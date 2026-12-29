@@ -22,6 +22,7 @@ import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.elementIdentifiesRow;
+import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.forEachIdentifierOrIndex;
 import static org.hibernate.persister.entity.mutation.BulkStatement.column;
 
 /// The tables copied to the audit log of an entity hierarchy. Collection
@@ -231,7 +232,7 @@ final class BulkAuditMapping {
 		final List<Column> columns = new ArrayList<>();
 		key.getKeyPart().forEachSelectable( (index, selectable) -> columns.add( new Column( selectable ) ) );
 		final var keyColumns = List.copyOf( columns );
-		addIdentifierOrIndex( attribute, columns );
+		forEachIdentifierOrIndex( attribute, (index, selectable) -> columns.add( new Column( selectable ) ) );
 		// A collection id or the index of an element collection identifies the row independently of its value.
 		final int identitySize = columns.size();
 		addElement( attribute, columns );
@@ -263,16 +264,6 @@ final class BulkAuditMapping {
 			}
 		}
 		return tables.get( 0 );
-	}
-
-	private static void addIdentifierOrIndex(PluralAttributeMapping attribute, List<Column> columns) {
-		final var id = attribute.getIdentifierDescriptor();
-		if ( id != null ) {
-			id.forEachSelectable( (index, selectable) -> columns.add( new Column( selectable ) ) );
-		}
-		else if ( attribute.getIndexDescriptor() != null ) {
-			attribute.getIndexDescriptor().forEachInsertable( (index, selectable) -> columns.add( new Column( selectable ) ) );
-		}
 	}
 
 	private static void addElement(PluralAttributeMapping attribute, List<Column> columns) {

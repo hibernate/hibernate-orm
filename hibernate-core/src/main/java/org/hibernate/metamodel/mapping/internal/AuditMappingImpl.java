@@ -21,6 +21,7 @@ import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.query.sqm.function.AbstractSqmSelfRenderingFunctionDescriptor;
 import org.hibernate.query.sqm.function.FunctionRenderer;
@@ -64,6 +65,7 @@ import static org.hibernate.query.sqm.ComparisonOperator.EQUAL;
 import static org.hibernate.query.sqm.ComparisonOperator.GREATER_THAN;
 import static org.hibernate.query.sqm.ComparisonOperator.LESS_THAN;
 import static org.hibernate.query.sqm.ComparisonOperator.LESS_THAN_OR_EQUAL;
+import static org.hibernate.query.sqm.ComparisonOperator.NOT_DISTINCT_FROM;
 import static org.hibernate.query.sqm.ComparisonOperator.NOT_EQUAL;
 
 
@@ -385,10 +387,13 @@ public class AuditMappingImpl implements AuditMapping {
 
 		// Consider revisions of the same row.
 		final var subPredicate = new Junction( Junction.Nature.CONJUNCTION );
+		// The middle audit table of a one-to-many includes the owner key in
+		// its primary key, even when the foreign key on the child is nullable.
+		final boolean nullableKey = collectionMapping != null && !collectionMapping.getCollectionDescriptor().isOneToMany();
 		for ( var selectableMapping : keySelectables ) {
 			subPredicate.add( new ComparisonPredicate(
 					new ColumnReference( subTableReference, selectableMapping ),
-					EQUAL,
+					nullableKey && selectableMapping.isNullable() ? NOT_DISTINCT_FROM : EQUAL,
 					new ColumnReference( tableReference, selectableMapping )
 			) );
 		}
@@ -481,81 +486,39 @@ public class AuditMappingImpl implements AuditMapping {
 	}
 
 	private static List<SelectableMapping> collectEntityKeySelectables(EntityMappingType entityDescriptor) {
-		final var keySelectables = new ArrayList<SelectableMapping>();
-		entityDescriptor.getIdentifierMapping().forEachSelectable(
-				(selectionIndex, selectableMapping) -> {
-					if ( !selectableMapping.isFormula() ) {
-						keySelectables.add( selectableMapping );
-					}
-				}
-		);
-		return keySelectables;
+		final var columns = new ArrayList<SelectableMapping>();
+		entityDescriptor.getIdentifierMapping().forEachColumn( (index, column) -> columns.add( column ) );
+		return columns;
 	}
 
 	private List<SelectableMapping> collectCollectionRowKeySelectables() {
-		// The owning role defines the physical row key in both directions. Resolve its initialized mapping
-		// through the persister since the mapping may be wrapped during model creation.
-		final var collectionDescriptor = castNonNull( collectionMapping ).getCollectionDescriptor().getAttributeMapping();
-		final var keySelectables = new ArrayList<SelectableMapping>();
+		// Resolve the initialized owning role through the persister, since it may be wrapped during model creation.
+		final var attribute = castNonNull( collectionMapping ).getCollectionDescriptor().getAttributeMapping();
+		final var columns = new ArrayList<SelectableMapping>();
+		final SelectableConsumer collect = (index, column) -> columns.add( column );
+		final var element = attribute.getElementDescriptor();
 		if ( mappedByToOne ) {
-			// An element has one row in the join table, which refers to at most one owner.
-			// A row which refers to another owner supersedes a row which refers to this one.
-			collectionDescriptor.getElementDescriptor().forEachSelectable(
-					(selectionIndex, selectableMapping) -> keySelectables.add( selectableMapping )
-			);
-			return keySelectables;
+			// An element has one row in the join table, even if it changes owners.
+			element.forEachSelectable( collect );
 		}
-		final var identifierDescriptor = collectionDescriptor.getIdentifierDescriptor();
-		if ( identifierDescriptor != null ) {
-			identifierDescriptor.forEachSelectable(
-					(selectionIndex, selectableMapping) -> {
-						if ( !selectableMapping.isFormula() ) {
-							keySelectables.add( selectableMapping );
-						}
-					}
-			);
-			return keySelectables;
-		}
-
-		collectionDescriptor.getKeyDescriptor().getKeyPart().forEachSelectable(
-				(selectionIndex, selectableMapping) -> {
-					if ( !selectableMapping.isFormula() ) {
-						keySelectables.add( selectableMapping );
-					}
-				}
-		);
-
-		final var indexDescriptor = collectionDescriptor.getIndexDescriptor();
-		// the key of a map mapped by @MapKey is an attribute of the element,
-		// which is not in the collection table, so the element identifies the row
-		if ( indexDescriptor != null && collectionDescriptor.getIndexMetadata().getIndexPropertyName() == null ) {
-			indexDescriptor.forEachSelectable(
-					(selectionIndex, selectableMapping) -> {
-						if ( !selectableMapping.isFormula() ) {
-							keySelectables.add( selectableMapping );
-						}
-					}
-			);
-		}
-		else if ( collectionDescriptor.getElementDescriptor() instanceof OneToManyCollectionPart oneToMany ) {
-			oneToMany.getAssociatedEntityMappingType().getIdentifierMapping().forEachSelectable(
-					(selectionIndex, selectableMapping) -> {
-						if ( !selectableMapping.isFormula() ) {
-							keySelectables.add( selectableMapping );
-						}
-					}
-			);
+		else if ( attribute.getIdentifierDescriptor() != null ) {
+			attribute.getIdentifierDescriptor().forEachColumn( collect );
 		}
 		else {
-			collectionDescriptor.getElementDescriptor().forEachSelectable(
-					(selectionIndex, selectableMapping) -> {
-						if ( !selectableMapping.isFormula() ) {
-							keySelectables.add( selectableMapping );
-						}
-					}
-			);
+			attribute.getKeyDescriptor().getKeyPart().forEachColumn( collect );
+			final var index = attribute.getIndexDescriptor();
+			// A @MapKey property belongs to the element, so the element identifies the row.
+			if ( index != null && attribute.getIndexMetadata().getIndexPropertyName() == null ) {
+				index.forEachColumn( collect );
+			}
+			else if ( element instanceof OneToManyCollectionPart oneToMany ) {
+				oneToMany.getAssociatedEntityMappingType().getIdentifierMapping().forEachColumn( collect );
+			}
+			else {
+				element.forEachColumn( collect );
+			}
 		}
-		return keySelectables;
+		return columns;
 	}
 
 	@Override

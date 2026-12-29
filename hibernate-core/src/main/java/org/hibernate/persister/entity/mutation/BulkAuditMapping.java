@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
@@ -20,7 +21,7 @@ import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
-import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.isIndexedElementCollection;
+import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.elementIdentifiesRow;
 import static org.hibernate.persister.entity.mutation.BulkStatement.column;
 
 /// The tables copied to the audit log of an entity hierarchy. Collection
@@ -52,10 +53,14 @@ final class BulkAuditMapping {
 		return root instanceof UnionSubclassEntityPersister ? table : tables.get( 0 );
 	}
 
-	/// Only the physical column and its JDBC type are needed to copy an existing value.
-	record Column(String name, JdbcMapping type) {
-		Column(SelectableMapping selectable) {
-			this( selectable.getSelectionExpression(), selectable.getJdbcMapping() );
+	/// A column to copy, possibly a nullable part of a collection element.
+	record Column(@Nonnull String name, @Nonnull JdbcMapping type, boolean nullable) {
+		Column(@Nonnull String name, @Nonnull JdbcMapping type) {
+			this( name, type, false );
+		}
+
+		Column(@Nonnull SelectableMapping selectable) {
+			this( selectable.getSelectionExpression(), selectable.getJdbcMapping(), selectable.isNullable() );
 		}
 
 		ColumnReference reference(NamedTableReference table) {
@@ -227,10 +232,10 @@ final class BulkAuditMapping {
 		key.getKeyPart().forEachSelectable( (index, selectable) -> columns.add( new Column( selectable ) ) );
 		final var keyColumns = List.copyOf( columns );
 		addIdentifierOrIndex( attribute, columns );
-		// The element of an indexed element collection is not part of its identity.
+		// A collection id or the index of an element collection identifies the row independently of its value.
 		final int identitySize = columns.size();
 		addElement( attribute, columns );
-		final var identity = isIndexedElementCollection( attribute ) ? columns.subList( 0, identitySize ) : columns;
+		final var identity = elementIdentifiesRow( attribute ) ? columns : columns.subList( 0, identitySize );
 
 		final var target = targetTable( key.getTargetTable() );
 		final List<Column> targetColumns = new ArrayList<>();

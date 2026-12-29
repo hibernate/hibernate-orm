@@ -1,5 +1,8 @@
 package org.hibernate.dialect.sql.ast.spi;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import org.hibernate.SPI;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.query.sqm.ComparisonOperator;
@@ -7,6 +10,8 @@ import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.ast.spi.query.cte.CteMaterialization;
 import org.hibernate.sql.ast.spi.query.cte.CteStatement;
+import org.hibernate.sql.ast.spi.query.expression.Any;
+import org.hibernate.sql.ast.spi.query.expression.Every;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
@@ -110,29 +115,50 @@ public class PostgreSQLSqlAstTranslator<T extends JdbcOperation> extends Postgre
 
 	@Override
 	protected void renderComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
-		final JdbcMappingContainer lhsExpressionType = lhs.getExpressionType();
-		if ( lhsExpressionType != null && lhsExpressionType.getJdbcTypeCount() == 1
-				&& lhsExpressionType.getSingleJdbcMapping().getJdbcType().getDdlTypeCode() == SqlTypes.SQLXML ) {
-			// In PostgreSQL, XMLTYPE is not "comparable", so we have to cast the two parts to varchar for this purpose
-			switch ( operator ) {
-				case EQUAL:
-				case NOT_DISTINCT_FROM:
-				case NOT_EQUAL:
-				case DISTINCT_FROM:
-					appendSql( "cast(" );
-					lhs.accept( this );
-					appendSql( " as text)" );
-					appendSql( operator.sqlText() );
-					appendSql( "cast(" );
-					rhs.accept( this );
-					appendSql( " as text)" );
-					return;
-				default:
-					// Fall through
-					break;
-			}
+		final var cast = comparisonCast( lhs, operator, rhs );
+		if ( cast == null ) {
+			renderComparisonStandard( lhs, operator, rhs );
 		}
-		renderComparisonStandard( lhs, operator, rhs );
+		else {
+			renderCast( lhs, cast );
+			appendSql( operator.sqlText() );
+			renderCast( rhs, cast );
+		}
+	}
+
+	@Nullable
+	private static String comparisonCast(
+			@Nonnull Expression lhs,
+			@Nonnull ComparisonOperator operator,
+			@Nonnull Expression rhs
+	) {
+		// ANY and ALL must immediately follow the comparison operator.
+		if ( rhs instanceof Any || rhs instanceof Every ) {
+			return null;
+		}
+		final var type = lhs.getExpressionType();
+		if ( type == null || type.getJdbcTypeCount() != 1 ) {
+			return null;
+		}
+		// PostgreSQL has no equality operator for xml or json. A json column
+		// may be compared with a JDBC parameter bound as jsonb.
+		return switch ( operator ) {
+			case EQUAL, NOT_EQUAL, DISTINCT_FROM, NOT_DISTINCT_FROM ->
+					switch ( type.getSingleJdbcMapping().getJdbcType().getDdlTypeCode() ) {
+						case SqlTypes.SQLXML -> "text";
+						case SqlTypes.JSON -> "jsonb";
+						default -> null;
+					};
+			default -> null;
+		};
+	}
+
+	private void renderCast(@Nonnull Expression expression, @Nonnull String type) {
+		appendSql( "cast(" );
+		expression.accept( this );
+		appendSql( " as " );
+		appendSql( type );
+		appendSql( ')' );
 	}
 
 	@Override

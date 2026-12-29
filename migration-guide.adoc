@@ -516,6 +516,23 @@ It holds the state which the previous changeset left the entity with, even when 
 It holds the position of the entity in an audited `@OneToMany` list or map, which was previously null.
 With the default audit strategy, no audit row records the removal of an entity which has no audit row, for example, an entity created before it was audited.
 
+[[audit-collection-keys]]
+=== Primary keys of collection audit tables
+
+Previously, the primary key of an audit table for an element collection or join table included every column of the current table.
+This prevented nullable values, values of types which cannot be indexed, and duplicate elements of a bag.
+
+When migrating an existing audit table, drop the old primary key and restore the nullability of the columns copied from the current table.
+If the current table has a primary key, use its columns together with the changeset id (`REV`) as the audit primary key.
+For an indexed collection or an identifier bag, also include the modification type (`REVTYPE`), since a changeset may record both a deletion and an addition for the same key.
+If the current table has no primary key, create a nonunique index on the owner foreign key columns and the changeset id.
+These changes do not affect the current table or the middle audit table of a one-to-many association mapped with a join column.
+
+When the number of occurrences of an element in a bag changes, Hibernate records a `DEL` for each previous occurrence and an `ADD` for each remaining or new occurrence.
+For example, removing one of two equal elements records two deletions and one addition.
+Applications reading the audit table directly must preserve duplicate rows.
+The new schema cannot recover occurrences missing from previously recorded history.
+
 [[audit-indexed-element-collection]]
 === Audit rows of an element collection with an order column or map key
 

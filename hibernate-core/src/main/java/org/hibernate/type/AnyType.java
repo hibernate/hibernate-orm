@@ -1,5 +1,8 @@
 package org.hibernate.type;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import org.hibernate.Internal;
 import org.hibernate.SPI;
 
@@ -178,6 +181,31 @@ public class AnyType extends AbstractType implements CompositeType, AssociationT
 	@Override
 	public boolean isSame(Object x, Object y) throws HibernateException {
 		return x == y;
+	}
+
+	@Override
+	public boolean isEqual(@Nullable Object x, @Nullable Object y, @Nonnull SessionFactoryImplementor factory) {
+		if ( x == y ) {
+			return true;
+		}
+		if ( x == null || y == null ) {
+			return false;
+		}
+		final var persister = guessEntityPersister( x, factory );
+		if ( persister == null || persister != guessEntityPersister( y, factory ) ) {
+			return false;
+		}
+		final var id = persister.getIdentifier( x );
+		return id != null && identifierType.isEqual( id, persister.getIdentifier( y ), factory );
+	}
+
+	@Override
+	public int getHashCode(@Nonnull Object value, @Nonnull SessionFactoryImplementor factory) {
+		final var persister = guessEntityPersister( value, factory );
+		final var id = persister == null ? null : persister.getIdentifier( value );
+		return id == null
+				? System.identityHashCode( value )
+				: 31 * persister.getEntityName().hashCode() + identifierType.getHashCode( id, factory );
 	}
 
 	@Override

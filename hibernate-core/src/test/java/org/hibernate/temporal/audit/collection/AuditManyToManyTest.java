@@ -11,8 +11,10 @@ import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.Hibernate;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
+import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.AuditedTest;
@@ -65,6 +67,9 @@ class AuditManyToManyTest {
 	// Recreate scenario (IDs 10-19)
 	private int revRecCreate;  // Student(10) + Course(10)+Course(11)
 	private int revRecReplace; // clear, re-add Course(11) + new Course(12)
+
+	private int revDuplicate;
+	private int revRemoveOne;
 
 	@BeforeClassTemplate
 	void initData(SessionFactoryScope scope) {
@@ -143,6 +148,34 @@ class AuditManyToManyTest {
 		sf.inTransaction( session -> session.find( Course.class, 60L ).name = "During enrollment" );
 		sf.inTransaction( session -> session.find( Student.class, 60L ).courses.clear() );
 		sf.inTransaction( session -> session.find( Course.class, 60L ).name = "After withdrawal" );
+
+		sf.inTransaction( session -> {
+			var student = new Student( 70L, "Eve" );
+			var course = session.find( Course.class, 10L );
+			student.courses.add( course );
+			student.courses.add( course );
+			session.persist( student );
+		} );
+		revDuplicate = currentTxId;
+		sf.inTransaction( session -> session.find( Student.class, 70L ).courses.remove( 0 ) );
+		revRemoveOne = currentTxId;
+	}
+
+	@AfterClassTemplate
+	void cleanUp(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void duplicateCourses(SessionFactoryScope scope) {
+		final var factory = scope.getSessionFactory();
+		try ( var session = factory.withOptions().atChangeset( revDuplicate ).openSession() ) {
+			assertEquals( 2, session.find( Student.class, 70L ).courses.size() );
+		}
+		try ( var session = factory.withOptions().atChangeset( revRemoveOne ).openSession() ) {
+			assertEquals( 1, session.find( Student.class, 70L ).courses.size() );
+		}
 	}
 
 	// --- Write side verification ---

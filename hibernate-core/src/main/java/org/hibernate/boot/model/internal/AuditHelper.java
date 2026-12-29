@@ -188,13 +188,21 @@ public final class AuditHelper {
 							Byte.class, auditLogTable, context );
 			auditLogTable.addColumn( changesetIdColumn );
 			auditLogTable.addColumn( modificationTypeColumn );
-			if ( auditable instanceof Collection ) {
-				// Collection audit PK: (REV, all_source_cols)
-				createAuditPrimaryKey( auditLogTable, changesetIdColumn, table.getColumns() );
+			if ( auditable instanceof Collection collection && !table.hasPrimaryKey() ) {
+				// A bag may contain equal elements, and a set may have nullable element columns.
+				final var columns = new ArrayList<Column>();
+				for ( var column : collection.getKey().getColumns() ) {
+					columns.add( auditLogTable.getColumn( column ) );
+				}
+				columns.add( changesetIdColumn );
+				new IndexBinder( context ).bindIndex( auditLogTable, columns );
 			}
 			else {
-				// Entity audit PK: (REV, entity_id_cols) from source table's PK
 				createAuditPrimaryKey( auditLogTable, changesetIdColumn, table.getPrimaryKey().getColumns() );
+				if ( auditable instanceof Collection collection && ( collection.isIndexed() || collection.isIdentified() ) ) {
+					// A replacement may have both a DEL and an ADD for the same key and revision.
+					auditLogTable.getPrimaryKey().addColumn( modificationTypeColumn );
+				}
 			}
 			enableAudit( auditable, auditLogTable, changesetIdColumn, modificationTypeColumn );
 			createChangesetForeignKey( auditLogTable, changesetIdColumn, context );

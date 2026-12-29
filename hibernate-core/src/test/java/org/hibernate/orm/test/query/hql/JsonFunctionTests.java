@@ -28,6 +28,7 @@ import org.hibernate.testing.orm.junit.DialectContext;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -35,6 +36,8 @@ import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -112,6 +115,20 @@ public class JsonFunctionTests {
 	@AfterAll
 	public void cleanupData(SessionFactoryScope scope) {
 		scope.dropData();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "any", "all" })
+	@RequiresDialect(PostgreSQLDialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void quantifiedJsonComparison(String quantifier, SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			var ids = session.createSelectionQuery(
+					"select h.id from JsonHolder h where h.json = " + quantifier + " (select e.json from JsonHolder e)",
+					Long.class
+			).getResultList();
+			assertEquals( List.of( entity.id ), ids );
+		} );
 	}
 
 	@Test

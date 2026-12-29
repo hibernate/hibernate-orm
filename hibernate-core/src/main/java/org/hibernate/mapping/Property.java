@@ -12,6 +12,7 @@ import org.hibernate.cascade.spi.CascadeStyle;
 import org.hibernate.cascade.spi.CascadeStyles;
 import org.hibernate.generator.Generator;
 import org.hibernate.generator.GeneratorCreationContext;
+import org.hibernate.id.enhanced.ImplicitDatabaseObjectNamingStrategy;
 import org.hibernate.metamodel.RepresentationMode;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.models.spi.MemberDetails;
@@ -634,6 +635,11 @@ public class Property implements Serializable, MetaAttributable {
 		@Override
 		public SqlStringGenerationContext getSqlStringGenerationContext() {
 			return context.getSqlStringGenerationContext();
+		}
+
+		@Override
+		public ImplicitDatabaseObjectNamingStrategy getImplicitDatabaseObjectNamingStrategy() {
+			return context.getMetadata().getMetadataBuildingOptions().getImplicitDatabaseObjectNamingStrategy();
 		}
 	}
 }

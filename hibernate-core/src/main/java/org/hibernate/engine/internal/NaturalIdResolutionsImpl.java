@@ -18,7 +18,6 @@ import org.hibernate.stat.internal.StatsHelper;
 
 import java.io.Serializable;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +30,7 @@ import static org.hibernate.encryption.internal.EncryptionPlan.isRotatingNatural
 import static org.hibernate.engine.internal.CacheHelper.fromSharedCache;
 import static org.hibernate.engine.internal.CacheHelper.readsHistory;
 import static org.hibernate.engine.internal.NaturalIdLogging.NATURAL_ID_LOGGER;
+import static org.hibernate.pretty.MessageHelper.naturalIdInfoString;
 
 public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializable {
 
@@ -86,15 +86,15 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 			// resolve to it, and must not keep the resolution of current state out of the cache
 			return;
 		}
-		if ( NATURAL_ID_LOGGER.isTraceEnabled() ) {
-			NATURAL_ID_LOGGER.cachingNaturalIdResolutionFromLoad(
-					entityDescriptor.getEntityName(),
-					naturalId instanceof Object[] array ? Arrays.toString( array ) : naturalId,
-					id
-			);
-		}
 		final var naturalIdMapping = entityDescriptor.getNaturalIdMapping();
 		if ( naturalIdMapping != null ) {
+			if ( NATURAL_ID_LOGGER.isTraceEnabled() ) {
+				NATURAL_ID_LOGGER.cachingNaturalIdResolutionFromLoad(
+						entityDescriptor.getEntityName(),
+						naturalIdInfoString( entityDescriptor, naturalId ),
+						id
+				);
+			}
 			// 'justAddedLocally' is meant to handle the case where we would get double stats journaling
 			// from a single load event. The first put journal would come from the natural id resolution;
 			// the second comes from the entity loading. In this condition, we want to avoid the multiple
@@ -117,7 +117,7 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 		if ( NATURAL_ID_LOGGER.isTraceEnabled() ) {
 			NATURAL_ID_LOGGER.locallyCachingNaturalIdResolution(
 					entityDescriptor.getEntityName(),
-					naturalId instanceof Object[] array ? Arrays.toString( array ) : naturalId,
+					naturalIdInfoString( entityDescriptor, naturalId ),
 					id
 			);
 		}
@@ -173,7 +173,7 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 			if ( NATURAL_ID_LOGGER.isTraceEnabled() ) {
 				NATURAL_ID_LOGGER.removingLocallyCachedNaturalIdResolution(
 						entityDescriptor.getEntityName(),
-						naturalId instanceof Object[] array ? Arrays.toString( array ) : naturalId,
+						naturalIdInfoString( entityDescriptor, naturalId ),
 						id
 				);
 			}
@@ -626,8 +626,11 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 			if ( identifier != null ) {
 				// Found in session cache
 				if ( NATURAL_ID_LOGGER.isTraceEnabled() ) {
-					NATURAL_ID_LOGGER.resolvedNaturalIdInSessionCache( naturalId, identifier,
-							entityDescriptor.getEntityName() );
+					NATURAL_ID_LOGGER.resolvedNaturalIdInSessionCache(
+							naturalIdInfoString( entityDescriptor, naturalId ),
+							identifier,
+							entityDescriptor.getEntityName()
+					);
 				}
 				return identifier;
 			}
@@ -659,9 +662,11 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 					);
 				}
 				if ( NATURAL_ID_LOGGER.isTraceEnabled() ) {
-					// protected to avoid Arrays.toString call unless needed
-					NATURAL_ID_LOGGER.foundNaturalIdInSecondLevelCache( naturalId, id,
-							persister.getRootEntityName() );
+					NATURAL_ID_LOGGER.foundNaturalIdInSecondLevelCache(
+							naturalIdInfoString( persister, naturalId ),
+							id,
+							persister.getRootEntityName()
+					);
 				}
 				storeInResolutionCache( resolutionCache, persister, id, cachedNaturalId );
 				return id;

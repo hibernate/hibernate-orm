@@ -6,6 +6,8 @@ import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -18,8 +20,6 @@ import org.hibernate.collection.spi.PersistentArrayHolder;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.jdbc.batch.internal.BasicBatchKey;
 import org.hibernate.engine.jdbc.mutation.spi.MutationExecutorService;
-import org.hibernate.engine.jdbc.mutation.JdbcValueBindings;
-import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -27,12 +27,13 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.mutation.EntityAuditSupport;
-import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.type.Type;
 
+import static org.hibernate.internal.util.collections.CollectionHelper.linkedMapOfSize;
+import static org.hibernate.metamodel.CollectionClassification.BAG;
 import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.isIndexedElementCollection;
 
-/// Shared diffing, execution, and binding support for audited collection row mutations.
+/// Computes and executes audit mutations for collection rows.
 ///
 /// Like [EntityAuditSupport], this type keeps audit operation construction
 /// queue-neutral. Both queues enqueue its [CollectionAuditWriter]s, which write
@@ -45,7 +46,7 @@ import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.
 ///
 /// - Collection audit rows are derived from the collection's original snapshot
 /// and final in-memory state.
-/// - Row identity is delegated to `AuditCollectionRowMutationHelper` so keyed,
+/// - Row identity is delegated to [AuditCollectionHelper] so keyed,
 /// indexed, identifier, element, and one-to-many join-column shapes bind
 /// consistently.
 /// - Validity-strategy transaction-end updates match the collection row identity
@@ -193,35 +194,35 @@ public class CollectionAuditSupport {
 		return new OwnerAuditChange( ownerKey, ownerMutationSupport );
 	}
 
-	@Nonnull
-	AuditCollectionRowMutationHelper getRowMutationHelper() {
-		return auditHelper.getRowMutationHelper();
-	}
-
-	@Nullable
-	public MutationOperationGroup getAuditInsertOperationGroup() {
-		return auditHelper.getAuditInsertOperationGroup();
-	}
-
-	@Nullable
-	public MutationOperationGroup getTransactionEndUpdateGroup() {
-		return auditHelper.getTransactionEndUpdateGroup();
-	}
-
 	/// Write the net collection changes through the mutation executor.
 	private void writeAuditRows(PersistentCollection<?> collection, Object ownerId, Object originalSnapshot,
 			boolean removed, SharedSessionContractImplementor session) {
-		final var operationGroup = getAuditInsertOperationGroup();
+		final var operationGroup = auditHelper.getAuditInsertOperationGroup();
 		if ( operationGroup == null ) {
 			return;
 		}
 		final var changes = resolveChanges( collection, originalSnapshot, removed );
-		final var updateGroup = getTransactionEndUpdateGroup();
-		if ( updateGroup != null && !changes.isEmpty() ) {
+		if ( changes.isEmpty() ) {
+			return;
+		}
+		final var updateGroup = auditHelper.getTransactionEndUpdateGroup();
+		if ( updateGroup != null ) {
+			final var persister = mutationTarget.getTargetPart().getCollectionDescriptor();
+			final var closed = isBag( persister ) ? new HashSet<AuditKey>() : null;
 			final var executor = mutationExecutorService.createExecutor( () -> transactionEndBatchKey, updateGroup, session );
 			try {
 				for ( var change : changes ) {
-					bindTransactionEndValues( collection, ownerId, change, session, executor.getJdbcValueBindings() );
+					// The first update closes every occurrence of this value.
+					if ( closed != null && !closed.add( bagElement( persister, change.rawEntry() ) ) ) {
+						continue;
+					}
+					auditHelper.bindTransactionEndValues(
+							collection,
+							ownerId,
+							change,
+							session,
+							executor.getJdbcValueBindings()
+					);
 					// New elements have no previous audit row to close.
 					executor.execute( null, null, null, (statement, count, position) -> true, session );
 				}
@@ -230,17 +231,21 @@ public class CollectionAuditSupport {
 				executor.release();
 			}
 		}
-		if ( !changes.isEmpty() ) {
-			final var executor = mutationExecutorService.createExecutor( () -> auditBatchKey, operationGroup, session );
-			try {
-				for ( var change : changes ) {
-					bindAuditInsertValues( collection, ownerId, change, session, executor.getJdbcValueBindings() );
-					executor.execute( change.rawEntry(), null, null, null, session );
-				}
+		final var executor = mutationExecutorService.createExecutor( () -> auditBatchKey, operationGroup, session );
+		try {
+			for ( var change : changes ) {
+				auditHelper.bindInsertValues(
+						collection,
+						ownerId,
+						change,
+						session,
+						executor.getJdbcValueBindings()
+				);
+				executor.execute( change.rawEntry(), null, null, null, session );
 			}
-			finally {
-				executor.release();
-			}
+		}
+		finally {
+			executor.release();
 		}
 	}
 
@@ -293,66 +298,17 @@ public class CollectionAuditSupport {
 		if ( originalSnapshot == null ) {
 			final List<AuditCollectionChange> changes = new ArrayList<>();
 			final var entries = collection.entries( collectionDescriptor );
-			int entryCount = 0;
+			int position = 0;
 			while ( entries.hasNext() ) {
-				changes.add( new AuditCollectionChange( entries.next(), entryCount++, ModificationType.ADD ) );
+				final var entry = entries.next();
+				if ( collection.entryExists( entry, position ) ) {
+					changes.add( new AuditCollectionChange( entry, position, ModificationType.ADD ) );
+				}
+				position++;
 			}
 			return changes;
 		}
 		return computeCollectionChanges( collection, collectionDescriptor, originalSnapshot );
-	}
-
-	/// Bind values for one legacy collection audit INSERT.
-	///
-	/// The [AuditCollectionChange#rawEntry()] is passed through unchanged so
-	/// the row mutation helper can use the collection wrapper's normal row access
-	/// methods for list, map, id-bag, element, and association rows.
-	public void bindAuditInsertValues(
-			@Nonnull PersistentCollection<?> collection,
-			@Nonnull Object ownerId,
-			@Nonnull AuditCollectionChange change,
-			@Nonnull SharedSessionContractImplementor session,
-			@Nonnull JdbcValueBindings jdbcValueBindings) {
-		getRowMutationHelper().bindInsertValues(
-				collection,
-				ownerId,
-				change.rawEntry(),
-				change.position(),
-				change.modificationType(),
-				session,
-				jdbcValueBindings
-		);
-	}
-
-	/// Bind values for one legacy validity-strategy transaction-end UPDATE.
-	///
-	/// The UPDATE closes the previous audit row for the same collection row
-	/// identity. Zero affected rows are tolerated by callers because a row being
-	/// added for the first time has no previous audit row to close.
-	public void bindTransactionEndValues(
-			@Nonnull PersistentCollection<?> collection,
-			@Nonnull Object ownerId,
-			@Nonnull AuditCollectionChange change,
-			@Nonnull SharedSessionContractImplementor session,
-			@Nonnull JdbcValueBindings jdbcValueBindings) {
-		final var tableName = auditHelper.getAuditTableMapping().getTableName();
-		final var txId = session.getCurrentChangesetIdentifier();
-		final var auditMapping = mutationTarget.getTargetPart().getAuditMapping();
-		final var collectionTableName = mutationTarget.getCollectionTableMapping().getTableName();
-		final var revEndMapping = auditMapping.getInvalidatingChangesetIdMapping( collectionTableName );
-
-		if ( !auditHelper.useServerTransactionTimestamps() ) {
-			jdbcValueBindings.bindValue( txId, tableName, revEndMapping.getSelectionExpression(), ParameterUsage.SET );
-		}
-
-		getRowMutationHelper().bindRestrictValues(
-				collection,
-				ownerId,
-				change.rawEntry(),
-				change.position(),
-				session,
-				jdbcValueBindings
-		);
 	}
 
 	/// Compute row-level audit changes for an existing collection.
@@ -367,51 +323,144 @@ public class CollectionAuditSupport {
 			@Nonnull PersistentCollection<?> collection,
 			@Nonnull CollectionPersister collectionDescriptor,
 			@Nonnull Object snapshot) {
-		final Type elementType = collectionDescriptor.getElementType();
 		if ( collectionDescriptor.hasIndex() ) {
 			return snapshot instanceof Map<?, ?> ?
-					computeMapChanges( collection, collectionDescriptor, (Map<?, ?>) snapshot, elementType ) :
-					computeListChanges( collection, collectionDescriptor, snapshot, elementType );
+					computeMapChanges( collection, collectionDescriptor, (Map<?, ?>) snapshot ) :
+					computeListChanges( collection, collectionDescriptor, snapshot );
 		}
 		else if ( snapshot instanceof Map<?, ?> snapshotMap ) {
 			return collectionDescriptor.getAttributeMapping().getIdentifierDescriptor() != null
-					? computeIdBagChanges( collection, collectionDescriptor, snapshotMap, elementType )
-					: computeUnindexedChanges( collection, collectionDescriptor, snapshotMap.values(), elementType );
+					? computeIdBagChanges( collection, collectionDescriptor, snapshotMap )
+					: computeUnindexedChanges( collection, collectionDescriptor, snapshotMap.values() );
 		}
-		return computeUnindexedChanges( collection, collectionDescriptor, (Collection<?>) snapshot, elementType );
+		return isBag( collectionDescriptor )
+				? computeBagChanges( collection, collectionDescriptor, (Collection<?>) snapshot )
+				: computeUnindexedChanges( collection, collectionDescriptor, (Collection<?>) snapshot );
+	}
+
+	private static boolean isBag(@Nonnull CollectionPersister persister) {
+		return persister.getCollectionSemantics().getCollectionClassification() == BAG;
+	}
+
+	/// After a flush and clear, the same entity may have different Java instances
+	/// in the snapshot and the collection, even inside an embeddable.
+	private static boolean isSameElement(
+			@Nonnull CollectionPersister persister,
+			@Nonnull Object element,
+			@Nonnull Object other
+	) {
+		return persister.getElementType().isEqual( element, other, persister.getFactory() );
+	}
+
+	private record AuditKey(
+			@Nonnull Type type,
+			@Nonnull Object value,
+			@Nonnull SessionFactoryImplementor factory
+	) {
+		@Override
+		public boolean equals(@Nullable Object other) {
+			return other instanceof AuditKey that
+					&& type == that.type
+					&& type.isEqual( value, that.value, factory );
+		}
+
+		@Override
+		public int hashCode() {
+			return type.getHashCode( value, factory );
+		}
+	}
+
+	@Nonnull
+	private static AuditKey bagElement(@Nonnull CollectionPersister persister, @Nonnull Object element) {
+		return new AuditKey( persister.getElementType(), element, persister.getFactory() );
+	}
+
+	@Nullable
+	private static Object mapKey(@Nonnull CollectionPersister persister, @Nullable Object key) {
+		final var type = persister.getIndexType();
+		return key != null && type != null && ( type.isEntityType() || type.isComponentType() )
+				? new AuditKey( type, key, persister.getFactory() )
+				: key;
+	}
+
+	private static class Multiplicity {
+		int before;
+		int after;
+	}
+
+	/// The latest revision of a bag element must contain all its occurrences.
+	/// When the count changes, replace the whole group of equal elements, leaving
+	/// the history of every other element untouched.
+	@Nonnull
+	private static List<AuditCollectionChange> computeBagChanges(
+			@Nonnull PersistentCollection<?> collection,
+			@Nonnull CollectionPersister persister,
+			@Nonnull Collection<?> snapshot
+	) {
+		final var counts = new LinkedHashMap<AuditKey, Multiplicity>();
+		for ( var element : snapshot ) {
+			if ( element != null ) {
+				counts.computeIfAbsent( bagElement( persister, element ), key -> new Multiplicity() ).before++;
+			}
+		}
+		final var entries = collection.entries( persister );
+		while ( entries.hasNext() ) {
+			final var element = collection.getElement( entries.next() );
+			if ( element != null ) {
+				counts.computeIfAbsent( bagElement( persister, element ), key -> new Multiplicity() ).after++;
+			}
+		}
+		final var changes = new ArrayList<AuditCollectionChange>();
+		counts.forEach( (element, count) -> {
+			if ( count.before != count.after ) {
+				for ( int i = 0; i < count.before; i++ ) {
+					changes.add( new AuditCollectionChange( element.value(), i, ModificationType.DEL ) );
+				}
+				for ( int i = 0; i < count.after; i++ ) {
+					changes.add( new AuditCollectionChange( element.value(), i, ModificationType.ADD ) );
+				}
+			}
+		} );
+		return changes;
 	}
 
 	@Nonnull
 	private List<AuditCollectionChange> computeMapChanges(
 			@Nonnull PersistentCollection<?> collection,
 			@Nonnull CollectionPersister collectionDescriptor,
-			@Nonnull Map<?, ?> snapshot,
-			@Nonnull Type elementType) {
+			@Nonnull Map<?, ?> snapshot) {
 		final List<AuditCollectionChange> changes = new ArrayList<>();
-		final var currentMap = (Map<?, ?>) collection;
 		final boolean indexedElements = isIndexedElementCollection( collectionDescriptor.getAttributeMapping() );
+		// Keep the original entries for deletes, matching entity keys by their mapped identity.
+		final Map<Object, Map.Entry<?, ?>> remaining = linkedMapOfSize( snapshot.size() );
+		for ( var entry : snapshot.entrySet() ) {
+			if ( entry.getValue() != null ) {
+				remaining.put( mapKey( collectionDescriptor, entry.getKey() ), entry );
+			}
+		}
 
 		final var entries = collection.entries( collectionDescriptor );
 		int i = 0;
 		while ( entries.hasNext() ) {
 			final var entry = (Map.Entry<?, ?>) entries.next();
 			if ( entry.getValue() != null ) {
-				final Object snapshotValue = snapshot.get( entry.getKey() );
-				if ( snapshotValue == null || !elementType.isSame( entry.getValue(), snapshotValue ) ) {
-					changes.add( new AuditCollectionChange( entry, i,
-							snapshotValue != null && indexedElements ? ModificationType.MOD : ModificationType.ADD ) );
+				final var key = mapKey( collectionDescriptor, entry.getKey() );
+				final var previous = remaining.get( key );
+				final boolean same = previous != null
+						&& isSameElement( collectionDescriptor, entry.getValue(), previous.getValue() );
+				if ( !same ) {
+					final var action = previous != null && indexedElements ? ModificationType.MOD : ModificationType.ADD;
+					changes.add( new AuditCollectionChange( entry, i, action ) );
+				}
+				if ( previous != null && ( same || indexedElements ) ) {
+					remaining.remove( key );
 				}
 			}
 			i++;
 		}
 
-		for ( var entry : snapshot.entrySet() ) {
-			if ( entry.getValue() != null ) {
-				final Object currentValue = currentMap.get( entry.getKey() );
-				if ( currentValue == null || !indexedElements && !elementType.isSame( entry.getValue(), currentValue ) ) {
-					changes.add( new AuditCollectionChange( entry, i++, ModificationType.DEL ) );
-				}
-			}
+		for ( var entry : remaining.values() ) {
+			changes.add( new AuditCollectionChange( entry, i++, ModificationType.DEL ) );
 		}
 
 		return changes;
@@ -421,8 +470,7 @@ public class CollectionAuditSupport {
 	private List<AuditCollectionChange> computeListChanges(
 			@Nonnull PersistentCollection<?> collection,
 			@Nonnull CollectionPersister collectionDescriptor,
-			@Nonnull Object snapshot,
-			@Nonnull Type elementType) {
+			@Nonnull Object snapshot) {
 		final List<AuditCollectionChange> changes = new ArrayList<>();
 		final List<?> snapshotList = snapshot instanceof List<?> list ? list : null;
 		final int snapshotSize = snapshotList != null ? snapshotList.size() : Array.getLength( snapshot );
@@ -433,7 +481,7 @@ public class CollectionAuditSupport {
 		while ( entries.hasNext() ) {
 			final Object current = collection.getElement( entries.next() );
 			final Object old = i < snapshotSize ? ( snapshotList != null ? snapshotList.get( i ) : Array.get( snapshot, i ) ) : null;
-			final boolean same = current != null && old != null && elementType.isSame( current, old );
+			final boolean same = current != null && old != null && isSameElement( collectionDescriptor, current, old );
 			if ( current != null && !same ) {
 				changes.add( new AuditCollectionChange( current, i,
 						old != null && indexedElements ? ModificationType.MOD : ModificationType.ADD ) );
@@ -458,8 +506,7 @@ public class CollectionAuditSupport {
 	private List<AuditCollectionChange> computeUnindexedChanges(
 			@Nonnull PersistentCollection<?> collection,
 			@Nonnull CollectionPersister collectionDescriptor,
-			@Nonnull Collection<?> snapshotElements,
-			@Nonnull Type elementType) {
+			@Nonnull Collection<?> snapshotElements) {
 		final var remaining = new ArrayList<>( snapshotElements );
 		final List<AuditCollectionChange> changes = new ArrayList<>();
 
@@ -471,7 +518,7 @@ public class CollectionAuditSupport {
 			if ( element != null ) {
 				boolean matched = false;
 				for ( var it = remaining.iterator(); it.hasNext(); ) {
-					if ( elementType.isSame( element, it.next() ) ) {
+					if ( isSameElement( collectionDescriptor, element, it.next() ) ) {
 						it.remove();
 						matched = true;
 						break;
@@ -495,8 +542,7 @@ public class CollectionAuditSupport {
 	private List<AuditCollectionChange> computeIdBagChanges(
 			@Nonnull PersistentCollection<?> collection,
 			@Nonnull CollectionPersister collectionDescriptor,
-			@Nonnull Map<?, ?> snapshot,
-			@Nonnull Type elementType
+			@Nonnull Map<?, ?> snapshot
 	) {
 		// Equal elements may belong to different rows. Keep each unmatched id for its deletion.
 		final var remaining = new HashMap<>( snapshot );
@@ -509,7 +555,7 @@ public class CollectionAuditSupport {
 			if ( element != null ) {
 				final var id = collection.getIdentifier( entry, i );
 				final var previous = remaining.get( id );
-				if ( previous != null && elementType.isSame( element, previous ) ) {
+				if ( previous != null && isSameElement( collectionDescriptor, element, previous ) ) {
 					remaining.remove( id );
 				}
 				else {

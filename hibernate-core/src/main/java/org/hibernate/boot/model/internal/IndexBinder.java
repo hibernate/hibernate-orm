@@ -24,6 +24,7 @@ import org.hibernate.mapping.Selectable;
 import org.hibernate.mapping.Table;
 import org.hibernate.mapping.UniqueKey;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.UniqueConstraint;
 
 import static java.util.Collections.emptyList;
@@ -209,6 +210,14 @@ class IndexBinder {
 				index.addColumn( columns[i], orderings != null ? orderings[i] : null );
 			}
 		}
+	}
+
+	void bindIndex(@Nonnull Table table, @Nonnull List<Column> columns) {
+		final var names = columns.stream().map( Column::getQuotedName ).toArray( String[]::new );
+		final var source = new IndexOrUniqueKeyNameSource( context, table, names, null, true );
+		final var name = getImplicitNamingStrategy().determineIndexName( source ).render( getDialect() );
+		final var index = table.getOrCreateIndex( name );
+		columns.forEach( index::addColumn );
 	}
 
 	void bindIndexes(Table table, jakarta.persistence.Index[] indexes) {

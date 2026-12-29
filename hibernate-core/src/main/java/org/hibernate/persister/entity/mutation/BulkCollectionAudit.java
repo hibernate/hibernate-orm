@@ -14,6 +14,7 @@ import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
+import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 
@@ -26,6 +27,8 @@ import static org.hibernate.persister.entity.mutation.BulkStatement.isNull;
 import static org.hibernate.persister.entity.mutation.BulkStatement.not;
 import static org.hibernate.persister.entity.mutation.BulkStatement.notEqual;
 import static org.hibernate.persister.entity.mutation.BulkStatement.table;
+import static org.hibernate.query.sqm.ComparisonOperator.EQUAL;
+import static org.hibernate.query.sqm.ComparisonOperator.NOT_DISTINCT_FROM;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.addInsertSelection;
 
 /// The elements of the collections of a removed entity are recorded by copies
@@ -149,7 +152,11 @@ final class BulkCollectionAudit {
 		final var later = table( collection.auditTableName(), "n" );
 		final List<Predicate> sameElement = new ArrayList<>();
 		for ( var column : collection.identityColumns() ) {
-			sameElement.add( equal( column.reference( later ), column.reference( source ) ) );
+			sameElement.add( new ComparisonPredicate(
+					column.reference( later ),
+					column.nullable() ? NOT_DISTINCT_FROM : EQUAL,
+					column.reference( source )
+			) );
 		}
 		sameElement.add( greaterThan( column( later, revision ), column( source, revision ) ) );
 		return and(

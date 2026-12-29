@@ -1,31 +1,49 @@
 package org.hibernate.persister.collection.mutation;
 
-import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import java.util.ArrayList;
+import java.util.Map;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
-
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
 import org.hibernate.audit.AuditStrategy;
+import org.hibernate.collection.spi.PersistentCollection;
+import org.hibernate.engine.jdbc.mutation.JdbcValueBindings;
+import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AuditMapping;
+import org.hibernate.metamodel.mapping.ModelPart.JdbcValueConsumer;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.internal.OneToManyCollectionPart;
-import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
-import org.hibernate.sql.model.MutationOperationGroup;
-import org.hibernate.sql.spi.mutation.MutationType;
+import org.hibernate.persister.collection.mutation.CollectionAuditSupport.AuditCollectionChange;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
+import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
+import org.hibernate.sql.ast.spi.model.LogicalTableUpdate;
+import org.hibernate.sql.ast.spi.model.TableUpdateStandard;
 import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilderStandard;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.Junction;
+import org.hibernate.sql.model.MutationOperationGroup;
+import org.hibernate.sql.spi.mutation.MutationType;
+import org.hibernate.sql.spi.mutation.jdbc.JdbcMutationOperation;
 import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 
 import static org.hibernate.audit.AuditStrategy.VALIDITY;
+import static org.hibernate.engine.jdbc.mutation.ParameterUsage.RESTRICT;
+import static org.hibernate.engine.jdbc.mutation.ParameterUsage.SET;
+import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import static org.hibernate.query.sqm.ComparisonOperator.EQUAL;
+import static org.hibernate.query.sqm.ComparisonOperator.NOT_DISTINCT_FROM;
+import static org.hibernate.sql.ast.spi.model.builder.ColumnValueBindingBuilder.createValueBinding;
 import static org.hibernate.sql.model.internal.MutationOperationGroupFactory.singleOperation;
 
 /**
- * Support for building audit log mutations for collections.
+ * Builds collection audit mutations and binds the values of each row.
  */
 public final class AuditCollectionHelper {
 	private final CollectionMutationTarget mutationTarget;
@@ -37,8 +55,7 @@ public final class AuditCollectionHelper {
 	private final SelectableMapping transactionEndMapping;
 	private final AuditStrategy auditStrategy;
 	private final boolean useServerTransactionTimestamps;
-	@Nullable
-	private final String currentTimestampFunctionName;
+	private final String changesetExpression;
 	@Nullable
 	private final boolean[] indexColumnIsSettable;
 	private final boolean[] elementColumnIsSettable;
@@ -47,8 +64,6 @@ public final class AuditCollectionHelper {
 	private MutationOperationGroup auditInsertOperationGroup;
 	@Nullable
 	private MutationOperationGroup transactionEndUpdateGroup;
-	@Nullable
-	private AuditCollectionRowMutationHelper rowMutationHelper;
 
 	AuditCollectionHelper(
 			@Nonnull CollectionMutationTarget mutationTarget,
@@ -61,8 +76,7 @@ public final class AuditCollectionHelper {
 		this.indexColumnIsSettable = indexColumnIsSettable;
 		this.elementColumnIsSettable = elementColumnIsSettable;
 		final String collectionTableName = mutationTarget.getCollectionTableMapping().getTableName();
-		// No row count is expected: the update which ends a row matches no row for a new
-		// index or element, and two rows where an earlier version left a deletion row open.
+		// An update may end no rows for a new element, or several for a bag.
 		this.auditTableMapping = CollectionTableMapping.auxiliary(
 				mutationTarget.getCollectionTableMapping(),
 				auditMapping.resolveTableName( collectionTableName )
@@ -76,23 +90,14 @@ public final class AuditCollectionHelper {
 		this.useServerTransactionTimestamps =
 				sessionFactory.getChangesetCoordinator()
 						.useServerTimestamp( dialect );
-		this.currentTimestampFunctionName = useServerTransactionTimestamps
+		this.changesetExpression = useServerTransactionTimestamps
 				? TemporalPreservationGuard.currentInstantExpression(
 						dialect,
 						changesetIdMapping.getJdbcMapping(),
 						sessionFactory.getSessionFactoryOptions().isTemporalPreservationEnabled(),
 						"the changeset of " + collectionTableName
 				)
-				: null;
-	}
-
-	@Nonnull
-	CollectionTableMapping getAuditTableMapping() {
-		return auditTableMapping;
-	}
-
-	boolean useServerTransactionTimestamps() {
-		return useServerTransactionTimestamps;
+				: "?";
 	}
 
 	/**
@@ -114,28 +119,16 @@ public final class AuditCollectionHelper {
 		return true;
 	}
 
+	public static boolean elementIdentifiesRow(@Nonnull PluralAttributeMapping attribute) {
+		return attribute.getIdentifierDescriptor() == null && !isIndexedElementCollection( attribute );
+	}
+
 	@Nullable
 	MutationOperationGroup getAuditInsertOperationGroup() {
 		if ( auditInsertOperationGroup == null ) {
 			auditInsertOperationGroup = buildAuditInsertOperationGroup();
 		}
 		return auditInsertOperationGroup;
-	}
-
-	@Nonnull
-	AuditCollectionRowMutationHelper getRowMutationHelper() {
-		if ( rowMutationHelper == null ) {
-			rowMutationHelper = new AuditCollectionRowMutationHelper(
-					mutationTarget,
-					auditTableMapping.getTableName(),
-					changesetIdMapping,
-					modificationTypeMapping,
-					indexColumnIsSettable,
-					elementColumnIsSettable,
-					useServerTransactionTimestamps
-			);
-		}
-		return rowMutationHelper;
 	}
 
 	@Nullable
@@ -181,30 +174,19 @@ public final class AuditCollectionHelper {
 			elementDescriptor.forEachInsertable( insertBuilder );
 		}
 
-		if ( useServerTransactionTimestamps ) {
-			insertBuilder.addValueColumn( currentTimestampFunctionName, changesetIdMapping );
-		}
-		else {
-			insertBuilder.addValueColumn( "?", changesetIdMapping );
-		}
+		insertBuilder.addValueColumn( changesetExpression, changesetIdMapping );
 		insertBuilder.addValueColumn( "?", modificationTypeMapping );
 	}
 
 	@Nullable
 	private MutationOperationGroup buildTransactionEndUpdateGroup() {
 		final var updateBuilder =
-				new TableUpdateBuilderStandard<>( mutationTarget, auditTableMapping, sessionFactory );
+				new TableUpdateBuilderStandard<JdbcMutationOperation>( mutationTarget, auditTableMapping, sessionFactory );
 		final var attributeMapping = mutationTarget.getTargetPart();
 
-		// SET REVEND = ?
-		if ( useServerTransactionTimestamps ) {
-			updateBuilder.addValueColumn( currentTimestampFunctionName, transactionEndMapping );
-		}
-		else {
-			updateBuilder.addValueColumn( "?", transactionEndMapping );
-		}
+		updateBuilder.addValueColumn( changesetExpression, transactionEndMapping );
 
-		// Indexed element collections match the slot; other collections also match the element.
+		// Match the owner and the collection id, index, or element.
 		attributeMapping.getKeyDescriptor()
 				.getKeyPart()
 				.forEachSelectable( (index, selectable) -> updateBuilder.addKeyRestrictionBinding( selectable ) );
@@ -220,23 +202,157 @@ public final class AuditCollectionHelper {
 			}
 		}
 
-		final var elementDescriptor = attributeMapping.getElementDescriptor();
-		if ( elementDescriptor instanceof OneToManyCollectionPart oneToMany ) {
-			oneToMany.getAssociatedEntityMappingType()
-					.getIdentifierMapping()
-					.forEachSelectable( (index, selectable) -> updateBuilder.addKeyRestrictionBinding( selectable ) );
-		}
-		else if ( !isIndexedElementCollection( attributeMapping ) ) {
-			elementDescriptor.forEachSelectable( (index, selectable) -> updateBuilder.addKeyRestrictionBinding( selectable ) );
-		}
-
 		// WHERE REVEND IS NULL
 		final var revEndColumnRef = new ColumnReference(
 				updateBuilder.getMutatingTable(), transactionEndMapping );
 		updateBuilder.addNonKeyRestriction( ColumnValueBinding.nullValue( revEndColumnRef, transactionEndMapping ) );
 
-		final var tableUpdate = updateBuilder.buildMutation();
+		final var tableUpdate = buildUpdateWithElementRestrictions( updateBuilder, attributeMapping );
 		final var operation = tableUpdate.createMutationOperation( null, sessionFactory );
 		return operation == null ? null : singleOperation( MutationType.UPDATE, mutationTarget, operation );
+	}
+
+	@Nonnull
+	private static LogicalTableUpdate<JdbcMutationOperation> buildUpdateWithElementRestrictions(
+			@Nonnull TableUpdateBuilderStandard<JdbcMutationOperation> updateBuilder,
+			@Nonnull PluralAttributeMapping attribute
+	) {
+		final var element = attribute.getElementDescriptor();
+		if ( element instanceof OneToManyCollectionPart oneToMany ) {
+			oneToMany.getAssociatedEntityMappingType()
+					.getIdentifierMapping()
+					.forEachSelectable( (index, selectable) -> updateBuilder.addKeyRestrictionBinding( selectable ) );
+			return updateBuilder.buildMutation();
+		}
+
+		final var update = updateBuilder.buildMutation();
+		if ( !elementIdentifiesRow( attribute ) ) {
+			return update;
+		}
+
+		// A field of an element may be nullable or require a dialect-specific comparison.
+		final var restrictions = new Junction();
+		final var parameters = new ArrayList<ColumnValueParameter>();
+		element.forEachInsertable( (index, selectable) -> {
+			final var binding = createValueBinding(
+					"?",
+					selectable,
+					updateBuilder.getMutatingTable(),
+					RESTRICT,
+					parameters::add
+			);
+			restrictions.add( new ComparisonPredicate(
+					binding.getColumnReference(),
+					selectable.isNullable() ? NOT_DISTINCT_FROM : EQUAL,
+					binding.getValueExpression()
+			) );
+		} );
+		return restrictions.isEmpty() ? update : new TableUpdateStandard(
+				(TableUpdateStandard) update,
+				update.getValueBindings(),
+				update.getKeyBindings(),
+				restrictions,
+				parameters
+		);
+	}
+
+	void bindInsertValues(
+			@Nonnull PersistentCollection<?> collection,
+			@Nonnull Object key,
+			@Nonnull AuditCollectionChange change,
+			@Nonnull SharedSessionContractImplementor session,
+			@Nonnull JdbcValueBindings bindings
+	) {
+		if ( key == null ) {
+			throw new IllegalArgumentException( "null key for collection: " + mutationTarget.getRolePath() );
+		}
+		decomposeRowValues( collection, key, change, session, bindings, SET );
+		bindChangesetId( changesetIdMapping, session, bindings );
+		bindings.bindValue(
+				change.modificationType(),
+				auditTableMapping.getTableName(),
+				modificationTypeMapping.getSelectionExpression(),
+				SET
+		);
+	}
+
+	void bindTransactionEndValues(
+			@Nonnull PersistentCollection<?> collection,
+			@Nonnull Object key,
+			@Nonnull AuditCollectionChange change,
+			@Nonnull SharedSessionContractImplementor session,
+			@Nonnull JdbcValueBindings bindings
+	) {
+		bindChangesetId( castNonNull( transactionEndMapping ), session, bindings );
+		decomposeRowValues( collection, key, change, session, bindings, RESTRICT );
+	}
+
+	private void bindChangesetId(
+			@Nonnull SelectableMapping column,
+			@Nonnull SharedSessionContractImplementor session,
+			@Nonnull JdbcValueBindings bindings
+	) {
+		if ( !useServerTransactionTimestamps ) {
+			bindings.bindValue(
+					session.getCurrentChangesetIdentifier(),
+					auditTableMapping.getTableName(),
+					column.getSelectionExpression(),
+					SET
+			);
+		}
+	}
+
+	/**
+	 * Bind all row values for inserts, or just the row identity for validity updates.
+	 */
+	private void decomposeRowValues(
+			@Nonnull PersistentCollection<?> collection,
+			@Nonnull Object key,
+			@Nonnull AuditCollectionChange change,
+			@Nonnull SharedSessionContractImplementor session,
+			@Nonnull JdbcValueBindings bindings,
+			@Nonnull ParameterUsage usage
+	) {
+		final var attribute = mutationTarget.getTargetPart();
+		final var entry = change.rawEntry();
+		final JdbcValueConsumer bind = (index, value, column) -> {
+			if ( !column.isFormula() ) {
+				bindings.bindValue( value, auditTableMapping.getTableName(), column.getSelectionExpression(), usage );
+			}
+		};
+		attribute.getKeyDescriptor().getKeyPart().decompose( key, bind, session );
+
+		final var identifier = attribute.getIdentifierDescriptor();
+		if ( identifier != null ) {
+			// A deletion carries the original row id in the snapshot entry.
+			final var id = entry instanceof Map.Entry<?, ?> pair
+					? pair.getKey()
+					: collection.getIdentifier( entry, change.position() );
+			identifier.decompose( id, bind, session );
+		}
+		else if ( attribute.getIndexDescriptor() != null ) {
+			attribute.getIndexDescriptor().decompose(
+					collection.getIndex( entry, change.position(), attribute.getCollectionDescriptor() ),
+					settableColumns( castNonNull( indexColumnIsSettable ), bind ),
+					session
+			);
+		}
+
+		if ( usage == SET || elementIdentifiesRow( attribute ) ) {
+			attribute.getElementDescriptor().decompose(
+					entry instanceof Map.Entry<?, ?> pair ? pair.getValue() : collection.getElement( entry ),
+					settableColumns( elementColumnIsSettable, bind ),
+					session
+			);
+		}
+	}
+
+	@Nonnull
+	private static JdbcValueConsumer settableColumns(@Nonnull boolean[] settable, @Nonnull JdbcValueConsumer bind) {
+		return (index, value, column) -> {
+			if ( settable[index] ) {
+				bind.consume( index, value, column );
+			}
+		};
 	}
 }

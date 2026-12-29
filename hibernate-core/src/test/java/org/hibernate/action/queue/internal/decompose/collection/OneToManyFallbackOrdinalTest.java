@@ -6,8 +6,6 @@ import java.util.function.Consumer;
 
 import org.hibernate.action.queue.spi.decompose.collection.CollectionJdbcOperations;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationPlanContributor;
-import org.hibernate.action.queue.internal.PreparedCollectionMutation;
-import org.hibernate.action.queue.spi.decompose.DecompositionContext;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -58,12 +56,12 @@ class OneToManyFallbackOrdinalTest {
 		}
 
 		@Override
-		public void decomposeRemove(
-				PreparedCollectionMutation mutation,
+		protected void planRemoveAll(
+				Object key,
 				int ordinalBase,
-				SharedSessionContractImplementor session,
-				DecompositionContext decompositionContext,
-				Consumer<FlushOperation> operationConsumer) {
+				Consumer<FlushOperation> operationConsumer
+		) {
+			throw new AssertionError( "Unexpected bulk removal during fallback update" );
 		}
 
 		@Override

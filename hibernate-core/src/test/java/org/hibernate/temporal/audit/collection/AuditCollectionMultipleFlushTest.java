@@ -112,6 +112,24 @@ class AuditCollectionMultipleFlushTest {
 		assertRowCounts( scope, CHILD_TABLES, 3 );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void recreateOrphansWithSameIds(SessionFactoryScope scope) {
+		var changed = scope.fromTransaction( session -> {
+			var student = session.find( Student.class, 1 );
+			student.notes.clear();
+			student.essays.clear();
+			student.badges.clear();
+			session.flush();
+			addChildren( student, 1 );
+			addChildren( student, 2 );
+			return session.getCurrentChangesetIdentifier();
+		} );
+		assertChildren( scope, created, 1 );
+		assertChildren( scope, changed, 1, 2 );
+		assertRowCounts( scope, CHILD_TABLES, 2 );
+	}
+
 	private static void addMembers(SessionImplementor session, Student student, int id) {
 		var course = session.find( Course.class, id );
 		student.courses.add( course );

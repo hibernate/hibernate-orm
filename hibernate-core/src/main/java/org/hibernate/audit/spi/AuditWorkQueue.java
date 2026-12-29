@@ -1,12 +1,14 @@
 package org.hibernate.audit.spi;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Internal;
@@ -16,9 +18,11 @@ import org.hibernate.audit.EntityTrackingChangesetListener;
 import org.hibernate.audit.ModificationType;
 import org.hibernate.audit.internal.BulkAuditReader;
 import org.hibernate.collection.spi.PersistentCollection;
+import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.engine.spi.Status;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.collection.mutation.CollectionAuditSupport;
 import org.hibernate.persister.entity.EntityPersister;
@@ -54,6 +58,8 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
  */
 public class AuditWorkQueue {
 	private final AuditChangeSet<EntityAuditSupport, CollectionAuditWriter> changeSet = new AuditChangeSet<>();
+	private @Nullable Map<CollectionKey, RemovalSnapshot> removalSnapshots;
+	private @Nullable Map<CollectionKey, DereferencedCollection> dereferencedCollections;
 	/// The entities of each audited hierarchy which mutation queries modified
 	private final Map<EntityBulkAuditSupport, EntityBulkChangeSupport.Changes> bulkChanges = new LinkedHashMap<>();
 	private Object changelog;
@@ -104,6 +110,84 @@ public class AuditWorkQueue {
 		changeSet.addIndexedElementChange( entry, EntityPersister::getEntityAuditSupport );
 	}
 
+	/// A null snapshot means that the original collection was never loaded.
+	public record RemovalSnapshot(@Nullable Object snapshot, boolean ownerDeleted) {
+	}
+
+	private record DereferencedCollection(
+			@Nonnull CollectionPersister persister,
+			@Nonnull PersistentCollection<?> collection,
+			@Nonnull EntityEntry owner
+	) {
+		boolean ownerDeleted() {
+			return owner.getStatus() == Status.GONE;
+		}
+	}
+
+	/// Keep the first snapshot without recording a change to the collection or its owner.
+	/// An owner deletion makes it relevant even if the owner is subsequently recreated.
+	public boolean prepareRemovalSnapshot(
+			@Nonnull CollectionPersister persister,
+			@Nonnull Object id,
+			@Nonnull PersistentCollection<?> collection,
+			@Nullable EntityEntry owner,
+			boolean dereferenced
+	) {
+		final var key = new CollectionKey( persister, id );
+		if ( owner != null && owner.getStatus().isDeletedOrGone() ) {
+			return markOwnerDeleted( key ) || changeSet.hasCollectionChange( key );
+		}
+		if ( !changeSet.hasCollectionChange( key ) ) {
+			if ( removalSnapshots == null ) {
+				removalSnapshots = new HashMap<>();
+			}
+			removalSnapshots.putIfAbsent( key, new RemovalSnapshot( collection.getStoredSnapshot(), false ) );
+		}
+		if ( dereferenced && owner != null ) {
+			// A replacement supersedes this entry when its own change is enqueued.
+			// A null reference leaves no wrapper for a later removal to act on.
+			if ( dereferencedCollections == null ) {
+				dereferencedCollections = new HashMap<>();
+			}
+			dereferencedCollections.put( key, new DereferencedCollection( persister, collection, owner ) );
+		}
+		return false;
+	}
+
+	private boolean markOwnerDeleted(@Nonnull CollectionKey key) {
+		return removalSnapshots != null && removalSnapshots.computeIfPresent(
+				key,
+				(k, previous) -> new RemovalSnapshot( previous.snapshot(), true )
+		) != null;
+	}
+
+	/// Both queues mark the owner's entry GONE once the delete has executed.
+	/// A dereference alone must not produce a change to the collection or its owner.
+	private void auditDereferencedCollections() {
+		dereferencedCollections.forEach( (key, previous) -> {
+			if ( previous.ownerDeleted() ) {
+				markOwnerDeleted( key );
+				final var persister = previous.persister();
+				changeSet.addCollectionChange(
+						persister,
+						previous.collection(),
+						key.getKey(),
+						null,
+						new CollectionAuditSupport( persister, persister.getFactory() ).getRemovalWriter()
+				);
+			}
+		} );
+	}
+
+	@Nullable
+	public RemovalSnapshot getRemovalSnapshot(@Nonnull CollectionPersister persister, @Nonnull Object ownerId) {
+		if ( removalSnapshots == null ) {
+			return null;
+		}
+		final var previous = removalSnapshots.get( new CollectionKey( persister, ownerId ) );
+		return previous != null && previous.ownerDeleted() ? previous : null;
+	}
+
 	/**
 	 * Enqueue a collection for deferred audit row writing.
 	 * On first enqueue, the current snapshot is captured. Subsequent
@@ -124,6 +208,14 @@ public class AuditWorkQueue {
 			Object originalSnapshot,
 			CollectionAuditWriter writer,
 			SharedSessionContractImplementor session) {
+		if ( dereferencedCollections != null ) {
+			final var key = new CollectionKey( collectionPersister, collectionKey );
+			final var previous = dereferencedCollections.remove( key );
+			if ( previous != null && previous.ownerDeleted() ) {
+				// A new owner with the same key supersedes the removal.
+				markOwnerDeleted( key );
+			}
+		}
 		// Retain the first snapshot and the last wrapper, including across shared sessions.
 		changeSet.addCollectionChange( collectionPersister, collection, collectionKey, originalSnapshot, writer );
 
@@ -149,6 +241,9 @@ public class AuditWorkQueue {
 	/// Write the merged audit changes after all participating sessions have flushed.
 	public void writeAuditRows(SharedSessionContractImplementor session) {
 		try {
+			if ( dereferencedCollections != null ) {
+				auditDereferencedCollections();
+			}
 			if ( !bulkChanges.isEmpty() ) {
 				bulkChanges.entrySet().removeIf( entry -> entry.getKey().discardIfEmpty( entry.getValue(), session ) );
 			}
@@ -279,6 +374,8 @@ public class AuditWorkQueue {
 	@Internal
 	public void clear() {
 		changeSet.clear();
+		removalSnapshots = null;
+		dereferencedCollections = null;
 		bulkChanges.clear();
 		changelog = null;
 		changesetSession = null;

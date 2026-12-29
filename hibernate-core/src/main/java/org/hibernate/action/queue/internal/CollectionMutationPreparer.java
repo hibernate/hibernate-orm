@@ -23,6 +23,7 @@ import org.hibernate.event.spi.PreCollectionRemoveEvent;
 import org.hibernate.event.spi.PreCollectionRemoveEventListener;
 import org.hibernate.event.spi.PreCollectionUpdateEvent;
 import org.hibernate.event.spi.PreCollectionUpdateEventListener;
+import org.hibernate.persister.collection.mutation.CollectionAuditSupport;
 
 /// Performs queue-independent collection lifecycle preparation after a positive flush decision.
 ///
@@ -230,11 +231,13 @@ public final class CollectionMutationPreparer {
 						() -> new PreCollectionRemoveEvent( endpoint.persister(), collection, session, affectedOwner ),
 						PreCollectionRemoveEventListener::onPreRemoveCollection
 				);
+		final boolean auditRemoval =
+				CollectionAuditSupport.prepareRemovalSnapshot( endpoint.persister(), collection, key, true, session );
 		mutationConsumer.accept( preparedMutation(
 				PreparedCollectionMutation.Kind.REMOVE,
 				collection,
 				endpoint,
-				input.emptySnapshot() || input.removalSkipped(),
+				input.removalSkipped() || input.emptySnapshot() && !auditRemoval,
 				affectedOwner,
 				affectedOwnerId,
 				input.hasQueuedOperations(),
@@ -258,6 +261,7 @@ public final class CollectionMutationPreparer {
 						() -> new PreCollectionUpdateEvent( endpoint.persister(), collection, session ),
 						PreCollectionUpdateEventListener::onPreUpdateCollection
 				);
+		CollectionAuditSupport.prepareRemovalSnapshot( endpoint.persister(), collection, key, false, session );
 		mutationConsumer.accept( preparedMutation(
 				PreparedCollectionMutation.Kind.UPDATE,
 				collection,

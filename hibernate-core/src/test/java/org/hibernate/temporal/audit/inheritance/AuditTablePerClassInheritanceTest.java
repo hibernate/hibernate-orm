@@ -7,8 +7,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import org.hibernate.annotations.Audited;
 import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.cfg.StateManagementSettings;
@@ -79,6 +81,7 @@ class AuditTablePerClassInheritanceTest {
 	// ManyToMany association: SportsCar(50) + Truck(51) + Team(52), update car
 	private int revM2mCreate; // SportsCar(50) + Truck(51) + Team(52)
 	private int revM2mUpdate; // update SportsCar(50) name
+	private int revDriverRemoved;
 
 	@BeforeClassTemplate
 	void initData(SessionFactoryScope scope) {
@@ -149,6 +152,27 @@ class AuditTablePerClassInheritanceTest {
 
 		sf.inTransaction( session -> session.find( SportsCar.class, 50L ).name = "Lamborghini" );
 		revM2mUpdate = currentTxId;
+
+		sf.inTransaction( session -> {
+			var driver = new Driver( 70L, "Jo", null );
+			driver.assignedVehicles.add( session.find( SportsCar.class, 50L ) );
+			driver.assignedVehicles.add( session.find( Truck.class, 51L ) );
+			session.persist( driver );
+		} );
+		sf.inTransaction( session -> session.remove( session.find( Driver.class, 70L ) ) );
+		revDriverRemoved = currentTxId;
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21304")
+	void removeCollectionSpanningSubclassTables(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			var removed = session.createNativeQuery(
+					"select id from Driver_Vehicle_AUD where REV = :rev and REVTYPE = 2",
+					Long.class
+			).setParameter( "rev", revDriverRemoved ).getResultList();
+			assertThat( removed ).containsExactlyInAnyOrder( 50L, 51L );
+		} );
 	}
 
 	@Test
@@ -378,6 +402,9 @@ class AuditTablePerClassInheritanceTest {
 		String driverName;
 		@ManyToOne
 		Vehicle vehicle;
+		@OneToMany
+		@JoinColumn(name = "driver_id")
+		List<Vehicle> assignedVehicles = new ArrayList<>();
 
 		Driver() {
 		}

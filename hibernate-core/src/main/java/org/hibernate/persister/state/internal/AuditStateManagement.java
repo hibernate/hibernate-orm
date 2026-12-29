@@ -37,7 +37,6 @@ import org.hibernate.persister.collection.mutation.InsertRowsCoordinatorAudit;
 import org.hibernate.persister.collection.mutation.InsertRowsCoordinatorNoOp;
 import org.hibernate.persister.collection.mutation.RemoveCoordinator;
 import org.hibernate.persister.collection.mutation.RemoveCoordinatorAudit;
-import org.hibernate.persister.collection.mutation.RemoveCoordinatorNoOp;
 import org.hibernate.persister.collection.mutation.UpdateRowsCoordinator;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.entity.AbstractEntityPersister;
@@ -212,9 +211,7 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 	@Nonnull
 	@Override
 	public RemoveCoordinator createRemoveCoordinator(@Nonnull CollectionPersister persister) {
-		if ( !persister.needsRemove() ) {
-			return new RemoveCoordinatorNoOp( resolveMutationTarget( persister ) );
-		}
+		// Even a no-op coordinator may accompany deletion of the children.
 		return new RemoveCoordinatorAudit(
 				resolveMutationTarget( persister ),
 				standardLegacyIntegration.createRemoveCoordinator( persister ),
@@ -589,8 +586,9 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 			// the child entity's audit table handles FK auditing)
 			return null;
 		}
-		final String originalTableName = getTableIdentifierExpression(
-				bootDescriptor.getCollectionTable(), creationProcess );
+		// For a one-to-many with table-per-class inheritance the persister
+		// refers to the union of the child tables when resolving the audit table.
+		final var originalTableName = pluralAttributeMapping.getCollectionDescriptor().getTableName();
 		final String auditTableName = getTableIdentifierExpression( auditTable, creationProcess );
 		final var creationContext = creationProcess.getCreationContext();
 		final var typeConfiguration = creationContext.getTypeConfiguration();

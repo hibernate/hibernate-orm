@@ -1,11 +1,9 @@
 package org.hibernate.action.queue.internal.decompose.collection;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.action.queue.spi.decompose.collection.CollectionJdbcOperations;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationPlanContributor;
-
-import org.hibernate.action.queue.internal.PreparedCollectionMutation;
-import org.hibernate.action.queue.spi.MutationKind;
-import org.hibernate.action.queue.spi.decompose.DecompositionContext;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.action.queue.spi.meta.TableDescriptor;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -125,76 +123,13 @@ public class TablePerSubclassOneToManyDecomposer extends AbstractOneToManyDecomp
 	}
 
 	@Override
-	protected void planRemoveAll(Object key, int ordinalBase, Consumer<FlushOperation> operationConsumer) {
-		for ( var jdbcOperations : operationsByTable ) {
-			planRemoveAll(
-					jdbcOperations.tableDescriptor(),
-					jdbcOperations.removeOperation(),
-					key,
-					ordinalBase,
-					operationConsumer
-			);
-		}
-	}
-
-	@Override
-	public void decomposeRemove(
-			PreparedCollectionMutation action,
+	protected void planRemoveAll(
+			@Nonnull Object key,
 			int ordinalBase,
-			SharedSessionContractImplementor session,
-			DecompositionContext decompositionContext,
-			Consumer<FlushOperation> operationConsumer) {
-		// Create callback to handle post-execution work (afterAction, cache, events, stats)
-		final var postRemoveHandling = new PostCollectionRemoveHandling(
-				persister,
-				action.getCollection(),
-				action.getAffectedOwner(),
-				action.getAffectedOwnerId(),
-				DecompositionSupport.generateCacheKey( action, session )
-		);
-
-		if ( !persister.needsRemove() || action.isEmptySnapshot() ) {
-			// No remove needed or collection is UNEQUIVOCALLY empty - create no-op to defer POST callback
-			operationConsumer.accept( DecompositionSupport.createNoOpCallbackCarrier(
-					persister.getCollectionTableDescriptor(),
-					ordinalBase * 1_000,
-					postRemoveHandling
-			) );
-		}
-		else {
-			final var operations = new ArrayList<FlushOperation>();
-			for ( var jdbcOperations : operationsByTable ) {
-				operations.add( new FlushOperation(
-						jdbcOperations.tableDescriptor(),
-						// technically an UPDATE
-						MutationKind.UPDATE,
-						jdbcOperations.removeOperation(),
-						new RemoveBindPlan( action.getKey(), persister, mutationPlanContributor ),
-						ordinalBase * 1_000,
-						"RemoveAllRows(" + persister.getRolePath() + ")"
-				) );
-			}
-
-			if ( !operations.isEmpty() ) {
-				DecompositionSupport.attachExecutionMonitor(
-						operations,
-						CollectionExecutionMonitor.Kind.REMOVE,
-						action.getKey(),
-						persister.getRole()
-				);
-				recordRemovedElementRevisions( operations.get( 0 ), action.getKey() );
-				// Attach post-execution callback to the last operation
-				operations.get( operations.size() - 1 ).setPostExecutionCallback( postRemoveHandling );
-				operations.forEach( operationConsumer );
-			}
-			else {
-				// Operations unexpectedly empty - create no-op to defer POST callback
-				operationConsumer.accept( DecompositionSupport.createNoOpCallbackCarrier(
-						persister.getCollectionTableDescriptor(),
-						ordinalBase * 1_000,
-						postRemoveHandling
-				) );
-			}
+			@Nonnull Consumer<FlushOperation> operationConsumer
+	) {
+		for ( var jdbcOperations : operationsByTable ) {
+			planRemoveAll( jdbcOperations, key, ordinalBase, operationConsumer );
 		}
 	}
 }

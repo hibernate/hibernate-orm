@@ -343,7 +343,7 @@ public class GaussDBAggregateSupport extends PostgreSQLAggregateSupport {
 							k -> new GaussDBAggregateJsonWriteExpression()
 					);
 				}
-				final String customWriteExpression = column.getWriteExpression();
+				final String customWriteExpression = "?";
 				currentAggregate.subExpressions.put(
 						parts[parts.length - 1].getSelectableName(),
 						new GaussDBBasicJsonWriteExpression(
@@ -494,7 +494,7 @@ public class GaussDBAggregateSupport extends PostgreSQLAggregateSupport {
 							k -> new GaussDBAggregateXmlWriteExpression( embeddableMappingType.getJdbcValueSelectable( selectableIndex ) )
 					);
 				}
-				final String customWriteExpression = column.getWriteExpression();
+				final String customWriteExpression = "?";
 				currentAggregate.subExpressions.put(
 						parts[parts.length - 1].getSelectableName(),
 						new GaussDBBasicXmlWriteExpression(

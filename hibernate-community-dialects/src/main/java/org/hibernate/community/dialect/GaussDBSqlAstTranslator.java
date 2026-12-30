@@ -199,7 +199,7 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 			// multi-table upserts render their source as a select (probe-verified that
 			// values(col) works there, while a raw `excluded.col` is reported ambiguous).
 			appendSql( "values(" );
-			columnReference.appendReadExpression( this, null );
+			columnReference.appendColumnExpression( this, null );
 			appendSql( CLOSE_PARENTHESIS );
 			return;
 		}

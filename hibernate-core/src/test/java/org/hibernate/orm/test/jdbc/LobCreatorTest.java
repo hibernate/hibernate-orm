@@ -38,6 +38,7 @@ import org.hibernate.engine.jdbc.env.internal.LobCreatorBuilderImpl;
 import org.hibernate.engine.jdbc.env.internal.LobTypes;
 import org.hibernate.engine.jdbc.env.internal.StandardLobCreator;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -158,6 +159,18 @@ public class LobCreatorTest {
 
 		testLobCreation( lobCreator );
 		connection.close();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21561")
+	public void testReadAgainAfterReaderIsClosed() throws Exception {
+		final var nclob = NonContextualLobCreator.INSTANCE.createNClob( "Hi" );
+		try ( var reader = nclob.getCharacterStream() ) {
+			assertThat( reader.read() ).isEqualTo( 'H' );
+		}
+		try ( var reader = nclob.getCharacterStream() ) {
+			assertThat( reader.read() ).isEqualTo( 'H' );
+		}
 	}
 
 	private void testLobCreation(LobCreator lobCreator) throws SQLException{

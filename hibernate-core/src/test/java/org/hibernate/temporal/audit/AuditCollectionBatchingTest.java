@@ -28,6 +28,7 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @AuditedTest(strategies = AuditStrategy.DEFAULT)
 @ServiceRegistryFunctionalTesting
@@ -61,6 +62,7 @@ class AuditCollectionBatchingTest implements ServiceRegistryProducer {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21564")
 	void batchAcrossCollectionOwners(SessionFactoryScope scope) throws Exception {
 		provider.clear();
 		scope.inTransaction( session -> {
@@ -76,6 +78,7 @@ class AuditCollectionBatchingTest implements ServiceRegistryProducer {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21509")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21564")
 	void batchRemovalsAcrossCollectionOwners(SessionFactoryScope scope) throws Exception {
 		scope.inTransaction( session -> {
 			for ( long id = 1; id <= 12; id++ ) {
@@ -94,26 +97,59 @@ class AuditCollectionBatchingTest implements ServiceRegistryProducer {
 		assertCollectionBatches( scope, 24L, 2L );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21560")
+	void batchNewOwnersAlongsideConditionalChanges(SessionFactoryScope scope) throws Exception {
+		scope.inTransaction( session -> {
+			for ( long id = 1; id <= 2; id++ ) {
+				final var owner = new Owner();
+				owner.id = id;
+				owner.tags.add( "original" );
+				session.persist( owner );
+			}
+		} );
+		provider.clear();
+		scope.inTransaction( session -> {
+			final var unchanged = session.find( Owner.class, 1L ).tags;
+			unchanged.add( "temporary" );
+			unchanged.remove( "temporary" );
+			session.find( Owner.class, 2L ).tags.add( "added" );
+			for ( long id = 3; id <= 7; id++ ) {
+				final var owner = new Owner();
+				owner.id = id;
+				owner.tags.add( "new" );
+				session.persist( owner );
+			}
+		} );
+		final var statements = statementsInsertingInto( "batchauditowner_tags_aud" );
+		final boolean batch = scope.getSessionFactory().getJdbcServices().getDialect().supports( InsertSelectExecution.BATCH );
+		assertEquals( batch ? 5 : 0, countCalls( statements, "addBatch" ) );
+		assertEquals( batch ? 2 : 7, countCalls( statements, "executeUpdate" ) );
+		scope.inSession( session -> assertEquals( List.of( 1L, 2L, 2L, 3L, 4L, 5L, 6L, 7L ), session.createNativeQuery(
+				"select id from BatchAuditOwner_AUD order by id",
+				Long.class
+		).getResultList() ) );
+	}
+
 	private void assertCollectionBatches(
 			SessionFactoryScope scope,
 			long expectedRows,
 			long expectedRevisions
 	) throws Exception {
 		final var statements = statementsInsertingInto( "batchauditowner_tags_aud" );
-		var addBatch = PreparedStatement.class.getMethod( "addBatch" );
-		var executeBatch = PreparedStatement.class.getMethod( "executeBatch" );
-		assertEquals( 12, statements.stream().mapToInt( s -> provider.spyContext.getCalls( addBatch, s ).size() ).sum() );
-		assertEquals( 3, statements.stream().mapToInt( s -> provider.spyContext.getCalls( executeBatch, s ).size() ).sum() );
-		// The owner rows are copied by INSERT SELECT. Even when the driver cannot
-		// batch that statement, each group of 5, 5 and 2 owners needs just one execution.
-		final var copies = statementsInsertingInto( "batchauditowner_aud" );
-		final var executeUpdate = PreparedStatement.class.getMethod( "executeUpdate" );
 		final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
 		final boolean batch = dialect.supports( InsertSelectExecution.BATCH );
-		assertEquals( batch ? 3 : 0, copies.stream()
-				.mapToInt( s -> provider.spyContext.getCalls( executeBatch, s ).size() ).sum() );
-		assertEquals( batch ? 0 : 3, copies.stream()
-				.mapToInt( s -> provider.spyContext.getCalls( executeUpdate, s ).size() ).sum() );
+		for ( var statement : statements ) {
+			final var sql = provider.getPreparedStatementsAndSql().get( statement ).toLowerCase( Locale.ROOT );
+			assertTrue( sql.contains( "select " ), sql );
+		}
+		assertEquals( batch ? 12 : 0, countCalls( statements, "addBatch" ) );
+		assertEquals( batch ? 3 : 0, countCalls( statements, "executeBatch" ) );
+		assertEquals( batch ? 0 : 12, countCalls( statements, "executeUpdate" ) );
+		// The owner rows are copied in groups of 5, 5 and 2 even without driver batching.
+		final var copies = statementsInsertingInto( "batchauditowner_aud" );
+		assertEquals( batch ? 3 : 0, countCalls( copies, "executeBatch" ) );
+		assertEquals( batch ? 0 : 3, countCalls( copies, "executeUpdate" ) );
 		// Reuse the statement for the partial batch as well.
 		assertEquals( 1, copies.size() );
 		scope.inTransaction( session -> {
@@ -124,6 +160,11 @@ class AuditCollectionBatchingTest implements ServiceRegistryProducer {
 			assertEquals( expectedRevisions, session.createNativeQuery(
 					"select count(distinct REV) from BatchAuditOwner_AUD", Long.class ).getSingleResult() );
 		} );
+	}
+
+	private int countCalls(List<PreparedStatement> statements, String methodName) throws NoSuchMethodException {
+		final var method = PreparedStatement.class.getMethod( methodName );
+		return statements.stream().mapToInt( statement -> provider.spyContext.getCalls( method, statement ).size() ).sum();
 	}
 
 	private List<PreparedStatement> statementsInsertingInto(String table) {

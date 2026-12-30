@@ -1,11 +1,17 @@
 package org.hibernate.audit.spi;
 
-import org.hibernate.collection.spi.PersistentCollection;
+import java.util.List;
+import java.util.Map;
+
+import jakarta.annotation.Nonnull;
+
+import org.hibernate.engine.spi.CollectionKey;
+import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.persister.collection.CollectionPersister;
 
 /**
- * Contract for writing collection audit rows to the audit
- * table at transaction completion.
+ * Writes changes to collections of one role at transaction completion.
  *
  * @see AuditWorkQueue
  * @since 7.4
@@ -13,17 +19,19 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 @FunctionalInterface
 public interface CollectionAuditWriter {
 	/**
-	 * Write audit rows for the given collection.
+	 * Copy changed collection rows to the audit table.
 	 *
-	 * @param collection the persistent collection
-	 * @param ownerId the owning entity's identifier
-	 * @param originalSnapshot the collection snapshot before the first flush,
-	 * or {@code null} for new collections
+	 * @param persister the collection role
+	 * @param owners the collection keys and any owners awaiting a revision
+	 * @param checkForChanges whether generating the changeset would create an otherwise empty changelog entry
 	 * @param session the current session
+	 * @return the owners for which a change was confirmed
 	 */
-	void writeCollectionAuditRows(
-			PersistentCollection<?> collection,
-			Object ownerId,
-			Object originalSnapshot,
-			SharedSessionContractImplementor session);
+	@Nonnull
+	List<EntityKey> writeCollectionAuditRows(
+			@Nonnull CollectionPersister persister,
+			@Nonnull Map<CollectionKey, EntityKey> owners,
+			boolean checkForChanges,
+			@Nonnull SharedSessionContractImplementor session
+	);
 }

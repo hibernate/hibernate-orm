@@ -2,6 +2,7 @@ package org.hibernate.action.internal;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import org.hibernate.action.queue.spi.CollectionEndpoint;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.collection.spi.CollectionMutationInterpretation;
 import org.hibernate.engine.internal.FlushProcessingContext;
@@ -85,6 +86,8 @@ public final class CollectionRecreateAction extends CollectionAction {
 		boolean success = false;
 		try {
 			getValidCollectionMutationInterpretation();
+			persister.getStateManagement()
+					.prepareCollectionMutation( new CollectionEndpoint( persister, key ), collection, session );
 			persister.recreate( collection, key, session );
 			success = true;
 		}

@@ -1,7 +1,6 @@
 package org.hibernate.audit.spi;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.LinkedHashMap;
@@ -22,10 +21,9 @@ import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.engine.spi.Status;
 import org.hibernate.persister.collection.CollectionPersister;
-import org.hibernate.persister.collection.mutation.CollectionAuditSupport;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.entity.mutation.CollectionAuditRemoval;
 import org.hibernate.persister.entity.mutation.EntityAuditSupport;
 import org.hibernate.persister.entity.mutation.EntityBulkAuditSupport;
 import org.hibernate.persister.entity.mutation.EntityBulkChangeSupport;
@@ -58,8 +56,6 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
  */
 public class AuditWorkQueue {
 	private final AuditChangeSet<EntityAuditSupport, CollectionAuditWriter> changeSet = new AuditChangeSet<>();
-	private @Nullable Map<CollectionKey, RemovalSnapshot> removalSnapshots;
-	private @Nullable Map<CollectionKey, DereferencedCollection> dereferencedCollections;
 	/// The entities of each audited hierarchy which mutation queries modified
 	private final Map<EntityBulkAuditSupport, EntityBulkChangeSupport.Changes> bulkChanges = new LinkedHashMap<>();
 	private Object changelog;
@@ -110,120 +106,56 @@ public class AuditWorkQueue {
 		changeSet.addIndexedElementChange( entry, EntityPersister::getEntityAuditSupport );
 	}
 
-	/// A null snapshot means that the original collection was never loaded.
-	public record RemovalSnapshot(@Nullable Object snapshot, boolean ownerDeleted) {
-	}
-
-	private record DereferencedCollection(
+	/// The key is sufficient even if the original collection was never loaded
+	/// or a later flush replaces the collection or deletes its owner.
+	public void enqueueCollection(
 			@Nonnull CollectionPersister persister,
 			@Nonnull PersistentCollection<?> collection,
-			@Nonnull EntityEntry owner
+			@Nonnull Object collectionKey,
+			@Nonnull CollectionAuditWriter writer,
+			@Nonnull SharedSessionContractImplementor session
 	) {
-		boolean ownerDeleted() {
-			return owner.getStatus() == Status.GONE;
-		}
+		final var key = new CollectionKey( persister, collectionKey );
+		final var owner = resolveOwnerKey( persister, collectionKey, collection, session );
+		changeSet.addCollectionChange( persister, key, owner, writer );
 	}
 
-	/// Keep the first snapshot without recording a change to the collection or its owner.
-	/// An owner deletion makes it relevant even if the owner is subsequently recreated.
-	public boolean prepareRemovalSnapshot(
-			@Nonnull CollectionPersister persister,
-			@Nonnull Object id,
-			@Nonnull PersistentCollection<?> collection,
-			@Nullable EntityEntry owner,
-			boolean dereferenced
-	) {
-		final var key = new CollectionKey( persister, id );
-		if ( owner != null && owner.getStatus().isDeletedOrGone() ) {
-			return markOwnerDeleted( key ) || changeSet.hasCollectionChange( key );
-		}
-		if ( !changeSet.hasCollectionChange( key ) ) {
-			if ( removalSnapshots == null ) {
-				removalSnapshots = new HashMap<>();
-			}
-			removalSnapshots.putIfAbsent( key, new RemovalSnapshot( collection.getStoredSnapshot(), false ) );
-		}
-		if ( dereferenced && owner != null ) {
-			// A replacement supersedes this entry when its own change is enqueued.
-			// A null reference leaves no wrapper for a later removal to act on.
-			if ( dereferencedCollections == null ) {
-				dereferencedCollections = new HashMap<>();
-			}
-			dereferencedCollections.put( key, new DereferencedCollection( persister, collection, owner ) );
-		}
-		return false;
-	}
-
-	private boolean markOwnerDeleted(@Nonnull CollectionKey key) {
-		return removalSnapshots != null && removalSnapshots.computeIfPresent(
-				key,
-				(k, previous) -> new RemovalSnapshot( previous.snapshot(), true )
-		) != null;
-	}
-
-	/// Both queues mark the owner's entry GONE once the delete has executed.
-	/// A dereference alone must not produce a change to the collection or its owner.
-	private void auditDereferencedCollections() {
-		dereferencedCollections.forEach( (key, previous) -> {
-			if ( previous.ownerDeleted() ) {
-				markOwnerDeleted( key );
-				final var persister = previous.persister();
-				changeSet.addCollectionChange(
-						persister,
-						previous.collection(),
-						key.getKey(),
-						null,
-						new CollectionAuditSupport( persister, persister.getFactory() ).getRemovalWriter()
-				);
-			}
-		} );
-	}
-
+	/// Resolve the owning entity change implied by an audited collection change.
+	///
+	/// Collection audit rows record the row-level changes, while the
+	/// owning entity receives a MOD audit row so revision queries can see that the
+	/// association changed. The collection key can refer to a unique property of the owner.
+	/// If the owner cannot be resolved, no owner MOD change is produced; the
+	/// collection row audit work can still be recorded.
 	@Nullable
-	public RemovalSnapshot getRemovalSnapshot(@Nonnull CollectionPersister persister, @Nonnull Object ownerId) {
-		if ( removalSnapshots == null ) {
+	private static EntityKey resolveOwnerKey(
+			@Nonnull CollectionPersister persister,
+			@Nonnull Object collectionKey,
+			@Nonnull PersistentCollection<?> collection,
+			@Nonnull SharedSessionContractImplementor session) {
+		final var declaringPersister = persister.getOwnerEntityPersister();
+		if ( declaringPersister.getEntityAuditSupport() == null ) {
 			return null;
 		}
-		final var previous = removalSnapshots.get( new CollectionKey( persister, ownerId ) );
-		return previous != null && previous.ownerDeleted() ? previous : null;
-	}
-
-	/**
-	 * Enqueue a collection for deferred audit row writing.
-	 * On first enqueue, the current snapshot is captured. Subsequent
-	 * enqueues retain the latest collection wrapper; the diff is computed
-	 * at transaction completion against the original snapshot.
-	 *
-	 * @param collectionPersister the collection persister
-	 * @param collection the persistent collection
-	 * @param collectionKey the value of the collection's foreign key
-	 * @param originalSnapshot the collection snapshot before this flush
-	 * @param writer callback to compute diff and write audit rows
-	 * @param session the current session
-	 */
-	public void enqueueCollection(
-			CollectionPersister collectionPersister,
-			PersistentCollection<?> collection,
-			Object collectionKey,
-			Object originalSnapshot,
-			CollectionAuditWriter writer,
-			SharedSessionContractImplementor session) {
-		if ( dereferencedCollections != null ) {
-			final var key = new CollectionKey( collectionPersister, collectionKey );
-			final var previous = dereferencedCollections.remove( key );
-			if ( previous != null && previous.ownerDeleted() ) {
-				// A new owner with the same key supersedes the removal.
-				markOwnerDeleted( key );
-			}
+		final var context = session.getPersistenceContextInternal();
+		final var managedOwner = context.getCollectionOwner( collectionKey, persister, collection );
+		final var owner = managedOwner != null ? managedOwner : collection.getOwner();
+		if ( owner == null ) {
+			return null;
 		}
-		// Retain the first snapshot and the last wrapper, including across shared sessions.
-		changeSet.addCollectionChange( collectionPersister, collection, collectionKey, originalSnapshot, writer );
-
-		final var ownerChange = CollectionAuditSupport.resolveOwnerAuditChange(
-				collectionPersister, collectionKey, collection, session );
-		if ( ownerChange != null ) {
-			changeSet.addEntityChange( ownerChange.entityKey(), ModificationType.MOD, ownerChange.ownerMutationSupport() );
+		final var ownerEntry = context.getEntry( owner );
+		if ( ownerEntry != null && ownerEntry.getStatus().isDeletedOrGone() ) {
+			return null;
 		}
+		// The owner may be an instance of a subclass of the entity declaring the collection,
+		// and the audit row must be written with that subclass's audit support
+		final var ownerPersister = ownerEntry != null
+				? ownerEntry.getPersister()
+				: declaringPersister.getSubclassEntityPersister( owner, session.getFactory() );
+		if ( ownerPersister.getEntityAuditSupport() == null ) {
+			return null;
+		}
+		return session.generateEntityKey( ownerPersister.getIdentifier( owner, session ), ownerPersister );
 	}
 
 	/**
@@ -241,9 +173,6 @@ public class AuditWorkQueue {
 	/// Write the merged audit changes after all participating sessions have flushed.
 	public void writeAuditRows(SharedSessionContractImplementor session) {
 		try {
-			if ( dereferencedCollections != null ) {
-				auditDereferencedCollections();
-			}
 			if ( !bulkChanges.isEmpty() ) {
 				bulkChanges.entrySet().removeIf( entry -> entry.getKey().discardIfEmpty( entry.getValue(), session ) );
 			}
@@ -252,28 +181,34 @@ public class AuditWorkQueue {
 			}
 			// Resolve once at execution, independently of which kind of work was enqueued first.
 			final var trackingListener = resolveTrackingListener( session );
+			final var collectionChanges = changeSet.collectionChanges();
+			for ( var change : collectionChanges ) {
+				changeSet.resolveOwners( change );
+				final var owners = change.collectionAuditHandler().writeCollectionAuditRows(
+						change.persister(),
+						change.owners(),
+						needsChangelogCheck( session ),
+						session
+				);
+				for ( var owner : owners ) {
+					changeSet.addEntityChange( owner, ModificationType.MOD, owner.getPersister().getEntityAuditSupport() );
+				}
+			}
 			// The changes to entities of hierarchies which mutation queries modified
 			// are written with the entities in their change logs.
 			for ( var entry : bulkChanges.entrySet() ) {
 				logEntityChanges( entry.getKey(), entry.getValue(), session );
 			}
 			final var entityChanges = changeSet.entityChanges();
-			// Entity audit rows first
+			final Set<EntityPersister> deletions = new HashSet<>();
 			for ( var entry : entityChanges ) {
 				final var entityKey = entry.entityKey();
+				if ( entry.modificationType() == ModificationType.DEL ) {
+					deletions.add( entityKey.getPersister() );
+				}
 				entry.entityAuditHandler().writeModification(
 						entityKey.getIdentifier(),
 						entry.modificationType(),
-						session
-				);
-			}
-			// Collection audit rows (diff original snapshot vs final state)
-			final var collectionChanges = changeSet.collectionChanges();
-			for ( var entry : collectionChanges ) {
-				entry.collectionAuditHandler().writeCollectionAuditRows(
-						entry.collection(),
-						entry.ownerId(),
-						entry.originalSnapshot(),
 						session
 				);
 			}
@@ -282,6 +217,12 @@ public class AuditWorkQueue {
 					!collectionChanges.isEmpty(),
 					session
 			);
+			if ( !deletions.isEmpty() ) {
+				session.getJdbcCoordinator().executeBatch();
+				for ( var child : deletions ) {
+					CollectionAuditRemoval.removeDeletedChildren( child, session );
+				}
+			}
 			if ( trackingListener != null ) {
 				// Complete every audit write before notifying listeners, including the final JDBC batch.
 				session.getJdbcCoordinator().executeBatch();
@@ -316,6 +257,13 @@ public class AuditWorkQueue {
 		finally {
 			clear();
 		}
+	}
+
+	/// Requesting the first changeset id persists the changelog and invokes its listener.
+	/// If only collections are pending, every mutation might have cancelled out.
+	private boolean needsChangelogCheck(@Nonnull SharedSessionContractImplementor session) {
+		return changelog == null && !changeSet.hasEntityChanges() && bulkChanges.isEmpty()
+				&& ChangelogSupplier.resolve( session.getFactory().getServiceRegistry() ) != null;
 	}
 
 	private record BulkAuditResult(List<BulkAuditReader.Change> changes, Set<String> entityNames) {
@@ -374,8 +322,6 @@ public class AuditWorkQueue {
 	@Internal
 	public void clear() {
 		changeSet.clear();
-		removalSnapshots = null;
-		dereferencedCollections = null;
 		bulkChanges.clear();
 		changelog = null;
 		changesetSession = null;

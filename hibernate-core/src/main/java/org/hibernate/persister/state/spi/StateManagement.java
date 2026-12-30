@@ -121,19 +121,15 @@ public interface StateManagement {
 		return ElementMutationSupport.NONE;
 	}
 
-	/// Gives the strategy a chance to retain the collection snapshot before
-	/// either action queue updates or removes the collection.
+	/// Called once the key of a collection mutation is available, even when
+	/// the change requires no collection SQL.
 	///
-	/// @param removing whether the collection is being removed
-	/// @return whether a removal must be processed even if the current snapshot is empty
 	/// @since 8.1
-	default boolean prepareCollectionSnapshot(
+	default void prepareCollectionMutation(
 			@Nonnull CollectionEndpoint endpoint,
 			@Nonnull PersistentCollection<?> collection,
-			boolean removing,
 			@Nonnull SharedSessionContractImplementor session
 	) {
-		return false;
 	}
 
 	/// Provides the graph action-queue integration for this state-management

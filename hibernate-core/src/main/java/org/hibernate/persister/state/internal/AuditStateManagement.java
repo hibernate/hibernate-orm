@@ -7,9 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.hibernate.action.queue.internal.decompose.collection.AuditCollectionMutationPlanContributor;
 import org.hibernate.action.queue.spi.CollectionEndpoint;
-import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationPlanContributor;
 import org.hibernate.action.queue.internal.decompose.entity.AuditEntityMutationPlanContributor;
 import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContributor;
 import org.hibernate.audit.ModificationType;
@@ -37,17 +35,11 @@ import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
 import org.hibernate.persister.collection.AuditElementMutationSupport;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.collection.OneToManyPersister;
-import org.hibernate.persister.collection.mutation.DeleteRowsCoordinator;
-import org.hibernate.persister.collection.mutation.InsertRowsCoordinator;
-import org.hibernate.persister.collection.mutation.InsertRowsCoordinatorAudit;
-import org.hibernate.persister.collection.mutation.InsertRowsCoordinatorNoOp;
-import org.hibernate.persister.collection.mutation.RemoveCoordinator;
-import org.hibernate.persister.collection.mutation.RemoveCoordinatorAudit;
-import org.hibernate.persister.collection.mutation.UpdateRowsCoordinator;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.entity.AbstractEntityPersister;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
+import org.hibernate.persister.entity.mutation.CollectionAudit;
 import org.hibernate.persister.entity.mutation.DeleteCoordinator;
 import org.hibernate.persister.entity.mutation.DeleteCoordinatorAudit;
 import org.hibernate.persister.entity.mutation.EntityBulkAuditSupport;
@@ -58,9 +50,7 @@ import org.hibernate.persister.entity.mutation.UpdateCoordinator;
 import org.hibernate.persister.entity.mutation.UpdateCoordinatorAudit;
 import org.hibernate.persister.state.spi.ElementMutationSupport;
 import org.hibernate.persister.state.spi.RowRestrictionCollector;
-import org.hibernate.persister.state.spi.StateManagement;
 import org.hibernate.persister.state.spi.StateManagementGraphIntegration;
-import org.hibernate.persister.state.spi.StateManagementLegacyIntegration;
 import org.hibernate.persister.state.spi.StateManagementMutationQueryIntegration;
 import org.hibernate.type.spi.TypeConfiguration;
 
@@ -72,7 +62,6 @@ import static org.hibernate.boot.model.internal.AuditHelper.CHANGESET_ID;
 import static org.hibernate.boot.model.internal.AuditHelper.findOwningJoin;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getTableIdentifierExpression;
-import static org.hibernate.persister.state.internal.AbstractStateManagement.resolveMutationTarget;
 
 /**
  * State management for {@linkplain org.hibernate.annotations.Audited audited}
@@ -81,11 +70,8 @@ import static org.hibernate.persister.state.internal.AbstractStateManagement.res
  * @author Gavin King
  * @since 7.4
  */
-public class AuditStateManagement implements StateManagement, StateManagementLegacyIntegration {
+public class AuditStateManagement extends AbstractStateManagement {
 	public static final AuditStateManagement INSTANCE = new AuditStateManagement();
-
-	private final StateManagementLegacyIntegration standardLegacyIntegration =
-			StandardStateManagement.INSTANCE.getLegacyIntegration();
 
 	private final StateManagementGraphIntegration graphIntegration = new StateManagementGraphIntegration() {
 		@Nonnull
@@ -93,21 +79,9 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 		public EntityMutationPlanContributor createEntityMutationPlanContributor(@Nonnull EntityPersister persister) {
 			return new AuditEntityMutationPlanContributor( persister );
 		}
-
-		@Nonnull
-		@Override
-		public CollectionMutationPlanContributor createCollectionMutationPlanContributor(@Nonnull CollectionPersister persister) {
-			return new AuditCollectionMutationPlanContributor( persister, persister.getFactory() );
-		}
 	};
 
 	private AuditStateManagement() {
-	}
-
-	@Nonnull
-	@Override
-	public StateManagementLegacyIntegration getLegacyIntegration() {
-		return this;
 	}
 
 	@Nonnull
@@ -124,25 +98,18 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 	}
 
 	@Override
-	public boolean prepareCollectionSnapshot(
+	public void prepareCollectionMutation(
 			@Nonnull CollectionEndpoint endpoint,
 			@Nonnull PersistentCollection<?> collection,
-			boolean removing,
 			@Nonnull SharedSessionContractImplementor session
 	) {
-		// Clearing or replacing a collection with a non-nullable foreign key can
-		// discard its snapshot without issuing collection SQL. Keep the first
-		// snapshot in case the owner is deleted later in the same transaction.
+		// A reassignment or child deletion can change membership without
+		// producing any SQL for the source collection in either queue.
 		final var persister = endpoint.persister();
-		final var id = endpoint.key();
-		if ( id != null && persister.isOneToMany() && !persister.isInverse()
-				&& persister.isRowInsertEnabled() && !persister.isRowDeleteEnabled()
-				&& !persister.hasOrphanDelete() ) {
-			final var owner = collection.getOwner();
-			final var entry = owner == null ? null : session.getPersistenceContextInternal().getEntry( owner );
-			return session.getAuditWorkQueue().prepareRemovalSnapshot( persister, id, collection, entry, removing );
+		final var key = endpoint.key();
+		if ( key != null && isInsertAllowed( persister ) ) {
+			session.getAuditWorkQueue().enqueueCollection( persister, collection, key, CollectionAudit::write, session );
 		}
-		return false;
 	}
 
 	@Override
@@ -166,28 +133,28 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 	@Override
 	public InsertCoordinator createInsertCoordinator(@Nonnull EntityPersister persister) {
 		return new InsertCoordinatorAudit( persister, persister.getFactory(),
-				standardLegacyIntegration.createInsertCoordinator( persister ) );
+				super.createInsertCoordinator( persister ) );
 	}
 
 	@Nonnull
 	@Override
 	public UpdateCoordinator createUpdateCoordinator(@Nonnull EntityPersister persister) {
 		return new UpdateCoordinatorAudit( persister, persister.getFactory(),
-				standardLegacyIntegration.createUpdateCoordinator( persister ) );
+				super.createUpdateCoordinator( persister ) );
 	}
 
 	@Nonnull
 	@Override
 	public UpdateCoordinator createMergeCoordinator(@Nonnull EntityPersister persister) {
 		return new MergeCoordinatorAudit( persister, persister.getFactory(),
-				standardLegacyIntegration.createMergeCoordinator( persister ) );
+				super.createMergeCoordinator( persister ) );
 	}
 
 	@Nonnull
 	@Override
 	public DeleteCoordinator createDeleteCoordinator(@Nonnull EntityPersister persister) {
 		return new DeleteCoordinatorAudit( persister, persister.getFactory(),
-				standardLegacyIntegration.createDeleteCoordinator( persister ) );
+				super.createDeleteCoordinator( persister ) );
 	}
 
 	@Nonnull
@@ -214,53 +181,6 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 	@Override
 	public StateManagementMutationQueryIntegration getMutationQueryIntegration() {
 		return mutationQueryIntegration;
-	}
-
-	@Nonnull
-	@Override
-	public InsertRowsCoordinator createInsertRowsCoordinator(@Nonnull CollectionPersister persister) {
-		final var mutationTarget = resolveMutationTarget( persister );
-		if ( !AbstractStateManagement.isInsertAllowed( persister ) ) {
-			return new InsertRowsCoordinatorNoOp( mutationTarget );
-		}
-		else {
-			return new InsertRowsCoordinatorAudit(
-					mutationTarget,
-					standardLegacyIntegration.createInsertRowsCoordinator( persister ),
-					persister.getIndexColumnIsSettable(),
-					persister.getElementColumnIsSettable(),
-					persister.getFactory()
-			);
-		}
-	}
-
-	@Nonnull
-	@Override
-	public UpdateRowsCoordinator createUpdateRowsCoordinator(@Nonnull CollectionPersister persister) {
-		// Collection audit rows are always ADD/DEL (never MOD).
-		// The semantic diff in InsertRowsCoordinatorAudit handles all audit writes.
-		return standardLegacyIntegration.createUpdateRowsCoordinator( persister );
-	}
-
-	@Nonnull
-	@Override
-	public DeleteRowsCoordinator createDeleteRowsCoordinator(@Nonnull CollectionPersister persister) {
-		// Collection audit rows are always ADD/DEL (never MOD).
-		// The semantic diff in InsertRowsCoordinatorAudit handles all audit writes.
-		return standardLegacyIntegration.createDeleteRowsCoordinator( persister );
-	}
-
-	@Nonnull
-	@Override
-	public RemoveCoordinator createRemoveCoordinator(@Nonnull CollectionPersister persister) {
-		// Even a no-op coordinator may accompany deletion of the children.
-		return new RemoveCoordinatorAudit(
-				resolveMutationTarget( persister ),
-				standardLegacyIntegration.createRemoveCoordinator( persister ),
-				persister.getIndexColumnIsSettable(),
-				persister.getElementColumnIsSettable(),
-				persister.getFactory()
-		);
 	}
 
 	@Nullable

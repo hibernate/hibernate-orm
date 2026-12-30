@@ -31,6 +31,7 @@ import org.hibernate.TransientObjectException;
 import org.hibernate.TypeMismatchException;
 import org.hibernate.UnresolvableObjectException;
 import org.hibernate.bytecode.enhance.spi.interceptor.EnhancementAsProxyLazinessInterceptor;
+import org.hibernate.action.queue.spi.CollectionEndpoint;
 import org.hibernate.collection.internal.StandardArraySemantics;
 import org.hibernate.collection.spi.CollectionSemantics;
 import org.hibernate.collection.spi.AbstractPersistentCollection;
@@ -1193,6 +1194,8 @@ public class StatelessSessionImpl
 				else {
 					collection = wrapOrInstantiateCollection( entity, key, value, descriptor );
 				}
+				descriptor.getStateManagement()
+						.prepareCollectionMutation( new CollectionEndpoint( descriptor, key ), collection, this );
 				action.accept( descriptor, collection );
 			}
 			removeCacheItem( cacheKey, descriptor );

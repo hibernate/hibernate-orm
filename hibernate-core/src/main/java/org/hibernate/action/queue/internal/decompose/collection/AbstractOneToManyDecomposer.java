@@ -278,10 +278,8 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 			}
 		}
 
-		if ( !operations.isEmpty() || mutationPlanContributor.requiresUpdateWithoutSql( collection, interpretation ) ) {
-			contributeCollectionChange( collection, key, ordinalBase, session, operations::add );
-		}
 		if ( !operations.isEmpty() ) {
+			contributeCollectionChange( collection, key, ordinalBase, session, operations::add );
 			DecompositionSupport.attachExecutionMonitor(
 					operations,
 					CollectionExecutionMonitor.Kind.UPDATE,
@@ -377,7 +375,7 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 
 		final var operations = new ArrayList<FlushOperation>();
 		if ( !action.isEmptySnapshot() ) {
-			if ( persister.needsRemove() || mutationPlanContributor.requiresRemoveWithoutSql() ) {
+			if ( persister.needsRemove() ) {
 				contributeAdditionalRemove( action, ordinalBase, operationConsumer );
 			}
 			planRemoveAll( action.getKey(), ordinalBase, operations::add );

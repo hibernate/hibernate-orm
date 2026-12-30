@@ -12,6 +12,7 @@ import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTar
 import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.internal.OneToManyCollectionPart;
 import org.hibernate.persister.collection.CollectionPersister;
@@ -21,12 +22,9 @@ import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
-import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.elementIdentifiesRow;
-import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.forEachIdentifierOrIndex;
 import static org.hibernate.persister.entity.mutation.BulkStatement.column;
 
-/// The tables copied to the audit log of an entity hierarchy. Collection
-/// mappings are needed only when a transaction removes entities.
+/// The tables and row identities used when copying entity and collection rows to the audit log.
 final class BulkAuditMapping {
 	private final EntityPersister root;
 	private final ColumnTypes types;
@@ -172,11 +170,13 @@ final class BulkAuditMapping {
 	/// @param columns the columns the audit table copies from the collection table
 	/// @param keyColumns the columns of the foreign key to the owner
 	/// @param identityColumns the columns which identify an element of the collection
+	/// @param indexedElementCollection whether replacing a value in a slot is a modification
 	record CollectionTable(
 			String auditTableName,
 			List<Column> columns,
 			List<Column> keyColumns,
 			List<Column> identityColumns,
+			boolean indexedElementCollection,
 			SelectableMapping changesetIdMapping,
 			SelectableMapping modificationTypeMapping,
 			@Nullable SelectableMapping invalidatingChangesetIdMapping
@@ -224,7 +224,7 @@ final class BulkAuditMapping {
 		return List.copyOf( result );
 	}
 
-	private static String collectionTableName(CollectionPersister collection) {
+	static String collectionTableName(CollectionPersister collection) {
 		return ( (CollectionMutationTarget) collection ).getCollectionTableMapping().getTableName();
 	}
 
@@ -251,13 +251,17 @@ final class BulkAuditMapping {
 		// A collection id or the index of an element collection identifies the row independently of its value.
 		final int identitySize = columns.size();
 		addElement( attribute, columns );
-		final var identity = elementIdentifiesRow( attribute ) ? columns : columns.subList( 0, identitySize );
+		final boolean indexedElementCollection = isIndexedElementCollection( attribute );
+		final var identity = attribute.getIdentifierDescriptor() != null || indexedElementCollection
+				? columns.subList( 0, identitySize )
+				: columns;
 
 		return new CollectionTable(
 				audit.resolveTableName( tableName ),
 				List.copyOf( columns ),
 				keyColumns,
 				List.copyOf( identity ),
+				indexedElementCollection,
 				audit.getChangesetIdMapping( tableName ),
 				castNonNull( audit.getModificationTypeMapping( tableName ) ),
 				audit.getInvalidatingChangesetIdMapping( tableName )
@@ -285,6 +289,42 @@ final class BulkAuditMapping {
 					columns.add( new Column( selectable ) );
 				}
 			} );
+		}
+	}
+
+	/**
+	 * An indexed element collection identifies a slot by owner and index/key,
+	 * independently of the value stored in that slot.
+	 */
+	private static boolean isIndexedElementCollection(@Nonnull PluralAttributeMapping attributeMapping) {
+		final var indexDescriptor = attributeMapping.getIndexDescriptor();
+		if ( indexDescriptor == null
+				|| attributeMapping.getIndexMetadata().getIndexPropertyName() != null
+				|| attributeMapping.getCollectionDescriptor().getElementType().isAssociationType() ) {
+			return false;
+		}
+		for ( int i = 0; i < indexDescriptor.getJdbcTypeCount(); i++ ) {
+			if ( indexDescriptor.getSelectable( i ).isFormula() ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Visit the identifier or index columns written to the audit table.
+	 * A derived {@code @MapKey} belongs to the element and has no column here.
+	 */
+	private static void forEachIdentifierOrIndex(
+			@Nonnull PluralAttributeMapping attribute,
+			@Nonnull SelectableConsumer consumer
+	) {
+		final var identifier = attribute.getIdentifierDescriptor();
+		if ( identifier != null ) {
+			identifier.forEachSelectable( consumer );
+		}
+		else if ( attribute.getIndexDescriptor() != null ) {
+			attribute.getIndexDescriptor().forEachInsertable( consumer );
 		}
 	}
 }

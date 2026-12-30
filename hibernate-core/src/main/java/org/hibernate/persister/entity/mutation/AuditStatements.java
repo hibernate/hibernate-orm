@@ -6,7 +6,9 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.audit.ModificationType;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.mutation.BulkAuditMapping.Column;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -15,6 +17,7 @@ import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
+import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 
 import static org.hibernate.persister.entity.mutation.BulkStatement.and;
 import static org.hibernate.persister.entity.mutation.BulkStatement.column;
@@ -26,7 +29,7 @@ import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTem
 class AuditStatements {
 	final BulkStatement statement;
 	private final @Nullable String timestampFunction;
-	private final @Nullable Object id;
+	private final SharedSessionContractImplementor session;
 
 	AuditStatements(
 			@Nonnull BulkStatement statement,
@@ -35,7 +38,24 @@ class AuditStatements {
 	) {
 		this.statement = statement;
 		this.timestampFunction = timestampFunction;
-		id = timestampFunction == null ? session.getCurrentChangesetIdentifier() : null;
+		this.session = session;
+	}
+
+	@Nullable
+	static String timestampFunction(
+			@Nonnull SessionFactoryImplementor factory,
+			@Nonnull AuditMapping mapping,
+			@Nonnull String role
+	) {
+		final var dialect = factory.getJdbcServices().getDialect();
+		return factory.getChangesetCoordinator().useServerTimestamp( dialect )
+				? TemporalPreservationGuard.currentInstantExpression(
+						dialect,
+						mapping.getJdbcMapping(),
+						factory.getSessionFactoryOptions().isTemporalPreservationEnabled(),
+						"the changeset of " + role
+				)
+				: null;
 	}
 
 	@Nonnull
@@ -53,6 +73,7 @@ class AuditStatements {
 
 	@Nonnull
 	Expression value(@Nonnull SelectableMapping mapping) {
+		final var id = timestampFunction == null ? session.getCurrentChangesetIdentifier() : null;
 		return changesetId( statement, timestampFunction, id, mapping );
 	}
 

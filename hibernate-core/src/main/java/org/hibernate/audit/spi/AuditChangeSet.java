@@ -8,9 +8,9 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.audit.ModificationType;
-import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.EntityKey;
@@ -29,9 +29,8 @@ import org.hibernate.persister.entity.EntityPersister;
 /// Entity changes are merged because there can only be one audit row for a given
 /// entity key in a transaction. An entity change carries no entity state, since
 /// an audit row is copied from a row which the database holds: the current row
-/// of the entity, or its previous audit row. Collection changes are keyed by
-/// collection role and owner id and are recorded once, preserving the first
-/// snapshot captured for the collection during the transaction.
+/// of the entity, or its previous audit row. Collection changes are grouped
+/// by role and retain only the keys touched during the transaction.
 ///
 /// @param <E> the execution-specific entity audit handler carried with entity changes
 /// @param <C> the execution-specific collection audit handler carried with collection changes
@@ -42,7 +41,7 @@ import org.hibernate.persister.entity.EntityPersister;
 /// @since 8.0
 public class AuditChangeSet<E, C> {
 	private final Map<EntityKey, MutableEntityChange<E>> entityChanges = new LinkedHashMap<>();
-	private final Map<CollectionKey, CollectionChange<C>> collectionChanges = new LinkedHashMap<>();
+	private final Map<CollectionPersister, CollectionChange<C>> collectionChanges = new LinkedHashMap<>();
 
 	/// Add or merge an entity audit change.
 	///
@@ -65,24 +64,26 @@ public class AuditChangeSet<E, C> {
 				key -> new MutableEntityChange<>( ModificationType.MOD, handler.apply( entry.getPersister() ) ) );
 	}
 
-	boolean hasCollectionChange(@Nonnull CollectionKey key) {
-		return collectionChanges.containsKey( key );
+	/// Keep the owner key only to decide whether a collection change is
+	/// the sole reason to record a revision of its owner.
+	public void addCollectionChange(
+			@Nonnull CollectionPersister persister,
+			@Nonnull CollectionKey key,
+			@Nullable EntityKey owner,
+			@Nonnull C writer
+	) {
+		collectionChanges.computeIfAbsent( persister, role -> new CollectionChange<>( role, new LinkedHashMap<>(), writer ) )
+				.owners().putIfAbsent( key, owner );
 	}
 
-	/// Add or merge a collection audit change.
-	///
-	/// Preserve the first snapshot, but retain the last wrapper and writer. Sessions
-	/// sharing a transaction may flush distinct wrappers for the same collection,
-	/// and a later removal must supersede an earlier update.
-	public void addCollectionChange(
-			CollectionPersister collectionPersister,
-			PersistentCollection<?> collection,
-			Object ownerId,
-			Object originalSnapshot,
-			C collectionAuditHandler) {
-		final var key = new CollectionKey( collectionPersister, ownerId );
-		collectionChanges.compute( key, (ignored, existing) -> new CollectionChange<>(
-				collection, ownerId, existing == null ? originalSnapshot : existing.originalSnapshot(), collectionAuditHandler ) );
+	/// An existing ADD, MOD or DEL already accounts for the owner. Its
+	/// collection rows may be batched with the other unconditional copies.
+	void resolveOwners(@Nonnull CollectionChange<C> change) {
+		change.owners().replaceAll( (key, owner) -> entityChanges.containsKey( owner ) ? null : owner );
+	}
+
+	boolean hasEntityChanges() {
+		return !entityChanges.isEmpty();
 	}
 
 	/// Return the merged entity audit changes in encounter order.
@@ -171,22 +172,13 @@ public class AuditChangeSet<E, C> {
 			E entityAuditHandler) {
 	}
 
-	/// A collection audit change.
-	///
-	/// The change stores the original snapshot captured before flush replaces it.
-	/// Consumers compare that snapshot with the collection wrapper's final state
-	/// to produce row-level audit mutations.
-	///
-	/// @param collection the collection wrapper whose final state will be audited
-	/// @param ownerId the collection owner identifier
-	/// @param originalSnapshot the original collection snapshot, or `null` for a new collection
-	/// @param collectionAuditHandler the execution-specific handler used to consume this change
-	/// @param <C> the collection audit handler type
+	/// The collections of one role. A null owner means that the collection
+	/// copy does not need to report an individual row count.
 	public record CollectionChange<C>(
-			PersistentCollection<?> collection,
-			Object ownerId,
-			Object originalSnapshot,
-			C collectionAuditHandler) {
+			@Nonnull CollectionPersister persister,
+			@Nonnull Map<CollectionKey, EntityKey> owners,
+			@Nonnull C collectionAuditHandler
+	) {
 	}
 
 	private static class MutableEntityChange<E> {

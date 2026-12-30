@@ -134,6 +134,9 @@ public class EntityBulkAuditSupport extends EntityBulkChangeSupport {
 					.removeCollections( mutations, session );
 		}
 		mutations.execute( session );
+		if ( removals ) {
+			CollectionAuditRemoval.removeDeletedChildrenInHierarchy( getRootPersister(), session );
+		}
 	}
 
 	/// Even an insert may need to end a DEL row from an earlier changeset.

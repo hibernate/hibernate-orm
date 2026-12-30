@@ -34,7 +34,9 @@ import org.hibernate.metamodel.mapping.internal.AuditMappingImpl;
 import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.persister.state.spi.EntityMutationQuerySupport;
 import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
+import org.hibernate.persister.collection.AuditElementMutationSupport;
 import org.hibernate.persister.collection.CollectionPersister;
+import org.hibernate.persister.collection.OneToManyPersister;
 import org.hibernate.persister.collection.mutation.DeleteRowsCoordinator;
 import org.hibernate.persister.collection.mutation.InsertRowsCoordinator;
 import org.hibernate.persister.collection.mutation.InsertRowsCoordinatorAudit;
@@ -54,6 +56,7 @@ import org.hibernate.persister.entity.mutation.InsertCoordinatorAudit;
 import org.hibernate.persister.entity.mutation.MergeCoordinatorAudit;
 import org.hibernate.persister.entity.mutation.UpdateCoordinator;
 import org.hibernate.persister.entity.mutation.UpdateCoordinatorAudit;
+import org.hibernate.persister.state.spi.ElementMutationSupport;
 import org.hibernate.persister.state.spi.RowRestrictionCollector;
 import org.hibernate.persister.state.spi.StateManagement;
 import org.hibernate.persister.state.spi.StateManagementGraphIntegration;
@@ -105,6 +108,19 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 	@Override
 	public StateManagementLegacyIntegration getLegacyIntegration() {
 		return this;
+	}
+
+	@Nonnull
+	@Override
+	public ElementMutationSupport createElementMutationSupport(
+			@Nonnull CollectionPersister collection,
+			@Nonnull Collection bootDescriptor
+	) {
+		final var oneToMany = (OneToManyPersister) collection;
+		return oneToMany.isDoWriteEvenWhenInverse()
+				&& bootDescriptor.getCollectionTable().getAuditedInverseCollections().contains( bootDescriptor )
+				? new AuditElementMutationSupport( oneToMany )
+				: ElementMutationSupport.NONE;
 	}
 
 	@Override

@@ -8,6 +8,7 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.persister.entity.mutation.EntityAuditSupport;
 import org.hibernate.persister.entity.mutation.HistoryRevisionWriter;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -22,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.hibernate.cfg.JdbcSettings.AUTOCOMMIT;
 import static org.hibernate.cfg.StateManagementSettings.CHANGESET_ID_SUPPLIER;
 import static org.hibernate.cfg.StateManagementSettings.TEMPORAL_TABLE_STRATEGY;
+import static org.hibernate.cfg.TransactionSettings.ALLOW_UPDATE_OUTSIDE_TRANSACTION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -33,6 +35,7 @@ import static org.mockito.Mockito.when;
 @DomainModel(annotatedClasses = TemporalSharedTransactionHistoryTest.Thing.class)
 @ServiceRegistry(settings = {
 		@Setting(name = AUTOCOMMIT, value = "true"),
+		@Setting(name = ALLOW_UPDATE_OUTSIDE_TRANSACTION, value = "true"),
 		@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "HISTORY_TABLE"),
 		@Setting(name = CHANGESET_ID_SUPPLIER, value = TemporalSharedTransactionHistoryTest.SUPPLIER)
 })
@@ -42,6 +45,33 @@ class TransactionWorkQueueCompletionTest {
 	@AfterEach
 	void cleanUp(SessionFactoryScope scope) {
 		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void historyIsWrittenAtEachFlushOutsideTransaction(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			assertFalse( session.isTransactionInProgress() );
+			final var thing = new TemporalSharedTransactionHistoryTest.Thing( "original" );
+			final var revisions = session.createNativeQuery(
+					"select name from shared_thing_history order by effective",
+					String.class
+			);
+			session.persist( thing );
+			session.flush();
+			assertEquals( List.of( "original" ), revisions.getResultList() );
+
+			thing.name = "updated";
+			session.flush();
+			assertEquals( List.of( "original", "updated" ), revisions.getResultList() );
+
+			session.remove( thing );
+			session.flush();
+			assertEquals( 0L, session.createNativeQuery(
+					"select count(*) from shared_thing_history where superseded is null",
+					Long.class
+			).getSingleResult() );
+		} );
 	}
 
 	@Test

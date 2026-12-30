@@ -5,6 +5,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.mapping.PersistentClass;
@@ -118,11 +119,12 @@ class BitemporalMapping implements TemporalMapping {
 
 	@Override
 	public void applyPredicate(
-			EntityMappingType associatedEntityMappingType,
-			Consumer<Predicate> predicateConsumer,
-			LazyTableGroup lazyTableGroup,
-			NavigablePath navigablePath,
-			SqlAstCreationState creationState) {
+			@Nonnull EntityMappingType associatedEntityMappingType,
+			@Nonnull Consumer<Predicate> predicateConsumer,
+			@Nonnull LazyTableGroup lazyTableGroup,
+			@Nonnull NavigablePath navigablePath,
+			@Nonnull SqlAstCreationState creationState
+	) {
 		systemEffectivity.applyPredicate(
 				associatedEntityMappingType,
 				predicateConsumer,
@@ -136,11 +138,12 @@ class BitemporalMapping implements TemporalMapping {
 
 	@Override
 	public void applyPredicate(
-			EntityMappingType associatedEntityDescriptor,
-			Consumer<Predicate> predicateConsumer,
-			TableGroup tableGroup,
-			SqlAliasBaseGenerator sqlAliasBaseGenerator,
-			LoadQueryInfluencers influencers) {
+			@Nonnull EntityMappingType associatedEntityDescriptor,
+			@Nonnull Consumer<Predicate> predicateConsumer,
+			@Nonnull TableGroup tableGroup,
+			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
+			@Nonnull LoadQueryInfluencers influencers
+	) {
 		systemEffectivity.applyPredicate(
 				associatedEntityDescriptor,
 				predicateConsumer,
@@ -153,9 +156,10 @@ class BitemporalMapping implements TemporalMapping {
 
 	@Override
 	public void applyPredicate(
-			TableGroupJoin tableGroupJoin,
-			SqlAliasBaseGenerator sqlAliasBaseGenerator,
-			LoadQueryInfluencers loadQueryInfluencers) {
+			@Nonnull TableGroupJoin tableGroupJoin,
+			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
+			@Nonnull LoadQueryInfluencers loadQueryInfluencers
+	) {
 		systemEffectivity.applyPredicate( tableGroupJoin, sqlAliasBaseGenerator, loadQueryInfluencers );
 		final var tableReference = tableGroupJoin.getJoinedGroup().resolveTableReference( getTableName() );
 		tableGroupJoin.applyPredicate( businessRestriction( tableReference ) );
@@ -163,11 +167,12 @@ class BitemporalMapping implements TemporalMapping {
 
 	@Override
 	public void applyPredicate(
-			Supplier<Consumer<Predicate>> predicateCollector,
-			SqlAstCreationState creationState,
-			TableGroup tableGroup,
-			NamedTableReference rootTableReference,
-			EntityMappingType entityMappingType) {
+			@Nonnull Supplier<Consumer<Predicate>> predicateCollector,
+			@Nonnull SqlAstCreationState creationState,
+			@Nonnull TableGroup tableGroup,
+			@Nonnull NamedTableReference rootTableReference,
+			@Nonnull EntityMappingType entityMappingType
+	) {
 		systemEffectivity.applyPredicate(
 				predicateCollector,
 				creationState,
@@ -182,13 +187,14 @@ class BitemporalMapping implements TemporalMapping {
 
 	@Override
 	public void applyAssociationRestrictions(
-			EntityMappingType associatedEntityDescriptor,
-			TableGroup tableGroup,
-			Expression ownerRevision,
-			Consumer<Predicate> rowRestrictions,
-			Consumer<Predicate> ownerRestrictions,
-			SqlAliasBaseGenerator aliases,
-			LoadQueryInfluencers influencers) {
+			@Nonnull EntityMappingType associatedEntityDescriptor,
+			@Nonnull TableGroup tableGroup,
+			@Nullable Expression ownerRevision,
+			@Nonnull Consumer<Predicate> rowRestrictions,
+			@Nonnull Consumer<Predicate> ownerRestrictions,
+			@Nonnull SqlAliasBaseGenerator aliases,
+			@Nonnull LoadQueryInfluencers influencers
+	) {
 		systemEffectivity.applyAssociationRestrictions(
 				associatedEntityDescriptor,
 				tableGroup,
@@ -206,11 +212,12 @@ class BitemporalMapping implements TemporalMapping {
 
 	@Override
 	public void applyPredicate(
-			PluralAttributeMapping associatedEntityDescriptor,
-			Consumer<Predicate> predicateConsumer,
-			TableGroup tableGroup,
-			SqlAliasBaseGenerator sqlAliasBaseGenerator,
-			LoadQueryInfluencers influencers) {
+			@Nonnull PluralAttributeMapping associatedEntityDescriptor,
+			@Nonnull Consumer<Predicate> predicateConsumer,
+			@Nonnull TableGroup tableGroup,
+			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
+			@Nonnull LoadQueryInfluencers influencers
+	) {
 		systemEffectivity.applyPredicate(
 				associatedEntityDescriptor,
 				predicateConsumer,
@@ -222,13 +229,14 @@ class BitemporalMapping implements TemporalMapping {
 
 	@Override
 	public void applyAssociationRestrictions(
-			PluralAttributeMapping collectionDescriptor,
-			TableGroup tableGroup,
-			Expression ownerRevision,
-			Consumer<Predicate> rowRestrictions,
-			Consumer<Predicate> ownerRestrictions,
-			SqlAliasBaseGenerator aliases,
-			LoadQueryInfluencers influencers) {
+			@Nonnull PluralAttributeMapping collectionDescriptor,
+			@Nonnull TableGroup tableGroup,
+			@Nullable Expression ownerRevision,
+			@Nonnull Consumer<Predicate> rowRestrictions,
+			@Nonnull Consumer<Predicate> ownerRestrictions,
+			@Nonnull SqlAliasBaseGenerator aliases,
+			@Nonnull LoadQueryInfluencers influencers
+	) {
 		systemEffectivity.applyAssociationRestrictions(
 				collectionDescriptor,
 				tableGroup,
@@ -243,8 +251,9 @@ class BitemporalMapping implements TemporalMapping {
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	// Everything else is the system effectivity
 
+	@Nullable
 	@Override
-	public TemporalMapping forInverseCollection(Property inverseProperty) {
+	public TemporalMapping forInverseCollection(@Nonnull Property inverseProperty) {
 		return systemEffectivity.forInverseCollection( inverseProperty );
 	}
 
@@ -267,24 +276,27 @@ class BitemporalMapping implements TemporalMapping {
 				);
 	}
 
+	@Nonnull
 	@Override
 	public String getTableName() {
 		return systemEffectivity.getTableName();
 	}
 
+	@Nonnull
 	@Override
-	public String resolveTableName(String originalTableName) {
+	public String resolveTableName(@Nonnull String originalTableName) {
 		return systemEffectivity.resolveTableName( originalTableName );
 	}
 
 	@Override
 	public void applyPredicate(
-			TableReferenceJoin tableReferenceJoin,
-			NamedTableReference primaryTableReference,
-			String originalTableName,
-			EntityMappingType entityMappingType,
-			SqlAliasBaseGenerator sqlAliasBaseGenerator,
-			LoadQueryInfluencers influencers) {
+			@Nonnull TableReferenceJoin tableReferenceJoin,
+			@Nonnull NamedTableReference primaryTableReference,
+			@Nonnull String originalTableName,
+			@Nonnull EntityMappingType entityMappingType,
+			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
+			@Nonnull LoadQueryInfluencers influencers
+	) {
 		systemEffectivity.applyPredicate(
 				tableReferenceJoin,
 				primaryTableReference,
@@ -295,23 +307,26 @@ class BitemporalMapping implements TemporalMapping {
 		);
 	}
 
+	@Nonnull
 	@Override
 	public List<String> getExtraSelectExpressions() {
 		return systemEffectivity.getExtraSelectExpressions();
 	}
 
+	@Nonnull
 	@Override
-	public List<String> getCopiedColumns(String originalTableName) {
+	public List<String> getCopiedColumns(@Nonnull String originalTableName) {
 		return systemEffectivity.getCopiedColumns( originalTableName );
 	}
 
+	@Nonnull
 	@Override
 	public JdbcMapping getJdbcMapping() {
 		return systemEffectivity.getJdbcMapping();
 	}
 
 	@Override
-	public boolean hasRowRestriction(LoadQueryInfluencers influencers) {
+	public boolean hasRowRestriction(@Nonnull LoadQueryInfluencers influencers) {
 		return true;
 	}
 
@@ -321,63 +336,72 @@ class BitemporalMapping implements TemporalMapping {
 	}
 
 	@Override
-	public boolean requiresTargetTableForKeyRead(LoadQueryInfluencers influencers) {
+	public boolean requiresTargetTableForKeyRead(@Nonnull LoadQueryInfluencers influencers) {
 		// the target row might not be effective in business time
 		return true;
 	}
 
 	@Override
-	public boolean isAffectedByRowRestrictions(LoadQueryInfluencers influencers) {
+	public boolean isAffectedByRowRestrictions(@Nonnull LoadQueryInfluencers influencers) {
 		return systemEffectivity.isAffectedByRowRestrictions( influencers );
 	}
 
 	@Override
-	public boolean useAuxiliaryTable(LoadQueryInfluencers influencers) {
+	public boolean useAuxiliaryTable(@Nonnull LoadQueryInfluencers influencers) {
 		return systemEffectivity.useAuxiliaryTable( influencers );
 	}
 
 	@Override
-	public boolean requiresSeparateMembershipTable(LoadQueryInfluencers influencers) {
+	public boolean requiresSeparateMembershipTable(@Nonnull LoadQueryInfluencers influencers) {
 		return systemEffectivity.requiresSeparateMembershipTable( influencers );
 	}
 
+	@Nullable
 	@Override
-	public SelectableMapping getVersionStart(String originalTableName, LoadQueryInfluencers influencers) {
+	public SelectableMapping getVersionStart(
+			@Nonnull String originalTableName,
+			@Nonnull LoadQueryInfluencers influencers
+	) {
 		return systemEffectivity.getVersionStart( originalTableName, influencers );
 	}
 
 	@Override
-	public boolean readsHistoryAtOwnerRevision(LoadQueryInfluencers influencers) {
+	public boolean readsHistoryAtOwnerRevision(@Nonnull LoadQueryInfluencers influencers) {
 		return systemEffectivity.readsHistoryAtOwnerRevision( influencers );
 	}
 
 	@Override
-	public boolean isAffectedByInfluencers(LoadQueryInfluencers influencers) {
+	public boolean isAffectedByInfluencers(@Nonnull LoadQueryInfluencers influencers) {
 		return systemEffectivity.isAffectedByInfluencers( influencers );
 	}
 
+	@Nonnull
 	@Override
 	public SelectableMapping getStartingColumnMapping() {
 		return systemEffectivity.getStartingColumnMapping();
 	}
 
+	@Nonnull
 	@Override
 	public SelectableMapping getEndingColumnMapping() {
 		return systemEffectivity.getEndingColumnMapping();
 	}
 
+	@Nonnull
 	@Override
-	public ColumnValueBinding createStartingValueBinding(ColumnReference startingColumnReference) {
+	public ColumnValueBinding createStartingValueBinding(@Nonnull ColumnReference startingColumnReference) {
 		return systemEffectivity.createStartingValueBinding( startingColumnReference );
 	}
 
+	@Nonnull
 	@Override
-	public ColumnValueBinding createEndingValueBinding(ColumnReference endingColumnReference) {
+	public ColumnValueBinding createEndingValueBinding(@Nonnull ColumnReference endingColumnReference) {
 		return systemEffectivity.createEndingValueBinding( endingColumnReference );
 	}
 
+	@Nonnull
 	@Override
-	public ColumnValueBinding createNullEndingValueBinding(ColumnReference endingColumnReference) {
+	public ColumnValueBinding createNullEndingValueBinding(@Nonnull ColumnReference endingColumnReference) {
 		return systemEffectivity.createNullEndingValueBinding( endingColumnReference );
 	}
 }

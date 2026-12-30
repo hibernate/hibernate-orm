@@ -85,6 +85,19 @@ public interface SessionImplementor extends Session, SharedSessionContractImplem
 	org.hibernate.action.queue.spi.ActionQueue getActionQueue();
 
 	/**
+	 * Called by the graph action queue after all flush actions and the
+	 * final JDBC batch have completed successfully.
+	 *
+	 * @since 8.1
+	 */
+	default void afterActionsExecuted() {
+		if ( !isTransactionInProgress() ) {
+			// With no changeset to wait for, revisions are written as soon as the current rows are.
+			getHistoryWorkQueue().currentRowsWritten( this );
+		}
+	}
+
+	/**
 	 * Should this session be automatically closed after the current
 	 * transaction completes?
 	 */

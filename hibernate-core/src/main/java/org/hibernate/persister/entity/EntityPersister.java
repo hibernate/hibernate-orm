@@ -52,7 +52,9 @@ import org.hibernate.persister.entity.mutation.EntityMutationTarget;
 import org.hibernate.persister.entity.mutation.InsertCoordinator;
 import org.hibernate.persister.entity.mutation.RowLocator;
 import org.hibernate.persister.entity.mutation.UpdateCoordinator;
+import org.hibernate.persister.state.internal.StandardStateManagement;
 import org.hibernate.persister.state.spi.EntityMutationQuerySupport;
+import org.hibernate.persister.state.spi.StateManagement;
 import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.persister.filter.internal.TableGroupFilterAliasGenerator;
 import org.hibernate.persister.walking.spi.AttributeSource;
@@ -812,6 +814,14 @@ public interface EntityPersister extends EntityMappingType, EntityMutationTarget
 				hasDirtyCollection,
 				session
 		);
+	}
+
+	/// The state-management strategy of this entity.
+	///
+	/// @since 8.1
+	@Nonnull
+	default StateManagement getStateManagement() {
+		return StandardStateManagement.INSTANCE;
 	}
 
 	/// The shared audit mutation plans for this entity, if it is audited.

@@ -396,7 +396,7 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 					action.getKey(),
 					persister.getRole()
 			);
-			recordRemovedElementRevisions( operations.get( 0 ), action.getKey() );
+			prepareElementRemoval( operations.get( 0 ), action.getKey() );
 			operations.get( operations.size() - 1 ).setPostExecutionCallback( postRemove );
 			operations.forEach( operationConsumer );
 		}
@@ -606,8 +606,7 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 			int ordinalBase,
 			SharedSessionContractImplementor session,
 			Consumer<FlushOperation> operationConsumer) {
-		contributeIndexChanges( collection, key, ordinalBase, session, operationConsumer );
-		contributeElementRevisions( collection, key, ordinalBase, session, operationConsumer );
+		contributeElementMutations( collection, key, ordinalBase, session, operationConsumer );
 		mutationPlanContributor.contributeCollectionChange(
 				new CollectionMutationPlanContributor.CollectionChangeContext(
 						persister,
@@ -892,8 +891,7 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 		}
 
 		if ( !operations.isEmpty() ) {
-			contributeIndexChanges( collection, key, ordinalBase, session, operations::add );
-			contributeElementRevisions( collection, key, ordinalBase, session, operations::add );
+			contributeElementMutations( collection, key, ordinalBase, session, operations::add );
 		}
 		operations.forEach( operationConsumer );
 	}
@@ -1007,35 +1005,21 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 		}
 	}
 
-	private void contributeIndexChanges(PersistentCollection<?> collection, Object key, int ordinalBase,
-			SharedSessionContractImplementor session, Consumer<FlushOperation> operationConsumer) {
-		if ( persister.hasAuditedIndex() ) {
-			final var snapshot = persister.getReplacementIndexSnapshot( collection, key, session );
+	private void contributeElementMutations(
+			PersistentCollection<?> collection,
+			Object key,
+			int ordinalBase,
+			SharedSessionContractImplementor session,
+			Consumer<FlushOperation> operationConsumer
+	) {
+		final var afterWrite = persister.getElementMutationSupport()
+				.prepareDeferredWrite( collection, key, session );
+		if ( afterWrite != null ) {
 			operationConsumer.accept( DecompositionSupport.createNoOpCallbackCarrier(
 					persister.getCollectionTableDescriptor(),
 					ordinalBase * 1_000 + 900,
-					executionSession -> {
-						persister.visitElementsWithChangedIndex( collection, key, snapshot, executionSession,
-								(entry, element) -> executionSession.getAuditWorkQueue().indexedElementChanged( entry ) );
-					}
+					afterWrite::accept
 			) );
-		}
-	}
-
-	/// Records the elements whose rows are written by the planned operations,
-	/// when a revision of an element holds a column written by the collection.
-	private void contributeElementRevisions(PersistentCollection<?> collection, Object key, int ordinalBase,
-			SharedSessionContractImplementor session, Consumer<FlushOperation> operationConsumer) {
-		if ( persister.hasElementRevisions() ) {
-			// the snapshot of the collection is replaced when the operations complete
-			final var elements = persister.getWrittenElements( collection, key, session );
-			if ( !elements.isEmpty() ) {
-				operationConsumer.accept( DecompositionSupport.createNoOpCallbackCarrier(
-						persister.getCollectionTableDescriptor(),
-						ordinalBase * 1_000 + 900,
-						executionSession -> persister.recordElementRevisions( elements, executionSession )
-				) );
-			}
 		}
 	}
 
@@ -1059,13 +1043,11 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 		);
 	}
 
-	/// Records the elements whose rows are written by the removal of every row
-	/// of a collection, when a revision of an element holds a column written
-	/// by the collection. The elements are identified just before the removal.
-	private void recordRemovedElementRevisions(@Nonnull FlushOperation removeOperation, @Nonnull Object key) {
-		if ( persister.hasElementRevisions() ) {
-			removeOperation.setPreExecutionCallback( executionSession -> {
-				persister.recordElementRevisions( persister.getRemovedElements( key, executionSession ), executionSession );
+	private void prepareElementRemoval(FlushOperation removeOperation, Object key) {
+		final var beforeRemoval = persister.getElementMutationSupport().prepareDeferredRemoval( key );
+		if ( beforeRemoval != null ) {
+			removeOperation.setPreExecutionCallback( session -> {
+				beforeRemoval.accept( session );
 				return true;
 			} );
 		}

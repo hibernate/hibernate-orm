@@ -17,6 +17,8 @@ import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.metamodel.mapping.internal.TemporalMappingImpl;
 import org.hibernate.persister.collection.CollectionPersister;
+import org.hibernate.persister.collection.HistoryElementMutationSupport;
+import org.hibernate.persister.collection.OneToManyPersister;
 import org.hibernate.persister.collection.mutation.DeleteRowsCoordinator;
 import org.hibernate.persister.collection.mutation.DeleteRowsCoordinatorHistory;
 import org.hibernate.persister.collection.mutation.DeleteRowsCoordinatorNoOp;
@@ -39,6 +41,7 @@ import org.hibernate.persister.entity.mutation.InsertCoordinatorHistory;
 import org.hibernate.persister.entity.mutation.MergeCoordinatorHistory;
 import org.hibernate.persister.entity.mutation.UpdateCoordinator;
 import org.hibernate.persister.entity.mutation.UpdateCoordinatorHistory;
+import org.hibernate.persister.state.spi.ElementMutationSupport;
 import org.hibernate.persister.state.spi.RowRestrictionCollector;
 import org.hibernate.persister.state.spi.StateManagement;
 import org.hibernate.persister.state.spi.StateManagementGraphIntegration;
@@ -99,6 +102,15 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 	@Override
 	public StateManagementLegacyIntegration getLegacyIntegration() {
 		return this;
+	}
+
+	@Nonnull
+	@Override
+	public ElementMutationSupport createElementMutationSupport(
+			@Nonnull CollectionPersister collection,
+			@Nonnull Collection bootDescriptor
+	) {
+		return HistoryElementMutationSupport.create( (OneToManyPersister) collection, bootDescriptor );
 	}
 
 	@Override

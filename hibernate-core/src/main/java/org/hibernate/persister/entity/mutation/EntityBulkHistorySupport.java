@@ -78,8 +78,9 @@ public class EntityBulkHistorySupport extends EntityBulkChangeSupport {
 		return !entityDescriptor.excludedFromTemporalVersioning( assignedAttributes, false );
 	}
 
+	@Nonnull
 	@Override
-	public Change updateKind(EntityPersister target, MutationAssignments assignedAttributes) {
+	public Change updateKind(@Nonnull EntityPersister target, @Nonnull MutationAssignments assignedAttributes) {
 		return target.excludedFromTemporalVersioning( assignedAttributes.attributeIndexes(), false )
 				? Change.REFRESH : Change.UPDATE;
 	}

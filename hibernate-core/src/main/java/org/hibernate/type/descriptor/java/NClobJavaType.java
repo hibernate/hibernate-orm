@@ -13,6 +13,7 @@ import org.hibernate.engine.jdbc.LobCreator;
 import org.hibernate.engine.jdbc.NClobImplementer;
 import org.hibernate.engine.jdbc.internal.CharacterStreamImpl;
 import org.hibernate.engine.jdbc.proxy.NClobProxy;
+import org.hibernate.engine.jdbc.proxy.SerializableNClobProxy;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.type.descriptor.WrapperOptions;
 
@@ -159,13 +160,7 @@ public class NClobJavaType extends AbstractClassJavaType<NClob> {
 				return lobCreator.wrap( clob );
 			}
 			else if ( value instanceof Clob clob ) {
-				try {
-					return lobCreator.createNClob( clob.getCharacterStream(), clob.length() );
-				}
-				catch ( SQLException ex ) {
-					// This basically shouldn't happen unless you've lost connection to the database.
-					throw new HibernateException( ex );
-				}
+				return SerializableNClobProxy.generateProxy( clob );
 			}
 			else if ( value instanceof String string ) {
 				return lobCreator.createNClob( string );

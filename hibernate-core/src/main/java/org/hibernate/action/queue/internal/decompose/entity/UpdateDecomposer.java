@@ -34,6 +34,7 @@ import org.hibernate.generator.OnExecutionGenerator;
 import org.hibernate.jdbc.Expectation;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
+import org.hibernate.metamodel.mapping.SingularAttributeMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.mutation.RowLocation;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
@@ -525,10 +526,16 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 			for ( int dirtyAttributeIndex : dirtyAttributeIndexes ) {
 				if ( !updateability[dirtyAttributeIndex] ) {
 					final var attributeMapping = entityPersister.getAttributeMapping( dirtyAttributeIndex );
-					CORE_LOGGER.ignoreImmutablePropertyModification(
-							attributeMapping.getAttributeName(),
-							entityPersister.getEntityName()
-					);
+					// Only a singular attribute mapped to columns of the entity table can be "immutable" here:
+					// a collection is never updateable through the entity row, its changes are applied by the
+					// collection actions (same check as UpdateCoordinatorStandard)
+					if ( attributeMapping instanceof SingularAttributeMapping
+							&& attributeMapping.getJdbcTypeCount() > 0 ) {
+						CORE_LOGGER.ignoreImmutablePropertyModification(
+								attributeMapping.getAttributeName(),
+								entityPersister.getEntityName()
+						);
+					}
 				}
 			}
 		}

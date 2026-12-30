@@ -59,7 +59,6 @@ class JoinedInheritanceHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21517")
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@SessionFactory
 	@ServiceRegistry(settings = {
@@ -143,7 +142,6 @@ class JoinedInheritanceHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21511")
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@SessionFactory
 	@ServiceRegistry(settings = {
@@ -278,7 +276,6 @@ class JoinedInheritanceHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21517")
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@SessionFactory
 	@ServiceRegistry(settings = {
@@ -292,7 +289,6 @@ class JoinedInheritanceHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21511")
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@SessionFactory
 	@ServiceRegistry(settings = {

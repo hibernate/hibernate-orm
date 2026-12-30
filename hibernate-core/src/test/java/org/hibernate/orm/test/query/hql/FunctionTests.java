@@ -2558,7 +2558,6 @@ public class FunctionTests {
 	}
 
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21524")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFormat.class)
 	public void testFormat(SessionFactoryScope scope) {
 		scope.inTransaction(

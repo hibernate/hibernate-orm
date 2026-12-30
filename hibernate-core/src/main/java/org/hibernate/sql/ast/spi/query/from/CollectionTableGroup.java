@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
@@ -54,17 +56,20 @@ public class CollectionTableGroup extends StandardTableGroup implements PluralTa
 				: List.of();
 	}
 
+	@Nonnull
 	@Override
 	public TableGroup getExpressionTableGroup() {
 		return getModelPart().getCollectionDescriptor().isOneToMany() && elementTableGroup != null
 				? elementTableGroup : this;
 	}
 
+	@Nonnull
 	@Override
-	public TableGroup getTableGroupForColumn(String columnExpression) {
+	public TableGroup getTableGroupForColumn(@Nonnull String columnExpression) {
 		return hasColumnReferenceOverride( columnExpression ) ? this : getExpressionTableGroup();
 	}
 
+	@Nonnull
 	@Override
 	public List<String> getColumnReferenceOverrides() {
 		return columnReferenceOverrides;

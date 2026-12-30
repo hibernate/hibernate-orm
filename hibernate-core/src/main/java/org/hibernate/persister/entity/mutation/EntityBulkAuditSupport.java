@@ -74,8 +74,9 @@ public class EntityBulkAuditSupport extends EntityBulkChangeSupport {
 		return session.getAuditWorkQueue().bulkChanges( this );
 	}
 
+	@Nonnull
 	@Override
-	public Change updateKind(EntityPersister target, MutationAssignments assignedAttributes) {
+	public Change updateKind(@Nonnull EntityPersister target, @Nonnull MutationAssignments assignedAttributes) {
 		final var mapping = target.getAuditMapping();
 		for ( var attribute : assignedAttributes.attributes() ) {
 			if ( mapping.isAttributeIncluded( attribute ) ) {

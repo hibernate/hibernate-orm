@@ -3,6 +3,8 @@ package org.hibernate.persister.state.spi;
 import java.util.BitSet;
 import java.util.List;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.Incubating;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 
@@ -18,16 +20,18 @@ public final class MutationAssignments {
 	private final List<AttributeMapping> attributes;
 	private final int[] indexes;
 
-	public MutationAssignments(List<AttributeMapping> attributes, BitSet positions) {
+	public MutationAssignments(@Nonnull List<AttributeMapping> attributes, @Nonnull BitSet positions) {
 		this.attributes = List.copyOf( attributes );
 		indexes = positions.stream().toArray();
 	}
 
+	@Nonnull
 	public List<AttributeMapping> attributes() {
 		return attributes;
 	}
 
 	/// The sorted, distinct positions of the containing entity attributes.
+	@Nonnull
 	public int[] attributeIndexes() {
 		return indexes.clone();
 	}

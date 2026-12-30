@@ -11,6 +11,7 @@ import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.metamodel.mapping.AuxiliaryMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.state.internal.AuditStateManagement;
 import org.hibernate.persister.state.internal.HistoryStateManagement;
@@ -104,6 +105,20 @@ public interface StateManagement {
 	default void contributeRowRestrictions(
 			@Nonnull EntityPersister persister,
 			@Nonnull RowRestrictionCollector restrictions) {
+	}
+
+	/// Creates support for writes to this entity by the given one-to-many
+	/// collection. Called on the strategy of the element once the entity
+	/// persisters are initialized. Return [ElementMutationSupport#NONE] if
+	/// the writes require no additional work.
+	///
+	/// @since 8.1
+	@Nonnull
+	default ElementMutationSupport createElementMutationSupport(
+			@Nonnull CollectionPersister collection,
+			@Nonnull Collection bootDescriptor
+	) {
+		return ElementMutationSupport.NONE;
 	}
 
 	/// Gives the strategy a chance to retain the collection snapshot before

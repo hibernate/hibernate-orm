@@ -7006,6 +7006,12 @@ public abstract class AbstractEntityPersister
 				? temporalMapping : null;
 	}
 
+	@Nonnull
+	@Override
+	public StateManagement getStateManagement() {
+		return stateManagement;
+	}
+
 	@Nullable
 	@Override
 	public EntityAuditSupport getEntityAuditSupport() {

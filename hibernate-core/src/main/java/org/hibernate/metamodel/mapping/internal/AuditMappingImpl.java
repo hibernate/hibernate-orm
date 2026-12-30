@@ -281,7 +281,7 @@ public class AuditMappingImpl implements AuditMapping {
 	}
 
 	@Override
-	public boolean isAttributeIncluded(AttributeMapping attribute) {
+	public boolean isAttributeIncluded(@Nonnull AttributeMapping attribute) {
 		for ( var role = attribute.getNavigableRole(); role != null; role = role.getParent() ) {
 			if ( excludedAttributes.contains( role ) ) {
 				return false;
@@ -290,6 +290,7 @@ public class AuditMappingImpl implements AuditMapping {
 		return true;
 	}
 
+	@Nonnull
 	@Override
 	public List<String> getMembershipColumns() {
 		return membershipColumns;

@@ -214,6 +214,7 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 		return castNonNull( changes( session ).statementUid ).toString();
 	}
 
+	@Nonnull
 	@Override
 	public InsertSelectStatement append(@Nonnull QuerySpec keys, @Nonnull Change change) {
 		if ( keys.getSelectClause().getSqlSelections().size() != keyColumns.size() ) {
@@ -293,7 +294,7 @@ public abstract class EntityBulkChangeSupport implements TableMutationLog {
 	}
 
 	@Override
-	public void recordChange(Change change, SharedSessionContractImplementor session) {
+	public void recordChange(@Nonnull Change change, @Nonnull SharedSessionContractImplementor session) {
 		final var changes = changes( session );
 		if ( change == Change.NONE ) {
 			// An excluded update used the log only to stage its keys. Leave

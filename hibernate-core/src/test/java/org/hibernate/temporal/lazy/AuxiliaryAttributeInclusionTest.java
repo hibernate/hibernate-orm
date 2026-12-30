@@ -2,6 +2,9 @@ package org.hibernate.temporal.lazy;
 
 import java.util.Set;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import jakarta.persistence.Basic;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -220,42 +223,49 @@ class AuxiliaryAttributeInclusionTest implements DomainModelProducer {
 	public static class PartialHistoryStateManagement implements StateManagement {
 		public static final StateManagement INSTANCE = new PartialHistoryStateManagement();
 
+		@Nonnull
 		@Override
 		public AuxiliaryMapping createAuxiliaryMapping(
-				EntityPersister persister,
-				RootClass bootDescriptor,
-				AuxiliaryMappingCreationContext creationContext
+				@Nonnull EntityPersister persister,
+				@Nonnull RootClass bootDescriptor,
+				@Nonnull AuxiliaryMappingCreationContext creationContext
 		) {
 			final var tableName = creationContext.getCreationContext().getSqlStringGenerationContext()
 					.format( bootDescriptor.getAuxiliaryTable().getQualifiedTableName() );
 			return new TemporalMappingImpl( bootDescriptor, tableName, creationContext ) {
 				@Override
-				public boolean isAttributeIncluded(AttributeMapping attribute) {
+				public boolean isAttributeIncluded(@Nonnull AttributeMapping attribute) {
 					return !Set.of( "note", "priority", "isolated", "privateTitle" )
 							.contains( attribute.getAttributeName() );
 				}
 			};
 		}
 
+		@Nullable
 		@Override
 		public AuxiliaryMapping createAuxiliaryMapping(
-				PluralAttributeMapping attribute,
-				Collection bootDescriptor,
-				AuxiliaryMappingCreationContext creationContext
+				@Nonnull PluralAttributeMapping attribute,
+				@Nonnull Collection bootDescriptor,
+				@Nonnull AuxiliaryMappingCreationContext creationContext
 		) {
 			return HistoryStateManagement.INSTANCE.createAuxiliaryMapping( attribute, bootDescriptor, creationContext );
 		}
 
 		@Override
-		public void contributeRowRestrictions(EntityPersister persister, RowRestrictionCollector restrictions) {
+		public void contributeRowRestrictions(
+				@Nonnull EntityPersister persister,
+				@Nonnull RowRestrictionCollector restrictions
+		) {
 			HistoryStateManagement.INSTANCE.contributeRowRestrictions( persister, restrictions );
 		}
 
+		@Nonnull
 		@Override
 		public StateManagementGraphIntegration getGraphIntegration() {
 			return HistoryStateManagement.INSTANCE.getGraphIntegration();
 		}
 
+		@Nonnull
 		@Override
 		public StateManagementLegacyIntegration getLegacyIntegration() {
 			return HistoryStateManagement.INSTANCE.getLegacyIntegration();

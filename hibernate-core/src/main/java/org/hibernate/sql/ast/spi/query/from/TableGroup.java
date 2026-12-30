@@ -3,6 +3,8 @@ package org.hibernate.sql.ast.spi.query.from;
 import java.util.List;
 import java.util.function.Consumer;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.ModelPartContainer;
@@ -127,6 +129,7 @@ public interface TableGroup extends SqlAstNode, ColumnReferenceQualifier, PathIn
 	/**
 	 * The group on which SQL restrictions and ordering expressions are resolved by default.
 	 */
+	@Nonnull
 	default TableGroup getExpressionTableGroup() {
 		return this;
 	}
@@ -135,7 +138,8 @@ public interface TableGroup extends SqlAstNode, ColumnReferenceQualifier, PathIn
 	 * The group supplying a particular column in a restriction or ordering expression.
 	 * Defaults to {@link #getExpressionTableGroup()}.
 	 */
-	default TableGroup getTableGroupForColumn(String columnExpression) {
+	@Nonnull
+	default TableGroup getTableGroupForColumn(@Nonnull String columnExpression) {
 		return getExpressionTableGroup();
 	}
 
@@ -143,6 +147,7 @@ public interface TableGroup extends SqlAstNode, ColumnReferenceQualifier, PathIn
 	 * Columns qualified by the primary table instead of the default expression table.
 	 * Column names retain their mapping quotes; unquoted names are matched without case.
 	 */
+	@Nonnull
 	default List<String> getColumnReferenceOverrides() {
 		return List.of();
 	}

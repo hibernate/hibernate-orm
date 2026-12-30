@@ -230,13 +230,11 @@ public final class CollectionMutationPreparer {
 						() -> new PreCollectionRemoveEvent( endpoint.persister(), collection, session, affectedOwner ),
 						PreCollectionRemoveEventListener::onPreRemoveCollection
 				);
-		final boolean removalRequired = endpoint.persister().getStateManagement()
-				.prepareCollectionSnapshot( endpoint, collection, true, session );
 		mutationConsumer.accept( preparedMutation(
 				PreparedCollectionMutation.Kind.REMOVE,
 				collection,
 				endpoint,
-				input.removalSkipped() || input.emptySnapshot() && !removalRequired,
+				input.removalSkipped() || input.emptySnapshot(),
 				affectedOwner,
 				affectedOwnerId,
 				input.hasQueuedOperations(),
@@ -260,8 +258,6 @@ public final class CollectionMutationPreparer {
 						() -> new PreCollectionUpdateEvent( endpoint.persister(), collection, session ),
 						PreCollectionUpdateEventListener::onPreUpdateCollection
 				);
-		endpoint.persister().getStateManagement()
-				.prepareCollectionSnapshot( endpoint, collection, false, session );
 		mutationConsumer.accept( preparedMutation(
 				PreparedCollectionMutation.Kind.UPDATE,
 				collection,
@@ -283,6 +279,11 @@ public final class CollectionMutationPreparer {
 			Object affectedOwnerId,
 			boolean semanticDeltaRequired,
 			EventSource session) {
+		// A new collection may still have a delayed owner identifier.
+		// Prepare it when the queue has resolved the key.
+		if ( kind != PreparedCollectionMutation.Kind.CREATE ) {
+			endpoint.persister().getStateManagement().prepareCollectionMutation( endpoint, collection, session );
+		}
 		final var interpretation = interpret(
 				kind,
 				collection,

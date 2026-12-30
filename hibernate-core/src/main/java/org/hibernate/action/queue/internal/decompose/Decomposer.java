@@ -314,6 +314,10 @@ public class Decomposer implements DecompositionContext {
 		}
 
 		final var collection = resolvedMutation.collection();
+		if ( resolvedMutation.kind() == PreparedCollectionMutation.Kind.CREATE && collection != null ) {
+			resolvedMutation.getPersister().getStateManagement()
+					.prepareCollectionMutation( resolvedMutation.endpoint(), collection, session );
+		}
 		final var completion = collection == null
 				? newCollectionMutation( null )
 				: takePendingQueuedCollectionMutation( collection );

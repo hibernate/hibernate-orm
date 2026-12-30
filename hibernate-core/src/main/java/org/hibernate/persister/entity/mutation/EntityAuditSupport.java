@@ -36,7 +36,6 @@ import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping;
 import org.hibernate.type.ComponentType;
-import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 
 import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
 
@@ -119,16 +118,8 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 				partiallyAudited.set( i );
 			}
 		}
-		final var dialect = factory.getJdbcServices().getDialect();
-		currentTimestampFunctionName = factory.getChangesetCoordinator().useServerTimestamp( dialect )
-				? TemporalPreservationGuard.currentInstantExpression(
-						dialect,
-						auditMapping.getJdbcMapping(),
-						factory.getSessionFactoryOptions().isTemporalPreservationEnabled(),
-						"the changeset of " + entityPersister.getEntityName()
-				)
-				: null;
 		final String entityName = entityPersister.getEntityName();
+		currentTimestampFunctionName = AuditStatements.timestampFunction( factory, auditMapping, entityName );
 		copyBatchKey = new BasicBatchKey( entityName + "#AUDIT_COPY" );
 		removalBatchKey = new BasicBatchKey( entityName + "#AUDIT_REMOVAL" );
 		copyGroup = buildCopyGroup( false );
@@ -163,8 +154,13 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 			Object[] state,
 			SharedSessionContractImplementor session
 	) {
-		if ( dirtyAttributeIndexes == null || dirtyAttributeIndexes.length == 0 || hasDirtyCollection ) {
+		if ( dirtyAttributeIndexes == null ) {
 			return true;
+		}
+		if ( dirtyAttributeIndexes.length == 0 ) {
+			// A dirty collection alone does not establish a change to the owner.
+			// The collection audit work records it when appropriate.
+			return !hasDirtyCollection;
 		}
 		for ( int dirtyIndex : dirtyAttributeIndexes ) {
 			if ( !auditedPropertyMask[dirtyIndex] ) {

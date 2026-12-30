@@ -164,10 +164,11 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 			int rowCount,
 			int batchSize,
 			Supplier<JdbcParameterBindings> nextBindings,
+			Expectation expectation,
 			ExecutionContext context
 	) {
 		final var session = context.getSession();
-		final var batch = createBatch( mutation, tableName, Math.min( batchSize, rowCount ), context );
+		final var batch = createBatch( mutation, tableName, Math.min( batchSize, rowCount ), expectation, context );
 		if ( batch == null ) {
 			final var preparer = session.getJdbcCoordinator().getMutationStatementPreparer();
 			for ( int i = 0; i < rowCount; i++ ) {
@@ -182,7 +183,7 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 						context,
 						statement -> {
 							final int count = statement.executeUpdate();
-							Expectation.RowCount.INSTANCE.verifyOutcome( count, statement, -1, mutation.getSqlString() );
+							expectation.verifyOutcome( count, statement, -1, mutation.getSqlString() );
 							return count;
 						}
 				);
@@ -215,11 +216,12 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 			JdbcOperationQueryMutation mutation,
 			String tableName,
 			int batchSize,
+			Expectation expectation,
 			ExecutionContext context
 	) {
 		final var session = context.getSession();
 		final var services = session.getJdbcServices();
-		if ( batchSize < 2 || !services.getJdbcMetadata().supportsBatchUpdates() ) {
+		if ( batchSize < 2 || !expectation.canBeBatched() || !services.getJdbcMetadata().supportsBatchUpdates() ) {
 			return null;
 		}
 
@@ -230,7 +232,7 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 				batchSize,
 				tableName,
 				applyOptions( mutation, context, services ),
-				Expectation.RowCount.INSTANCE,
+				expectation,
 				session.getJdbcCoordinator()
 		);
 	}

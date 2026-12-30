@@ -391,8 +391,8 @@ Collection contributors distinguish row-scoped and action-scoped hooks:
 * `contributeAdditionalUpdate` augments one logical value or position change.
   Its context carries the old and new row representations; intermediate temporary
   positions used to execute a reorder are not logical history versions.
-* `contributeCollectionChange` is action-scoped.  Use it for whole-collection
-  logical notifications, such as audit collection-change collection.
+* `contributeCollectionChange` is action-scoped. Use it for work that depends
+  on the operations planned for the whole collection, such as history writes.
 * `contributeValueChange` is row-change-scoped.  Use it when a logical in-place
   value change needs to become a different physical operation set.
 * `buildDeleteRowPlan` and `buildRemoveOperation` replace standard delete or
@@ -511,40 +511,45 @@ Important rules:
   actions.
 * Audit writes should use proper mutation operations where possible so they can
   participate in batching.
-* Whole-collection audit changes belong in `contributeCollectionChange`, not in
-  row-level insert augmentation.
+* Register collection keys through `StateManagement.prepareCollectionMutation()`.
+  A collection may change without any SQL for that action.
 * The shared work queue is responsible for merging and writing final audit work.
 
 ==== Shared audit work
 
-Entity and collection audit contributors emit callback-carrier
-`FlushOperation` instances during normal decomposition.
-Those carriers run with the normal flush plan and record logical changes in the
-shared `AuditWorkQueue`.
-
-The recording and execution flow is:
+`AuditEntityMutationPlanContributor` records entity changes using callback
+operations in the normal flush plan. Both queues register collection updates
+and removals during shared preparation. They register a new collection when
+the owner's generated identifier is available. For example, moving a
+child with a non-nullable foreign key may produce SQL only for the new parent.
+Preparation registers the original parent's collection key as well.
 
 [source]
 ----
-AuditEntityMutationPlanContributor / AuditCollectionMutationPlanContributor
-  -> callback carrier FlushOperation
+callback carrier FlushOperation / prepareCollectionMutation()
   -> transaction owner's AuditWorkQueue
        -> AuditChangeSet
-       -> EntityAuditSupport / CollectionAuditSupport
+       -> EntityAuditSupport / CollectionAudit
        -> JDBC mutation executor
 ----
 
 `AuditChangeSet` is the queue-independent merged representation of audited
 changes.
-It records the final logical entity or collection changes for the transaction so
-that repeated updates, delete-after-insert, and collection deltas may be folded
-before SQL is generated.
+It merges entity changes and groups distinct collection keys by role across
+flushes and shared sessions.
 The transaction owner writes the merged changes in `beforeTransactionCommit()`,
 after ordinary completion callbacks and all participating sessions have flushed,
 but before connection release and physical commit.
-`EntityAuditSupport` and `CollectionAuditSupport` execute the audit inserts and
-validity-strategy updates through the JDBC mutation executor, preserving batching
-across collection owners.
+`CollectionAudit` compares the final database rows for each key with the
+previously audited rows in a single `insert ... select`. Additions come from
+the live table and deletions from the audit table. For bags, a change in the
+number of occurrences replaces all occurrences of that value.
+The validity strategy then closes the previous rows for the affected identities.
+The queue writes collections before entities. The JDBC mutation executor
+batches the keys of owners that already have a revision. For the remaining
+audited owners, the row count determines whether to record a modification.
+When collections are the only pending work and the changelog has yet to be
+created, the writer first checks for a difference to avoid an empty changeset.
 
 Audit writers obtain the changeset identifier from
 `SharedSessionContractImplementor.getCurrentChangesetIdentifier()`.

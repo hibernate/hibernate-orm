@@ -2,6 +2,7 @@ package org.hibernate.persister.entity.mutation;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.dialect.sql.ast.spi.CteSupport;
@@ -10,6 +11,7 @@ import org.hibernate.dialect.sql.ast.spi.MutationSyntaxCapability;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.jdbc.Expectation;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.query.spi.QueryOptions;
@@ -30,9 +32,11 @@ import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.from.FromClause;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.QueryPartTableGroup;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
+import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.ExistsPredicate;
@@ -41,6 +45,7 @@ import org.hibernate.sql.ast.spi.query.predicate.Junction;
 import org.hibernate.sql.ast.spi.query.predicate.NegatedPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
+import org.hibernate.sql.ast.spi.query.select.QueryPart;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.exec.internal.BaseExecutionContext;
@@ -48,6 +53,7 @@ import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
 import org.hibernate.sql.exec.internal.JdbcParameterBindingsImpl;
 import org.hibernate.sql.exec.internal.JdbcParameterImpl;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
+import org.hibernate.sql.exec.spi.JdbcSelect;
 import org.hibernate.sql.results.graph.basic.BasicResult;
 import org.hibernate.sql.results.internal.RowTransformerSingularReturnImpl;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
@@ -76,7 +82,7 @@ final class BulkStatement {
 		return new NamedTableReference( tableName, alias );
 	}
 
-	static ColumnReference column(NamedTableReference table, String columnName, JdbcMapping jdbcMapping) {
+	static ColumnReference column(TableReference table, String columnName, JdbcMapping jdbcMapping) {
 		return new ColumnReference( table, columnName, false, null, jdbcMapping );
 	}
 
@@ -164,6 +170,20 @@ final class BulkStatement {
 		final var querySpec = new QuerySpec( root );
 		querySpec.getFromClause().addRoot( tableGroup( table ) );
 		return querySpec;
+	}
+
+	/// Select from the result of another query, giving its columns explicit names.
+	QueryPartTableGroup derivedTable(QueryPart source, String alias, List<String> names) {
+		return new QueryPartTableGroup(
+				new NavigablePath( alias ),
+				tableGroupProducer,
+				new SelectStatement( source ),
+				alias,
+				names,
+				false,
+				true,
+				factory
+		);
 	}
 
 	/// A table group which accepts the joins of optional tables.
@@ -310,17 +330,50 @@ final class BulkStatement {
 			Runnable bindNextRow,
 			SharedSessionContractImplementor session
 	) {
-		factory.getJdbcServices().getJdbcMutationExecutor().executeBatchAfterFlush(
+		executeBatch(
 				translate( mutation ),
 				mutation.getTargetTable().getTableExpression(),
+				rows,
+				batchSize,
+				bindNextRow,
+				Expectation.RowCount.INSTANCE,
+				session
+		);
+	}
+
+	void executeBatch(
+			JdbcOperationQueryMutation operation,
+			String table,
+			int rows,
+			int batchSize,
+			Runnable bindNextRow,
+			Expectation expectation,
+			SharedSessionContractImplementor session
+	) {
+		factory.getJdbcServices().getJdbcMutationExecutor().executeBatchAfterFlush(
+				operation,
+				table,
 				rows,
 				batchSize,
 				() -> {
 					bindNextRow.run();
 					return bindings;
 				},
+				expectation,
 				new BaseExecutionContext( session )
 		);
+	}
+
+	/// Check a query or union of queries before allocating a changeset identifier.
+	BooleanSupplier existenceCheck(QueryPart source, SharedSessionContractImplementor session) {
+		// Some databases don't support UNION in a subquery.
+		final var exists = new Junction( Junction.Nature.DISJUNCTION );
+		source.visitQuerySpecs( part -> exists.add( new ExistsPredicate( part, false, booleanType() ) ) );
+		final var query = new QuerySpec( true );
+		query.applyPredicate( exists );
+		final var type = factory.getTypeConfiguration().getBasicTypeForJavaType( Integer.class );
+		final var check = translate( query, one(), type );
+		return () -> !list( check, type, session ).isEmpty();
 	}
 
 	/// Returns the values of a single selection of the given query.
@@ -330,12 +383,22 @@ final class BulkStatement {
 			BasicType<T> type,
 			SharedSessionContractImplementor session
 	) {
+		return list( translate( query, selection, type ), type, session );
+	}
+
+	private JdbcSelect translate(QuerySpec query, Expression selection, BasicType<?> type) {
 		query.getSelectClause().addSqlSelection( new SqlSelectionImpl( 0, selection ) );
 		final var statement = new SelectStatement( query, List.of( new BasicResult<>( 0, null, type ) ) );
-		final var select =
-				factory.getJdbcServices().getJdbcEnvironment().getSqlAstTranslatorFactory()
-						.buildTranslator( new SqlAstTranslationRequest.Select( factory, statement ) )
-						.translate( bindings, QueryOptions.NONE );
+		return factory.getJdbcServices().getJdbcEnvironment().getSqlAstTranslatorFactory()
+				.buildTranslator( new SqlAstTranslationRequest.Select( factory, statement ) )
+				.translate( bindings, QueryOptions.NONE );
+	}
+
+	private <T> List<T> list(
+			JdbcSelect select,
+			BasicType<T> type,
+			SharedSessionContractImplementor session
+	) {
 		return factory.getJdbcServices().getJdbcSelectExecutor().list(
 				select,
 				bindings,

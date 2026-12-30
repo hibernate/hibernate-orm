@@ -8,14 +8,18 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.audit.ModificationType;
-import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
+
+import static org.hibernate.audit.ModificationType.ADD;
+import static org.hibernate.audit.ModificationType.DEL;
+import static org.hibernate.audit.ModificationType.MOD;
 
 /// Transaction-scoped audit change set with shared audit merge semantics.
 ///
@@ -29,9 +33,8 @@ import org.hibernate.persister.entity.EntityPersister;
 /// Entity changes are merged because there can only be one audit row for a given
 /// entity key in a transaction. An entity change carries no entity state, since
 /// an audit row is copied from a row which the database holds: the current row
-/// of the entity, or its previous audit row. Collection changes are keyed by
-/// collection role and owner id and are recorded once, preserving the first
-/// snapshot captured for the collection during the transaction.
+/// of the entity, or its previous audit row. Collection changes are grouped
+/// by role and retain only the keys touched during the transaction.
 ///
 /// @param <E> the execution-specific entity audit handler carried with entity changes
 /// @param <C> the execution-specific collection audit handler carried with collection changes
@@ -41,8 +44,8 @@ import org.hibernate.persister.entity.EntityPersister;
 ///
 /// @since 8.0
 public class AuditChangeSet<E, C> {
-	private final Map<EntityKey, MutableEntityChange<E>> entityChanges = new LinkedHashMap<>();
-	private final Map<CollectionKey, CollectionChange<C>> collectionChanges = new LinkedHashMap<>();
+	private final Map<EntityKey, EntityChange<E>> entityChanges = new LinkedHashMap<>();
+	private final Map<CollectionPersister, CollectionChange<C>> collectionChanges = new LinkedHashMap<>();
 
 	/// Add or merge an entity audit change.
 	///
@@ -53,50 +56,49 @@ public class AuditChangeSet<E, C> {
 	public void addEntityChange(
 			EntityKey entityKey,
 			ModificationType modificationType,
-			E entityAuditHandler) {
-		entityChanges.compute( entityKey, (key, existing) -> existing == null
-				? new MutableEntityChange<>( modificationType, entityAuditHandler )
-				: merge( existing, modificationType ) );
+			E entityAuditHandler
+	) {
+		entityChanges.compute(
+				entityKey,
+				(key, existing) -> existing == null
+						? new EntityChange<>( key, modificationType, entityAuditHandler )
+						: existing.merge( modificationType )
+		);
 	}
 
 	/// An index write needs an entity revision only if the entity has no revision of its own.
 	public void addIndexedElementChange(EntityEntry entry, Function<EntityPersister, E> handler) {
-		entityChanges.computeIfAbsent( entry.getEntityKey(),
-				key -> new MutableEntityChange<>( ModificationType.MOD, handler.apply( entry.getPersister() ) ) );
+		entityChanges.computeIfAbsent(
+				entry.getEntityKey(),
+				key -> new EntityChange<>( key, MOD, handler.apply( entry.getPersister() ) )
+		);
 	}
 
-	boolean hasCollectionChange(@Nonnull CollectionKey key) {
-		return collectionChanges.containsKey( key );
-	}
-
-	/// Add or merge a collection audit change.
-	///
-	/// Preserve the first snapshot, but retain the last wrapper and writer. Sessions
-	/// sharing a transaction may flush distinct wrappers for the same collection,
-	/// and a later removal must supersede an earlier update.
+	/// Keep the owner key only to decide whether a collection change is
+	/// the sole reason to record a revision of its owner.
 	public void addCollectionChange(
-			CollectionPersister collectionPersister,
-			PersistentCollection<?> collection,
-			Object ownerId,
-			Object originalSnapshot,
-			C collectionAuditHandler) {
-		final var key = new CollectionKey( collectionPersister, ownerId );
-		collectionChanges.compute( key, (ignored, existing) -> new CollectionChange<>(
-				collection, ownerId, existing == null ? originalSnapshot : existing.originalSnapshot(), collectionAuditHandler ) );
+			@Nonnull CollectionPersister persister,
+			@Nonnull CollectionKey key,
+			@Nullable EntityKey owner,
+			@Nonnull C writer
+	) {
+		collectionChanges.computeIfAbsent( persister, role -> new CollectionChange<>( role, new LinkedHashMap<>(), writer ) )
+				.owners().putIfAbsent( key, owner );
+	}
+
+	/// An existing ADD, MOD or DEL already accounts for the owner. Its
+	/// collection rows may be batched with the other unconditional copies.
+	void resolveOwners(@Nonnull CollectionChange<C> change) {
+		change.owners().replaceAll( (key, owner) -> entityChanges.containsKey( owner ) ? null : owner );
+	}
+
+	boolean hasEntityChanges() {
+		return !entityChanges.isEmpty();
 	}
 
 	/// Return the merged entity audit changes in encounter order.
 	public List<EntityChange<E>> entityChanges() {
-		final List<EntityChange<E>> changes = new ArrayList<>( entityChanges.size() );
-		for ( var entry : entityChanges.entrySet() ) {
-			final MutableEntityChange<E> change = entry.getValue();
-			changes.add( new EntityChange<>(
-					entry.getKey(),
-					change.modificationType,
-					change.entityAuditHandler
-			) );
-		}
-		return changes;
+		return new ArrayList<>( entityChanges.values() );
 	}
 
 	/// Return the recorded collection audit changes in encounter order.
@@ -107,12 +109,11 @@ public class AuditChangeSet<E, C> {
 	/// Remove and return the entity audit changes whose keys satisfy the given condition.
 	public List<EntityChange<E>> removeEntityChanges(Predicate<EntityKey> condition) {
 		final List<EntityChange<E>> removed = new ArrayList<>();
-		final var iterator = entityChanges.entrySet().iterator();
+		final var iterator = entityChanges.values().iterator();
 		while ( iterator.hasNext() ) {
-			final var entry = iterator.next();
-			if ( condition.test( entry.getKey() ) ) {
-				final MutableEntityChange<E> change = entry.getValue();
-				removed.add( new EntityChange<>( entry.getKey(), change.modificationType, change.entityAuditHandler ) );
+			final var change = iterator.next();
+			if ( condition.test( change.entityKey() ) ) {
+				removed.add( change );
 				iterator.remove();
 			}
 		}
@@ -128,37 +129,6 @@ public class AuditChangeSet<E, C> {
 		collectionChanges.clear();
 	}
 
-	private static <E> MutableEntityChange<E> merge(MutableEntityChange<E> existing, ModificationType incoming) {
-		final ModificationType merged = mergeModificationType( existing.modificationType, incoming );
-		if ( merged == null ) {
-			return null;
-		}
-		else {
-			existing.modificationType = merged;
-			return existing;
-		}
-	}
-
-	private static ModificationType mergeModificationType(
-			ModificationType existing,
-			ModificationType incoming) {
-		return switch ( existing ) {
-			case ADD -> switch ( incoming ) {
-				case ADD, MOD -> ModificationType.ADD;
-				case DEL -> null;
-			};
-			case MOD -> switch ( incoming ) {
-				case ADD -> ModificationType.ADD;
-				case MOD -> ModificationType.MOD;
-				case DEL -> ModificationType.DEL;
-			};
-			case DEL -> switch ( incoming ) {
-				case ADD -> ModificationType.MOD;
-				case MOD, DEL -> ModificationType.DEL;
-			};
-		};
-	}
-
 	/// A merged entity audit change.
 	///
 	/// @param entityKey the persistence-context key of the audited entity
@@ -168,34 +138,27 @@ public class AuditChangeSet<E, C> {
 	public record EntityChange<E>(
 			EntityKey entityKey,
 			ModificationType modificationType,
-			E entityAuditHandler) {
-	}
-
-	/// A collection audit change.
-	///
-	/// The change stores the original snapshot captured before flush replaces it.
-	/// Consumers compare that snapshot with the collection wrapper's final state
-	/// to produce row-level audit mutations.
-	///
-	/// @param collection the collection wrapper whose final state will be audited
-	/// @param ownerId the collection owner identifier
-	/// @param originalSnapshot the original collection snapshot, or `null` for a new collection
-	/// @param collectionAuditHandler the execution-specific handler used to consume this change
-	/// @param <C> the collection audit handler type
-	public record CollectionChange<C>(
-			PersistentCollection<?> collection,
-			Object ownerId,
-			Object originalSnapshot,
-			C collectionAuditHandler) {
-	}
-
-	private static class MutableEntityChange<E> {
-		ModificationType modificationType;
-		final E entityAuditHandler;
-
-		private MutableEntityChange(ModificationType modificationType, E entityAuditHandler) {
-			this.modificationType = modificationType;
-			this.entityAuditHandler = entityAuditHandler;
+			E entityAuditHandler
+	) {
+		private @Nullable EntityChange<E> merge(@Nonnull ModificationType incoming) {
+			final var merged = switch ( modificationType ) {
+				case ADD -> incoming == DEL ? null : ADD;
+				case MOD -> incoming;
+				case DEL -> incoming == ADD ? MOD : DEL;
+			};
+			if ( merged == null ) {
+				return null;
+			}
+			return merged == modificationType ? this : new EntityChange<>( entityKey, merged, entityAuditHandler );
 		}
+	}
+
+	/// The collections of one role. A null owner means that the collection
+	/// copy does not need to report an individual row count.
+	public record CollectionChange<C>(
+			@Nonnull CollectionPersister persister,
+			@Nonnull Map<CollectionKey, EntityKey> owners,
+			@Nonnull C collectionAuditHandler
+	) {
 	}
 }

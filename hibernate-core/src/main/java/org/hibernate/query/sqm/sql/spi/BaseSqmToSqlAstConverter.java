@@ -475,6 +475,7 @@ import static org.hibernate.query.sqm.internal.SqmMappingModelHelper.resolveExpl
 import static org.hibernate.query.sqm.internal.SqmMappingModelHelper.resolveMappingModelExpressible;
 import static org.hibernate.query.sqm.internal.SqmUtil.canUseForeignKey;
 import static org.hibernate.query.sqm.internal.SqmUtil.hasRestrictedTarget;
+import static org.hibernate.query.sqm.internal.SqmUtil.hasSameEnumArrayJavaType;
 import static org.hibernate.query.sqm.internal.SqmUtil.isFkOptimizationAllowed;
 import static org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer.canNumberQueryRows;
 import static org.hibernate.query.sqm.sql.spi.AggregateColumnAssignmentHandler.forEntityDescriptor;
@@ -7208,6 +7209,13 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						&& ( !bindingTypeExplicit || canUseInferredType( paramModelType, inferredValueMapping ) ) ) {
 					return resolveInferredValueMappingForParameter( inferredValueMapping );
 				}
+			}
+			if ( paramModelType instanceof BasicPluralType<?, ?> boundArray
+					&& inferredValueMapping instanceof BasicPluralType<?, ?> inferredArray
+					&& hasSameEnumArrayJavaType( boundArray, inferredArray )
+					&& ( !bindingTypeExplicit || canUseInferredType( paramModelType, inferredValueMapping ) ) ) {
+				// Resolve the array element representation from the function argument mapping.
+				return inferredArray;
 			}
 			return paramModelType;
 		}

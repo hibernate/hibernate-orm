@@ -89,6 +89,7 @@ import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
 import org.hibernate.sql.exec.internal.JdbcParameterBindingsImpl;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.sql.exec.spi.JdbcParametersList;
+import org.hibernate.type.BasicPluralType;
 import org.hibernate.type.BindableType;
 import org.hibernate.type.JavaObjectType;
 import org.hibernate.type.NullType;
@@ -791,6 +792,13 @@ public class SqmUtil {
 		}
 	}
 
+	public static boolean hasSameEnumArrayJavaType(BasicPluralType<?, ?> first, BasicPluralType<?, ?> second) {
+		final Class<?> javaType = first.getJavaTypeDescriptor().getJavaTypeClass();
+		return javaType == second.getJavaTypeDescriptor().getJavaTypeClass()
+				&& javaType.isArray()
+				&& javaType.getComponentType().isEnum();
+	}
+
 	private static Bindable parameterTypeForOccurrence(Bindable parameterType, JdbcParametersList jdbcParams) {
 		// A single SQM parameter can supply the foreign key in SET and the identifier in WHERE.
 		final var entityMapping = jdbcParams.size() == 0 ? null : jdbcParams.get( 0 ).getEntityMapping();
@@ -799,6 +807,12 @@ public class SqmUtil {
 		}
 		if ( jdbcParams.size() == 1 ) {
 			final var jdbcMapping = jdbcParams.get( 0 ).getExpressionType().getSingleJdbcMapping();
+			if ( parameterType instanceof BasicPluralType<?, ?> boundArray
+					&& jdbcMapping instanceof BasicPluralType<?, ?> inferredArray
+					&& hasSameEnumArrayJavaType( boundArray, inferredArray ) ) {
+				// The array argument may use the enum representation inferred for this occurrence.
+				return inferredArray;
+			}
 			if ( jdbcMapping.getJdbcType() instanceof AggregateJdbcType aggregateJdbcType
 					&& aggregateJdbcType.getEmbeddableMappingType() != null
 					&& jdbcMapping instanceof Bindable bindable ) {

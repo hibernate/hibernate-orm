@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!DOCTYPE hibernate-mapping SYSTEM "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd" >
+
+<hibernate-mapping package="org.hibernate.orm.test.entityname" default-access="field">
+    <class name="EntityNameMultiMappingCallbackTest$Customer" entity-name="FullCustomer" table="callback_customers" lazy="false">
+        <id name="id" type="long"/>
+        <version name="version" type="integer"/>
+        <property name="code" type="string"/>
+        <property name="description" type="string"/>
+    </class>
+    <class name="EntityNameMultiMappingCallbackTest$Customer" entity-name="ShortCustomer" table="callback_customers" lazy="false">
+        <id name="id" type="long"/>
+        <version name="version" type="integer"/>
+        <property name="code" type="string"/>
+    </class>
+</hibernate-mapping>

@@ -384,7 +384,7 @@ public class DefaultFlushEntityEventListener implements FlushEntityEventListener
 				&& !deferOwnerPreUpdate
 				&& event.getSession().callEntityLifecycleCallback(
 						() -> persister.getEntityCallbacks().preUpdate( entity ) )
-				&& copyState( entity, persister.getPropertyTypes(), values, event.getFactory() );
+				&& copyState( entity, persister, values );
 
 		final boolean stateModified = event.getSession().callInterceptorCallback(
 				() -> event.getSession()
@@ -403,11 +403,11 @@ public class DefaultFlushEntityEventListener implements FlushEntityEventListener
 
 	private boolean copyState(
 			@Nonnull Object entity,
-			@Nonnull Type[] types,
-			@Nullable Object[] state,
-			@Nonnull SessionFactoryImplementor factory) {
+			@Nonnull EntityPersister persister,
+			@Nullable Object[] state) {
 		// copy the entity state into the state array and return true if the state has changed
-		final Object[] newState = currentState( entity, factory );
+		final Object[] newState = persister.getValues( entity );
+		final Type[] types = persister.getPropertyTypes();
 		boolean isDirty = false;
 		for ( int index = 0, size = newState.length; index < size; index++ ) {
 			if ( isDirty( types[index], state[index], newState[index] ) ) {
@@ -416,14 +416,6 @@ public class DefaultFlushEntityEventListener implements FlushEntityEventListener
 			}
 		}
 		return isDirty;
-	}
-
-	@Nonnull
-	private static Object[] currentState(@Nonnull Object entity, @Nonnull SessionFactoryImplementor factory) {
-		return factory.getMappingMetamodel()
-				.getEntityDescriptor( entity.getClass() )
-				.getEntityPersister()
-				.getValues( entity );
 	}
 
 	private static boolean isDirty(@Nonnull Type types, @Nullable Object state, @Nullable Object newState) {

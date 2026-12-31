@@ -2,7 +2,9 @@ package org.hibernate.dialect.sql.ast.internal;
 
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorWithOnDuplicateKeyUpdate;
 import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.hibernate.dialect.sql.ast.spi.DmlTargetColumnQualifierSupport;
 import org.hibernate.dialect.MariaDBDialect;
@@ -22,14 +24,19 @@ import org.hibernate.sql.ast.spi.query.AbstractUpdateOrDeleteStatement;
 import org.hibernate.sql.ast.spi.query.MutationStatement;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
+import org.hibernate.sql.ast.spi.query.cte.CteTableGroup;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
+import org.hibernate.sql.ast.spi.query.expression.Over;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.QueryPartTableReference;
+import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.predicate.LikePredicate;
+import org.hibernate.sql.ast.spi.query.select.QueryGroup;
 import org.hibernate.sql.ast.spi.query.select.QueryPart;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectClause;
@@ -50,11 +57,12 @@ public class MariaDBSqlAstTranslator<T extends JdbcOperation> extends SqlAstTran
 
 	private final MariaDBDialect dialect;
 	private final ArrayDeque<FullJoinEmulation> fullJoinEmulations = new ArrayDeque<>();
+	private final Set<QueryPart> fullJoinInputs = new HashSet<>();
 
 	public MariaDBSqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request, MariaDBDialect dialect) {
 		super( request );
 		this.dialect = dialect;
-		this.fullJoinEmulations.push( new FullJoinEmulation( this ) );
+		this.fullJoinEmulations.push( new FullJoinEmulation( this, true ) );
 	}
 
 	private FullJoinEmulation currentFullJoinEmulationHelper() {
@@ -191,13 +199,17 @@ public class MariaDBSqlAstTranslator<T extends JdbcOperation> extends SqlAstTran
 				helper.hasActiveFullJoinEmulation()
 						&& !helper.isFullJoinEmulationQueryPart( querySpec );
 		if ( needsNestedHelper ) {
-			fullJoinEmulations.push( new FullJoinEmulation( this ) );
+			fullJoinEmulations.push( new FullJoinEmulation( this, true ) );
 		}
 		try {
 			final var currentHelper = currentFullJoinEmulationHelper();
 			if ( !currentHelper.renderFullJoinEmulationBranchIfNeeded( querySpec, super::renderQuerySpec )
-					&& !currentHelper.emulateFullJoinWithUnionIfNeeded( querySpec ) ) {
+					&& !currentHelper.emulateFullJoinWithWindowIfNeeded( querySpec ) ) {
 				super.renderQuerySpec( querySpec );
+				if ( needsMaterialization( querySpec ) ) {
+					// Prevent derived-table merging from evaluating a sequence again for each join pair.
+					appendSql( " limit " + MySQLSqlAstTranslator.UNLIMITED_ROWS );
+				}
 			}
 		}
 		finally {
@@ -205,6 +217,17 @@ public class MariaDBSqlAstTranslator<T extends JdbcOperation> extends SqlAstTran
 				fullJoinEmulations.pop();
 			}
 		}
+	}
+
+	private boolean needsMaterialization(QuerySpec querySpec) {
+		return ( getCurrentClause() == Clause.FROM || getCurrentClause() == Clause.WITH )
+				&& !querySpec.hasOffsetOrFetchClause()
+				&& !( getCurrentQueryPart() instanceof QueryGroup )
+				&& fullJoinInputs.contains( querySpec )
+				&& querySpec.getSelectClause().getSqlSelections().stream()
+						.anyMatch( selection -> selection.getExpression().getColumnReference() == null
+								&& !( selection.getExpression() instanceof Over<?> )
+								&& !( selection.getExpression() instanceof Literal ) );
 	}
 
 	@Override
@@ -391,6 +414,8 @@ public class MariaDBSqlAstTranslator<T extends JdbcOperation> extends SqlAstTran
 
 	@Override
 	protected void renderSelectStatement(SelectStatement statement) {
+		// Record inputs before rendering WITH and before emulation replaces the original joins.
+		statement.getQueryPart().visitQuerySpecs( this::collectFullJoinInputs );
 		final boolean needsParenthesis = !statement.getQueryPart().isRoot();
 		if ( needsParenthesis && needsDmlSubqueryWrapper() ) {
 			appendSql( OPEN_PARENTHESIS );
@@ -401,6 +426,23 @@ public class MariaDBSqlAstTranslator<T extends JdbcOperation> extends SqlAstTran
 		}
 		else {
 			super.renderSelectStatement( statement );
+		}
+	}
+
+	private void collectFullJoinInputs(QuerySpec query) {
+		final var from = query.getFromClause();
+		if ( from.queryTableGroupJoins( join -> join.getJoinType() == SqlAstJoinType.FULL ? join : null ) != null ) {
+			from.visitTableGroups( group -> {
+				if ( group instanceof CteTableGroup cte ) {
+					final var definition = getCteStatement( cte.getPrimaryTableReference().getTableId() );
+					if ( definition != null && definition.getCteDefinition() instanceof SelectStatement select ) {
+						fullJoinInputs.add( select.getQueryPart() );
+					}
+				}
+				else if ( group.isInitialized() && group.getPrimaryTableReference() instanceof QueryPartTableReference derived ) {
+					fullJoinInputs.add( derived.getQueryPart() );
+				}
+			} );
 		}
 	}
 

@@ -23,6 +23,13 @@ public interface KeywordSupport {
 	/// Return the immutable ANSI and Dialect-defined keyword set.
 	Set<String> getKeywords();
 
+	/// Determine whether a normalized name denotes a built-in SQL function which
+	/// can be used without parentheses in a SQL fragment. This does not make
+	/// the name a reserved word for identifier quoting.
+	default boolean isBareFunction(String name) {
+		return false;
+	}
+
 	/// Decide whether a normalized driver-reported word is truly a keyword for
 	/// this database.
 	default boolean acceptsJdbcKeyword(String keyword) {

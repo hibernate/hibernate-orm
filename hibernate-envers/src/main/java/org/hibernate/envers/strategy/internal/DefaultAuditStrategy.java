@@ -85,6 +85,26 @@ public class DefaultAuditStrategy implements AuditStrategy {
 			String alias1,
 			String alias2,
 			boolean inclusive) {
+		addEntityAtRevisionRestriction(
+				configuration, rootQueryBuilder, parameters, revisionProperty, revisionEndProperty, addAlias,
+				idData, revisionPropertyPath, originalIdPropertyName, alias1, alias2, inclusive, null
+		);
+	}
+
+	public void addEntityAtRevisionRestriction(
+			Configuration configuration,
+			QueryBuilder rootQueryBuilder,
+			Parameters parameters,
+			String revisionProperty,
+			String revisionEndProperty,
+			boolean addAlias,
+			MiddleIdData idData,
+			String revisionPropertyPath,
+			String originalIdPropertyName,
+			String alias1,
+			String alias2,
+			boolean inclusive,
+			Object primaryKey) {
 		// create a subquery builder
 		// SELECT max(e.revision) FROM versionsReferencedEntity e2
 		QueryBuilder maxERevQb = rootQueryBuilder.newSubQueryBuilder( idData.getAuditEntityName(), alias2 );
@@ -93,11 +113,18 @@ public class DefaultAuditStrategy implements AuditStrategy {
 		Parameters maxERevQbParameters = maxERevQb.getRootParameters();
 		// e2.revision <= :revision
 		maxERevQbParameters.addWhereWithNamedParam( revisionPropertyPath, inclusive ? "<=" : "<", REVISION_PARAMETER );
-		// e2.id_ref_ed = e.id_ref_ed
-		idData.getOriginalMapper().addIdsEqualToQuery(
-				maxERevQbParameters,
-				alias1 + "." + originalIdPropertyName, alias2 + "." + originalIdPropertyName
-		);
+		if ( primaryKey == null ) {
+			// e2.id_ref_ed = e.id_ref_ed
+			idData.getOriginalMapper().addIdsEqualToQuery(
+					maxERevQbParameters,
+					alias1 + "." + originalIdPropertyName, alias2 + "." + originalIdPropertyName
+			);
+		}
+		else {
+			idData.getOriginalMapper().addIdEqualsToQuery(
+					maxERevQbParameters, primaryKey, alias2, originalIdPropertyName, true
+			);
+		}
 
 		// add subquery to rootParameters
 		String subqueryOperator = configuration.getCorrelatedSubqueryOperator();

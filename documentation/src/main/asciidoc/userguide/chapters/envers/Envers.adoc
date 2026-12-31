@@ -887,6 +887,7 @@ This, however, will be changed in future releases.
 ====
 The queries on the audited data will be in many cases much slower than corresponding queries on "live" data,
 as, especially for the default audit strategy, they involve correlated subselects.
+For point lookups using `AuditReader#find` with the built-in default audit strategy, the known identifier is also bound directly in the revision subquery, avoiding the identifier correlation used for general queries.
 
 Queries are improved both in terms of speed and possibilities when using the validity audit strategy,
 which stores both start and end revisions for entities. See <<envers-audit-ValidityAuditStrategy>> for a more detailed discussion.

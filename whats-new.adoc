@@ -204,3 +204,9 @@ and `@TimeZoneAdjustment` declares the zone of an attribute, so that it need not
 A value read from the database or from the second-level cache is returned in the declared zone, also with an explicit `@Mutability` plan,
 and the Java value which the application assigned is not changed.
 See the link:{userGuideBase}#basic-temporal-preservation[user guide] for details, including which databases and types are supported.
+
+[[envers-point-lookup]]
+== Envers point lookups with the default audit strategy
+
+When `AuditReader#find` uses the built-in default audit strategy, the known entity identifier is bound directly in the maximum-revision subquery.
+General audit queries retain their correlated subqueries, and the validity audit strategy is unchanged.

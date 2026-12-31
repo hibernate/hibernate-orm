@@ -789,6 +789,8 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 		functionFactory.hex( "hex(?1)" );
 		functionFactory.sha( "unhex(sha2(?1, 256))" );
 		functionFactory.md5( "unhex(md5(?1))" );
+
+		functionFactory.everyAny_minMaxCase();
 	}
 
 	protected static void registerJsonFunctions(CommonFunctionFactory functionFactory) {

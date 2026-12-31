@@ -1224,7 +1224,7 @@ public class CommonFunctionFactory {
 
 	/**
 	 * These are aggregate functions taking one argument,
-	 * for Oracle and Sybase.
+	 * for Oracle, Sybase, MySQL, and DB2.
 	 */
 	public void everyAny_minMaxCase() {
 		functionRegistry.register( "every",

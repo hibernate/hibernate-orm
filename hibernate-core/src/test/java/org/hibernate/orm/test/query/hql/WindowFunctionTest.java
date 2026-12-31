@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.TypedQuery;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -213,5 +214,49 @@ public class WindowFunctionTest {
 						Long.class
 				);
 		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-18836" )
+	public void testEveryAndAnyAsWindowFunction(SessionFactoryScope scope) {
+		scope.inTransaction(
+				session -> {
+					final var resultList = session.createQuery(
+							"select every(eob.theInt < 7) over (order by eob.id), any(eob.theInt > 6) over (order by eob.id)" +
+							" from EntityOfBasics eob order by eob.id",
+							Object[].class
+					).getResultList();
+					assertEquals( 5, resultList.size() );
+					assertArrayEquals( new Object[] { true, false }, resultList.get( 0 ) );
+					assertArrayEquals( new Object[] { true, false }, resultList.get( 1 ) );
+					assertArrayEquals( new Object[] { false, true }, resultList.get( 2 ) );
+					assertArrayEquals( new Object[] { false, true }, resultList.get( 3 ) );
+					assertArrayEquals( new Object[] { false, true }, resultList.get( 4 ) );
+				}
+		);
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-18836" )
+	public void testEveryAndAnyWithFilterAsWindowFunction(SessionFactoryScope scope) {
+		scope.inTransaction(
+				session -> {
+					// The first row always passes the filter, so that no window is empty
+					final var resultList = session.createQuery(
+							"select every(eob.theInt < 7) filter (where eob.id <> 3) over (order by eob.id)," +
+							" any(eob.theInt > 6) filter (where eob.id <> 3) over (order by eob.id)" +
+							" from EntityOfBasics eob order by eob.id",
+							Object[].class
+					).getResultList();
+					assertEquals( 5, resultList.size() );
+					assertArrayEquals( new Object[] { true, false }, resultList.get( 0 ) );
+					assertArrayEquals( new Object[] { true, false }, resultList.get( 1 ) );
+					assertArrayEquals( new Object[] { true, false }, resultList.get( 2 ) );
+					assertArrayEquals( new Object[] { false, true }, resultList.get( 3 ) );
+					assertArrayEquals( new Object[] { false, true }, resultList.get( 4 ) );
+				}
+		);
 	}
 }

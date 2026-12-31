@@ -786,6 +786,8 @@ public class MySQLLegacyDialect extends Dialect implements CurrentTemporalSuppor
 				functionFactory.generateSeries_recursive( getMaximumSeriesSize(), false, false );
 			}
 		}
+
+		functionFactory.everyAny_minMaxCase();
 	}
 
 	/**

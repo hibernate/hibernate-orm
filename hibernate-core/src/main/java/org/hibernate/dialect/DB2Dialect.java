@@ -712,6 +712,8 @@ public class DB2Dialect extends Dialect implements CurrentTemporalSupport, Tempo
 		functionFactory.md5( "hash(?1, 0)" );
 
 		functionFactory.regexpLike();
+
+		functionFactory.everyAny_minMaxCase();
 	}
 
 	protected static void registerXmlFunctions(CommonFunctionFactory functionFactory) {

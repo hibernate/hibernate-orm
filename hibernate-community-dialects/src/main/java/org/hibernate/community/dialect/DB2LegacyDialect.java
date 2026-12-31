@@ -596,6 +596,8 @@ public class DB2LegacyDialect extends Dialect implements CurrentTemporalSupport,
 
 			functionFactory.regexpLike();
 		}
+
+		functionFactory.everyAny_minMaxCase();
 	}
 
 	/**

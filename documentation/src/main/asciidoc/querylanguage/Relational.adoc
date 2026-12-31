@@ -117,6 +117,20 @@ having year(order.dateTime) > 2003
 The `having` clause follows the same rules as the `where` clause and is also just a logical predicate.
 The `having` restriction is applied after grouping and aggregation has already been performed, whereas the `where` clause is applied before the data is grouped or aggregated.
 
+For an aggregate query without a `group by` clause, all rows remaining after `where` form a single group, even when there are no matching rows.
+The `having` predicate determines whether the single aggregate result is returned.
+
+[source, hql]
+[%unbreakable]
+----
+select count(*)
+from Book b
+where b.price > :price
+having count(*) > :minimum
+----
+
+The equivalent Criteria query calls `having()` without `groupBy()`.
+
 [[select-clause]]
 === Projection
 

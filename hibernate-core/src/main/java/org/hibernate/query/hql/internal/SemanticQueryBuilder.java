@@ -1338,10 +1338,6 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 		final var havingClauseContext = ctx.havingClause();
 		final var selectClauseContext = ctx.selectClause();
 
-		if ( havingClauseContext != null && groupByClauseContext == null ) {
-			throw new SemanticException( "Query has 'having' but no 'group by'", query );
-		}
-
 		// visit from clause first!!!
 		final var fromClause =
 				fromClauseContext == null

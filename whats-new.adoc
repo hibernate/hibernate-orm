@@ -12,6 +12,12 @@ Describes the new features and capabilities added to Hibernate ORM in {version}.
 
 IMPORTANT: If migrating from earlier versions, be sure to also check out the link:{migrationGuide}[Migration Guide] for discussion of impactful changes.
 
+[[having-without-group-by]]
+== HAVING without GROUP BY
+
+HQL now permits a `having` clause in an aggregate query without an explicit `group by` clause.
+The predicate restricts the single aggregate result over the rows remaining after `where`, including empty input.
+
 [[filtered-query-plan-caching]]
 == Query plan caching with filters
 

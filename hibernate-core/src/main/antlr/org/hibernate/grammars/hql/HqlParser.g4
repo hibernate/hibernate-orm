@@ -189,8 +189,7 @@ limitOffset
  * - The 'from' clause may come first, in which case 'select' is optional, and comes last
  * - If both 'select' and 'from' are missing, a 'where' clause on its own is allowed
  *
- * Note that 'having' is only allowed with 'group by', but we don't enforce
- * that in the grammar.
+ * The 'having' clause may be used without an explicit 'group by' clause.
  */
 query
 	: selectClause fromClause? whereClause? groupByClause? havingClause?

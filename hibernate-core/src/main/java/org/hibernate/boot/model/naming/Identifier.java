@@ -20,6 +20,7 @@ public class Identifier implements Comparable<Identifier> {
 	private final String text;
 	private final boolean isQuoted;
 	private final boolean isExplicit;
+	private final boolean isAutomaticallyQuoted;
 
 	/**
 	 * Means to generate an {@link Identifier} instance from its simple text form.
@@ -211,6 +212,10 @@ public class Identifier implements Comparable<Identifier> {
 	 * @param isExplicit Whether the name is explicitly set
 	 */
 	public Identifier(String text, boolean quoted, boolean isExplicit) {
+		this( text, quoted, isExplicit, false );
+	}
+
+	private Identifier(String text, boolean quoted, boolean isExplicit, boolean isAutomaticallyQuoted) {
 		if ( isEmpty( text ) ) {
 			throw new IllegalIdentifierException( "Identifier text cannot be null" );
 		}
@@ -220,6 +225,7 @@ public class Identifier implements Comparable<Identifier> {
 		this.text = text;
 		this.isQuoted = quoted;
 		this.isExplicit = isExplicit;
+		this.isAutomaticallyQuoted = isAutomaticallyQuoted;
 	}
 
 	/**
@@ -231,6 +237,7 @@ public class Identifier implements Comparable<Identifier> {
 		this.text = text;
 		this.isQuoted = false;
 		this.isExplicit = false;
+		this.isAutomaticallyQuoted = false;
 	}
 
 	/**
@@ -249,6 +256,22 @@ public class Identifier implements Comparable<Identifier> {
 	 */
 	public boolean isQuoted() {
 		return isQuoted;
+	}
+
+	/**
+	 * Whether quoting was applied by identifier normalization rather than supplied
+	 * on the original identifier. This does not affect identifier equality or rendering.
+	 */
+	public boolean isAutomaticallyQuoted() {
+		return isAutomaticallyQuoted;
+	}
+
+	/**
+	 * A quoted form of this identifier due to identifier normalization.
+	 * Already quoted identifiers retain their original quoting provenance.
+	 */
+	public Identifier automaticallyQuoted() {
+		return isQuoted ? this : new Identifier( text, true, isExplicit, true );
 	}
 
 	/**

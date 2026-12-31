@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
@@ -14,6 +15,7 @@ import java.util.function.Function;
 
 import org.hibernate.HibernateException;
 import org.hibernate.Incubating;
+import org.hibernate.MappingException;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategy;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
@@ -43,7 +45,7 @@ public class Namespace {
 	private final Name name;
 	private final Name physicalName;
 
-	private final Map<Identifier, Table> tables = new TreeMap<>();
+	private final NavigableMap<Identifier, Table> tables = new TreeMap<>();
 	private final Map<Identifier, Sequence> sequences = new TreeMap<>();
 	private final Map<Identifier, UserDefinedType> udts = new HashMap<>();
 
@@ -87,7 +89,45 @@ public class Namespace {
 		return tables.get( logicalTableName );
 	}
 
+	/**
+	 * Locate a table for binding, checking that mixed quoting provenance does not
+	 * collapse distinct physical table names into the same logical registration.
+	 */
+	public Table locateTableForBinding(Identifier logicalTableName) {
+		final var entry = locateTableEntry( logicalTableName );
+		if ( entry == null ) {
+			return null;
+		}
+		if ( hasDifferentQuoteProvenance( entry.getKey(), logicalTableName ) ) {
+			checkPhysicalTableName( logicalTableName, entry.getValue(),
+					physicalNamingStrategy.toPhysicalTableName( logicalTableName, jdbcEnvironment ) );
+		}
+		return entry.getValue();
+	}
+
+	private Map.Entry<Identifier, Table> locateTableEntry(Identifier logicalName) {
+		final var entry = tables.ceilingEntry( logicalName );
+		return entry != null && logicalName.compareTo( entry.getKey() ) == 0 ? entry : null;
+	}
+
+	private static boolean hasDifferentQuoteProvenance(Identifier existing, Identifier requested) {
+		return existing.isQuoted() && requested.isQuoted()
+				&& existing.isAutomaticallyQuoted() != requested.isAutomaticallyQuoted();
+	}
+
+	private static void checkPhysicalTableName(Identifier logicalName, Table existing, Identifier physicalName) {
+		final var existingName = existing.getNameIdentifier();
+		if ( !existingName.equals( physicalName ) || existingName.isQuoted() != physicalName.isQuoted() ) {
+			throw new MappingException( "Conflicting physical table names for logical identifier '" + logicalName
+					+ "': '" + existingName + "' and '" + physicalName + "' (mixed automatic and deliberate quoting)" );
+		}
+	}
+
 	public void registerTable(Identifier logicalName, Table table) {
+		final var entry = locateTableEntry( logicalName );
+		if ( entry != null && hasDifferentQuoteProvenance( entry.getKey(), logicalName ) ) {
+			checkPhysicalTableName( logicalName, entry.getValue(), table.getNameIdentifier() );
+		}
 		final Table previous = tables.put( logicalName, table );
 		if ( previous != null ) {
 			BOOT_LOGGER.replacingTableRegistration(
@@ -106,7 +146,7 @@ public class Namespace {
 	 * @return the created table.
 	 */
 	public Table createTable(Identifier logicalTableName, Function<Identifier,Table> creator) {
-		final Table existing = tables.get( logicalTableName );
+		final Table existing = locateTableForBinding( logicalTableName );
 		if ( existing != null ) {
 			return existing;
 		}
@@ -120,7 +160,7 @@ public class Namespace {
 	}
 
 	public DenormalizedTable createDenormalizedTable(Identifier logicalTableName, Function<Identifier,DenormalizedTable> creator) {
-		final Table existing = tables.get( logicalTableName );
+		final Table existing = locateTableForBinding( logicalTableName );
 		if ( existing != null ) {
 			return (DenormalizedTable) existing;
 		}

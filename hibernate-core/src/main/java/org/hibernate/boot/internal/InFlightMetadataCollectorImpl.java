@@ -939,7 +939,7 @@ public class InFlightMetadataCollectorImpl
 					namespace, logicalName, subselectFragment, isAbstract );
 		}
 		else {
-			final var existing = namespace.locateTable( logicalName );
+			final var existing = namespace.locateTableForBinding( logicalName );
 			if ( existing != null ) {
 				if ( !isAbstract ) {
 					existing.setAbstract( false );

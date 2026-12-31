@@ -11,8 +11,10 @@ import static java.lang.Character.isUpperCase;
 /**
  * Converts {@code camelCase} or {@code MixedCase} logical names to {@code snake_case}.
  * <p>
- * This strategy leaves quoted identifiers alone. If quoted identifiers should also be
- * processed, then this class may be extended the implement the required behavior. For
+ * This strategy leaves deliberately quoted identifiers alone. Table identifiers quoted
+ * by identifier normalization are converted and remain quoted. For other quoted
+ * identifiers, if conversion is required, then this class may be extended to
+ * implement the required behavior. For
  * example:
  * <pre>
  * public class AlwaysSnakeEverythingStrategy extends PhysicalNamingStrategySnakeCaseImpl {
@@ -43,7 +45,9 @@ public class PhysicalNamingStrategySnakeCaseImpl implements PhysicalNamingStrate
 
 	@Override
 	public Identifier toPhysicalTableName(Identifier logicalName, JdbcEnvironment jdbcEnvironment) {
-		return apply( logicalName );
+		return logicalName != null && logicalName.isAutomaticallyQuoted()
+				? unquotedIdentifier( logicalName ).quoted()
+				: apply( logicalName );
 	}
 
 	@Override

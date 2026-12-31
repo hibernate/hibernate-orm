@@ -7573,6 +7573,18 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		functionImpliedResultTypeAccess = inferrableTypeAccessStack.getCurrent();
 		inferrableTypeAccessStack.push( () -> null );
 		try {
+			if ( adjustedTimestamp != null && isDuration( sqmFunction.getNodeType() )
+					&& "cast".equals( sqmFunction.getFunctionName() ) ) {
+				// Evaluate the cast as a duration before applying the temporal adjustment.
+				final var duration = cleanly( () -> sqmFunction.convertToSqlAst( this ) );
+				final var jdbcType = duration.getExpressionType().getSingleJdbcMapping().getJdbcType();
+				return timestampadd().expression(
+						(ReturnableType<?>) adjustedTimestampType,
+						new DurationUnit( jdbcType.isInterval() ? SECOND : NANOSECOND, basicType( Long.class ) ),
+						applyScale( duration ),
+						adjustedTimestamp
+				);
+			}
 			final var expression = sqmFunction.convertToSqlAst( this );
 			if ( sqmFunction.getFunctionDescriptor().isPredicate()
 					&& expression instanceof SelfRenderingExpression selfRenderingExpression) {

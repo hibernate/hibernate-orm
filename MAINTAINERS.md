@@ -84,6 +84,7 @@ Test matrix entries include:
 * Label-triggered nightly JDK versions on PRs (`jdk` for all, or `jdk-<version>` for specific versions)
 * Oracle Test Pilot databases
 * Persistence TCK and Data TCK
+* s390x architecture tests, on a self-hosted runner (`RUNNER_S390X`), only in the upstream repository
 * Static code analysis (format checks)
 
 Database entries, `h2` included, run only the tests which use the selected database (`ciDatabaseCheck`,
@@ -127,7 +128,6 @@ https://ci.hibernate.org/job/hibernate-orm-pipeline/
 
 This job runs tests that require Jenkins-specific infrastructure:
 
-* s390x architecture tests
 * HANA Cloud tests (lockable resource, label-triggered on pull requests)
 * sybase_jconn (proprietary driver credential, label-triggered on pull requests)
 

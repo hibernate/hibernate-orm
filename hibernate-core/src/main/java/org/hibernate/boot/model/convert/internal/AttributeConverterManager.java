@@ -147,13 +147,38 @@ public class AttributeConverterManager implements ConverterAutoApplyHandler {
 		);
 	}
 
+	@Override
+	public ConverterDescriptor<?,?> findAutoApplyConverterForAttribute(
+			MemberDetails attributeMember,
+			Type resolvedAttributeType,
+			MetadataBuildingContext context) {
+		return locateMatchingConverter(
+				attributeMember,
+				ConversionSite.ATTRIBUTE,
+				resolvedAttributeType,
+				(autoApplyDescriptor) -> autoApplyDescriptor.getAutoAppliedConverterDescriptorForAttribute(
+						attributeMember, resolvedAttributeType, context
+				)
+		);
+	}
+
 	private ConverterDescriptor<?,?> locateMatchingConverter(
 			MemberDetails memberDetails,
 			ConversionSite conversionSite,
 			Function<AutoApplicableConverterDescriptor, ConverterDescriptor<?,?>> matcher) {
+		return locateMatchingConverter( memberDetails, conversionSite, null, matcher );
+	}
+
+	private ConverterDescriptor<?,?> locateMatchingConverter(
+			MemberDetails memberDetails,
+			ConversionSite conversionSite,
+			Type resolvedAttributeType,
+			Function<AutoApplicableConverterDescriptor, ConverterDescriptor<?,?>> matcher) {
 		if ( registeredConversionsByDomainType != null ) {
 			// we had registered conversions - see if any of them match and, if so, use that conversion
-			final var resolveAttributeType = actualMemberType( memberDetails );
+			final var resolveAttributeType = resolvedAttributeType == null
+					? actualMemberType( memberDetails )
+					: resolvedAttributeType;
 			final var registrationForDomainType =
 					registeredConversionsByDomainType.get( resolveAttributeType );
 			if ( registrationForDomainType != null ) {

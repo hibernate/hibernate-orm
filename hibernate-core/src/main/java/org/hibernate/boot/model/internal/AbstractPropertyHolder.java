@@ -42,6 +42,7 @@ import static org.hibernate.boot.model.internal.TimeZoneStorageHelper.isOffsetTi
 import static org.hibernate.boot.model.internal.TimeZoneStorageHelper.useColumnForTimeZoneStorage;
 import static org.hibernate.boot.model.internal.TimeZoneStorageHelper.usesZoneIdColumn;
 import static org.hibernate.boot.models.annotations.internal.AssociationOverrideJpaAnnotation.DEFAULT_JOIN_TABLE;
+import static org.hibernate.internal.util.GenericsHelper.actualInheritedMemberType;
 import static org.hibernate.internal.util.StringHelper.isNotBlank;
 import static org.hibernate.internal.util.StringHelper.qualify;
 import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
@@ -110,9 +111,19 @@ public abstract class AbstractPropertyHolder implements PropertyHolder {
 	}
 
 	private ConverterDescriptor<?, ?> autoApplyConverterForAttribute(MemberDetails attributeMember) {
-		return context.getMetadataCollector().getConverterRegistry()
-				.getAttributeConverterAutoApplyHandler()
-				.findAutoApplyConverterForAttribute( attributeMember, context );
+		final var handler = context.getMetadataCollector().getConverterRegistry().getAttributeConverterAutoApplyHandler();
+		if ( isEntity() && !attributeMember.getType().isResolved() && getPersistentClass().hasPojoRepresentation() ) {
+			final var member = attributeMember.toJavaMember();
+			final var owner = getPersistentClass().getMappedClass();
+			if ( member != null && owner != null && member.getDeclaringClass() != owner
+					&& member.getDeclaringClass().isAssignableFrom( owner ) ) {
+				// Inherited members may still carry the mapped superclass type variable.
+				return handler.findAutoApplyConverterForAttribute(
+						attributeMember, actualInheritedMemberType( owner, member ), context
+				);
+			}
+		}
+		return handler.findAutoApplyConverterForAttribute( attributeMember, context );
 	}
 
 	protected IllegalStateException buildExceptionFromInstantiationError(AttributeConversionInfo info, Exception e) {

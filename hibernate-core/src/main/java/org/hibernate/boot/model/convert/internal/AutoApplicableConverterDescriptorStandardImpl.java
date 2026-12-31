@@ -37,8 +37,15 @@ public class AutoApplicableConverterDescriptorStandardImpl implements AutoApplic
 	public ConverterDescriptor<?,?> getAutoAppliedConverterDescriptorForAttribute(
 			MemberDetails memberDetails,
 			MetadataBuildingContext context) {
+		return getAutoAppliedConverterDescriptorForAttribute( memberDetails, actualMemberType( memberDetails ), context );
+	}
+
+	@Override
+	public ConverterDescriptor<?,?> getAutoAppliedConverterDescriptorForAttribute(
+			MemberDetails memberDetails,
+			Type attributeType,
+			MetadataBuildingContext context) {
 		// TODO: arrays, etc
-		final var attributeType = actualMemberType( memberDetails );
 		return isAssignableFrom( linkedConverterDescriptor.getDomainValueResolvedType(),
 						canonicalizePrimitive( attributeType ) )
 				? linkedConverterDescriptor

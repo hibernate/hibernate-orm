@@ -1,5 +1,7 @@
 package org.hibernate.boot.model.convert.spi;
 
+import java.lang.reflect.Type;
+
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.models.spi.MemberDetails;
 
@@ -14,6 +16,14 @@ import org.hibernate.models.spi.MemberDetails;
 public interface AutoApplicableConverterDescriptor {
 	boolean isAutoApplicable();
 	ConverterDescriptor<?,?> getAutoAppliedConverterDescriptorForAttribute(MemberDetails memberDetails, MetadataBuildingContext context);
+
+	default ConverterDescriptor<?,?> getAutoAppliedConverterDescriptorForAttribute(
+			MemberDetails memberDetails,
+			Type resolvedAttributeType,
+			MetadataBuildingContext context) {
+		return getAutoAppliedConverterDescriptorForAttribute( memberDetails, context );
+	}
+
 	ConverterDescriptor<?,?> getAutoAppliedConverterDescriptorForCollectionElement(MemberDetails memberDetails, MetadataBuildingContext context);
 	ConverterDescriptor<?,?> getAutoAppliedConverterDescriptorForMapKey(MemberDetails memberDetails, MetadataBuildingContext context);
 }

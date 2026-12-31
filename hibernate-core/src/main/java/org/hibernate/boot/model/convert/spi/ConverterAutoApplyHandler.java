@@ -1,5 +1,7 @@
 package org.hibernate.boot.model.convert.spi;
 
+import java.lang.reflect.Type;
+
 import org.hibernate.Incubating;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.models.spi.MemberDetails;
@@ -24,6 +26,16 @@ public interface ConverterAutoApplyHandler {
 	 * @param attributeMember The HCANN descriptor for the basic attribute
 	 */
 	ConverterDescriptor<?,?> findAutoApplyConverterForAttribute(MemberDetails attributeMember, MetadataBuildingContext context);
+
+	/**
+	 * Resolve an auto-applied converter using the attribute type in its owning class.
+	 */
+	default ConverterDescriptor<?,?> findAutoApplyConverterForAttribute(
+			MemberDetails attributeMember,
+			Type resolvedAttributeType,
+			MetadataBuildingContext context) {
+		return findAutoApplyConverterForAttribute( attributeMember, context );
+	}
 
 	/**
 	 * Resolve the auto-applied converter to be applied to the elements of a plural attribute

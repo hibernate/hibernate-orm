@@ -10,7 +10,6 @@ import jakarta.persistence.MappedSuperclass;
 
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.cfg.SchemaToolingSettings;
-import org.hibernate.testing.orm.junit.FailureExpected;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 
@@ -26,9 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class GenericInheritedAttributeConverterTest {
 
 	@Test
-	@FailureExpected(jiraKey = "HHH-13913", reason = "Converter is not auto-applied to the inherited type-variable field")
 	void testAutoAppliedConverterForInheritedTypeVariable() {
-		// Build inside the test so FailureExpected can capture the bootstrap failure.
 		try (var registry = ServiceRegistryUtil.serviceRegistryBuilder()
 				.applySetting( SchemaToolingSettings.HBM2DDL_AUTO, "create-drop" )
 				.build()) {
@@ -50,6 +47,37 @@ public class GenericInheritedAttributeConverterTest {
 					assertThat( loaded ).isNotNull().isNotSameAs( container );
 					assertThat( loaded.getValue() ).isNotNull();
 					assertThat( loaded.getValue().value() ).isEqualTo( "42" );
+				} );
+			}
+		}
+	}
+
+	@Test
+	void testConverterSelectionUsesEachConcreteSubclass() {
+		try (var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( SchemaToolingSettings.HBM2DDL_AUTO, "create-drop" )
+				.build()) {
+			try (var factory = new MetadataSources( registry )
+					.addAnnotatedClass( StringContainer.class )
+					.addAnnotatedClass( IndirectFooContainer.class )
+					.addAnnotatedClass( FooConverter.class )
+					.buildMetadata()
+					.buildSessionFactory()) {
+				final var stringContainer = new StringContainer( "plain" );
+				final var fooContainer = new IndirectFooContainer( Foo.from( "converted" ) );
+				factory.inTransaction( session -> {
+					session.persist( stringContainer );
+					session.persist( fooContainer );
+				} );
+				factory.inTransaction( session -> {
+					assertThat( session.find( StringContainer.class, stringContainer.getId() ).getValue() )
+							.isEqualTo( "plain" );
+					assertThat( session.find( IndirectFooContainer.class, fooContainer.getId() ).getValue().value() )
+							.isEqualTo( "converted" );
+					assertThat( session.createNativeQuery(
+							"select converted_value from IndirectFooContainer where id = :id", String.class )
+							.setParameter( "id", fooContainer.getId() )
+							.getSingleResult() ).isEqualTo( "converted" );
 				} );
 			}
 		}
@@ -107,6 +135,36 @@ public class GenericInheritedAttributeConverterTest {
 		}
 
 		public FooContainer(Foo value) {
+			super( value );
+		}
+	}
+
+	@Entity(name = "StringContainer")
+	public static class StringContainer extends AbstractContainer<String> {
+		public StringContainer() {
+		}
+
+		public StringContainer(String value) {
+			super( value );
+		}
+	}
+
+	@MappedSuperclass
+	public static abstract class IntermediateContainer<T> extends AbstractContainer<T> {
+		protected IntermediateContainer() {
+		}
+
+		protected IntermediateContainer(T value) {
+			super( value );
+		}
+	}
+
+	@Entity(name = "IndirectFooContainer")
+	public static class IndirectFooContainer extends IntermediateContainer<Foo> {
+		public IndirectFooContainer() {
+		}
+
+		public IndirectFooContainer(Foo value) {
 			super( value );
 		}
 	}

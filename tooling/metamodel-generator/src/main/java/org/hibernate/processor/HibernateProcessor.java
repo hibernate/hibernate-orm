@@ -4,6 +4,7 @@ import jakarta.annotation.Nullable;
 import org.hibernate.Incubating;
 import org.hibernate.processor.annotation.AnnotationMetaEntity;
 import org.hibernate.processor.annotation.AnnotationMetaPackage;
+import org.hibernate.processor.annotation.InnerClassMetaAttribute;
 import org.hibernate.processor.annotation.NonManagedMetamodel;
 import org.hibernate.processor.internal.DefaultHibernateProcessorExtension;
 import org.hibernate.processor.model.Metamodel;
@@ -479,12 +480,13 @@ public class HibernateProcessor extends AbstractProcessor {
 			final TypeElement typeElement = context.getElementUtils().getTypeElement( elementName );
 			try {
 				final Element parent = typeElement.getEnclosingElement();
+				final var primaryEntity = enclosingEntity( parent );
 				final var metaEntity =
 						AnnotationMetaEntity.createRepository( typeElement, context,
 								repositoryParentMetadata( parent ),
-								null );
+								primaryEntity );
 				if ( metaEntity.isInitialized() ) {
-					addQueryMetamodelIfNeeded( metaEntity, typeElement, parent, null );
+					addQueryMetamodelIfNeeded( metaEntity, typeElement, parent, primaryEntity );
 					context.addMetaAuxiliary( metaEntity.getQualifiedName(), metaEntity );
 				}
 				context.removeElementToRedo( elementName );
@@ -609,7 +611,7 @@ public class HibernateProcessor extends AbstractProcessor {
 		}
 		if ( isClassRecordOrInterfaceType( element ) ) {
 			// Any repository nested in an entity gets an automatic primary entity of the enclosing entity for Quarkus Data
-			var newPrimaryEntity = isEntityOrEmbeddable( element ) && element instanceof TypeElement ? (TypeElement) element : null;
+			final var newPrimaryEntity = enclosingEntity( element );
 			for ( final var child : element.getEnclosedElements() ) {
 				if ( isClassRecordOrInterfaceType( child ) ) {
 					processElement( child, element, newPrimaryEntity );
@@ -679,7 +681,9 @@ public class HibernateProcessor extends AbstractProcessor {
 		}
 
 		for ( var entity : context.getMetaEntities() ) {
-			if ( !context.isAlreadyGenerated( entity ) && !isMemberType( entity.getElement() ) ) {
+			if ( !context.isAlreadyGenerated( entity )
+				&& !isMemberType( entity.getElement() )
+				&& !containsElementToRedo( entity ) ) {
 				context.logMessage( Diagnostic.Kind.OTHER,
 						"Writing Jakarta Persistence metamodel for entity '" + entity + "'" );
 				ClassWriter.writeFile( entity, context );
@@ -688,7 +692,9 @@ public class HibernateProcessor extends AbstractProcessor {
 		}
 
 		for ( var entity : context.getDataMetaEntities() ) {
-			if ( !context.isAlreadyGenerated( entity ) && !isMemberType( entity.getElement() ) ) {
+			if ( !context.isAlreadyGenerated( entity )
+				&& !isMemberType( entity.getElement() )
+				&& !containsElementToRedo( entity ) ) {
 				context.logMessage( Diagnostic.Kind.OTHER,
 						"Writing Jakarta Data metamodel for entity '" + entity + "'" );
 				ClassWriter.writeFile( entity, context );
@@ -698,6 +704,23 @@ public class HibernateProcessor extends AbstractProcessor {
 
 		processEmbeddables( context.getMetaEmbeddables() );
 		processEmbeddables( context.getDataMetaEmbeddables() );
+	}
+
+	private boolean containsElementToRedo(Metamodel metamodel) {
+		final var elementsToRedo = context.getElementsToRedo();
+		if ( elementsToRedo.isEmpty() ) {
+			return false;
+		}
+		for ( var member : metamodel.getMembers() ) {
+			if ( member instanceof InnerClassMetaAttribute innerClass ) {
+				final var inner = innerClass.getMetaEntity();
+				if ( elementsToRedo.stream().anyMatch( inner.getQualifiedName()::contentEquals )
+					|| containsElementToRedo( inner ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -763,6 +786,10 @@ public class HibernateProcessor extends AbstractProcessor {
 			}
 		}
 		return false;
+	}
+
+	private static @Nullable TypeElement enclosingEntity(Element element) {
+		return isEntityOrEmbeddable( element ) && element instanceof TypeElement typeElement ? typeElement : null;
 	}
 
 	private static boolean enclosesEntityOrEmbeddable(Element element) {

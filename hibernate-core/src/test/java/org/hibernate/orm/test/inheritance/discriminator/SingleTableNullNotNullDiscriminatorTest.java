@@ -9,7 +9,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.OptimisticLockException;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @JiraKey(value = "HHH-12445")
 @DomainModel(
@@ -74,6 +77,55 @@ public class SingleTableNullNotNullDiscriminatorTest {
 			assertThat( entities ).extractingByKey( 3L ).isInstanceOf( RootEntity.class );
 			assertThat( entities ).extractingByKey( 4L ).isInstanceOf( NotNullEntity.class );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21464")
+	public void testDelete(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			RootEntity root = new RootEntity();
+			root.setId( 3L );
+			session.persist( root );
+
+			session.doWork( connection -> {
+				try (Statement statement = connection.createStatement()) {
+					statement.executeUpdate( "insert into root_ent (DTYPE, id) values ('other', 4)" );
+				}
+			} );
+		} );
+
+		scope.inTransaction( session -> {
+			session.remove( session.find( RootEntity.class, 3L ) );
+			session.remove( session.find( RootEntity.class, 4L ) );
+		} );
+
+		scope.inTransaction( session -> assertThat(
+				session.createQuery( "select e from root_ent e", RootEntity.class ).getResultList()
+		).isEmpty() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21464")
+	public void testDeleteReferenceOfWrongType(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			Val1Entity val1 = new Val1Entity();
+			val1.setId( 1L );
+			session.persist( val1 );
+
+			RootEntity root = new RootEntity();
+			root.setId( 3L );
+			session.persist( root );
+		} );
+
+		for ( long id : new long[] {1L, 3L} ) {
+			assertThatThrownBy( () -> scope.inTransaction(
+					session -> session.remove( session.getReference( NotNullEntity.class, id ) )
+			) ).isInstanceOf( OptimisticLockException.class );
+		}
+
+		scope.inTransaction( session -> assertThat(
+				session.createQuery( "select e from root_ent e", RootEntity.class ).getResultList()
+		).hasSize( 2 ) );
 	}
 
 	@Entity(name = "root_ent")

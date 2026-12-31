@@ -756,7 +756,7 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 				tableInsertBuilder.addColumnAssignment(	getDiscriminatorMapping(), TableMutationBuilder.NOT_NULL );
 			}
 			else {
-				tableInsertBuilder.addColumnAssignment(	getDiscriminatorMapping() );
+				tableInsertBuilder.addColumnAssignment( getDiscriminatorWriteMapping() );
 			}
 		}
 	}
@@ -767,7 +767,7 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 				&& discriminatorInsertable
 				&& discriminatorValue != DiscriminatorValue.Special.NULL
 				&& discriminatorValue != DiscriminatorValue.Special.NOT_NULL ) {
-			jdbcValueBindings.bindAssignment( -1, castNonNull( discriminatorValue ).value(), getDiscriminatorMapping() );
+			jdbcValueBindings.bindAssignment( -1, castNonNull( discriminatorValue ).value(), getDiscriminatorWriteMapping() );
 		}
 	}
 
@@ -778,10 +778,10 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 				tableDeleteBuilder.addNonKeyRestriction( getDiscriminatorMapping(), TableMutationBuilder.NULL );
 			}
 			else if ( discriminatorValue == DiscriminatorValue.Special.NOT_NULL ) {
-				tableDeleteBuilder.addNonKeyRestriction( getDiscriminatorMapping(), TableMutationBuilder.NOT_NULL );
+				addNotNullDiscriminatorRestriction( tableDeleteBuilder );
 			}
 			else {
-				tableDeleteBuilder.addNonKeyRestriction( getDiscriminatorMapping() );
+				tableDeleteBuilder.addNonKeyRestriction( getDiscriminatorWriteMapping() );
 			}
 		}
 	}
@@ -791,7 +791,7 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 		if ( explicitDiscriminatorColumnName != null
 				&& discriminatorValue != DiscriminatorValue.Special.NULL
 				&& discriminatorValue != DiscriminatorValue.Special.NOT_NULL ) {
-			jdbcValueBindings.bindRestriction( -1, castNonNull( discriminatorValue ).value(), getDiscriminatorMapping() );
+			jdbcValueBindings.bindRestriction( -1, castNonNull( discriminatorValue ).value(), getDiscriminatorWriteMapping() );
 		}
 	}
 

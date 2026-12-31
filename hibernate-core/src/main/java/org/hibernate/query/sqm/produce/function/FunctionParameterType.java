@@ -86,6 +86,11 @@ public enum FunctionParameterType {
 	 */
 	STRING_OR_CLOB,
 	/**
+	 * String-like arguments, including enum and character LOB mappings.
+	 * @see org.hibernate.type.descriptor.jdbc.JdbcType#isStringLike()
+	 */
+	STRING_LIKE,
+	/**
 	 * Indicates that the argument should be a spatial type
 	 * @see org.hibernate.type.SqlTypes#isSpatialType(int)
 	 */

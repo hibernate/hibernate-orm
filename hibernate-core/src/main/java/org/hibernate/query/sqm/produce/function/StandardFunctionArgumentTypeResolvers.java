@@ -152,7 +152,7 @@ public final class StandardFunctionArgumentTypeResolvers {
 			TypeConfiguration typeConfiguration,
 			FunctionParameterType type) {
 		return switch ( type ) {
-			case STRING, STRING_OR_CLOB -> typeConfiguration.getBasicTypeForJavaType( String.class );
+			case STRING, STRING_OR_CLOB, STRING_LIKE -> typeConfiguration.getBasicTypeForJavaType( String.class );
 			case NUMERIC -> typeConfiguration.getBasicTypeForJavaType( BigDecimal.class );
 			case INTEGER -> typeConfiguration.getBasicTypeForJavaType( Integer.class );
 			case TEMPORAL -> typeConfiguration.getBasicTypeForJavaType( Timestamp.class );

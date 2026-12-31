@@ -243,6 +243,7 @@ public class ArgumentTypesValidator implements ArgumentsValidator {
 			case COMPARABLE -> jdbcType.isComparable();
 			case STRING -> jdbcType.isStringLikeExcludingClob();
 			case STRING_OR_CLOB -> jdbcType.isString(); // should it be isStringLike()
+			case STRING_LIKE -> jdbcType.isStringLike();
 			case NUMERIC -> jdbcType.isNumber();
 			case INTEGER -> jdbcType.isInteger();
 			case BOOLEAN -> jdbcType.isBoolean()

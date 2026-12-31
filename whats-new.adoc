@@ -204,3 +204,11 @@ and `@TimeZoneAdjustment` declares the zone of an attribute, so that it need not
 A value read from the database or from the second-level cache is returned in the declared zone, also with an explicit `@Mutability` plan,
 and the Java value which the application assigned is not changed.
 See the link:{userGuideBase}#basic-temporal-preservation[user guide] for details, including which databases and types are supported.
+
+[[long-string-case-conversion]]
+== Case conversion of long strings
+
+The HQL and Criteria `lower()` and `upper()` functions now accept long-string and character LOB mappings on H2, Oracle, and Derby.
+Other dialects continue to use ordinary string argument validation.
+Custom function contributors may use the new `FunctionParameterType.STRING_LIKE` parameter type when the database function supports these values.
+See the link:{userGuideBase}#query-language-scalar-registration[user guide] for details.

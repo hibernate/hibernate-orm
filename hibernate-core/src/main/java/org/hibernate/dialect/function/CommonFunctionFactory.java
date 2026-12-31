@@ -2060,17 +2060,22 @@ public class CommonFunctionFactory {
 	}
 
 	public void lowerUpper() {
+		lowerUpper( false );
+	}
+
+	public void lowerUpper(boolean supportsClob) {
+		final var parameterType = supportsClob ? STRING_LIKE : STRING;
 		functionRegistry.namedDescriptorBuilder( "lower" )
 				.setInvariantType(stringType)
 				.setExactArgumentCount( 1 )
-				.setParameterTypes(STRING)
-				.setArgumentListSignature( "(STRING string)" )
+				.setParameterTypes( parameterType )
+				.setArgumentListSignature( "(" + parameterType + " string)" )
 				.register();
 		functionRegistry.namedDescriptorBuilder( "upper" )
 				.setInvariantType(stringType)
 				.setExactArgumentCount( 1 )
-				.setParameterTypes(STRING)
-				.setArgumentListSignature( "(STRING string)" )
+				.setParameterTypes( parameterType )
+				.setArgumentListSignature( "(" + parameterType + " string)" )
 				.register();
 	}
 

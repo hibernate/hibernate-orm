@@ -232,7 +232,7 @@ public class CorrelatedPathJoinTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class)
 	public void subqueryInJoinPredicateRefersToOuterRoot(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			assertRendered(

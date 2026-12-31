@@ -42,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 		AuditInverseJoinTableRestrictionTest.Clerk.class
 })
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 @ServiceRegistry(settings = @Setting(name = CHANGESET_ID_SUPPLIER,
 		value = "org.hibernate.temporal.TemporalInsertUpdateOrderingTest$Changesets"))
 class AuditInverseJoinTableRestrictionTest {

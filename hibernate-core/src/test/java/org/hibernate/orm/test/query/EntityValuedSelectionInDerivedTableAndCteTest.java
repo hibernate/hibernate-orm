@@ -118,7 +118,7 @@ public class EntityValuedSelectionInDerivedTableAndCteTest {
 	@ParameterizedTest
 	@ValueSource(strings = {"Movement", "JoinedMovement"})
 	@JiraKey("HHH-20646")
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOrderByInCorrelatedSubquery.class)
 	public void hqlSelectEntityFromLateralDerivedJoin(String entityName, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
@@ -354,7 +354,7 @@ public class EntityValuedSelectionInDerivedTableAndCteTest {
 
 	@Test
 	@JiraKey("HHH-20646")
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOrderByInCorrelatedSubquery.class)
 	public void hqlSelectEmbeddedIdEntityFromLateralDerivedJoin(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {

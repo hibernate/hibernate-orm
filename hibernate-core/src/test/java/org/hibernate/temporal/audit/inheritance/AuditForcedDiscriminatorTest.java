@@ -104,6 +104,7 @@ class AuditForcedDiscriminatorTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21545")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void eagerAny(SessionFactoryScope scope) {
 		try ( var session = scope.getSessionFactory().withOptions().atChangeset( 1 ).openSession() ) {
 			final var garage = session.find( Garage.class, 1L );
@@ -198,6 +199,7 @@ class AuditForcedDiscriminatorTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21546")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void collectionJoin(SessionFactoryScope scope) {
 		final var factory = scope.getSessionFactory();
 		final var hql = "select c.id from Garage g left join g.cars c order by g.id";
@@ -212,6 +214,7 @@ class AuditForcedDiscriminatorTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21546")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void entityJoin(SessionFactoryScope scope) {
 		final var factory = scope.getSessionFactory();
 		final var hql = "select c.horsepower from Garage g left join Car c on c.garage = g order by g.id";

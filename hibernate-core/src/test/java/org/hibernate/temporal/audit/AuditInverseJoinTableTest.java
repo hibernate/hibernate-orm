@@ -81,6 +81,7 @@ class AuditInverseJoinTableTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void membershipAtEachChangeset(SessionFactoryScope scope) {
 		final var changesets = playerHistory( scope );
 
@@ -121,6 +122,7 @@ class AuditInverseJoinTableTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void membershipInAllChangesets(SessionFactoryScope scope) {
 		final var changesets = playerHistory( scope );
 		final var renamed = scope.fromTransaction( session -> {
@@ -186,6 +188,7 @@ class AuditInverseJoinTableTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void nestedInverseJoinUsesClerkChangeset(SessionFactoryScope scope) {
 		final var first = change( scope, session -> {
 			final var desk = new Desk( 1 );
@@ -239,6 +242,7 @@ class AuditInverseJoinTableTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void inverseFetchUsesEffectiveChangeset(SessionFactoryScope scope) {
 		change( scope, session -> {
 			final var team = new Team( 5 );
@@ -284,6 +288,7 @@ class AuditInverseJoinTableTest {
 			"4, select d from Desk d left join d.clerk c on c.id = 12 where c.id is null"
 	})
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void inverseJoinReusedForFetch(int joins, String hql, SessionFactoryScope scope) {
 		change( scope, session -> {
 			final var desk = new Desk( 1 );
@@ -346,6 +351,7 @@ class AuditInverseJoinTableTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
 	void inverseAssociationInCorrelatedJoinPredicate(SessionFactoryScope scope) {
 		final var first = change( scope, session -> {
 			final var desk = new Desk( 1 );
@@ -465,6 +471,7 @@ class AuditInverseJoinTableTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void inverseAssociationInUnionOperands(SessionFactoryScope scope) {
 		teamDeskHistory( scope );
 		at( scope, AuditLog.ALL_CHANGESETS, session -> {
@@ -538,6 +545,7 @@ class AuditInverseJoinTableTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void inverseJoinTracksChangesToTheOwningRow(SessionFactoryScope scope) {
 		teamDeskHistory( scope );
 		final var renamed = change( scope, session -> session.find( Clerk.class, 11 ).name = "renamed" );
@@ -565,6 +573,7 @@ class AuditInverseJoinTableTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void inverseJoinFromCollectionElementUsesTeamChangeset(SessionFactoryScope scope) {
 		final var first = change( scope, session -> {
 			final var team = new Team( 1 );
@@ -634,6 +643,7 @@ class AuditInverseJoinTableTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void unownedOneToOneAtEachChangeset(SessionFactoryScope scope) {
 		final List<Object> changesets = new ArrayList<>();
 		changesets.add( change( scope, session -> {

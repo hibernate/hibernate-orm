@@ -338,6 +338,7 @@ class AuditJoinedInheritanceTest {
 	@Order(8)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21544")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void joinsToSubclass(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 		final var inner = "select c.id from Team t join t.cars c";

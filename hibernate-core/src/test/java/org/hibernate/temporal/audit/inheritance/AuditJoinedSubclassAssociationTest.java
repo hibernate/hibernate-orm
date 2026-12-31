@@ -80,6 +80,7 @@ class AuditJoinedSubclassAssociationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void inverseJoin(SessionFactoryScope scope) {
 		try ( var session = allChangesets( scope ) ) {
 			assertEquals(
@@ -95,6 +96,7 @@ class AuditJoinedSubclassAssociationTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "d.clerk is null", "fk(d.clerk) is null" })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void vacantDesk(String predicate, SessionFactoryScope scope) {
 		try ( var session = allChangesets( scope ) ) {
 			assertEquals(
@@ -107,6 +109,7 @@ class AuditJoinedSubclassAssociationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void inverseFetch(SessionFactoryScope scope) {
 		try ( var session = allChangesets( scope ) ) {
 			final var desks = session.createSelectionQuery(
@@ -121,6 +124,7 @@ class AuditJoinedSubclassAssociationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void manyToOne(SessionFactoryScope scope) {
 		try ( var session = allChangesets( scope ) ) {
 			// The deletion row still records the key, but the target no longer exists.

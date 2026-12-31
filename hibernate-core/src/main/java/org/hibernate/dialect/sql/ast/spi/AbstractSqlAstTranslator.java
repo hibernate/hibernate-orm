@@ -271,6 +271,7 @@ import static org.hibernate.dialect.sql.ast.spi.RowValueSupport.Feature.QUANTIFI
 import static org.hibernate.dialect.sql.ast.spi.RowValueSupport.Feature.ROW_CONSTRUCTOR;
 import static org.hibernate.dialect.sql.ast.spi.SetOperationSupport.Capability.DUPLICATE_SELECT_ITEMS;
 import static org.hibernate.dialect.sql.ast.spi.SetOperationSupport.Capability.SIMPLE_QUERY_GROUPING;
+import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.JOIN_PREDICATE;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.MUTATION_JOIN;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.NESTED_CORRELATION;
@@ -7837,11 +7838,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 					// Render the table reference of the table reference join first
 					final var tableReferenceJoin = tableGroup.getTableReferenceJoins().get( swappedJoinIndex );
-					renderNamedTableReference( tableReferenceJoin.getJoinedTableReference(), lockModeToApply );
 					// along with the predicate for the table group
-					if ( predicate != null ) {
-						appendSql( " on " );
-						predicate.accept( this );
+					if ( needsLateralJoinForSubquery( tableGroupJoin.getJoinType(), predicate ) ) {
+						renderLateralTableJoin( tableReferenceJoin.getJoinedTableReference(), lockModeToApply, predicate );
+					}
+					else {
+						renderNamedTableReference( tableReferenceJoin.getJoinedTableReference(), lockModeToApply );
+						if ( predicate != null ) {
+							appendSql( " on " );
+							predicate.accept( this );
+						}
 					}
 
 					// Then render the join syntax and fall through to rendering the primary table reference
@@ -8985,6 +8991,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private boolean needsLateralJoin(SqlAstJoinType joinType, Predicate predicate) {
+		if ( needsLateralJoinForSubquery( joinType, predicate ) ) {
+			return true;
+		}
 		if ( predicate == null || queryPartStack.depth() < 2
 				|| getNestedJoinCorrelation() == NestedJoinCorrelation.NATIVE
 				|| joinType != SqlAstJoinType.INNER && joinType != SqlAstJoinType.LEFT ) {
@@ -9005,9 +9014,21 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return !aliases.isEmpty() && CorrelationChecker.hasCorrelation( predicate, aliases );
 	}
 
+	private boolean needsLateralJoinForSubquery(SqlAstJoinType joinType, Predicate predicate) {
+		final var subquerySupport = dialect.getSubquerySupport();
+		return !subquerySupport.supports( JOIN_PREDICATE )
+			&& subquerySupport.supports( LATERAL )
+			&& ( joinType == SqlAstJoinType.INNER || joinType == SqlAstJoinType.LEFT )
+			&& predicate != null
+			&& SqlAstTreeHelper.containsSubquery( predicate );
+	}
+
 	private void renderLateralTableJoin(NamedTableReference table, LockMode lockMode, Predicate predicate) {
 		// Filter the joined rows before null extension, just as the ON clause would.
-		appendSql( "lateral (select * from " );
+		if ( usesLateralKeyword() ) {
+			appendSql( "lateral " );
+		}
+		appendSql( "(select * from " );
 		renderNamedTableReference( table, lockMode );
 		withClause( Clause.WHERE, () -> renderWhereClause( predicate, null ) );
 		if ( getNestedJoinCorrelation() == NestedJoinCorrelation.LATERAL_WITH_OFFSET ) {
@@ -9016,6 +9037,17 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql( CLOSE_PARENTHESIS );
 		renderTableReferenceIdentificationVariable( table );
 		appendSql( " on 1=1" );
+	}
+
+	private boolean usesLateralKeyword() {
+		final var request = new DerivedTableRenderingRequestImpl(
+				DerivedTableKind.QUERY_PART,
+				true,
+				false,
+				List.of(),
+				true
+		);
+		return determineDerivedTableRenderingPlan( request ).lateralReferenceStyle() == LateralReferenceStyle.KEYWORD;
 	}
 
 	private void renderTableJoinPredicate(Predicate predicate) {

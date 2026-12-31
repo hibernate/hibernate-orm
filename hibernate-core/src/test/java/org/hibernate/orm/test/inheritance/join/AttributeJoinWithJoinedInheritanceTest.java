@@ -151,6 +151,34 @@ public class AttributeJoinWithJoinedInheritanceTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21457")
+	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class )
+	public void testTreatedLeftJoinWithSubqueryInCondition(SessionFactoryScope scope) {
+		scope.inTransaction( s -> {
+			final var childEntityA1 = new SubChildEntityA1( 11 );
+			childEntityA1.setName( "childA1" );
+			s.persist( childEntityA1 );
+			final var childEntityA2 = new SubChildEntityA2( 21 );
+			childEntityA2.setName( "childA2" );
+			s.persist( childEntityA2 );
+			s.persist( new RootOne( 1, childEntityA1 ) );
+			s.persist( new RootOne( 2, childEntityA2 ) );
+		} );
+		scope.inTransaction( s -> {
+			final var resultList = s.createQuery(
+					"select r, ce " +
+					"from RootOne r left join treat(r.child as ChildEntityA) ce " +
+					"on ce.name = (select min(b.name) from BaseClass b) " +
+					"order by r.id",
+					Tuple.class
+			).getResultList();
+			assertEquals( 2, resultList.size() );
+			assertResult( resultList.get( 0 ), 1, 11, 11, "child_a_1", SubChildEntityA1.class );
+			assertResult( resultList.get( 1 ), 2, 21, null, null, null );
+		} );
+	}
+
+	@Test
 	public void testRightJoin(SessionFactoryScope scope) {
 		scope.inTransaction( s -> {
 			final SubChildEntityA1 subChildEntityA1 = new SubChildEntityA1( 11 );

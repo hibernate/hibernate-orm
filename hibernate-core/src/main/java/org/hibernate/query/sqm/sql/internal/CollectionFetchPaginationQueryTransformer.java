@@ -53,6 +53,7 @@ import org.hibernate.sql.results.internal.ResolvedSqlSelection;
 import static java.util.Collections.emptyList;
 import static org.hibernate.query.sqm.sql.internal.ResultRowIdentifierQueryTransformer.addResultRowIdentifierSelection;
 import static org.hibernate.dialect.function.spi.WindowFunctionSupport.Feature.WINDOW_FUNCTIONS;
+import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.containsSubquery;
 import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.hasFetchedPluralReachable;
 import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.INNER;
 import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.LEFT;
@@ -734,25 +735,6 @@ public class CollectionFetchPaginationQueryTransformer {
 
 			@Override
 			public void visitSelectStatement(SelectStatement statement) {
-			}
-		}
-		final var walker = new Walker();
-		expression.accept( walker );
-		return walker.found;
-	}
-
-	/**
-	 * Whether the given expression involves a subquery, which has tables of
-	 * its own, and so can only be evaluated where the tables it is correlated
-	 * with are available.
-	 */
-	private static boolean containsSubquery(Expression expression) {
-		class Walker extends AbstractSqlAstWalker {
-			boolean found = false;
-
-			@Override
-			public void visitSelectStatement(SelectStatement statement) {
-				found = true;
 			}
 		}
 		final var walker = new Walker();

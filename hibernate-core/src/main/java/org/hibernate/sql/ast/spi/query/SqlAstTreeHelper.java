@@ -1,5 +1,6 @@
 package org.hibernate.sql.ast.spi.query;
 
+import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.analysis.AggregateFunctionChecker;
 import org.hibernate.sql.ast.spi.query.from.PluralTableGroup;
@@ -9,6 +10,7 @@ import org.hibernate.sql.ast.spi.query.expression.UnparsedNumericLiteral;
 import org.hibernate.sql.ast.spi.query.predicate.Junction;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 
 /**
  * @author Steve Ebersole
@@ -62,6 +64,20 @@ public final class SqlAstTreeHelper {
 
 	public static boolean hasAggregateFunctions(QuerySpec querySpec) {
 		return AggregateFunctionChecker.hasAggregateFunctions( querySpec );
+	}
+
+	public static boolean containsSubquery(SqlAstNode node) {
+		class Walker extends AbstractSqlAstWalker {
+			boolean found = false;
+
+			@Override
+			public void visitSelectStatement(SelectStatement statement) {
+				found = true;
+			}
+		}
+		final var walker = new Walker();
+		node.accept( walker );
+		return walker.found;
 	}
 
 	/**

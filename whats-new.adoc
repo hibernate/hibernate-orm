@@ -121,6 +121,13 @@ Hibernate supports key rotation on PostgreSQL, MySQL, MariaDB, Oracle, SQL Serve
 
 See the link:{userGuideBase}#mapping-column-encrypted[user guide] for configuration, limitations, and security considerations.
 
+[[managed-type-representation-resolver]]
+== Declaring a `ManagedTypeRepresentationResolver`
+
+Integrators whose entities and embeddables are not plain Java classes can now supply the `ManagedTypeRepresentationResolver` that decides how their instances are created and accessed.
+It is declared with `@ManagedTypeRepresentationResolver` on a class, package or module, or with `<managed-type-representation-resolver/>` in `mapping.xml`; the closest declaration wins.
+See the user guide's section on dynamic models.
+
 [[statement-batch]]
 == JDBC batching of HQL and criteria mutation statements
 

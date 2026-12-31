@@ -8135,14 +8135,20 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			boolean beginsNestedJoinGroup) {
 		// Emulate CTE with a query part table reference
 		final var tableReference = tableGroup.getPrimaryTableReference();
-		final var cteStatement = getCteStatement( tableReference.getTableId() );
+		final var cteName = tableReference.getTableId();
+		final var owner = statementStack.findCurrentFirstWithParameter(
+				cteName,
+				AbstractSqlAstTranslator::matchCteContainerByStatement
+		);
+		final var cteStatement = owner.getCteStatement( cteName );
 		final var cteColumns = cteStatement.getCteTable().getCteColumns();
 		final var columnNames = new ArrayList<String>( cteColumns.size() );
 		for ( var cteColumn : cteColumns ) {
 			columnNames.add( cteColumn.getColumnExpression() );
 		}
 		final var cteDefinition = (SelectStatement) cteStatement.getCteDefinition();
-		final boolean correlated = statementStack.getCurrent() instanceof SelectStatement selectStatement
+		// Inlining a top-level CTE in a nested match query does not make it lateral.
+		final boolean correlated = owner instanceof SelectStatement selectStatement
 				&& !selectStatement.getQueryPart().isRoot();
 		final var queryPartTableGroup = new QueryPartTableGroup(
 				tableGroup.getNavigablePath(),

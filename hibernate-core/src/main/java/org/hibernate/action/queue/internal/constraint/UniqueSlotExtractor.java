@@ -137,10 +137,7 @@ public class UniqueSlotExtractor {
 			return slots;
 		}
 
-		EntityPersister persister = findPersisterForTable( tableName );
-		if (persister == null) {
-			return slots;
-		}
+		final EntityPersister persister = updateBindPlan.getEntityPersister();
 
 		for (UniqueConstraint constraint : constraints) {
 			if ( constraint.isPrimaryKey() ) {
@@ -192,10 +189,7 @@ public class UniqueSlotExtractor {
 			return slots;
 		}
 
-		final EntityPersister persister = findPersisterForTable( tableName );
-		if ( persister == null ) {
-			return slots;
-		}
+		final EntityPersister persister = updateBindPlan.getEntityPersister();
 
 		for ( UniqueConstraint constraint : constraints ) {
 			if ( constraint.isPrimaryKey() ) {

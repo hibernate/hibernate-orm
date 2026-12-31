@@ -11,6 +11,7 @@ import org.hibernate.type.SqlTypes;
 import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.WrapperOptions;
+import org.hibernate.type.descriptor.java.CharacterJavaType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.internal.JdbcLiteralFormatterCharacterData;
 import org.hibernate.type.spi.TypeConfiguration;
@@ -107,20 +108,49 @@ public class VarcharJdbcType implements AdjustableJdbcType {
 
 	@Override
 	public <X> ValueExtractor<X> getExtractor(final JavaType<X> javaType) {
-		return new BasicExtractor<>( javaType, this ) {
+		return createExtractor( javaType, this, false );
+	}
+
+	static <X> ValueExtractor<X> createExtractor(JavaType<X> javaType, JdbcType jdbcType, boolean nationalized) {
+		final boolean paddedCharacter = javaType instanceof CharacterJavaType
+				&& ( jdbcType.getJdbcTypeCode() == Types.CHAR || jdbcType.getJdbcTypeCode() == Types.NCHAR );
+		return new BasicExtractor<>( javaType, jdbcType ) {
+			private boolean useNString(WrapperOptions options) {
+				return nationalized && options.getDialect().supportsNationalizedMethods();
+			}
+
+			private X wrap(String value, WrapperOptions options) {
+				return paddedCharacter && value != null && value.length() > 1 && hasOnlyTrailingSpaces( value )
+						? javaType.wrap( value.charAt( 0 ), options )
+						: javaType.wrap( value, options );
+			}
+
+			private boolean hasOnlyTrailingSpaces(String value) {
+				// Preserve the first character even when it is itself a space.
+				for ( int i = 1; i < value.length(); i++ ) {
+					if ( value.charAt( i ) != ' ' ) {
+						return false;
+					}
+				}
+				return true;
+			}
+
 			@Override
 			protected X doExtract(ResultSet rs, int paramIndex, WrapperOptions options) throws SQLException {
-				return javaType.wrap( rs.getString( paramIndex ), options );
+				final var value = useNString( options ) ? rs.getNString( paramIndex ) : rs.getString( paramIndex );
+				return wrap( value, options );
 			}
 
 			@Override
 			protected X doExtract(CallableStatement statement, int index, WrapperOptions options) throws SQLException {
-				return javaType.wrap( statement.getString( index ), options );
+				final var value = useNString( options ) ? statement.getNString( index ) : statement.getString( index );
+				return wrap( value, options );
 			}
 
 			@Override
 			protected X doExtract(CallableStatement statement, String name, WrapperOptions options) throws SQLException {
-				return javaType.wrap( statement.getString( name ), options );
+				final var value = useNString( options ) ? statement.getNString( name ) : statement.getString( name );
+				return wrap( value, options );
 			}
 		};
 	}

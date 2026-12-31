@@ -157,6 +157,10 @@ provides three built-in converters for the common boolean mapping cases:
 - `TrueFalseConverter` encodes a boolean value as `'T'` or `'F'`, and
 - `NumericBooleanConverter` encodes the value as an integer, `1` for true, and `0` for false.
 
+When reading a `CHAR` or `NCHAR` value as a Java `Character`, Hibernate ignores space padding after the first character.
+For example, `YesNoConverter` reads `'N '` from a `CHAR(2)` column as `false`.
+Any non-space character after the first still causes a conversion error.
+
 [[basic-boolean-example-converted]]
 .Using `AttributeConverter`
 ====

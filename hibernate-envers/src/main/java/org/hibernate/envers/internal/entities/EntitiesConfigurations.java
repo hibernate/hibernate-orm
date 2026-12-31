@@ -17,6 +17,7 @@ import java.util.Set;
 public class EntitiesConfigurations {
 	private Map<String, EntityConfiguration> entitiesConfigurations;
 	private Map<String, EntityConfiguration> notAuditedEntitiesConfigurations;
+	private final Map<String, Set<String>> inheritedBidirectionalToOneProperties = new HashMap<>();
 
 	// Map versions entity name -> entity name
 	private Map<String, String> entityNamesForVersionsEntityNames = new HashMap<>();
@@ -28,6 +29,7 @@ public class EntitiesConfigurations {
 		this.notAuditedEntitiesConfigurations = notAuditedEntitiesConfigurations;
 
 		generateBidirectionRelationInfo();
+		generateInheritedBidirectionalToOneInfo();
 		generateVersionsEntityToEntityNames();
 	}
 
@@ -62,6 +64,43 @@ public class EntitiesConfigurations {
 				}
 			}
 		}
+	}
+
+	private void generateInheritedBidirectionalToOneInfo() {
+		for ( var entry : entitiesConfigurations.entrySet() ) {
+			final String entityName = entry.getKey();
+			final EntityConfiguration configuration = entry.getValue();
+			if ( configuration.getParentEntityName() == null ) {
+				continue;
+			}
+			final Set<String> entityAndParents = getEntityAndParentsNames( entityName );
+			for ( RelationDescription relation : getRelationDescriptions( configuration.getParentEntityName() ) ) {
+				final String propertyName = relation.getFromPropertyName();
+				if ( relation.getRelationType() != RelationType.TO_ONE
+						|| getRelationDescription( entityName, propertyName ) != relation ) {
+					continue;
+				}
+				final EntityConfiguration target = entitiesConfigurations.get( relation.getToEntityName() );
+				if ( target != null ) {
+					for ( RelationDescription inverse : target.getRelationsIterator() ) {
+						if ( inverse.getRelationType() == RelationType.TO_MANY_NOT_OWNING
+								&& propertyName.equals( inverse.getMappedByPropertyName() )
+								&& entityAndParents.contains( inverse.getToEntityName() ) ) {
+							// The inherited description is shared with sibling entity types.
+							inheritedBidirectionalToOneProperties.computeIfAbsent( entityName, name -> new HashSet<>() )
+									.add( propertyName );
+							inverse.setBidirectional( true );
+						}
+					}
+				}
+			}
+		}
+	}
+
+	public boolean isBidirectionalToOne(String entityName, RelationDescription relation) {
+		return relation.isBidirectional()
+				|| inheritedBidirectionalToOneProperties.getOrDefault( entityName, Set.of() )
+						.contains( relation.getFromPropertyName() );
 	}
 
 	public EntityConfiguration get(String entityName) {

@@ -89,6 +89,7 @@ public class SubquerySupportTest {
 
 	@Test
 	void correlationAndMutationProfilesRemainIndependent() {
+		assertSupport( new TiDBDialect(), JOIN_PREDICATE_CORRELATION, false );
 		assertSupport( new MySQLLegacyDialect(), NESTED_CORRELATION, false );
 		assertSupport( new OracleLegacyDialect(), NESTED_CORRELATION, false );
 		assertSupport( new SingleStoreDialect(), NESTED_CORRELATION, false );

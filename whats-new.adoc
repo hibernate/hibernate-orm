@@ -204,3 +204,10 @@ and `@TimeZoneAdjustment` declares the zone of an attribute, so that it need not
 A value read from the database or from the second-level cache is returned in the declared zone, also with an explicit `@Mutability` plan,
 and the Java value which the application assigned is not changed.
 See the link:{userGuideBase}#basic-temporal-preservation[user guide] for details, including which databases and types are supported.
+
+[[connection-warning-cleanup]]
+== Delegated JDBC connection warning cleanup
+
+A custom `ConnectionProvider` may override the incubating `handlesConnectionWarnings()` method to return `true` if it clears JDBC warnings on release or discards the physical connection.
+Hibernate continues to log warnings according to its usual settings, but avoids clearing them twice.
+By default, and for read-only or tenant-specific connection access, Hibernate retains its existing warning cleanup behavior.

@@ -297,6 +297,13 @@ public class SqlExceptionHelper {
 		handleAndClearWarnings( connection, STANDARD_WARNING_HANDLER );
 	}
 
+	/**
+	 * Log connection warnings without clearing them. Used when the connection provider handles cleanup.
+	 */
+	public void logWarnings(Connection connection) {
+		handleWarnings( connection, STANDARD_WARNING_HANDLER );
+	}
+
 	public void logAndClearWarnings(Statement statement) {
 		handleAndClearWarnings( statement, STANDARD_WARNING_HANDLER );
 	}
@@ -310,6 +317,17 @@ public class SqlExceptionHelper {
 	 * @see #walkWarnings
 	 */
 	public void handleAndClearWarnings(Connection connection, WarningHandler handler) {
+		handleWarnings( connection, handler );
+		try {
+			// Sybase fail if we don't do that, sigh...
+			connection.clearWarnings();
+		}
+		catch (SQLException sqle) {
+			WARNING_LOG.couldNotClearWarnings( sqle );
+		}
+	}
+
+	private void handleWarnings(Connection connection, WarningHandler handler) {
 		try {
 			if ( logWarnings ) {
 				walkWarnings( connection.getWarnings(), handler );
@@ -318,13 +336,6 @@ public class SqlExceptionHelper {
 		catch (SQLException sqle) {
 			// workaround for WebLogic
 			WARNING_LOG.couldNotLogWarnings( sqle );
-		}
-		try {
-			// Sybase fail if we don't do that, sigh...
-			connection.clearWarnings();
-		}
-		catch (SQLException sqle) {
-			WARNING_LOG.couldNotClearWarnings( sqle );
 		}
 	}
 

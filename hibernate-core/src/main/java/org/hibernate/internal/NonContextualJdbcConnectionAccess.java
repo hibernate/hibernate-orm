@@ -122,6 +122,12 @@ class NonContextualJdbcConnectionAccess implements JdbcConnectionAccess, Seriali
 	}
 
 	@Override
+	public boolean handlesConnectionWarnings() {
+		return !readOnly && session.getTenantIdentifierValue() == null
+				&& connectionProvider.handlesConnectionWarnings();
+	}
+
+	@Override
 	public boolean supportsAggressiveRelease() {
 		return connectionProvider.supportsAggressiveRelease();
 	}

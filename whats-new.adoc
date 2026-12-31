@@ -83,6 +83,12 @@ The `<map-key-formula>` element of mapping XML, which was previously ignored, no
 Mappings which declare it no longer fall back to the default `<attribute>_KEY` column.
 See the link:{userGuideBase}#collections-map-key-formula[user guide] for details and examples.
 
+[[predicate-comparison]]
+== Comparing predicates in HQL
+
+HQL now supports equality and inequality comparisons of two parenthesized predicates, preserving SQL three-valued logic.
+For example, `where (price < 10) = (title is not null)`. The extension is not accepted in strict JPA query compliance mode.
+
 [[embeddable-patterns]]
 == Embeddable patterns in HQL
 

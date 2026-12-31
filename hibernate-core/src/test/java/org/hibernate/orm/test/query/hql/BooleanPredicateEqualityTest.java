@@ -4,7 +4,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 
 import org.hibernate.testing.orm.junit.DomainModel;
-import org.hibernate.testing.orm.junit.FailureExpected;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -36,7 +35,6 @@ class BooleanPredicateEqualityTest {
 	}
 
 	@Test
-	@FailureExpected(jiraKey = "HHH-11472", reason = "HQL comparisons do not accept predicates as operands")
 	void testEqualPredicates(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertThat( session.createQuery(
 				"from BooleanEqualityItem where (1 > 2) = (3 > 4)", Item.class
@@ -44,7 +42,6 @@ class BooleanPredicateEqualityTest {
 	}
 
 	@Test
-	@FailureExpected(jiraKey = "HHH-11472", reason = "HQL comparisons do not accept predicates as operands")
 	void testDifferentPredicates(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertThat( session.createQuery(
 				"from BooleanEqualityItem where (1 < 2) = (3 > 4)", Item.class
@@ -61,9 +58,40 @@ class BooleanPredicateEqualityTest {
 		} );
 	}
 
+	@Test
+	void testNullablePredicatesUnderNegation(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var unequal = new Item();
+			unequal.id = 2L;
+			unequal.amount = 2;
+			session.persist( unequal );
+			var equal = new Item();
+			equal.id = 3L;
+			equal.amount = 0;
+			session.persist( equal );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"from BooleanEqualityItem i where not ((i.amount > 1) = (3 > 4))", Item.class
+			).getResultList() ).extracting( item -> item.id ).containsExactly( 2L );
+			assertThat( session.createQuery(
+					"from BooleanEqualityItem i where not ((i.amount > :threshold) = (:low > 4))", Item.class
+			).setParameter( "threshold", 1 ).setParameter( "low", 3 )
+					.getResultList() ).extracting( item -> item.id ).containsExactly( 2L );
+		} );
+	}
+
+	@Test
+	void testPredicateInequality(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThat( session.createQuery(
+				"from BooleanEqualityItem where (1 < 2) <> (3 > 4)", Item.class
+		).getResultList() ).extracting( item -> item.id ).containsExactly( 1L ) );
+	}
+
 	@Entity(name = "BooleanEqualityItem")
 	public static class Item {
 		@Id
 		Long id;
+		Integer amount;
 	}
 }

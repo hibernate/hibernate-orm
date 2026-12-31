@@ -940,7 +940,10 @@ public class EntityBinder {
 
 	private void joinedInheritance(InheritanceState state, PersistentClass superEntity, PropertyHolder holder) {
 		if ( state.hasParents() ) {
-			final var joinColumns = subclassJoinColumns( annotatedClass, superEntity, context );
+			// An association-valued identifier may not have its columns until the PK FK pass.
+			final var joinColumns = superEntity.getIdentifier().getColumns().isEmpty()
+					? null
+					: subclassJoinColumns( annotatedClass, superEntity, context );
 			final var joinedSubclass = (JoinedSubclass) persistentClass;
 			final var key = new DependantValue( context, joinedSubclass.getTable(), joinedSubclass.getIdentifier() );
 			joinedSubclass.setKey( key );
@@ -949,7 +952,7 @@ public class EntityBinder {
 			key.setOnDeleteAction( onDelete == null ? null : onDelete.action() );
 			//we are never in a second pass at that stage, so queue it
 			final var metadataCollector = getMetadataCollector();
-			metadataCollector.addSecondPass( new JoinedSubclassFkSecondPass( joinedSubclass, joinColumns, key, context) );
+			metadataCollector.addSecondPass( new JoinedSubclassFkSecondPass( joinedSubclass, annotatedClass, joinColumns, key, context ) );
 			metadataCollector.addSecondPass( new CreateKeySecondPass( joinedSubclass ) );
 		}
 
@@ -2550,16 +2553,19 @@ public class EntityBinder {
 
 	private static class JoinedSubclassFkSecondPass implements FkSecondPass {
 		private final JoinedSubclass entity;
+		private final ClassDetails annotatedClass;
 		private final MetadataBuildingContext buildingContext;
 		private final SimpleValue key;
 		private final AnnotatedJoinColumns columns;
 
 		private JoinedSubclassFkSecondPass(
 				JoinedSubclass entity,
+				ClassDetails annotatedClass,
 				AnnotatedJoinColumns inheritanceJoinedColumns,
 				SimpleValue key,
 				MetadataBuildingContext buildingContext) {
 			this.entity = entity;
+			this.annotatedClass = annotatedClass;
 			this.buildingContext = buildingContext;
 			this.key = key;
 			this.columns = inheritanceJoinedColumns;
@@ -2582,7 +2588,11 @@ public class EntityBinder {
 
 		@Override
 		public void doSecondPass(Map<String, PersistentClass> persistentClasses) {
-			bindForeignKey( entity.getSuperclass(), entity, columns, key, false, buildingContext );
+			final var superclass = entity.getSuperclass();
+			final var joinColumns = columns == null
+					? subclassJoinColumns( annotatedClass, superclass, buildingContext )
+					: columns;
+			bindForeignKey( superclass, entity, joinColumns, key, false, buildingContext );
 		}
 	}
 }

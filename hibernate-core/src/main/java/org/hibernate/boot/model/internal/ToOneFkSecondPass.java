@@ -72,7 +72,7 @@ class ToOneFkSecondPass implements FkSecondPass {
 		}
 		else if ( property != null) {
 			//try explicit identifier property
-			return path.startsWith( property.getName() + "." );
+			return path.equals( property.getName() ) || path.startsWith( property.getName() + "." );
 		}
 		//try the embedded property
 		else {

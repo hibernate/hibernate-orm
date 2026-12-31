@@ -1150,15 +1150,21 @@ abstract class BaseEntityPersister implements Serializable {
 	/**
 	 * Whether the values of the given component type report their own
 	 * changes to the entity which holds them: that is, whether the
-	 * embeddable class, and the class of each embedded value nested in
-	 * it, was bytecode enhanced with dirty tracking.
+	 * embeddable class and each nested embedded value were enhanced with
+	 * dirty tracking, and no mutable leaf can change without a field write.
 	 */
 	private static boolean tracksItsOwnChanges(ComponentType componentType) {
 		if ( !CompositeTracker.class.isAssignableFrom( componentType.getReturnedClass() ) ) {
 			return false;
 		}
 		for ( var subtype : componentType.getSubtypes() ) {
-			if ( subtype instanceof ComponentType nested && !tracksItsOwnChanges( nested ) ) {
+			if ( subtype instanceof ComponentType nested ) {
+				if ( !tracksItsOwnChanges( nested ) ) {
+					return false;
+				}
+			}
+			else if ( subtype.isMutable() ) {
+				// In-place mutations of a value such as an array are not tracked by a field write.
 				return false;
 			}
 		}

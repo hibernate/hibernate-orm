@@ -13,10 +13,15 @@ import org.hibernate.query.sqm.CastType;
 import org.hibernate.query.sqm.function.AbstractSqmSelfRenderingFunctionDescriptor;
 import org.hibernate.query.sqm.function.FunctionKind;
 import org.hibernate.query.sqm.function.FunctionRenderer;
+import org.hibernate.query.sqm.produce.function.ArgumentsValidator;
+import org.hibernate.query.sqm.produce.function.FunctionArgumentException;
 import org.hibernate.query.sqm.produce.function.StandardArgumentsValidators;
 import org.hibernate.query.sqm.produce.function.StandardFunctionReturnTypeResolvers;
 import org.hibernate.query.sqm.produce.function.internal.PatternRenderer;
 import org.hibernate.query.sqm.sql.internal.AbstractSqmPathInterpretation;
+import org.hibernate.query.sqm.tree.spi.SqmTypedNode;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPluralValuedSimplePath;
+import org.hibernate.query.sqm.tree.spi.expression.SqmDistinct;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
@@ -32,6 +37,7 @@ import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+import org.hibernate.type.BindingContext;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.spi.TypeConfiguration;
 
@@ -41,6 +47,31 @@ import static org.hibernate.dialect.function.CastFunction.renderCastArrayToStrin
  * @author Christian Beikov
  */
 public class CountFunction extends AbstractSqmSelfRenderingFunctionDescriptor {
+
+	private static final ArgumentsValidator ARGUMENTS_VALIDATOR = new ArgumentsValidator() {
+		private final ArgumentsValidator arityValidator = StandardArgumentsValidators.exactly( 1 );
+
+		@Override
+		public void validate(
+				List<? extends SqmTypedNode<?>> arguments,
+				String functionName,
+				BindingContext bindingContext) {
+			arityValidator.validate( arguments, functionName, bindingContext );
+			final var argument = arguments.get( 0 );
+			final var expression = argument instanceof SqmDistinct<?> distinct ? distinct.getExpression() : argument;
+			if ( expression instanceof SqmPluralValuedSimplePath<?> ) {
+				throw new FunctionArgumentException(
+						"Function " + functionName + "() does not accept a collection-valued path; "
+								+ "join the collection and count its elements instead"
+				);
+			}
+		}
+
+		@Override
+		public String getSignature() {
+			return arityValidator.getSignature();
+		}
+	};
 
 	private final Dialect dialect;
 	private final SqlAstNodeRenderingMode defaultArgumentRenderingMode;
@@ -140,7 +171,7 @@ public class CountFunction extends AbstractSqmSelfRenderingFunctionDescriptor {
 		super(
 				"count",
 				FunctionKind.AGGREGATE,
-				StandardArgumentsValidators.exactly( 1 ),
+				ARGUMENTS_VALIDATOR,
 				StandardFunctionReturnTypeResolvers.invariant(
 						typeConfiguration.getBasicTypeRegistry().resolve( StandardBasicTypes.LONG )
 				),

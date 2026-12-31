@@ -211,7 +211,7 @@ public class IdGeneratorResolverSecondPass extends AbstractEntityIdGeneratorReso
 	// AUTO
 
 	private boolean handleAsUuid() {
-		if ( GeneratorAnnotationHelper.prefersUuidGeneration( idMember, buildingContext ) ) {
+		if ( GeneratorAnnotationHelper.prefersUuidGeneration( idMember, entityMapping, buildingContext ) ) {
 			GeneratorAnnotationHelper.handleUuidStrategy(
 					idValue,
 					idMember,

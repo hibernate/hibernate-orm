@@ -353,7 +353,25 @@ public class GeneratorAnnotationHelper {
 	public static boolean prefersUuidGeneration(
 			MemberDetails idMember,
 			MetadataBuildingContext context) {
-		final var javaClass = idMember.getType().determineRawClass().toJavaClass();
+		return prefersUuidGeneration( idMember.getType().determineRawClass().toJavaClass(), context );
+	}
+
+	public static boolean prefersUuidGeneration(
+			MemberDetails idMember,
+			PersistentClass entityMapping,
+			MetadataBuildingContext context) {
+		final String className = entityMapping.getClassName();
+		if ( className == null ) {
+			return prefersUuidGeneration( idMember, context );
+		}
+		final var entityClass = context.getMetadataCollector().getClassDetailsRegistry().getClassDetails( className );
+		final var resolvedType = idMember.resolveRelativeType( entityClass );
+		return resolvedType == null
+				? prefersUuidGeneration( idMember, context )
+				: prefersUuidGeneration( resolvedType.determineRawClass().toJavaClass(), context );
+	}
+
+	private static boolean prefersUuidGeneration(Class<?> javaClass, MetadataBuildingContext context) {
 		final var javaType = context.getBootstrapContext()
 				.getTypeConfiguration()
 				.getJavaTypeRegistry()

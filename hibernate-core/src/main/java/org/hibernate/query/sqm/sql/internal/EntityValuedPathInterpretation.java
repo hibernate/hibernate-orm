@@ -32,6 +32,7 @@ import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
+import org.hibernate.sql.ast.spi.creation.SqlAstQueryPartProcessingState;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
@@ -39,6 +40,7 @@ import org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.update.Assignable;
 import org.hibernate.sql.results.graph.DomainResultCreationState;
 import org.hibernate.sql.results.graph.Fetchable;
@@ -395,6 +397,7 @@ public class EntityValuedPathInterpretation<T> extends AbstractSqmPathInterpreta
 				}
 			}
 			addJoinedTargetIdentifiers( navigablePath, tableGroup, entityMappingType, expressions, sqlAstCreationState );
+			addProjectedForeignKey( navigablePath, tableGroup, resultModelPart, mapping, expressions, sqlAstCreationState );
 			sqlExpression = new SqlTuple( expressions, entityMappingType );
 		}
 		else {
@@ -434,6 +437,49 @@ public class EntityValuedPathInterpretation<T> extends AbstractSqmPathInterpreta
 						? identifierMapping.findContainingEntityMapping()
 						: mapping
 		);
+	}
+
+	/// In a derived query an entity-valued association projection may use the owner FK,
+	/// even when selecting another attribute of the same entity initializes its table group.
+	/// Retain the expanded target columns, and also group by the actual projected FK.
+	private static void addProjectedForeignKey(
+			NavigablePath navigablePath,
+			TableGroup tableGroup,
+			ModelPart resultModelPart,
+			EntityValuedModelPart mapping,
+			List<Expression> expressions,
+			SqmToSqlAstConverter sqlAstCreationState) {
+		if ( sqlAstCreationState.getCurrentClauseStack().getCurrent() == Clause.GROUP
+				&& sqlAstCreationState.getCurrentProcessingState() instanceof SqlAstQueryPartProcessingState state
+				&& ( !state.isTopLevel() || sqlAstCreationState.getCurrentClauseStack().getRoot() == Clause.WITH )
+				&& state.getInflightQueryPart() instanceof QuerySpec querySpec
+				&& mapping instanceof ToOneAttributeMapping toOne
+				&& toOne.getSideNature() == ForeignKeyDescriptor.Nature.KEY
+				&& toOne.isReferenceToPrimaryKey()
+				&& canUseForeignKey( toOne, sqlAstCreationState )
+				&& resultModelPart == toOne.getForeignKeyDescriptor().getKeyPart()
+				&& sqlAstCreationState.getCurrentSqmQueryPart().getFirstQuerySpec().getSelectClause().getSelections()
+						.stream().anyMatch( selection -> selection.getSelectableNode() instanceof SqmPath<?> path
+								&& navigablePath.equals( path.getNavigablePath() ) ) ) {
+			final var key = toOne.getForeignKeyDescriptor().getKeyPart();
+			final var resolver = sqlAstCreationState.getSqlExpressionResolver();
+			final List<Expression> keyExpressions = new ArrayList<>( key.getJdbcTypeCount() );
+			key.forEachSelectable( (index, selectable) -> keyExpressions.add(
+					resolver.resolveSqlExpression(
+							tableGroup.resolveTableReference( navigablePath, key, selectable.getContainingTableExpression() ),
+							selectable
+					)
+			) );
+			final var selections = querySpec.getSelectClause().getSqlSelections();
+			if ( keyExpressions.stream().allMatch( keyExpression -> selections.stream().anyMatch(
+					selection -> keyExpression.equals( selection.getExpression() ) ) ) ) {
+				for ( var keyExpression : keyExpressions ) {
+					if ( !expressions.contains( keyExpression ) ) {
+						expressions.add( keyExpression );
+					}
+				}
+			}
+		}
 	}
 
 	/// The select list reads the identifier of the target of a to-one which joins its target,

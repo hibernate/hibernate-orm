@@ -381,6 +381,10 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				}
 			}
 
+			if ( restrictUnqualifiedTableLookupToCatalog() && ( currentCatalog != null || defaultCatalog != null ) ) {
+				return null;
+			}
+
 			// 3) look in all namespaces
 			try {
 				return processTableResultSet(
@@ -395,6 +399,13 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				throw convertSQLException( sqlException, "Error accessing table metadata" );
 			}
 		}
+	}
+
+	/**
+	 * Whether an unqualified table name can only resolve in the current catalog.
+	 */
+	protected boolean restrictUnqualifiedTableLookupToCatalog() {
+		return false;
 	}
 
 	private Identifier getCurrentSchema() {

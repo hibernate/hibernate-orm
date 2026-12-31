@@ -21,6 +21,11 @@ public class InformationExtractorMySQLImpl extends InformationExtractorJdbcDatab
 	}
 
 	@Override
+	protected boolean restrictUnqualifiedTableLookupToCatalog() {
+		return true;
+	}
+
+	@Override
 	public @Nonnull NameSpaceForeignKeysInformation getForeignKeys(
 			@Nullable Identifier catalog,
 			@Nullable Identifier schema) {

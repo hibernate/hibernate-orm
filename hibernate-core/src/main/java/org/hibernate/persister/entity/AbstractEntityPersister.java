@@ -159,6 +159,7 @@ import org.hibernate.metamodel.mapping.internal.SimpleAttributeMetadata;
 import org.hibernate.metamodel.mapping.internal.SimpleNaturalIdMapping;
 import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
 import org.hibernate.metamodel.mapping.internal.UnifiedAnyDiscriminatorConverter;
+import org.hibernate.metamodel.mapping.transform.internal.SqlColumnTransformer;
 import org.hibernate.metamodel.model.domain.NavigableRole;
 import org.hibernate.metamodel.spi.EntityRepresentationStrategy;
 import org.hibernate.metamodel.spi.MappingMetamodelImplementor;
@@ -529,6 +530,8 @@ public abstract class AbstractEntityPersister
 	private EntityDiscriminatorMapping discriminatorMapping;
 	@Nullable
 	private SelectableMapping discriminatorWriteMapping;
+	@Nullable
+	private String discriminatorReadExpression;
 	@Nullable
 	private AuxiliaryMapping auxiliaryMapping;
 
@@ -6140,6 +6143,7 @@ public abstract class AbstractEntityPersister
 						(role, process) -> new EntityRowIdMappingImpl( rowIdName, getTableName(), this ) );
 		discriminatorMapping = generateDiscriminatorMapping( bootEntityDescriptor );
 		discriminatorWriteMapping = createDiscriminatorWriteMapping( discriminatorMapping );
+		discriminatorReadExpression = determineDiscriminatorReadExpression( bootEntityDescriptor );
 		final var rootClass = bootEntityDescriptor.getRootClass();
 		if ( rootClass == bootEntityDescriptor ) {
 			auxiliaryMapping = stateManagement.createAuxiliaryMapping( this, rootClass, creationProcess );
@@ -6381,22 +6385,46 @@ public abstract class AbstractEntityPersister
 			return;
 		}
 		final var mapping = castNonNull( getDiscriminatorMapping() );
-		final String column = mapping.getSelectionExpression();
+		final var root = (AbstractEntityPersister) getRootEntityDescriptor();
+		if ( root.discriminatorReadExpression == null ) {
+			tableDeleteBuilder.addWhereFragment( mapping.getSelectionExpression() + " is not null" );
+			return;
+		}
 		final var literals = new StringJoiner( "," );
-		// The literals are logical values, which cannot be compared to a transformed column
-		if ( mapping.getValueTransformer() == null ) {
-			final var root = (AbstractEntityPersister) getRootEntityDescriptor();
-			for ( var value : root.fullDiscriminatorValues ) {
-				if ( value instanceof DiscriminatorValue.Literal literal ) {
-					literals.add( discriminatorLiteral( mapping.getJdbcMapping(), literal.value() ) );
-				}
+		for ( var value : root.fullDiscriminatorValues ) {
+			if ( value instanceof DiscriminatorValue.Literal literal ) {
+				literals.add( discriminatorLiteral( mapping.getJdbcMapping(), literal.value() ) );
 			}
 		}
 		tableDeleteBuilder.addWhereFragment(
 				literals.length() == 0
-						? column + " is not null"
-						: column + " not in (" + literals + ")"
+						? root.discriminatorReadExpression + " is not null"
+						: root.discriminatorReadExpression + " not in (" + literals + ")"
 		);
+	}
+
+	/**
+	 * The unqualified SQL expression producing the logical value of the discriminator, which is what
+	 * the mapped discriminator values have to be compared to, or null if it is not known to be
+	 * expressible in SQL.
+	 */
+	@Nullable
+	private String determineDiscriminatorReadExpression(@Nonnull PersistentClass bootEntityDescriptor) {
+		if ( discriminatorMapping == null ) {
+			return null;
+		}
+		final var transformer = discriminatorMapping.getValueTransformer();
+		if ( transformer != null && !( transformer instanceof SqlColumnTransformer ) ) {
+			return null;
+		}
+		final var discriminator = bootEntityDescriptor.getDiscriminator();
+		final String customRead =
+				transformer == null || discriminator == null
+						? null
+						: discriminator.getColumns().get( 0 ).getCustomRead();
+		return customRead == null
+				? discriminatorMapping.getSelectionExpression()
+				: "(" + customRead.replace( Template.TEMPLATE + '.', "" ) + ")";
 	}
 
 	@Nonnull

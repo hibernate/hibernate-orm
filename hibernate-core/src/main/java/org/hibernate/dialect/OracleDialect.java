@@ -1126,6 +1126,23 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 
 	@Override
 	@SPI({ USE, IMPLEMENT })
+	public boolean isCompatibleColumnTypeForValidation(
+			int expectedTypeCode,
+			int actualTypeCode,
+			String actualTypeName,
+			int precision,
+			int scale) {
+		// Oracle 23 introduced native BOOLEAN, but a shared schema may still use NUMBER(1,0).
+		return getVersion().isSameOrAfter( 23 )
+				&& expectedTypeCode == BOOLEAN
+				&& ( actualTypeCode == NUMERIC || actualTypeCode == DECIMAL )
+				&& "NUMBER".equalsIgnoreCase( actualTypeName )
+				&& precision == 1 && scale == 0
+				|| super.isCompatibleColumnTypeForValidation( expectedTypeCode, actualTypeCode, actualTypeName, precision, scale );
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
 	public JdbcType resolveSqlTypeDescriptor(
 			String columnTypeName,
 			int jdbcTypeCode,

@@ -150,7 +150,14 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			ColumnInformation columnInformation,
 			Metadata metadata,
 			Dialect dialect) {
-		if ( !hasMatchingType( column, columnInformation, metadata, dialect ) ) {
+		if ( !hasMatchingType( column, columnInformation, metadata, dialect )
+				&& !dialect.isCompatibleColumnTypeForValidation(
+						column.getSqlTypeCode( metadata ),
+						columnInformation.getTypeCode(),
+						columnInformation.getTypeName(),
+						columnInformation.getColumnSize(),
+						columnInformation.getDecimalDigits()
+				) ) {
 			throw new SchemaManagementException(
 					String.format(
 							"Schema validation: wrong column type encountered in column [%s] in " +

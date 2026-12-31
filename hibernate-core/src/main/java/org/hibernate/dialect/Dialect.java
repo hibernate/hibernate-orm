@@ -1596,6 +1596,20 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 			|| sameColumnType(typeCode1, typeCode2);
 	}
 
+	/// Additional directional type compatibility for schema validation, when
+	/// ordinary SQL type matching fails. This hook may use the physical column's
+	/// precision and scale. It does not affect JDBC result type inference,
+	/// generated DDL, or schema migration.
+	@SPI({ USE, IMPLEMENT })
+	public boolean isCompatibleColumnTypeForValidation(
+			int expectedTypeCode,
+			int actualTypeCode,
+			String actualTypeName,
+			int precision,
+			int scale) {
+		return false;
+	}
+
 	/**
 	 * Tolerate storing {@code short} in {@code INTEGER} or {@code BIGINT}
 	 * or {@code int} in {@code BIGINT} for the purposes of schema validation

@@ -5,10 +5,12 @@ import java.util.List;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.metamodel.model.domain.ReturnableType;
+import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.type.BasicPluralType;
 import org.hibernate.type.spi.TypeConfiguration;
 
@@ -52,9 +54,10 @@ public class ArrayContainsOperatorFunction extends ArrayContainsUnnestFunction {
 				sqlAppender.append( ") is not null" );
 			}
 			else {
-				haystackExpression.accept( walker );
+				ArrayHelper.renderEnumArrayLiteral( sqlAppender, haystackExpression, walker, false,
+						SqlAstNodeRenderingMode.DEFAULT );
 				sqlAppender.append( "@>" );
-				if ( needsArrayCasting( needleExpression ) ) {
+				if ( needsArrayCasting( haystackExpression, needleExpression ) ) {
 					sqlAppender.append( "cast(array[" );
 					needleExpression.accept( walker );
 					sqlAppender.append( "] as " );
@@ -73,8 +76,12 @@ public class ArrayContainsOperatorFunction extends ArrayContainsUnnestFunction {
 		}
 	}
 
-	private static boolean needsArrayCasting(Expression elementExpression) {
-		// PostgreSQL doesn't do implicit conversion between text[] and varchar[], so we need casting
-		return elementExpression.getExpressionType().getSingleJdbcMapping().getJdbcType().isString();
+	private static boolean needsArrayCasting(Expression arrayExpression, Expression elementExpression) {
+		// PostgreSQL does not implicitly convert arrays with different element types.
+		return elementExpression.getExpressionType().getSingleJdbcMapping().getJdbcType().isString()
+				|| elementExpression instanceof Literal
+						&& arrayExpression.getExpressionType() != null
+						&& arrayExpression.getExpressionType().getSingleJdbcMapping() instanceof BasicPluralType<?, ?> pluralType
+						&& pluralType.getElementType().getJavaTypeDescriptor().getJavaTypeClass().isEnum();
 	}
 }

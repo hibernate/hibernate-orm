@@ -38,13 +38,16 @@ public class ArrayIncludesUnnestFunction extends AbstractArrayIncludesFunction {
 		}
 		if ( !nullable ) {
 			sqlAppender.append( "not exists(select 1 from unnest(" );
-			walker.render( needleExpression, SqlAstNodeRenderingMode.NO_PLAIN_PARAMETER );
+			ArrayHelper.renderEnumArrayLiteral( sqlAppender, needleExpression, walker, true,
+					SqlAstNodeRenderingMode.NO_PLAIN_PARAMETER );
 			sqlAppender.append( ") t(i) where t.i is null) and " );
 		}
 		sqlAppender.append( "not exists(select * from unnest(" );
-		walker.render( needleExpression, SqlAstNodeRenderingMode.NO_PLAIN_PARAMETER );
+		ArrayHelper.renderEnumArrayLiteral( sqlAppender, needleExpression, walker, true,
+					SqlAstNodeRenderingMode.NO_PLAIN_PARAMETER );
 		sqlAppender.append( ") except select * from unnest(" );
-		walker.render( haystackExpression, SqlAstNodeRenderingMode.NO_PLAIN_PARAMETER );
+		ArrayHelper.renderEnumArrayLiteral( sqlAppender, haystackExpression, walker, true,
+					SqlAstNodeRenderingMode.NO_PLAIN_PARAMETER );
 		sqlAppender.append( ")))" );
 	}
 

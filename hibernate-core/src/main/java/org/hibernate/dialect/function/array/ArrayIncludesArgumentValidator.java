@@ -27,7 +27,7 @@ public class ArrayIncludesArgumentValidator extends ArrayArgumentValidator {
 		final var needleType = getPluralType( 1, arguments, functionName );
 		if ( haystackType != null && needleType != null
 				&& !haystackType.equals( needleType )
-				&& !haystackType.getElementType().equals( needleType ) ) {
+				&& !haystackType.getElementType().equals( needleType.getElementType() ) ) {
 			throw new FunctionArgumentException(
 					String.format(
 							"Parameter 1 of function '%s()' has type %s, but argument is of type '%s'",

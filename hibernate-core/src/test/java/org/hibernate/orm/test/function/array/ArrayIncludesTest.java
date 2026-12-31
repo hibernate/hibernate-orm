@@ -181,6 +181,28 @@ public class ArrayIncludesTest {
 	}
 
 	@Test
+	public void testIncludesReverseParameter(SessionFactoryScope scope) {
+		scope.inSession( em -> {
+			List<EntityWithArrays> results = em.createQuery(
+					"from EntityWithArrays e where e.id <> 3 and array_includes(:param, e.theArray) order by e.id",
+					EntityWithArrays.class
+			).setParameter( "param", new String[]{ "abc", "def" } ).getResultList();
+			assertEquals( List.of( 1L ), results.stream().map( EntityWithArrays::getId ).toList() );
+		} );
+	}
+
+	@Test
+	public void testIncludesNullableReverseParameter(SessionFactoryScope scope) {
+		scope.inSession( em -> {
+			List<EntityWithArrays> results = em.createQuery(
+					"from EntityWithArrays e where array_includes_nullable(:param, e.theArray) order by e.id",
+					EntityWithArrays.class
+			).setParameter( "param", new String[]{ "abc", null, "def" } ).getResultList();
+			assertEquals( List.of( 1L, 2L ), results.stream().map( EntityWithArrays::getId ).toList() );
+		} );
+	}
+
+	@Test
 	public void testIncludesSyntax(SessionFactoryScope scope) {
 		scope.inSession( em -> {
 			//tag::hql-array-includes-hql-example[]

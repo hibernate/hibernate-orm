@@ -187,6 +187,7 @@ import org.hibernate.query.sqm.tree.spi.select.SqmSortSpecification;
 import org.hibernate.query.sqm.tree.spi.select.SqmSubQuery;
 import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.service.ServiceRegistry;
+import org.hibernate.type.BasicPluralType;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.descriptor.java.EnumJavaType;
@@ -2605,11 +2606,52 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 		}
 	}
 
-	private <E> SqmExpression<? extends Collection<?>> collectionValue(
-			Collection<E> value, SqmExpression<E> typeInferenceSource) {
+	private SqmExpression<?> collectionArgument(Collection<?> value, SqmExpression<?> typeInferenceSource) {
+		final var expressible = typeInferenceSource.getExpressible();
+		if ( value instanceof List<?> list
+				&& expressible != null
+				&& expressible.getSqmType() instanceof BasicPluralType<?, ?> pluralType
+				&& !pluralType.getExpressibleJavaType().isInstance( list ) ) {
+			final var elementType = pluralType.getElementType();
+			if ( elementType.getJavaType().isEnum() && isCompatibleEnumList( list, elementType ) ) {
+				return enumListValue( list, elementType );
+			}
+		}
+		return value( value, typeInferenceSource );
+	}
+
+	private static boolean isCompatibleEnumList(List<?> list, BasicType<?> elementType) {
+		return list.stream().allMatch( element -> element == null || elementType.getJavaType().isInstance( element ) );
+	}
+
+	private SqmExpression<List<?>> enumListValue(List<?> value, BasicType<?> elementType) {
+		// Use the mapped element type without coercing the collection to the mapped container type.
+		@SuppressWarnings("unchecked")
+		final var collectionType = (BasicType<List<?>>) DdlTypeHelper.resolveListType( elementType, getTypeConfiguration() );
 		return inlineValue( value )
-				? collectionLiteral( value.toArray() )
-				: collectionValueParameter( value, typeInferenceSource );
+				? new SqmLiteral<>( value, collectionType, this )
+				: new ValueBindJpaCriteriaParameter<>( collectionType, value, this );
+	}
+
+	private <E> List<SqmExpression<?>> collectionContainsArguments(
+			Collection<E> value, SqmExpression<E> typeInferenceSource) {
+		if ( value instanceof List<?> list
+				&& typeInferenceSource instanceof SqmLiteral<?> literal
+				&& typeInferenceSource.getNodeType() == null
+				&& literal.getLiteralValue() instanceof Enum<?> enumValue ) {
+			final BasicType<Enum<?>> elementType = resolveInferredType( enumValue );
+			if ( !isCompatibleEnumList( list, elementType ) ) {
+				throw new FunctionArgumentException( "Collection elements do not match the enum literal type" );
+			}
+			// An untyped scalar literal would inherit the collection type during SQL AST conversion.
+			return asList( enumListValue( list, elementType ), new SqmLiteral<>( enumValue, elementType, this ) );
+		}
+		return asList(
+				inlineValue( value )
+						? collectionLiteral( value.toArray() )
+						: collectionValueParameter( value, typeInferenceSource ),
+				typeInferenceSource
+		);
 	}
 
 	@Nonnull
@@ -5826,7 +5868,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nonnull Expression<C> collectionExpression1,
 			@Nullable Collection<? extends E> collection2) {
 		return getFunctionDescriptor( "array_concat" ).generateSqmExpression(
-				asList( (SqmExpression<?>) collectionExpression1, value( collection2, (SqmExpression<?>) collectionExpression1 ) ),
+				asList( (SqmExpression<?>) collectionExpression1, collectionArgument( collection2, (SqmExpression<?>) collectionExpression1 ) ),
 				null,
 				queryEngine
 		);
@@ -5838,7 +5880,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nullable C collection1,
 			@Nonnull Expression<? extends Collection<? extends E>> collectionExpression2) {
 		return getFunctionDescriptor( "array_concat" ).generateSqmExpression(
-				asList( value( collection1, (SqmExpression<?>) collectionExpression2 ), (SqmExpression<?>) collectionExpression2 ),
+				asList( collectionArgument( collection1, (SqmExpression<?>) collectionExpression2 ), (SqmExpression<?>) collectionExpression2 ),
 				null,
 				queryEngine
 		);
@@ -5922,7 +5964,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nonnull Collection<E> collection,
 			@Nonnull Expression<E> elementExpression) {
 		return isTrue( getFunctionDescriptor( "array_contains" ).generateSqmExpression(
-				asList( collectionValue( collection, (SqmExpression<E>) elementExpression ), (SqmExpression<?>) elementExpression ),
+				collectionContainsArguments( collection, (SqmExpression<E>) elementExpression ),
 				null,
 				queryEngine
 		) );
@@ -5958,7 +6000,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nonnull Collection<E> collection,
 			@Nonnull Expression<E> elementExpression) {
 		return isTrue( getFunctionDescriptor( "array_contains_nullable" ).generateSqmExpression(
-				asList( collectionValue( collection, (SqmExpression<E>) elementExpression ), (SqmExpression<?>) elementExpression ),
+				collectionContainsArguments( collection, (SqmExpression<E>) elementExpression ),
 				null,
 				queryEngine
 		) );
@@ -5982,7 +6024,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nonnull Expression<? extends Collection<E>> collectionExpression,
 			@Nullable Collection<? extends E> subCollection) {
 		return isTrue( getFunctionDescriptor( "array_includes" ).generateSqmExpression(
-				asList( (SqmExpression<?>) collectionExpression, value( subCollection, (SqmExpression<?>) collectionExpression ) ),
+				asList( (SqmExpression<?>) collectionExpression, collectionArgument( subCollection, (SqmExpression<?>) collectionExpression ) ),
 				null,
 				queryEngine
 		) );
@@ -5994,7 +6036,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nullable Collection<E> collection,
 			@Nonnull Expression<? extends Collection<? extends E>> subCollectionExpression) {
 		return isTrue( getFunctionDescriptor( "array_includes" ).generateSqmExpression(
-				asList( value( collection, (SqmExpression<?>) subCollectionExpression ), (SqmExpression<?>) subCollectionExpression ),
+				asList( collectionArgument( collection, (SqmExpression<?>) subCollectionExpression ), (SqmExpression<?>) subCollectionExpression ),
 				null,
 				queryEngine
 		) );
@@ -6018,7 +6060,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nonnull Expression<? extends Collection<E>> collectionExpression,
 			@Nullable Collection<? extends E> subCollection) {
 		return isTrue( getFunctionDescriptor( "array_includes_nullable" ).generateSqmExpression(
-				asList( (SqmExpression<?>) collectionExpression, value( subCollection, (SqmExpression<?>) collectionExpression ) ),
+				asList( (SqmExpression<?>) collectionExpression, collectionArgument( subCollection, (SqmExpression<?>) collectionExpression ) ),
 				null,
 				queryEngine
 		) );
@@ -6030,7 +6072,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nullable Collection<E> collection,
 			@Nonnull Expression<? extends Collection<? extends E>> subCollectionExpression) {
 		return isTrue( getFunctionDescriptor( "array_includes_nullable" ).generateSqmExpression(
-				asList( value( collection, (SqmExpression<?>) subCollectionExpression ), (SqmExpression<?>) subCollectionExpression ),
+				asList( collectionArgument( collection, (SqmExpression<?>) subCollectionExpression ), (SqmExpression<?>) subCollectionExpression ),
 				null,
 				queryEngine
 		) );
@@ -6054,7 +6096,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nonnull Expression<? extends Collection<E>> collectionExpression1,
 			@Nullable Collection<? extends E> collection2) {
 		return isTrue( getFunctionDescriptor( "array_intersects" ).generateSqmExpression(
-				asList( (SqmExpression<?>) collectionExpression1, value( collection2, (SqmExpression<?>) collectionExpression1 ) ),
+				asList( (SqmExpression<?>) collectionExpression1, collectionArgument( collection2, (SqmExpression<?>) collectionExpression1 ) ),
 				null,
 				queryEngine
 		) );
@@ -6066,7 +6108,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nullable Collection<E> collection1,
 			@Nonnull Expression<? extends Collection<? extends E>> collectionExpression2) {
 		return isTrue( getFunctionDescriptor( "array_intersects" ).generateSqmExpression(
-				asList( value( collection1, (SqmExpression<?>) collectionExpression2 ), (SqmExpression<?>) collectionExpression2 ),
+				asList( collectionArgument( collection1, (SqmExpression<?>) collectionExpression2 ), (SqmExpression<?>) collectionExpression2 ),
 				null,
 				queryEngine
 		) );
@@ -6090,7 +6132,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nonnull Expression<? extends Collection<E>> collectionExpression1,
 			@Nullable Collection<? extends E> collection2) {
 		return isTrue( getFunctionDescriptor( "array_intersects_nullable" ).generateSqmExpression(
-				asList( (SqmExpression<?>) collectionExpression1, value( collection2, (SqmExpression<?>) collectionExpression1 ) ),
+				asList( (SqmExpression<?>) collectionExpression1, collectionArgument( collection2, (SqmExpression<?>) collectionExpression1 ) ),
 				null,
 				queryEngine
 		) );
@@ -6102,7 +6144,7 @@ public class SqmCriteriaNodeBuilder implements NodeBuilder, Serializable {
 			@Nullable Collection<E> collection1,
 			@Nonnull Expression<? extends Collection<? extends E>> collectionExpression2) {
 		return isTrue( getFunctionDescriptor( "array_intersects_nullable" ).generateSqmExpression(
-				asList( value( collection1, (SqmExpression<?>) collectionExpression2 ), (SqmExpression<?>) collectionExpression2 ),
+				asList( collectionArgument( collection1, (SqmExpression<?>) collectionExpression2 ), (SqmExpression<?>) collectionExpression2 ),
 				null,
 				queryEngine
 		) );

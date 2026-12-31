@@ -3,6 +3,7 @@ package org.hibernate.dialect.function.array;
 import java.util.List;
 
 import org.hibernate.metamodel.model.domain.ReturnableType;
+import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.SqlAstNode;
@@ -29,9 +30,11 @@ public class ArrayIntersectsOperatorFunction extends ArrayIntersectsUnnestFuncti
 		else {
 			final Expression haystackExpression = (Expression) sqlAstArguments.get( 0 );
 			final Expression needleExpression = (Expression) sqlAstArguments.get( 1 );
-			haystackExpression.accept( walker );
+			ArrayHelper.renderEnumArrayLiteral( sqlAppender, haystackExpression, walker, false,
+					SqlAstNodeRenderingMode.DEFAULT );
 			sqlAppender.append( "&&" );
-			needleExpression.accept( walker );
+			ArrayHelper.renderEnumArrayLiteral( sqlAppender, needleExpression, walker, false,
+					SqlAstNodeRenderingMode.DEFAULT );
 		}
 	}
 }

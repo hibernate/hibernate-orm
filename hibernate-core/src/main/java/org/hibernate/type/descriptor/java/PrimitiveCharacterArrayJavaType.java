@@ -2,6 +2,7 @@ package org.hibernate.type.descriptor.java;
 
 import java.io.Reader;
 import java.io.StringReader;
+import java.nio.ByteBuffer;
 import java.sql.Clob;
 import java.sql.NClob;
 import java.util.Arrays;
@@ -65,6 +66,12 @@ public class PrimitiveCharacterArrayJavaType extends AbstractClassJavaType<char[
 		if ( char[].class.isAssignableFrom( type ) ) {
 			return type.cast( value );
 		}
+		if ( byte[].class.isAssignableFrom( type ) ) {
+			// Preserve every Java UTF-16 code unit, including unpaired surrogates.
+			final var buffer = ByteBuffer.allocate( Math.multiplyExact( value.length, Character.BYTES ) );
+			buffer.asCharBuffer().put( value );
+			return type.cast( buffer.array() );
+		}
 		if ( String.class.isAssignableFrom( type ) ) {
 			return type.cast( new String( value ) );
 		}
@@ -96,6 +103,14 @@ public class PrimitiveCharacterArrayJavaType extends AbstractClassJavaType<char[
 
 	private <X> @Nullable char[] wrapOrNull(@Nonnull X value) {
 		if (value instanceof char[] chars) {
+			return chars;
+		}
+		if ( value instanceof byte[] bytes ) {
+			if ( bytes.length % Character.BYTES != 0 ) {
+				return null;
+			}
+			final var chars = new char[bytes.length / Character.BYTES];
+			ByteBuffer.wrap( bytes ).asCharBuffer().get( chars );
 			return chars;
 		}
 		if (value instanceof String string) {

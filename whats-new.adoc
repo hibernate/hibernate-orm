@@ -12,6 +12,12 @@ Describes the new features and capabilities added to Hibernate ORM in {version}.
 
 IMPORTANT: If migrating from earlier versions, be sure to also check out the link:{migrationGuide}[Migration Guide] for discussion of impactful changes.
 
+[[auto-apply-converter-type-resolution]]
+== Auto-apply attribute converter matching
+
+Hibernate now resolves an attribute, collection element, or map key type once per lookup when matching standard auto-apply attribute converters.
+This reduces repeated generic type resolution during metadata building when many converters are registered, without changing conversion selection rules.
+
 [[filtered-query-plan-caching]]
 == Query plan caching with filters
 

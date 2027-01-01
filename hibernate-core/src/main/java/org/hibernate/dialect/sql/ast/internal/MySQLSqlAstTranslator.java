@@ -16,7 +16,6 @@ import org.hibernate.dialect.sql.ast.spi.PaginationRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.SelectItemReferenceStrategy;
 import org.hibernate.dialect.sql.ast.spi.StandardDerivedTableRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardInsertConflictRenderingSupport;
-import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.sqm.ComparisonOperator;
@@ -96,10 +95,8 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 	}
 
 	private boolean emulateFullJoin(FullJoinEmulation helper, QuerySpec querySpec) {
-		// When an ON clause cannot use a correlated anti-join, reuse the matches
-		// in a window instead of evaluating volatile inputs again for match keys.
-		return !dialect.getSubquerySupport().supports( SubquerySupport.Feature.JOIN_PREDICATE_CORRELATION )
-				&& dialect.getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.PARTITION_BY )
+		// Even a legal correlated anti-join would evaluate a volatile predicate twice.
+		return dialect.getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.PARTITION_BY )
 				? helper.emulateFullJoinWithWindowIfNeeded( querySpec )
 				: helper.emulateFullJoinWithUnionIfNeeded( querySpec );
 	}

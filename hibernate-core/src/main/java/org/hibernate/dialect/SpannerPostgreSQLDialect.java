@@ -269,7 +269,7 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 				new CountFunction(
 						this,
 						functionContributions.getTypeConfiguration(),
-						SqlAstNodeRenderingMode.DEFAULT,
+						SqlAstNodeRenderingMode.NO_UNTYPED,
 						"||",
 						"varchar",
 						true

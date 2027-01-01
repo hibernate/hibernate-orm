@@ -14,6 +14,7 @@ import org.hibernate.dialect.sql.ast.spi.CteSupport;
 import org.hibernate.dialect.sql.ast.spi.RowValueSupport;
 import org.hibernate.dialect.sql.ast.spi.SingleRowTableSupport;
 import org.hibernate.dialect.sql.ast.spi.SetOperationSupport;
+import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
 
 import jakarta.persistence.TemporalType;
 import org.hibernate.community.dialect.sequence.SequenceInformationExtractorTiDBDatabaseImpl;
@@ -175,6 +176,15 @@ public class TiDBDialect extends MySQLDialect implements TemporalOperationSuppor
 				return new TiDBSqlAstTranslator<>( request, TiDBDialect.this );
 			}
 		};
+	}
+
+	@Override
+	public SubquerySupport getSubquerySupport() {
+		// TiDB does not support correlated subqueries in ON clauses.
+		// See https://github.com/pingcap/tidb/issues/11414
+		return SubquerySupport.builder( super.getSubquerySupport() )
+				.feature( SubquerySupport.Feature.JOIN_PREDICATE_CORRELATION, false )
+				.build();
 	}
 
 	@Override

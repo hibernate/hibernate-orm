@@ -20,6 +20,7 @@ import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.expression.Duration;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.from.FunctionTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.type.SqlTypes;
@@ -194,15 +195,28 @@ public class SQLServerGenerateSeriesFunction extends NumberSeriesGenerateSeriesF
 		}
 		else {
 			sqlAppender.appendSql( "generate_series(" );
-			start.accept( walker );
+			renderArgument( sqlAppender, start, walker );
 			sqlAppender.appendSql( ',' );
-			stop.accept( walker );
+			renderArgument( sqlAppender, stop, walker );
 			if ( step != null ) {
 				sqlAppender.appendSql( ',' );
-				step.accept( walker );
+				renderArgument( sqlAppender, step, walker );
 			}
 			sqlAppender.appendSql( ") " );
 			sqlAppender.appendSql( tableIdentifierVariable );
+		}
+	}
+
+	private static void renderArgument(SqlAppender sqlAppender, Expression argument, SqlAstTranslator<?> walker) {
+		// SQL Server infers int or decimal for an integer literal, but all arguments must have the same type.
+		if ( argument instanceof Literal literal
+				&& literal.getJdbcMapping().getJdbcType().getDefaultSqlTypeCode() == SqlTypes.BIGINT ) {
+			sqlAppender.appendSql( "cast(" );
+			argument.accept( walker );
+			sqlAppender.appendSql( " as bigint)" );
+		}
+		else {
+			argument.accept( walker );
 		}
 	}
 

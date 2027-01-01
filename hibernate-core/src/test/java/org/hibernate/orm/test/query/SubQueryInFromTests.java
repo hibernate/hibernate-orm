@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.function.Consumer;
 
+import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.query.Query;
 import org.hibernate.query.common.JoinType;
 import org.hibernate.query.criteria.HibernateCriteriaBuilder;
@@ -23,6 +24,7 @@ import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,24 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @DomainModel(standardModels = StandardDomainModel.CONTACTS)
 @SessionFactory
 public class SubQueryInFromTests {
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21550")
+	void derivedRootAliasesDoNotApplyToExists(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var hql = """
+					select d.contactId from (
+						select c.id as contactId from Contact c
+						where exists (
+							select other.id, other.name.first from Contact other
+							where other.id = c.id and other.name.first = :name
+						)
+					) d
+					""";
+			final var ids = session.createQuery( hql, Integer.class ).setParameter( "name", "Jane" ).getResultList();
+			assertThat( ids ).containsExactly( 2 );
+		} );
+	}
 
 	@Test
 	public void testBasicRoot(SessionFactoryScope scope) {
@@ -469,6 +489,96 @@ public class SubQueryInFromTests {
 					);
 				}
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21550")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class)
+	@SkipForDialect(
+			dialectClass = SybaseASEDialect.class,
+			reason = "Lateral pagination emulation compares sort keys independently instead of lexicographically"
+	)
+	void lateralLimitWithMultipleSortKeys(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			// Jane (2) precedes John (1) by name even though her id is greater.
+			final var hql = """
+					select d.contactId from Contact c
+					join lateral (
+						select t.id as contactId from Contact t
+						where t.id <= c.id
+						order by t.name.first, t.id
+						limit 1
+					) d on 1 = 1
+					where c.id = 2
+					""";
+			assertThat( session.createQuery( hql, Integer.class ).getResultList() ).containsExactly( 2 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21550")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class)
+	@SkipForDialect(
+			dialectClass = SybaseASEDialect.class,
+			reason = "Lateral pagination emulation assigns all tied rows the same position"
+	)
+	void lateralLimitWithTiedSortKeys(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			// Both contacts are named Doe. Either may be first, but the limit must return exactly one.
+			assertThat( session.createQuery( lateralLimitQuery( "t.id" ), Integer.class ).getResultList() )
+					.singleElement().isIn( 1, 2 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21550")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class)
+	@SkipForDialect(
+			dialectClass = SybaseASEDialect.class,
+			reason = "Lateral pagination emulation assigns all tied rows the same position"
+	)
+	void lateralLimitWithDuplicateValues(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			// A third Doe is outside the correlation. Matching by surname alone admits all three.
+			assertThat( session.createQuery( lateralLimitQuery( "t.name.last" ), String.class ).getResultList() )
+					.containsExactly( "Doe" );
+		} );
+	}
+
+	private static String lateralLimitQuery(String selection) {
+		return """
+				select d.selectedValue from Contact c
+				join lateral (
+					select %s as selectedValue from Contact t
+					where t.id <= c.id
+					order by t.name.last
+					limit 1
+				) d on 1 = 1
+				where c.id = 2
+				""".formatted( selection );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21550")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class)
+	@SkipForDialect(
+			dialectClass = SybaseASEDialect.class,
+			reason = "Lateral pagination emulation requires a fetch expression to calculate the upper bound"
+	)
+	void lateralOffsetWithoutFetch(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var hql = """
+					select d.contactId from Contact c
+					join lateral (
+						select t.id as contactId from Contact t
+						where t.id <= c.id and t.name.last = c.name.last
+						order by t.id
+						offset 1 rows
+					) d on 1 = 1
+					where c.id = 3
+					""";
+			assertThat( session.createQuery( hql, Integer.class ).getResultList() ).containsExactlyInAnyOrder( 2, 3 );
+		} );
 	}
 
 	@BeforeEach

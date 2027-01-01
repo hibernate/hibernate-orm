@@ -74,7 +74,7 @@ public class H2SqlAstTranslator<T extends JdbcOperation> extends SqlAstTranslato
 		try {
 			final var currentHelper = currentFullJoinEmulationHelper();
 			if ( !currentHelper.renderFullJoinEmulationBranchIfNeeded( querySpec, super::renderQuerySpec )
-					&& !currentHelper.emulateFullJoinWithUnionIfNeeded( querySpec ) ) {
+					&& !currentHelper.emulateFullJoinWithWindowIfNeeded( querySpec ) ) {
 				super.renderQuerySpec( querySpec );
 			}
 		}

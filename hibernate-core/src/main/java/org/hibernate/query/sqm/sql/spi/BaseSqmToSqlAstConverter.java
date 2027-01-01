@@ -4439,12 +4439,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 								? "derived"
 								: sqmJoin.getExplicitAlias() );
 		final String identifierVariable = sqlAliasBase.generateNewAlias();
+		final var columnNames = tableGroupProducer.getColumnNames();
+		if ( sqmJoin.isLateral() && !getDialect().getSubquerySupport().supports( LATERAL )
+				&& statement.getQueryPart() instanceof QuerySpec query && query.hasOffsetOrFetchClause() ) {
+			addLateralRowIdentifier( query, columnNames );
+		}
 		final var queryPartTableGroup = new QueryPartTableGroup(
 				sqmJoin.getNavigablePath(),
 				tableGroupProducer,
 				statement,
 				identifierVariable,
-				tableGroupProducer.getColumnNames(),
+				columnNames,
 				tableGroupProducer.getCompatibleTableExpressions(),
 				sqmJoin.isLateral(),
 				false,
@@ -4472,6 +4477,31 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			consumeExplicitJoins( sqmJoin, queryPartTableGroup );
 		}
 		return queryPartTableGroup;
+	}
+
+	// Lateral emulation matches candidates against the limited subquery by projected values.
+	// Include the key in both projections after resolving the public tuple, so equal values
+	// from different rows don't all match the same selected row.
+	private static void addLateralRowIdentifier(QuerySpec query, List<String> columnNames) {
+		final var roots = query.getFromClause().getRoots();
+		if ( query.getSelectClause().isDistinct() || roots.size() != 1
+				|| !query.getGroupByClauseExpressions().isEmpty() || query.getHavingClauseRestrictions() != null ) {
+			return;
+		}
+		final var root = roots.get( 0 );
+		if ( !( root.getModelPart() instanceof EntityMappingType entity ) || root.hasRealJoins() ) {
+			return;
+		}
+		final var selections = query.getSelectClause().getSqlSelections();
+		entity.getIdentifierMapping().forEachSelectable( (index, selectable) -> {
+			final var table = root.resolveTableReference( selectable.getContainingTableExpression() );
+			final var column = new ColumnReference( table, selectable );
+			if ( selections.stream()
+					.noneMatch( selection -> column.equals( selection.getExpression().getColumnReference() ) ) ) {
+				selections.add( new SqlSelectionImpl( selections.size(), column ) );
+				columnNames.add( "row_id_" + index );
+			}
+		} );
 	}
 
 	private TableGroup consumeFunctionJoin(SqmFunctionJoin<?> sqmJoin, TableGroup parentTableGroup, boolean transitive) {

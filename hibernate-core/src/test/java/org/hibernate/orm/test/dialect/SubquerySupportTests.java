@@ -139,6 +139,7 @@ public class SubquerySupportTests {
 		assertThat( new SQLServerDialect().getSubquerySupport().supports( EXISTS_IN_SELECT ) ).isFalse();
 		assertOffsetAndLateral( new SQLServerDialect() );
 		assertThat( new SybaseASEDialect().getSubquerySupport().supports( EXISTS_IN_SELECT ) ).isFalse();
+		assertThat( new SybaseASEDialect().getSubquerySupport().supports( NESTED_CORRELATION ) ).isFalse();
 		assertThat( new SybaseASEDialect().getSubquerySupport().supports( ORDER_BY ) ).isFalse();
 		assertThat( new SybaseASEDialect().getSubquerySupport().supports( INSERT_VALUES ) ).isFalse();
 	}

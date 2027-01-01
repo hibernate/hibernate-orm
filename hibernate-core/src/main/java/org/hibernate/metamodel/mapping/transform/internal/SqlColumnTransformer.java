@@ -122,7 +122,7 @@ public final class SqlColumnTransformer implements SqlColumnValueTransformer {
 		return new ComputedColumn( expression );
 	}
 
-	private record ComputedColumn(@Nonnull Expression expression) implements SqlColumnValueTransformer {
+	public record ComputedColumn(@Nonnull Expression expression) implements SqlColumnValueTransformer {
 		@Override
 		public @Nonnull Expression read(@Nonnull ColumnReference column) {
 			return expression;

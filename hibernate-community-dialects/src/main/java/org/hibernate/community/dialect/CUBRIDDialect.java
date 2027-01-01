@@ -765,6 +765,7 @@ public class CUBRIDDialect extends Dialect implements CurrentTemporalSupport, Te
 	public SubquerySupport getSubquerySupport() {
 		return SubquerySupport.builder()
 				.feature( SubquerySupport.Feature.EXISTS_IN_SELECT, false )
+				.feature( SubquerySupport.Feature.JOIN_PREDICATE_CORRELATION, false )
 				.feature( SubquerySupport.Feature.OFFSET, true )
 				.feature( SubquerySupport.Feature.LATERAL, true )
 				.build();

@@ -49,6 +49,9 @@ import org.hibernate.dialect.sql.ast.spi.FullJoinEmulation;
  */
 public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTranslatorWithOnDuplicateKeyUpdate<T> {
 
+	// MySQL and MariaDB use the maximum unsigned BIGINT as an unlimited row count.
+	static final String UNLIMITED_ROWS = "18446744073709551615";
+
 	private final MySQLDialect dialect;
 	private final ArrayDeque<FullJoinEmulation> fullJoinEmulations = new ArrayDeque<>();
 
@@ -80,7 +83,7 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 		try {
 			final var currentHelper = currentFullJoinEmulationHelper();
 			if ( !currentHelper.renderFullJoinEmulationBranchIfNeeded( querySpec, super::renderQuerySpec )
-					&& !currentHelper.emulateFullJoinWithUnionIfNeeded( querySpec ) ) {
+					&& !emulateFullJoin( currentHelper, querySpec ) ) {
 				super.renderQuerySpec( querySpec );
 			}
 		}
@@ -89,6 +92,13 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 				fullJoinEmulations.pop();
 			}
 		}
+	}
+
+	private boolean emulateFullJoin(FullJoinEmulation helper, QuerySpec querySpec) {
+		// Even a legal correlated anti-join would evaluate a volatile predicate twice.
+		return dialect.getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.PARTITION_BY )
+				? helper.emulateFullJoinWithWindowIfNeeded( querySpec )
+				: helper.emulateFullJoinWithUnionIfNeeded( querySpec );
 	}
 
 	@Override
@@ -213,9 +223,12 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 			QuerySpec source, QuerySpec querySpec, SessionFactoryImplementor factory) {
 		if ( querySpec.getHavingClauseRestrictions() != null ) {
 			source.setFetchClauseExpression(
-					new QueryLiteral<>( new BigInteger( "18446744073709551615" ),
-							factory.getTypeConfiguration().getBasicTypeForJavaType( BigInteger.class ) ),
-					FetchClauseType.ROWS_ONLY );
+					new QueryLiteral<>(
+							new BigInteger( UNLIMITED_ROWS ),
+							factory.getTypeConfiguration().getBasicTypeForJavaType( BigInteger.class )
+					),
+					FetchClauseType.ROWS_ONLY
+			);
 		}
 	}
 

@@ -706,6 +706,7 @@ public class SybaseASEDialect extends SybaseDialect implements CurrentTemporalSu
 	@Override
 	public SubquerySupport getSubquerySupport() {
 		return SubquerySupport.builder( super.getSubquerySupport() )
+				.feature( SubquerySupport.Feature.NESTED_CORRELATION, false )
 				.feature( SubquerySupport.Feature.ORDER_BY, false )
 				.feature( SubquerySupport.Feature.INSERT_VALUES, false )
 				.build();

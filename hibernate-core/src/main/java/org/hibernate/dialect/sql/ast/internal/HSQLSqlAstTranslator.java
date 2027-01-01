@@ -31,7 +31,6 @@ import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
-import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.predicate.BetweenPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.InArrayPredicate;
@@ -58,7 +57,7 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 	@Override
 	protected String renderFromClauseRoot(TableGroup root, String separator) {
 		if ( !separator.isEmpty() && root.isInitialized() && !root.isVirtual()
-				&& containsRightOrFullJoin( root.getTableGroupJoins() ) && followsCorrelatedPath( root ) ) {
+				&& containsRightOrFullJoin( root.getTableGroupJoins() ) ) {
 			// HSQLDB otherwise treats the preceding comma as part of this join's left operand.
 			appendSql( separator );
 			appendSql( OPEN_PARENTHESIS );
@@ -67,21 +66,6 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 			return COMMA_SEPARATOR;
 		}
 		return super.renderFromClauseRoot( root, separator );
-	}
-
-	private boolean followsCorrelatedPath(TableGroup root) {
-		if ( getCurrentQueryPart() instanceof QuerySpec query && !query.isRoot() ) {
-			for ( var preceding : query.getFromClause().getRoots() ) {
-				if ( preceding == root ) {
-					break;
-				}
-				// Joins of a correlated path enter the SQL FROM clause as roots with a parent path.
-				if ( preceding.getNavigablePath().getParent() != null ) {
-					return true;
-				}
-			}
-		}
-		return false;
 	}
 
 	private static boolean containsRightOrFullJoin(List<TableGroupJoin> joins) {

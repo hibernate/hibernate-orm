@@ -48,6 +48,8 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.List;
 
+import static org.hibernate.sql.ast.internal.ColumnQualifierCollectorSqlAstWalker.determineColumnQualifiers;
+
 /**
  * The base for generate_series function implementations that use a static number source.
  */
@@ -83,11 +85,12 @@ public abstract class NumberSeriesGenerateSeriesFunction extends GenerateSeriesF
 	/**
 	 * Returns whether a variable (e.g. through values clause) shall be introduced for an expression,
 	 * which is passed as argument to the {@code generate_series} function.
-	 * The iteration expression can reuse literals and column references directly.
-	 * Other arguments are evaluated once in a derived table.
+	 * A non-lateral variable table cannot see preceding aliases. Keep
+	 * correlated expressions in the iteration expression itself.
 	 */
 	protected static boolean needsVariable(Expression expression) {
-		return !( expression instanceof Literal ) && expression.getColumnReference() == null;
+		return !( expression instanceof Literal ) && expression.getColumnReference() == null
+				&& determineColumnQualifiers( expression ).isEmpty();
 	}
 
 	// The select list and the range predicate must compute the same value.

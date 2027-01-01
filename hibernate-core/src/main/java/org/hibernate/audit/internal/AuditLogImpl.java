@@ -122,7 +122,9 @@ public class AuditLogImpl implements AuditLog {
 	@Override
 	public <T> T find(Class<T> entityClass, Object id, Object changesetId, boolean includeDeletions) {
 		requireNonNull( entityClass, "Entity class" );
-		return doFind( requireAuditedEntityName( entityClass ), id, changesetId, includeDeletions );
+		final Object entity =
+				doFind( requireAuditedEntityName( entityClass ), id, changesetId, includeDeletions );
+		return entityClass.isInstance( entity ) ? entityClass.cast( entity ) : null;
 	}
 
 	private <T> T doFind(String entityName, Object id, Object changesetId, boolean includeDeletions) {

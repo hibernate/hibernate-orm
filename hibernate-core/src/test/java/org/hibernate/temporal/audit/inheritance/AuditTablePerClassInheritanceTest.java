@@ -250,6 +250,19 @@ class AuditTablePerClassInheritanceTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21552")
+	void findSubclassByIdOfSiblingInstance(SessionFactoryScope scope) {
+		try ( var auditLog = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			final Object found = auditLog.find( Car.class, 2L, revCreate );
+			assertThat( found ).isNull();
+			final Object foundIncludingDeletions = auditLog.find( Car.class, 2L, revCreate, true );
+			assertThat( foundIncludingDeletions ).isNull();
+			assertThat( auditLog.find( Truck.class, 2L, revCreate ) ).isExactlyInstanceOf( Truck.class );
+			assertThat( auditLog.find( Car.class, 1L, revCreate ) ).isExactlyInstanceOf( SportsCar.class );
+		}
+	}
+
+	@Test
 	@Order(4)
 	void testDeepHierarchy(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();

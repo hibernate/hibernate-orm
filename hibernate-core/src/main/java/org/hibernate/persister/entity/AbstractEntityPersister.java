@@ -3596,7 +3596,11 @@ public abstract class AbstractEntityPersister
 			if ( isInherited() ) {
 				// Make sure the table group includes the root table when needed for TREAT
 				tableGroup.resolveTableReference( getRootTableName() );
-				entityNameUseMap.put( getRootEntityName(), EntityNameUse.EXPRESSION );
+				for ( EntityMappingType superMappingType = getSuperMappingType();
+						superMappingType != null;
+						superMappingType = superMappingType.getSuperMappingType() ) {
+					entityNameUseMap.put( superMappingType.getEntityName(), EntityNameUse.EXPRESSION );
+				}
 			}
 			pruneForSubclasses( tableGroup, entityNameUseMap );
 		}

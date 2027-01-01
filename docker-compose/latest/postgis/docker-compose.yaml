@@ -1,6 +1,6 @@
 services:
   postgis:
-    image: ${POSTGIS_IMAGE:-docker.io/postgis/postgis:18-3.7@sha256:d15ce49573815bae77db4299ef43571efe5cb334eb9002a761492b6ce3f21269}
+    image: ${POSTGIS_IMAGE:-docker.io/postgis/postgis:18-3.7@sha256:5444531ee802df86c55f9c9b36f95b1c56b99768278c48105e9e927fe8359a7a}
     container_name: postgis
     platform: ${POSTGRESQL_PLATFORM:-linux/amd64}
     environment:

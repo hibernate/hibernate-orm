@@ -510,14 +510,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private final boolean jpaQueryComplianceEnabled;
 	private final SqmStatement<?> statement;
 
-	private final QueryOptions queryOptions;
+	private QueryOptions queryOptions;
 	private final LoadQueryInfluencers loadQueryInfluencers;
 	private final SyntheticTableGroupSupport syntheticTableGroupSupport;
 
 	private final Map<SqmParameter<?>, List<List<JdbcParameter>>> jdbcParamsBySqmParam = new IdentityHashMap<>();
 	private final JdbcParameters jdbcParameters = new JdbcParametersImpl();
 	private final SqmParameterMapping parameterMapping;
-	private final QueryParameterBindings domainParameterBindings;
+	private QueryParameterBindings domainParameterBindings;
 	private final Map<SqmParameter<?>, MappingModelExpressible<?>> sqmParameterMappingModelTypes = new LinkedHashMap<>();
 	private final Map<JpaCriteriaParameter<?>, SqmJpaCriteriaParameterWrapper<?>> jpaCriteriaParamResolutions;
 	private final List<DomainResult<?>> domainResults;
@@ -1111,6 +1111,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			queryPart.setOffsetClauseExpression( null );
 			queryPart.setFetchClauseExpression( null, FetchClauseType.ROWS_ONLY );
 		}
+		releaseExecutionState();
 		return new StandardSqmTranslation<>(
 				statement,
 				getJdbcParamsBySqmParam(),
@@ -1119,6 +1120,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				getFromClauseAccess(),
 				pagination
 		);
+	}
+
+	private void releaseExecutionState() {
+		queryOptions = null;
+		domainParameterBindings = null;
 	}
 
 	private SqmPagination pagination() {

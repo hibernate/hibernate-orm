@@ -2,6 +2,7 @@ package org.hibernate.engine.internal;
 
 import jakarta.annotation.Nullable;
 
+import org.hibernate.cache.internal.TenantCacheKeys;
 import org.hibernate.cache.spi.access.CachedDomainDataAccess;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.persister.collection.CollectionPersister;
@@ -38,7 +39,7 @@ public final class RootTenantCache {
 		}
 	}
 
-	private record EntityCacheState(String tenantIdentifier, Object version) {}
+	private record EntityCacheState(@Nullable String tenantIdentifier, Object version) {}
 
 	private static @Nullable EntityCacheState entityCacheState(
 			Object id, EntityPersister persister, SharedSessionContractImplementor session) {
@@ -46,7 +47,7 @@ public final class RootTenantCache {
 		final var snapshot = loader == null ? null : loader.loadCacheSnapshot( id, session );
 		final String tenant = snapshot == null
 				? tenantIdentifier( id, persister, session ) : tenantIdentifier( snapshot.tenantId(), session );
-		if ( tenant == null ) {
+		if ( tenant == null && !TenantCacheKeys.isShared( persister ) ) {
 			return null;
 		}
 		final Object version = snapshot != null ? snapshot.version()
@@ -61,7 +62,7 @@ public final class RootTenantCache {
 			final String property = persister.getCollectionType().getLHSPropertyName();
 			final Object id = property == null ? key : owner.getIdByUniqueKey( key, property, session );
 			final String tenant = id == null ? null : tenantIdentifier( id, owner, session );
-			if ( tenant != null ) {
+			if ( tenant != null || TenantCacheKeys.isShared( persister ) ) {
 				final var cache = persister.getCacheAccessStrategy();
 				invalidateItem( cache.generateCacheKey( key, persister, session.getFactory(), tenant ), null, cache, session );
 			}

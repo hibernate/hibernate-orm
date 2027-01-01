@@ -2,6 +2,7 @@ package org.hibernate.community.dialect;
 
 import org.hibernate.Internal;
 import org.hibernate.SPI;
+import org.hibernate.dialect.sql.ast.spi.FullJoinEmulation;
 import org.hibernate.dialect.sql.ast.spi.PaginationRenderingPlan;
 import org.hibernate.dialect.sql.ast.spi.PaginationRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.InsertConflictRenderingSupport;
@@ -22,6 +23,7 @@ import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.predicate.InArrayPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.LikePredicate;
 import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
@@ -38,6 +40,13 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 
 	public GaussDBSqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request) {
 		super( request );
+	}
+
+	@Override
+	protected void renderQuerySpec(QuerySpec querySpec) {
+		if ( !FullJoinEmulation.windowVolatileFullJoinChain( this, querySpec ) ) {
+			super.renderQuerySpec( querySpec );
+		}
 	}
 
 	@Override

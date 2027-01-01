@@ -1571,19 +1571,21 @@ class StatefulPersistenceContext implements PersistenceContext {
 		if ( parent != null ) {
 			final var entityEntry = entityEntryContext.getEntityEntry( parent );
 			//there maybe more than one parent, filter by type
-			if ( persister.isSubclassEntityName( entityEntry.getEntityName() )
-					&& isFoundInParent( propertyName, childEntity, persister, collectionPersister, parent ) ) {
-				return getEntry( parent ).getId();
-			}
-			else {
-				// remove wrong entry
-				removeChildParent( childEntity );
+			if ( persister.isSubclassEntityName( entityEntry.getEntityName() ) ) {
+				if ( isFoundInParent( propertyName, childEntity, persister, collectionPersister, parent ) ) {
+					return entityEntry.getId();
+				}
+				else {
+					// remove wrong entry
+					removeChildParent( childEntity );
+				}
 			}
 		}
 
 		//not found in case, proceed
-		// iterate all the entities currently associated with the persistence context.
-		for ( var me : reentrantSafeManagedEntities() ) {
+		// iterate the entities currently associated with the persistence context which might be the owner.
+		for ( var managed : entityEntryContext.reentrantSafeManagedEntities( persister ) ) {
+			final var me = managed.getKey();
 			final var entityEntry = me.$$_hibernate_getEntityEntry();
 			// does this entity entry pertain to the entity persister in which we are interested (owner)?
 			if ( persister.isSubclassEntityName( entityEntry.getEntityName() ) ) {
@@ -1715,14 +1717,11 @@ class StatefulPersistenceContext implements PersistenceContext {
 					return index;
 				}
 			}
-			else {
-				// remove wrong entry
-				removeChildParent( childEntity );
-			}
 		}
 
 		//Not found in cache, proceed
-		for ( var entry : reentrantSafeManagedEntities() ) {
+		for ( var managed : entityEntryContext.reentrantSafeManagedEntities( persister ) ) {
+			final var entry = managed.getKey();
 			final var entityEntry = entry.$$_hibernate_getEntityEntry();
 			if ( persister.isSubclassEntityName( entityEntry.getEntityName() ) ) {
 				final Object instance = entry.$$_hibernate_getEntityInstance();

@@ -501,7 +501,7 @@ public class InformixDialect extends Dialect implements CurrentTemporalSupport, 
 				new CountFunction(
 						this,
 						functionContributions.getTypeConfiguration(),
-						SqlAstNodeRenderingMode.DEFAULT,
+						SqlAstNodeRenderingMode.NO_UNTYPED,
 						"count",
 						"||",
 						null,

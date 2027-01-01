@@ -4,16 +4,19 @@ import org.hibernate.HibernateException;
 import org.hibernate.cascade.internal.Cascade;
 import org.hibernate.cascade.spi.CascadePoint;
 import org.hibernate.cascade.spi.CascadingActions;
+import org.hibernate.engine.spi.EntityHolder;
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.event.spi.EventSource;
 import org.hibernate.event.spi.EvictEvent;
 import org.hibernate.event.spi.EvictEventListener;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.proxy.LazyInitializer;
 
 import static org.hibernate.event.internal.EventListenerLogging.EVENT_LISTENER_LOGGER;
 import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 /**
  * Defines the default evict event listener used by hibernate for evicting entities
@@ -55,6 +58,10 @@ public class DefaultEvictEventListener implements EvictEventListener {
 							.getEntityDescriptor( lazyInitializer.getEntityName() );
 			final var key = source.getLoadQueryInfluencers().withCapturedTemporalIdentifier(
 					lazyInitializer.getTemporalIdentifier(), () -> source.generateEntityKey( id, persister ) );
+			if ( isReplaced( object, lazyInitializer, persistenceContext.getEntityHolder( key ) ) ) {
+				lazyInitializer.unsetSession();
+				return;
+			}
 			final var holder = persistenceContext.detachEntity( key );
 			// if the entity has been evicted then its holder is null
 			if ( holder != null && !lazyInitializer.isUninitialized() ) {
@@ -75,6 +82,16 @@ public class DefaultEvictEventListener implements EvictEventListener {
 				checkEntity( object, source );
 			}
 		}
+	}
+
+	private static boolean isReplaced(
+			@Nonnull Object proxy,
+			@Nonnull LazyInitializer lazyInitializer,
+			@Nullable EntityHolder holder) {
+		return holder != null
+			&& holder.getProxy() != proxy
+			&& !lazyInitializer.isUninitialized()
+			&& holder.getEntity() != lazyInitializer.getImplementation();
 	}
 
 	/**

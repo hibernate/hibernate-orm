@@ -1,9 +1,6 @@
 package org.hibernate.engine.spi;
 
 import org.hibernate.persister.collection.CollectionPersister;
-import org.hibernate.type.Type;
-
-import jakarta.annotation.Nullable;
 
 /**
  * A {@link CollectionKey} for a temporal (historical) snapshot of a collection,
@@ -35,16 +32,6 @@ public final class TemporalCollectionKey extends CollectionKey {
 				persister.getFactory(),
 				changesetId.hashCode()
 		);
-		this.changesetId = changesetId;
-	}
-
-	TemporalCollectionKey(
-			String role,
-			@Nullable Object key,
-			@Nullable Type keyType,
-			SessionFactoryImplementor factory,
-			Object changesetId) {
-		super( role, key, keyType, factory, changesetId.hashCode() );
 		this.changesetId = changesetId;
 	}
 

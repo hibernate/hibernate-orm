@@ -262,7 +262,12 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 
 	@Override
 	protected DerivedTableRenderingSupport getDerivedTableRenderingSupport() {
-		return StandardDerivedTableRenderingSupport.VALUES_SELECT_UNION;
+		// Name projected expressions in the SELECT so references from correlated
+		// predicates and aggregates resolve to the underlying scalar types.
+		return request -> switch ( request.kind() ) {
+			case QUERY_PART, INLINE_CTE -> StandardDerivedTableRenderingSupport.QUERY_SELECT_LIST.determinePlan( request );
+			default -> StandardDerivedTableRenderingSupport.VALUES_SELECT_UNION.determinePlan( request );
+		};
 	}
 
 	private void validatePaginationRequest(PaginationRenderingRequest request) {

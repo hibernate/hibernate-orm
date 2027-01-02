@@ -95,6 +95,10 @@ public abstract class AbstractEntityInsertAction extends EntityAction {
 	private void copyStateFromEntity(@Nonnull SharedSessionContractImplementor session) {
 		final var persister = getPersister();
 		final Object[] currentState = persister.getValues( getInstance() );
+		if ( persister.isVersioned() ) {
+			final int versionProperty = persister.getVersionPropertyIndex();
+			currentState[versionProperty] = state[versionProperty];
+		}
 		System.arraycopy( currentState, 0, state, 0, state.length );
 		areTransientReferencesNullified = false;
 		nullifyTransientReferencesIfNotAlready();

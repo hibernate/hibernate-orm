@@ -10,18 +10,11 @@ import org.hibernate.action.queue.spi.meta.TableDescriptor;
 import org.hibernate.action.queue.spi.meta.TableDescriptorAsTableMapping;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.collection.spi.SnapshotIndexed;
-import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.metamodel.mapping.ValuedModelPart;
 import org.hibernate.metamodel.mapping.internal.ManyToManyCollectionPart;
 import org.hibernate.persister.collection.CollectionPersister;
-import org.hibernate.persister.entity.mutation.TemporalMutationHelper;
-import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
-import org.hibernate.sql.ast.spi.model.LogicalTableUpdate;
-import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.builder.RestrictedTableMutationBuilder;
-import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.TableMapping.MutationDetails;
 
@@ -80,30 +73,6 @@ final class CollectionMutationPlanSupport {
 	static void applyRemoveRestrictions(CollectionPersister persister, RestrictedTableMutationBuilder<?, ?> builder) {
 		persister.getAttributeMapping().getKeyDescriptor().getKeyPart()
 				.forEachSelectable( (index, mapping) -> builder.addKeyRestrictionLeniently( mapping ) );
-	}
-
-	static LogicalTableUpdate<?> buildTemporalDeleteMutation(
-			TableUpdateBuilderStandard<?> updateBuilder,
-			MutatingTableReference mutatingTable,
-			TemporalMapping temporalMapping) {
-		final var endingColumnReference = new ColumnReference( mutatingTable, temporalMapping.getEndingColumnMapping() );
-		updateBuilder.addColumnAssignment( temporalMapping.createEndingValueBinding( endingColumnReference ) );
-		updateBuilder.addNonKeyRestriction( temporalMapping.createNullEndingValueBinding( endingColumnReference ) );
-		return updateBuilder.buildMutation();
-	}
-
-	static void bindTemporalEndingValue(
-			CollectionPersister persister,
-			org.hibernate.action.queue.spi.bind.JdbcValueBindings valueBindings,
-			SharedSessionContractImplementor session) {
-		final TemporalMapping temporalMapping = persister.getAttributeMapping().getTemporalMapping();
-		if ( temporalMapping != null && TemporalMutationHelper.isUsingParameters( session ) ) {
-			valueBindings.bindValue(
-					session.getCurrentChangesetIdentifier(),
-					temporalMapping.getEndingColumnMapping().getSelectionExpression(),
-					ParameterUsage.SET
-			);
-		}
 	}
 
 	/// @param details the details of the statement the restrictions are bound to

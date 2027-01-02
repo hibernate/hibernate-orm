@@ -1,6 +1,10 @@
 package org.hibernate.action.queue.internal.decompose.entity;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
+
+import jakarta.annotation.Nonnull;
 
 import org.hibernate.action.queue.internal.decompose.collection.DecompositionSupport;
 import org.hibernate.action.queue.spi.MutationKind;
@@ -9,11 +13,13 @@ import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContrib
 import org.hibernate.action.queue.spi.meta.EntityTableDescriptor;
 import org.hibernate.action.queue.spi.meta.TableDescriptorAsTableMapping;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
+import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
 import org.hibernate.dialect.identity.spi.IdentityColumnSupport.IdentityInsertCommands;
 import org.hibernate.engine.OptimisticLockStyle;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.generator.BeforeExecutionGenerator;
+import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.spi.mutation.MutationOperation;
@@ -21,11 +27,10 @@ import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping;
 import org.hibernate.sql.ast.spi.model.builder.RestrictedTableMutationBuilder;
 
-import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.initializeStateForRevisionInsert;
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.isIncludedInOptimisticLock;
-import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.revisionInsertability;
 import static org.hibernate.generator.EventType.UPDATE;
 import static org.hibernate.persister.entity.mutation.TemporalMutationHelper.createRevisionEndBuilder;
+import static org.hibernate.persister.entity.mutation.TemporalMutationHelper.isRevisionFromCurrentTransaction;
 import static org.hibernate.persister.entity.mutation.TemporalMutationHelper.isTemporalTable;
 
 /// Graph mutation plan contributor for single-table temporal entity mutations.
@@ -91,11 +96,15 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 							null, context.entityEntry(), true ) ) );
 			return true;
 		}
-		if ( !context.requiresNewTemporalVersion() ) {
+		// A transaction may flush repeatedly, but all its updates belong to the same changeset.
+		final var action = context.action();
+		if ( entityPersister.excludedFromTemporalVersioning( action.getDirtyFields(), action.hasDirtyCollection() )
+				|| context.isBeingInserted()
+				|| isRevisionFromCurrentTransaction( entityPersister, context.identifier(), context.session() ) ) {
 			return false;
 		}
 
-		initializeStateForRevisionInsert( context, entityPersister.getIdentifierTableDescriptor() );
+		initializeStateForRevisionInsert( context );
 
 		final var end = contributeEndOperations(
 				context.ordinalBase(),
@@ -149,7 +158,7 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 			Consumer<FlushOperation> consumer
 	) {
 		final var lockStyle = effectiveOptimisticLockStyle( version, loadedState );
-		final var type = delete != null && delete.removesRevisionFromCurrentTransaction()
+		final var type = delete != null && isRevisionFromCurrentTransaction( entityPersister, identifier, session )
 				? MutationType.DELETE
 				: MutationType.UPDATE;
 		final boolean dynamic = type == MutationType.DELETE || rowId != null || lockStyle.isAllOrDirty()
@@ -234,8 +243,7 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 			UpdateContext context,
 			Consumer<FlushOperation> operationConsumer) {
 		generateReplacementValues( context );
-		final boolean[] effectiveInsertability = revisionInsertability(
-				context, insertMutationPlanner.resolveInsertability( context.state() ) );
+		final var effectiveInsertability = revisionInsertability( context );
 		final boolean reusingGeneratedIdentifier = entityPersister.isIdentifierAssignedByInsert();
 		final var generatedValuesCollector = reusingGeneratedIdentifier
 				? GeneratedValuesCollector.forReplacementInsert( entityPersister, sessionFactory )
@@ -300,7 +308,10 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 		}
 
 		if ( previousOperation != null ) {
-			context.recordRevisionAfterInsert( previousOperation );
+			final var key = context.session().generateEntityKey( context.identifier(), entityPersister );
+			previousOperation.setPostExecutionCallback(
+					session -> session.getPersistenceContextInternal().registerUpdatedTemporalRevision( key )
+			);
 			final var rowIdMapping = entityPersister.getRowIdMapping();
 			if ( rowIdMapping != null ) {
 				// A replacement is a different physical row. Fall back to the entity key if
@@ -313,6 +324,52 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 			}
 			previousOperation.setPostExecutionCallback( postUpdateHandling );
 			operationConsumer.accept( previousOperation );
+		}
+	}
+
+	/// A revision insert must bind update-only and conditionally generated Java values.
+	@Nonnull
+	private boolean[] revisionInsertability(@Nonnull UpdateContext context) {
+		var insertability = insertMutationPlanner.resolveInsertability( context.state() );
+		if ( entityPersister.hasPreUpdateGeneratedProperties() || entityPersister.hasPreInsertGeneratedProperties() ) {
+			final var generators = entityPersister.getGenerators();
+			for ( int i = 0; i < generators.length; i++ ) {
+				final var generator = generators[i];
+				if ( generator != null
+						&& ( generator.generatesOnUpdate() && !insertability[i]
+							|| generator.generatesOnInsert() && generator.generatedOnExecution() )
+						&& generator.generatedBeforeExecution( context.entity(), context.session() ) ) {
+					if ( insertability == entityPersister.getPropertyInsertability() ) {
+						insertability = insertability.clone();
+					}
+					insertability[i] = true;
+				}
+			}
+		}
+		return insertability;
+	}
+
+	/// A replacement row must also contain the insertable values omitted from this update's state.
+	private void initializeStateForRevisionInsert(@Nonnull UpdateContext context) {
+		final var insertable = entityPersister.getPropertyInsertability();
+		final var state = context.state();
+		List<AttributeMapping> missing = null;
+		for ( var attribute : entityPersister.getIdentifierTableDescriptor().attributes() ) {
+			final int index = attribute.getStateArrayPosition();
+			if ( insertable[index] && state[index] == LazyPropertyInitializer.UNFETCHED_PROPERTY
+					&& !attribute.isPluralAttributeMapping() ) {
+				if ( missing == null ) {
+					missing = new ArrayList<>();
+				}
+				missing.add( attribute );
+			}
+		}
+		if ( missing != null ) {
+			final var entity = context.entity();
+			entityPersister.initializeLazyProperties( entity, missing, context.session() );
+			for ( var attribute : missing ) {
+				state[attribute.getStateArrayPosition()] = attribute.getValue( entity );
+			}
 		}
 	}
 

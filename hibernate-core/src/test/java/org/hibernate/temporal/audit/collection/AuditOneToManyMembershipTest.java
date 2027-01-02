@@ -67,35 +67,56 @@ abstract class OneToManyMembership {
 			final var parent = new Parent( 1 );
 			parent.books.add( new Book() );
 			parent.discs.add( new Disc() );
-			parent.activeTags.add( new Tag( 1, 0 ) );
-			parent.retiredTags.add( new Tag( 2, 1 ) );
 			session.persist( parent );
 		} );
-		// A restriction on the historical read could hide a spurious membership row.
+		// The discriminator on the historical read could hide a spurious membership row.
 		scope.inSession( session -> {
 			assertThat( session.createNativeQuery( "select id from book_members", Integer.class ).getResultList() )
 					.containsExactly( 1 );
 			assertThat( session.createNativeQuery( "select id from disc_members", Integer.class ).getResultList() )
 					.containsExactly( 2 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21560")
+	void moveBetweenListsSharingForeignKey(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var parent = new Parent( 1 );
+			parent.activeTags.add( new Tag( 1, 0 ) );
+			parent.retiredTags.add( new Tag( 2, 1 ) );
+			session.persist( parent );
+		} );
+		scope.inTransaction( session -> {
 			assertThat( session.createNativeQuery( "select id from active_tags", Integer.class ).getResultList() )
 					.containsExactly( 1 );
 			assertThat( session.createNativeQuery( "select id from retired_tags", Integer.class ).getResultList() )
 					.containsExactly( 2 );
-		} );
-
-		// The tag leaves one collection and joins the other without changing its foreign key.
-		scope.inTransaction( session -> {
 			final var parent = session.find( Parent.class, 1 );
 			final var tag = parent.activeTags.remove( 0 );
 			tag.retired = 1;
 			parent.retiredTags.add( tag );
 		} );
-		scope.inSession( session -> {
-			assertThat( session.createNativeQuery( "select id from active_tags", Integer.class ).getResultList() )
-					.containsExactly( 1, 1 );
-			assertThat( session.createNativeQuery( "select id from retired_tags", Integer.class ).getResultList() )
-					.containsExactlyInAnyOrder( 1, 2 );
+		scope.inTransaction( session -> {
+			final var parent = session.find( Parent.class, 1 );
+			final var tag = parent.retiredTags.remove( 1 );
+			tag.retired = 0;
+			parent.activeTags.add( tag );
 		} );
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			// Moving back may change only the tag if both positions are already stored.
+			final var revisions = log.getChangesets( Tag.class, 1 );
+			assertThat( revisions ).hasSize( 3 );
+			final var original = log.find( Parent.class, 1, revisions.get( 0 ) );
+			assertThat( original.activeTags ).extracting( tag -> tag.id ).containsExactly( 1 );
+			assertThat( original.retiredTags ).extracting( tag -> tag.id ).containsExactly( 2 );
+			final var retired = log.find( Parent.class, 1, revisions.get( 1 ) );
+			assertThat( retired.activeTags ).isEmpty();
+			assertThat( retired.retiredTags ).extracting( tag -> tag.id ).containsExactly( 2, 1 );
+			final var restored = log.find( Parent.class, 1, revisions.get( 2 ) );
+			assertThat( restored.activeTags ).extracting( tag -> tag.id ).containsExactly( 1 );
+			assertThat( restored.retiredTags ).extracting( tag -> tag.id ).containsExactly( 2 );
+		}
 	}
 
 	@ParameterizedTest
@@ -178,12 +199,14 @@ abstract class OneToManyMembership {
 
 		@OneToMany(cascade = PERSIST)
 		@JoinColumn(name = "parent_id")
+		@OrderColumn(name = "active_position")
 		@SQLRestriction("retired = 0")
 		@Audited.CollectionTable(name = "active_tags")
 		List<Tag> activeTags = new ArrayList<>();
 
 		@OneToMany(cascade = PERSIST)
 		@JoinColumn(name = "parent_id")
+		@OrderColumn(name = "retired_position")
 		@SQLRestriction("retired = 1")
 		@Audited.CollectionTable(name = "retired_tags")
 		List<Tag> retiredTags = new ArrayList<>();
@@ -228,7 +251,6 @@ abstract class OneToManyMembership {
 	@Entity(name = "MembershipTag")
 	static class Tag {
 		@Id int id;
-
 		int retired;
 
 		Tag() {

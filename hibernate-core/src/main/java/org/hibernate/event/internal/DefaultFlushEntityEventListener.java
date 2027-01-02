@@ -507,7 +507,7 @@ public class DefaultFlushEntityEventListener implements FlushEntityEventListener
 	private boolean isCollectionDirtyCheckNecessary(@Nonnull EntityPersister persister, @Nonnull Status status) {
 		return ( status == Status.MANAGED || status == Status.READ_ONLY )
 			&& persister.hasCollections()
-			&& ( persister.isVersioned() || persister.getAuditMapping() != null || hasUpdateCallbacks( persister ) );
+			&& ( persister.isVersioned() || hasUpdateCallbacks( persister ) );
 	}
 
 	private static boolean hasUpdateCallbacks(@Nonnull EntityPersister persister) {

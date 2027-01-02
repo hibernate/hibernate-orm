@@ -20,6 +20,11 @@ public final class NoOpUniqueDelegate implements UniqueDelegate {
 	}
 
 	@Override
+	public boolean shouldValidateUniqueKey(UniqueKey uniqueKey) {
+		return false;
+	}
+
+	@Override
 	public String getColumnDefinitionUniquenessFragment(Column column, SqlStringGenerationContext context) {
 		return "";
 	}

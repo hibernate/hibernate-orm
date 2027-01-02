@@ -515,12 +515,12 @@ public class TeradataDialect extends Dialect implements TemporalOperationSupport
 						new QualifiedNameImpl(
 								qualifiedTableName.getCatalogName(),
 								qualifiedTableName.getSchemaName(),
-								Identifier.toIdentifier( index.getName() )
+								Identifier.toIdentifier( index.getQuotedName( dialect ) )
 						)
 				);
 			}
 			else {
-				indexNameForCreation = index.getName();
+				indexNameForCreation = index.getQuotedName( dialect );
 			}
 
 			final StringBuilder columnList = new StringBuilder();

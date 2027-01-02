@@ -25,7 +25,7 @@ public final class SpannerPostgreSQLTableExporter extends StandardTableExporter 
 		// Spanner requires the indexes to be dropped before dropping the table
 		List<String> sqlDropIndexStrings = new ArrayList<>();
 		for ( Index index : table.getIndexes().values() ) {
-			sqlDropIndexStrings.add( sqlDropIndexString( index.getName() ) );
+			sqlDropIndexStrings.add( sqlDropIndexString( index.getQuotedName( dialect() ) ) );
 		}
 		// Spanner requires all the unique indexes to be dropped before dropping the tables
 		for ( UniqueKey uniqueKey : table.getUniqueKeys().values() ) {

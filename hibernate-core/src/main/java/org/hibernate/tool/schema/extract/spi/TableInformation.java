@@ -5,6 +5,8 @@ import jakarta.annotation.Nullable;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.relational.QualifiedTableName;
 
+import java.util.List;
+
 /**
  * Provides access to information about existing tables in the database
  *
@@ -42,6 +44,17 @@ public interface TableInformation {
 	 * @return The matching column information.  May return {@code null}
 	 */
 	@Nullable ColumnInformation getColumn(@Nonnull Identifier columnIdentifier);
+
+	/**
+	 * Obtain an iterable over all the table's columns.
+	 *
+	 * @return The iterable, which is empty if the columns are not known.
+	 *
+	 * @since 8.1
+	 */
+	default @Nonnull Iterable<ColumnInformation> getColumns() {
+		return List.of();
+	}
 
 	/**
 	 * Retrieve information about the table's primary key, if one is defined (aka, may return {@code null}).

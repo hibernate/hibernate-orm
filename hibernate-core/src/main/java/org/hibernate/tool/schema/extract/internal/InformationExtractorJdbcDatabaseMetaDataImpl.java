@@ -42,6 +42,20 @@ public class InformationExtractorJdbcDatabaseMetaDataImpl extends AbstractInform
 		return getExtractionContext().getJdbcDatabaseMetaData();
 	}
 
+	@Override
+	protected boolean areQuotedColumnNamesCaseSensitive() {
+		final var metadata = getJdbcDatabaseMetaData();
+		if ( metadata == null ) {
+			return false;
+		}
+		try {
+			return getJdbcEnvironment().getDialect().areQuotedColumnNamesCaseSensitive( metadata );
+		}
+		catch (SQLException e) {
+			return false;
+		}
+	}
+
 	Connection getConnection() {
 		return getExtractionContext().getJdbcConnection();
 	}

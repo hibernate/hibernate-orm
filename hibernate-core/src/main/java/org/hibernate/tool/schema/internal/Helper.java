@@ -9,12 +9,14 @@ import java.util.List;
 import java.util.Map;
 
 import org.hibernate.boot.Metadata;
+import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
 import org.hibernate.engine.jdbc.internal.Formatter;
+import org.hibernate.mapping.Index;
 import org.hibernate.resource.transaction.spi.DdlTransactionIsolator;
 import org.hibernate.tool.schema.extract.internal.DatabaseInformationImpl;
 import org.hibernate.tool.schema.extract.spi.DatabaseInformation;
@@ -246,5 +248,15 @@ public class Helper {
 		for ( String command : commands ) {
 			applySqlString( command, formatter, options, targets );
 		}
+	}
+
+	/**
+	 * The name of a mapped index, quoted only if it is quoted in the mapping, which
+	 * {@link Index#getName()} does not tell. Global quoting is not applied, since some
+	 * dialects ignore it when creating an index, so that the case of the name in the
+	 * database is unknown.
+	 */
+	static Identifier indexIdentifier(Index index, Metadata metadata) {
+		return Identifier.toIdentifier( index.getQuotedName( metadata.getDatabase().getDialect() ) );
 	}
 }

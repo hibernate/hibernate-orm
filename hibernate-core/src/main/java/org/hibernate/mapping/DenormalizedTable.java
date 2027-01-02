@@ -65,7 +65,8 @@ public class DenormalizedTable extends Table {
 			}
 
 			final var denormalizedForeignKey = createDenormalizedForeignKey( foreignKey );
-			createForeignKey(
+			// the name of the copy is always generated
+			final var copy = createForeignKey(
 					context.getBuildingOptions()
 							.getImplicitNamingStrategy()
 							.determineForeignKeyName( new ForeignKeyNameSource( denormalizedForeignKey, this, context ) )
@@ -76,6 +77,7 @@ public class DenormalizedTable extends Table {
 					foreignKey.getOptions(),
 					foreignKey.getReferencedColumns()
 			);
+			copy.setNameExplicit( false );
 		}
 	}
 

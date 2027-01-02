@@ -16,10 +16,13 @@ import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.dialect.SpannerDialect;
+import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Index;
 import org.hibernate.mapping.Table;
 import org.hibernate.mapping.UserDefinedArrayType;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.DialectTestSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -75,6 +78,47 @@ public class SchemaExporterRenderingTests {
 				"drop index if exists ix_orders_name",
 				"drop table if exists orders"
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void preservesQuotedSpannerIndexNames() {
+		final Dialect dialect = new SpannerDialect();
+		final var context = new TestContext( dialect );
+
+		final var vectorIndex = quotedIndex( "vector" );
+		assertThat( dialect.getIndexExporter().getSqlCreateStrings( vectorIndex, null, context )[0] )
+				.startsWith( "create vector index `Role` on orders " );
+		assertThat( dialect.getIndexExporter().getSqlDropStrings( vectorIndex, null, context ) )
+				.containsExactly( "drop vector index `Role`" );
+		assertThat( dialect.getTableExporter().getSqlDropStrings( vectorIndex.getTable(), null, context ) )
+				.containsExactly( "drop vector index if exists `Role`", "drop table if exists orders" );
+
+		final var standardIndex = quotedIndex( null );
+		assertThat( dialect.getTableExporter().getSqlDropStrings( standardIndex.getTable(), null, context ) )
+				.containsExactly( "drop index if exists `Role`", "drop table if exists orders" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void preservesQuotedSpannerPostgreSQLIndexNames() {
+		final Dialect dialect = new SpannerPostgreSQLDialect();
+		final var context = new TestContext( dialect );
+
+		final var vectorIndex = quotedIndex( "vector" );
+		assertThat( dialect.getIndexExporter().getSqlCreateStrings( vectorIndex, null, context )[0] )
+				.startsWith( "create index \"Role\" on orders using scann " );
+		assertThat( dialect.getIndexExporter().getSqlDropStrings( vectorIndex, null, context ) )
+				.containsExactly( "drop index \"Role\"" );
+		assertThat( dialect.getTableExporter().getSqlDropStrings( vectorIndex.getTable(), null, context ) )
+				.contains( "drop index if exists \"Role\"" );
+	}
+
+	private static Index quotedIndex(String type) {
+		final var index = new Table( "test", "orders" ).getOrCreateIndex( "`Role`" );
+		index.setType( type );
+		index.addColumn( new Column( "name" ) );
+		return index;
 	}
 
 	@Test

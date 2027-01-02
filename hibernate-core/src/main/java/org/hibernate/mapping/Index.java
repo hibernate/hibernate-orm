@@ -27,6 +27,7 @@ public class Index implements Exportable, Serializable {
 	private Identifier name;
 	private Table table;
 	private boolean unique;
+	private boolean nameExplicit;
 	private String type = "";
 	private String using = "";
 	private String options = "";
@@ -47,6 +48,20 @@ public class Index implements Exportable, Serializable {
 
 	public boolean isUnique() {
 		return unique;
+	}
+
+	/**
+	 * Whether the name of this index was explicitly specified, rather than
+	 * assigned by the {@link org.hibernate.boot.model.naming.ImplicitNamingStrategy}.
+	 *
+	 * @since 8.1
+	 */
+	public boolean isNameExplicit() {
+		return nameExplicit;
+	}
+
+	public void setNameExplicit(boolean nameExplicit) {
+		this.nameExplicit = nameExplicit;
 	}
 
 	public String getType() {

@@ -12,11 +12,15 @@ import org.hibernate.boot.model.relational.QualifiedSequenceName;
 import org.hibernate.boot.model.relational.QualifiedTableName;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.dialect.Dialect;
+import org.hibernate.engine.jdbc.env.internal.QualifiedObjectNameFormatterStandardImpl;
+import org.hibernate.engine.jdbc.env.spi.NameQualifierSupport;
+import org.hibernate.engine.jdbc.env.spi.QualifiedObjectNameFormatter;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.mapping.UserDefinedObjectType;
 import org.hibernate.tool.schema.spi.StandardUserDefinedTypeExporter;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.DialectTestSupport;
 import org.junit.jupiter.api.Test;
@@ -97,6 +101,19 @@ class SchemaExporterRenderingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void preservesQuotedTeradataIndexName() {
+		final Dialect dialect = new TeradataDialect();
+		final var index = index( "`Role`", null );
+		final var context = new TestContext( dialect );
+
+		assertThat( dialect.getIndexExporter().getSqlCreateStrings( index, null, context ) )
+				.containsExactly( "create index \"Role\"(name) on orders" );
+		assertThat( dialect.getIndexExporter().getSqlDropStrings( index, null, context ) )
+				.containsExactly( "drop index orders.\"Role\"" );
+	}
+
+	@Test
 	@JiraKey("HHH-18422")
 	void rendersSqlCommentsForSQLite() {
 		final Dialect dialect = new SQLiteDialect();
@@ -166,6 +183,10 @@ class SchemaExporterRenderingTest {
 	}
 
 	private record TestContext(Dialect dialect) implements SqlStringGenerationContext {
+		private QualifiedObjectNameFormatter nameFormatter() {
+			return new QualifiedObjectNameFormatterStandardImpl( NameQualifierSupport.BOTH, dialect.getCatalogSeparator() );
+		}
+
 		@Override
 		public Dialect getDialect() {
 			return dialect;
@@ -188,22 +209,22 @@ class SchemaExporterRenderingTest {
 
 		@Override
 		public String format(QualifiedTableName qualifiedName) {
-			return qualifiedName.render();
+			return nameFormatter().format( qualifiedName, dialect );
 		}
 
 		@Override
 		public String format(QualifiedSequenceName qualifiedName) {
-			return qualifiedName.render();
+			return nameFormatter().format( qualifiedName, dialect );
 		}
 
 		@Override
 		public String format(QualifiedName qualifiedName) {
-			return qualifiedName.render();
+			return nameFormatter().format( qualifiedName, dialect );
 		}
 
 		@Override
 		public String formatWithoutCatalog(QualifiedSequenceName qualifiedName) {
-			return qualifiedName.render();
+			return nameFormatter().format( qualifiedName, dialect );
 		}
 
 		@Override

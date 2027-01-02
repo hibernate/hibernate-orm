@@ -43,6 +43,11 @@ public abstract class DelegatingUniqueDelegate implements UniqueDelegate {
 	}
 
 	@Override
+	public boolean shouldValidateUniqueKey(UniqueKey uniqueKey) {
+		return delegate.shouldValidateUniqueKey( uniqueKey );
+	}
+
+	@Override
 	public String getColumnDefinitionUniquenessFragment(Column column, SqlStringGenerationContext context) {
 		return delegate.getColumnDefinitionUniquenessFragment( column, context );
 	}

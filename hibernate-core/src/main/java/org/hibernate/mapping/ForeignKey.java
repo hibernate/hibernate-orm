@@ -24,6 +24,7 @@ public class ForeignKey extends Constraint {
 	private OnDeleteAction onDeleteAction;
 	private final List<Column> referencedColumns = new ArrayList<>();
 	private boolean creationEnabled = true;
+	private boolean nameExplicit;
 
 	public ForeignKey(Table table) {
 		super( table );
@@ -41,6 +42,20 @@ public class ForeignKey extends Constraint {
 
 	public boolean isCreationEnabled() {
 		return creationEnabled;
+	}
+
+	/**
+	 * Whether the name of this foreign key was explicitly specified, rather than
+	 * assigned by the {@link org.hibernate.boot.model.naming.ImplicitNamingStrategy}.
+	 *
+	 * @since 8.1
+	 */
+	public boolean isNameExplicit() {
+		return nameExplicit;
+	}
+
+	public void setNameExplicit(boolean nameExplicit) {
+		this.nameExplicit = nameExplicit;
 	}
 
 	@Override

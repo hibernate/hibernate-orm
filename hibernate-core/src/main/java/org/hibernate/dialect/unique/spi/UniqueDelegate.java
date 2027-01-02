@@ -53,6 +53,22 @@ public interface UniqueDelegate {
 	default boolean supportsNullsNotDistinct() {
 		return false;
 	}
+
+	/// Whether the mapped unique key is expected to exist in the database, whichever
+	/// emission point creates it. Schema validation only looks for unique keys for
+	/// which this method returns `true`.
+	///
+	/// Return `false` only when this delegate deliberately suppresses the declaration,
+	/// for example, because the database cannot treat null values as distinct. Return
+	/// `true`, which is the default, when the declaration is emitted by `create table`,
+	/// or when it is supported but cannot be added to an existing table, even though
+	/// [#getAlterTableToAddUniqueKeyCommand] returns an empty string in these cases.
+	///
+	/// @since 8.1
+	default boolean shouldValidateUniqueKey(UniqueKey uniqueKey) {
+		return true;
+	}
+
 	/// Render the column-definition uniqueness fragment for a column explicitly
 	/// marked [Column#isUnique() unique]. Return an empty string when uniqueness
 	/// belongs at another emission point.

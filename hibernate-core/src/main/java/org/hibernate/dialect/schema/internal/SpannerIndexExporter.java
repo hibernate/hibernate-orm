@@ -178,11 +178,11 @@ public class SpannerIndexExporter implements Exporter<Index> {
 				);
 			}
 			else {
-				return qualify( context.format( qualifiedTableName ), index.getName() );
+				return qualify( context.format( qualifiedTableName ), index.getQuotedName( dialect ) );
 			}
 		}
 		else {
-			return index.getName();
+			return index.getQuotedName( dialect );
 		}
 	}
 }

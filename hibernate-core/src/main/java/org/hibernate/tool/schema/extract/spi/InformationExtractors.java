@@ -6,6 +6,7 @@ import org.hibernate.tool.schema.extract.internal.InformationExtractorJdbcDataba
 import org.hibernate.tool.schema.extract.internal.InformationExtractorMySQLImpl;
 import org.hibernate.tool.schema.extract.internal.InformationExtractorOracleImpl;
 import org.hibernate.tool.schema.extract.internal.InformationExtractorPostgreSQLImpl;
+import org.hibernate.tool.schema.extract.internal.InformationExtractorSybaseJtdsImpl;
 
 import static org.hibernate.SPI.Role.USE;
 
@@ -56,6 +57,14 @@ public final class InformationExtractors {
 	@Nonnull
 	public static InformationExtractor oracle(ExtractionContext extractionContext) {
 		return new InformationExtractorOracleImpl( requireContext( extractionContext ) );
+	}
+
+	/// Create an extractor for Sybase ASE using jTDS.
+	///
+	/// @since 8.1
+	@Nonnull
+	public static InformationExtractor sybaseJtds(ExtractionContext extractionContext) {
+		return new InformationExtractorSybaseJtdsImpl( requireContext( extractionContext ) );
 	}
 
 	@Nonnull

@@ -45,9 +45,9 @@ public final class SpannerDialectTableExporter extends StandardTableExporter {
 	private String sqlDropIndexString(Index index, Metadata metadata, SqlStringGenerationContext context) {
 		if ( dialect().getIndexExporter() instanceof SpannerIndexExporter spannerIndexExporter
 				&& spannerIndexExporter.isVectorIndex( index, metadata ) ) {
-			return "drop vector index if exists " + index.getName();
+			return "drop vector index if exists " + index.getQuotedName( dialect() );
 		}
-		return sqlDropIndexString( index.getName() );
+		return sqlDropIndexString( index.getQuotedName( dialect() ) );
 	}
 
 	private String sqlDropIndexString(String indexName) {

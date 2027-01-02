@@ -100,6 +100,7 @@ import org.hibernate.type.descriptor.jdbc.OffsetTimeJdbcType;
 import org.hibernate.type.descriptor.jdbc.TimestampUtcAsJdbcTimestampJdbcType;
 import org.hibernate.type.spi.TypeConfiguration;
 
+import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.sql.Types;
 
@@ -881,4 +882,9 @@ public class HSQLDialect extends Dialect implements CurrentTemporalSupport, Temp
 		return NamespaceSupports.standard( true, true );
 	}
 
+	@Override
+	public boolean areQuotedColumnNamesCaseSensitive(DatabaseMetaData metadata) throws SQLException {
+		// quoted identifiers are case-sensitive
+		return metadata.supportsMixedCaseQuotedIdentifiers();
+	}
 }

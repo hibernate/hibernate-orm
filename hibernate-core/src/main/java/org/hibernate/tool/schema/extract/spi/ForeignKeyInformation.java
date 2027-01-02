@@ -1,6 +1,7 @@
 package org.hibernate.tool.schema.extract.spi;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.boot.model.naming.Identifier;
 
 /**
@@ -10,9 +11,9 @@ public interface ForeignKeyInformation {
 	/**
 	 * Obtain the identifier for this FK.
 	 *
-	 * @return The FK identifier.
+	 * @return The FK identifier, or {@code null} if the JDBC driver does not report it.
 	 */
-	@Nonnull Identifier getForeignKeyIdentifier();
+	@Nullable Identifier getForeignKeyIdentifier();
 
 	/**
 	 * Get the column mappings that define the reference.  Returned in sequential order.

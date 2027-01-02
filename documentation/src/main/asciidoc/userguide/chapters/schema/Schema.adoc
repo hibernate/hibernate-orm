@@ -76,6 +76,82 @@ See <<bootstrap>> for persistence-unit configuration and property overrides.
 and sequence definitions. It does not establish complete equivalence between the mappings and the database,
 and does not repair discrepancies. Additional validation of indexes and unique keys is controlled by
 `hibernate.tooling.schema.index_validation` and `hibernate.tooling.schema.unique_key_validation`.
+A unique key is satisfied only by a unique index or constraint: a plain index on the same columns is reported.
+The order of the columns of a unique key is not significant.
+
+[[schema-generation-validation-problems]]
+===== Reported problems
+
+Validation reports every difference it finds, not just the first.
+The differences are reported together by a single `SchemaValidationException`,
+whose `getProblems()` method returns one message per difference.
+If there is a single difference, the message of the exception is the message of that difference.
+
+[[schema-generation-optional-validation]]
+===== Optional checks
+
+Some differences are expected in schemas which Hibernate does not fully control, such as legacy schemas,
+so the following checks are disabled by default, and may be enabled separately.
+
+`hibernate.tooling.schema.primary_key_validation`::
+Whether tables whose primary key is missing, or has other columns than the mapping, are reported.
+`hibernate.tooling.schema.foreign_key_validation`::
+Which mapped foreign keys missing in the database are reported:
+`none` (the default),
+`named` for foreign keys with an explicit name, or
+`all`.
+A foreign key matches only if each of its columns references the same column of the same table, in the same catalog and schema,
+whatever its name; a foreign key with the mapped name, but another definition, is reported as wrongly defined.
+Foreign keys are compared only for dialects whose foreign keys Hibernate creates using `alter table`.
+
+`hibernate.tooling.schema.nullability_validation`::
+Which differences in column nullability are reported:
+`none` (the default),
+`database` for columns which are `not null` in the database, but nullable in the mapping, so that Hibernate might write a null value the database rejects,
+`mapping` for columns which are `not null` in the mapping, but nullable in the database, so that the database does not enforce the constraint, or
+`both`.
+`hibernate.tooling.schema.length_validation`::
+Whether columns whose length, precision, or scale differs from the mapping are reported.
+`hibernate.tooling.schema.unmapped_object_validation`::
+Whether database objects which exist on a mapped table, but are not mapped, are reported:
+columns, indexes and unique constraints, foreign keys, and unique indexes where the mapping declares a non-unique one.
+
+[source,properties]
+----
+hibernate.tooling.schema.nullability_validation=database
+hibernate.tooling.schema.unmapped_object_validation=true
+----
+
+An index is not reported as unexpected if it has the same columns, in any order, as a mapped index, unique key, primary key, or foreign key,
+since many databases create such indexes implicitly.
+A unique index with the same columns as a mapped non-unique index or a foreign key is reported, however.
+A matching name alone does not account for an index, unique constraint, or foreign key.
+For example, if a unique index on `(code, tag)` satisfies a mapped unique key, an additional unique index on `tag` is unexpected even if it has the mapped name.
+Hibernate reports a definition mismatch only once.
+An error in the mapping itself, such as a unique key referring to an unknown column, does not hide an unexpected index with the same name.
+
+JDBC metadata may omit the expression in an index on a function of a column.
+For unmapped-object validation, Hibernate accepts such an index when its name, expression positions, remaining columns, and known uniqueness match the mapping.
+This does not verify the expression itself.
+
+Tables which are not mapped are not reported, since a schema often contains tables Hibernate does not manage,
+such as the history table of a schema versioning tool.
+
+Since a view has no primary key or foreign keys, and does not declare the nullability of its columns,
+these are not checked for an entity mapped to a view.
+
+With foreign key validation and the settings above enabled, validation might report:
+
+[source]
+----
+Schema validation found 3 problems:
+	- Schema validation: wrong nullability encountered in column [description] in table [item]; found [not null], but expecting [null]
+	- Schema validation: missing foreign key [FK8p1ux2yhnl3s5qa3x4jyb7cnc] on columns [owner_id] in table [item] referencing table [owner]
+	- Schema validation: unexpected index [item_legacy_idx] on columns [legacy_code] in table [item]
+----
+
+The optional checks rely on the metadata reported by the JDBC driver, which can differ between databases.
+Review their findings before acting on them, particularly for objects which the database creates or manages itself.
 
 `update` applies supported schema alterations inferred from the current mappings and database metadata.
 It does not infer arbitrary data transformations or reliably interpret a removed column and an added column as a rename.

@@ -171,11 +171,15 @@ public class RelationalObjectBinder {
 
 		if ( table != null ) {
 			for ( String name : columnSource.getIndexConstraintNames() ) {
-				table.getOrCreateIndex( name ).addColumn( column );
+				final var index = table.getOrCreateIndex( name );
+				index.setNameExplicit( true );
+				index.addColumn( column );
 			}
 
 			for ( String name : columnSource.getUniqueKeyConstraintNames() ) {
-				table.getOrCreateUniqueKey( name ).addColumn( column );
+				final var uniqueKey = table.getOrCreateUniqueKey( name );
+				uniqueKey.setNameExplicit( true );
+				uniqueKey.addColumn( column );
 			}
 		}
 	}

@@ -7,6 +7,7 @@ import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.ManagedEntity;
 import org.hibernate.engine.spi.PersistenceContext;
 import org.hibernate.engine.spi.PersistentAttributeInterceptable;
+import org.hibernate.internal.util.collections.IdentityMap;
 import org.hibernate.internal.util.collections.InstanceIdentityStore;
 import org.hibernate.persister.entity.EntityPersister;
 
@@ -14,7 +15,9 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.lang.reflect.InvocationTargetException;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import static org.hibernate.engine.internal.ManagedTypeHelper.asManagedEntity;
@@ -53,6 +56,8 @@ class EntityEntryContext {
 
 	private transient ManagedEntity[] reentrantSafeEntries = new ManagedEntity[0];
 	private transient boolean dirty;
+
+	private transient Map<String, IdentityMap<ManagedEntity, ManagedEntity>> managedEntitiesByRootEntityName;
 
 	/**
 	 * Constructs a EntityEntryContext
@@ -144,6 +149,10 @@ class EntityEntryContext {
 
 		// Protect against stale data left in the ManagedEntity nullify next reference.
 		managedEntity.$$_hibernate_setPersistenceInfo( entityEntry, previous, null, instanceId );
+
+		if ( managedEntitiesByRootEntityName != null ) {
+			indexByRootEntityName( managedEntity );
+		}
 	}
 
 	private static boolean isReferenceCachingEnabled(EntityPersister persister) {
@@ -266,6 +275,14 @@ class EntityEntryContext {
 
 		removeXref( entity, managedEntity );
 
+		if ( managedEntitiesByRootEntityName != null ) {
+			final var managedEntities =
+					managedEntitiesByRootEntityName.get( getRootEntityName( managedEntity ) );
+			if ( managedEntities != null ) {
+				managedEntities.remove( managedEntity );
+			}
+		}
+
 		// re-link
 		count--;
 
@@ -339,6 +356,26 @@ class EntityEntryContext {
 		return reentrantSafeEntries;
 	}
 
+	Map.Entry<ManagedEntity, ManagedEntity>[] reentrantSafeManagedEntities(EntityPersister persister) {
+		if ( managedEntitiesByRootEntityName == null ) {
+			managedEntitiesByRootEntityName = new HashMap<>();
+			processEachManagedEntity( this::indexByRootEntityName );
+		}
+		return managedEntitiesByRootEntityName
+				.computeIfAbsent( persister.getRootEntityName(), name -> IdentityMap.instantiateSequenced( 10 ) )
+				.entryArray();
+	}
+
+	private void indexByRootEntityName(ManagedEntity managedEntity) {
+		managedEntitiesByRootEntityName
+				.computeIfAbsent( getRootEntityName( managedEntity ), name -> IdentityMap.instantiateSequenced( 10 ) )
+				.put( managedEntity, managedEntity );
+	}
+
+	private static String getRootEntityName(ManagedEntity managedEntity) {
+		return managedEntity.$$_hibernate_getEntityEntry().getPersister().getRootEntityName();
+	}
+
 	private void processEachManagedEntity(final Consumer<ManagedEntity> action) {
 		var node = head;
 		while ( node != null ) {
@@ -392,6 +429,7 @@ class EntityEntryContext {
 		count = 0;
 
 		reentrantSafeEntries = null;
+		managedEntitiesByRootEntityName = null;
 		currentInstanceId = 1;
 	}
 

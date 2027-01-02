@@ -59,6 +59,7 @@ class JoinedInheritanceHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21517")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@SessionFactory
 	@ServiceRegistry(settings = {
 			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
@@ -141,6 +142,7 @@ class JoinedInheritanceHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21511")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@SessionFactory
 	@ServiceRegistry(settings = {
 			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
@@ -276,6 +278,7 @@ class JoinedInheritanceHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21517")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@SessionFactory
 	@ServiceRegistry(settings = {
 			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
@@ -288,6 +291,7 @@ class JoinedInheritanceHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21511")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@SessionFactory
 	@ServiceRegistry(settings = {
 			@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),

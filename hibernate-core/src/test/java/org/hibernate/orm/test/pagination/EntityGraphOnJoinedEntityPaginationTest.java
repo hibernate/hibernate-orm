@@ -361,6 +361,7 @@ class EntityGraphOnJoinedEntityPaginationTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void firstResult(SessionFactoryScope scope) {
 		assertPage( scope, query -> query.setFirstResult( 3 ), 3, Integer.MAX_VALUE );
 	}
@@ -373,6 +374,7 @@ class EntityGraphOnJoinedEntityPaginationTest {
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void paginatesInDerivedTable(SessionFactoryScope scope) {
 		final var inspector = scope.getCollectingStatementInspector();
 		for ( var testCase : CASES ) {

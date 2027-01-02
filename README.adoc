@@ -29,6 +29,12 @@ Documentation for Hibernate ORM is available at:
 
 https://github.com/hibernate/hibernate-orm/blob/main/documentation/src/main/asciidoc/introduction/Configuration.adoc[This page] explains how to include Hibernate ORM in a Java project and configure a connection to the database.
 
+== Security
+
+See link:SECURITY.md[security reporting instructions] and the
+link:documentation/src/main/asciidoc/userguide/chapters/security/Security.adoc[Hibernate ORM security model]
+for trust boundaries and application responsibilities.
+
 == Building from sources
 
 The build requires at least JDK 25, and produces Java 17 bytecode.

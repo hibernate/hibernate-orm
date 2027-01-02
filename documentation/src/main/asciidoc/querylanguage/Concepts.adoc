@@ -159,6 +159,11 @@ JDBC-style parameters are deprecated.
 ====
 It's _extremely_ important to use parameters to pass user input to the database.
 Constructing a query by concatenating HQL fragments with user input is extremely dangerous, opening the door to the possibility of executing arbitrary code on the database server.
+
+Parameters protect data values, not untrusted query structure or values deliberately interpreted as executable code by a database function.
+
+For example, calling an application-defined `eval_sql(:statement)` function that executes its argument as SQL does not make an untrusted `statement` safe.
+See the link:{doc-user-guide-url}#security-model-queries[security model] for these boundaries.
 ====
 
 ==== Literals

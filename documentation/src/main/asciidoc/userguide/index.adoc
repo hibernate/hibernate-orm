@@ -17,6 +17,8 @@ include::chapters/compatibility/Compatibility.adoc[]
 
 include::chapters/architecture/Architecture.adoc[]
 
+include::chapters/security/Security.adoc[]
+
 include::chapters/domain/DomainModel.adoc[]
 
 include::chapters/bootstrap/Bootstrap.adoc[]

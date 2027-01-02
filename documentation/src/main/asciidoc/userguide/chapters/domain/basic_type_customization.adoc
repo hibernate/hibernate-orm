@@ -54,6 +54,15 @@ The fallback is to map the value to the "recommended" JDBC type.
 If no other mapping is found and the Java type implements `Serializable`, Hibernate falls back to Java serialization.
 This fallback is rejected by default. See <<basic-java-serialization>>.
 
+[WARNING]
+====
+This fallback uses Java serialization without requiring a separate enabling setting.
+
+Serialized bytes are expected to come from trusted application infrastructure, even when the application values are untrusted.
+If an application accepts attacker-crafted serialized bytes, it must rely on Java serialization's protections or choose a different mapping.
+See <<security-model-deserialization>>.
+====
+
 For cases where the Java type is not a standard type or if some specialized handling is desired, Hibernate
 provides two approaches to influence this mapping resolution:
 

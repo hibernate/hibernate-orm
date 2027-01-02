@@ -23,6 +23,15 @@ The SQL examples in this chapter illustrate H2 output unless another database is
 // suppress inspection "AsciiDocLinkResolve"
 See <<settings-schema>> for schema-tooling settings and <<naming>> for naming strategies.
 
+[WARNING]
+====
+Schema tooling assumes that mappings, schema scripts, and the database schema are trusted.
+
+Hibernate trusts the existing schema, including views, triggers, and stored routines, to be non-malicious.
+The application developer or operator must ensure that these objects come from trusted sources and cannot be modified by untrusted parties.
+See <<security-model-mappings-schema>>.
+====
+
 [[schema-generation-actions]]
 === Selecting schema actions
 

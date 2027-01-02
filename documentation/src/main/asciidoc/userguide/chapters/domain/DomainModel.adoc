@@ -1,6 +1,16 @@
 [[domain-model]]
 == Domain Model
 
+[WARNING]
+====
+All mapping metadata, including annotations, XML, and programmatic mappings, must come from trusted sources.
+Mappings can supply SQL fragments and custom statements, for example through `@Formula` or `@SQLInsert`, and select application classes such as converters.
+Hibernate treats these mapping-supplied SQL instructions and classes as trusted application code and does not restrict their effects to make malicious mappings safe.
+
+The protection against injection through query parameters used as data values still applies; see <<security-model-queries>>.
+See <<security-model-mappings-schema>>.
+====
+
 include::types.adoc[]
 
 include::entity.adoc[]

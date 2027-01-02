@@ -396,6 +396,19 @@ When all else fails, and sometimes even before that, we're left with the option 
 [[native-queries]]
 === Native SQL queries
 
+[WARNING]
+====
+SQL text must come from trusted application code. Bind untrusted values as parameters instead of concatenating them into SQL.
+If the SQL interprets a value as executable code, the application must make that interpretation safe.
+
+For example, SQL Server's `EXEC sys.sp_executesql @stmt = :statement` executes the supplied `statement` as SQL, even when it is passed as a bound parameter.
+See the link:{doc-user-guide-url}#security-model-sql-fragments[security model for native SQL].
+
+Hibernate does not add tenant predicates to user-written SQL.
+For discriminator-based tenancy, use explicit tenant restrictions or effective database row-level security policies.
+See link:{doc-user-guide-url}#security-model-multitenancy[tenant isolation].
+====
+
 HQL is a powerful language that helps reduce the verbosity of SQL, and significantly increases the portability of queries between databases.
 But ultimately, the true value of ORM is not in avoiding SQL, but in alleviating the pain involved in dealing with SQL result sets once we get them back to our Java program.
 As we said <<orm-or-sql,right up front>>, Hibernate's generated SQL is meant to be used in conjunction with handwritten SQL, and native SQL queries are one of the facilities we provide to make that easy.

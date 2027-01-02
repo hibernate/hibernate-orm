@@ -243,6 +243,11 @@ include::{example-dir-query}/HQLTest.java[tags=jpql-api-ordinal-parameter-exampl
 [NOTE]
 ====
 Do not mix named and ordinal parameters in a query. Bind user input as parameters instead of concatenating it into a query string.
+
+Parameters protect values, not query structure or arguments evaluated as executable code by the database.
+
+For example, an application-defined `eval_sql(:statement)` function that executes its argument as SQL still requires a trusted `statement`.
+See <<security-model-queries>>.
 ====
 
 [[jpql-query-execution]]

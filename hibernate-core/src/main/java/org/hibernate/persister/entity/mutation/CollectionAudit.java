@@ -33,6 +33,7 @@ import org.hibernate.sql.ast.spi.query.expression.Star;
 import org.hibernate.sql.ast.spi.query.from.DerivedTableReference;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
+import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QueryGroup;
 import org.hibernate.sql.ast.spi.query.select.QueryPart;
@@ -46,6 +47,7 @@ import static org.hibernate.dialect.function.spi.WindowFunctionSupport.Feature.P
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.MUTATION_TARGET_REFERENCE;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.CollectionClassification.BAG;
+import static org.hibernate.metamodel.CollectionClassification.LIST;
 import static org.hibernate.persister.entity.mutation.BulkStatement.and;
 import static org.hibernate.persister.entity.mutation.BulkStatement.column;
 import static org.hibernate.persister.entity.mutation.BulkStatement.equal;
@@ -265,7 +267,14 @@ public final class CollectionAudit extends CollectionAuditRows {
 		else {
 			modification = add;
 		}
-		final var added = bag ? countChanged( live ) : not( previouslyPresent( live, collection.columns() ) );
+		var added = bag ? countChanged( live ) : not( previouslyPresent( live, collection.columns() ) );
+		// Lists may share a foreign key. Each list's position is part of its audit table's primary key.
+		if ( persister.isOneToMany()
+				&& persister.getCollectionSemantics().getCollectionClassification() == LIST
+				&& persister.getAttributeMapping().getIndexDescriptor() instanceof SelectableMapping position
+				&& position.isInsertable() && !position.isFormula() ) {
+			added = and( added, new NullnessPredicate( column( live, position ), true ) );
+		}
 		return select( live, modification, withDiscriminator( live, added ) );
 	}
 

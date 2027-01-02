@@ -221,7 +221,7 @@ public class StandardJdbcMutationExecutor implements JdbcMutationExecutor {
 	) {
 		final var session = context.getSession();
 		final var services = session.getJdbcServices();
-		if ( batchSize < 2 || !services.getJdbcMetadata().supportsBatchUpdates() ) {
+		if ( batchSize < 2 || !expectation.canBeBatched() || !services.getJdbcMetadata().supportsBatchUpdates() ) {
 			return null;
 		}
 

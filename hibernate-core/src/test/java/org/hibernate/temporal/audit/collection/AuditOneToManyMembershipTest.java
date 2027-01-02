@@ -13,7 +13,6 @@ import jakarta.persistence.OrderColumn;
 import jakarta.persistence.PrimaryKeyJoinColumn;
 
 import org.hibernate.annotations.Audited;
-import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -47,7 +46,6 @@ class AuditOneToManyMembershipLegacyTest extends OneToManyMembership {
 		OneToManyMembership.Item.class,
 		OneToManyMembership.Book.class,
 		OneToManyMembership.Disc.class,
-		OneToManyMembership.Tag.class,
 		OneToManyMembership.JoinedBase.class,
 		OneToManyMembership.JoinedChild.class,
 		OneToManyMembership.UnionBase.class,
@@ -67,34 +65,14 @@ abstract class OneToManyMembership {
 			final var parent = new Parent( 1 );
 			parent.books.add( new Book() );
 			parent.discs.add( new Disc() );
-			parent.activeTags.add( new Tag( 1, 0 ) );
-			parent.retiredTags.add( new Tag( 2, 1 ) );
 			session.persist( parent );
 		} );
-		// A restriction on the historical read could hide a spurious membership row.
+		// The discriminator on the historical read could hide a spurious membership row.
 		scope.inSession( session -> {
 			assertThat( session.createNativeQuery( "select id from book_members", Integer.class ).getResultList() )
 					.containsExactly( 1 );
 			assertThat( session.createNativeQuery( "select id from disc_members", Integer.class ).getResultList() )
 					.containsExactly( 2 );
-			assertThat( session.createNativeQuery( "select id from active_tags", Integer.class ).getResultList() )
-					.containsExactly( 1 );
-			assertThat( session.createNativeQuery( "select id from retired_tags", Integer.class ).getResultList() )
-					.containsExactly( 2 );
-		} );
-
-		// The tag leaves one collection and joins the other without changing its foreign key.
-		scope.inTransaction( session -> {
-			final var parent = session.find( Parent.class, 1 );
-			final var tag = parent.activeTags.remove( 0 );
-			tag.retired = 1;
-			parent.retiredTags.add( tag );
-		} );
-		scope.inSession( session -> {
-			assertThat( session.createNativeQuery( "select id from active_tags", Integer.class ).getResultList() )
-					.containsExactly( 1, 1 );
-			assertThat( session.createNativeQuery( "select id from retired_tags", Integer.class ).getResultList() )
-					.containsExactlyInAnyOrder( 1, 2 );
 		} );
 	}
 
@@ -177,18 +155,6 @@ abstract class OneToManyMembership {
 		List<Disc> discs = new ArrayList<>();
 
 		@OneToMany(cascade = PERSIST)
-		@JoinColumn(name = "parent_id")
-		@SQLRestriction("retired = 0")
-		@Audited.CollectionTable(name = "active_tags")
-		List<Tag> activeTags = new ArrayList<>();
-
-		@OneToMany(cascade = PERSIST)
-		@JoinColumn(name = "parent_id")
-		@SQLRestriction("retired = 1")
-		@Audited.CollectionTable(name = "retired_tags")
-		List<Tag> retiredTags = new ArrayList<>();
-
-		@OneToMany(cascade = PERSIST)
 		@JoinColumn(name = "parent_id", nullable = false)
 		List<JoinedChild> joined = new ArrayList<>();
 
@@ -221,22 +187,6 @@ abstract class OneToManyMembership {
 	static class Disc extends Item {
 		Disc() {
 			id = 2;
-		}
-	}
-
-	@Audited
-	@Entity(name = "MembershipTag")
-	static class Tag {
-		@Id int id;
-
-		int retired;
-
-		Tag() {
-		}
-
-		Tag(int id, int retired) {
-			this.id = id;
-			this.retired = retired;
 		}
 	}
 

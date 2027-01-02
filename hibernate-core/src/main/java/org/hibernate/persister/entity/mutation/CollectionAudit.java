@@ -10,25 +10,20 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Internal;
-import org.hibernate.LockOptions;
 import org.hibernate.audit.ModificationType;
 import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
 import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.EntityKey;
-import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.jdbc.Expectation;
-import org.hibernate.loader.ast.internal.LoaderSqlAstCreationState;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.collection.CollectionPersister;
+import org.hibernate.persister.entity.SingleTableEntityPersister;
 import org.hibernate.persister.entity.mutation.BulkAuditMapping.Column;
 import org.hibernate.query.sqm.SetOperator;
 import org.hibernate.query.sqm.function.FunctionRenderer;
 import org.hibernate.query.sqm.function.SelfRenderingAggregateFunctionSqlAstExpression;
-import org.hibernate.spi.NavigablePath;
-import org.hibernate.sql.ast.spi.creation.SimpleFromClauseAccessImpl;
-import org.hibernate.sql.ast.spi.creation.SqlAliasBaseManager;
 import org.hibernate.sql.ast.spi.query.expression.CaseSearchedExpression;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
@@ -46,7 +41,6 @@ import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
-import org.hibernate.sql.results.graph.internal.ImmutableFetchList;
 
 import static org.hibernate.dialect.function.spi.WindowFunctionSupport.Feature.PARTITION_BY;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.MUTATION_TARGET_REFERENCE;
@@ -236,54 +230,12 @@ public final class CollectionAudit extends CollectionAuditRows {
 	}
 
 	@Nonnull
-	private NamedTableReference liveTable(@Nonnull QuerySpec query) {
-		if ( persister.isOneToMany()
-				&& ( persister.hasWhereRestrictions() || persister.getElementPersister().getDiscriminatorMapping() != null ) ) {
-			return restrictedElementTable( query );
-		}
-		final var live = table( tableName, "c" );
-		query.getFromClause().addRoot( statement.tableGroup( live ) );
-		return live;
-	}
-
-	/// Several collections may share a foreign key. Apply the discriminator
-	/// and static restrictions independently of filters enabled in the session.
-	@Nonnull
-	private NamedTableReference restrictedElementTable(@Nonnull QuerySpec query) {
-		final var factory = persister.getFactory();
-		final var state = new LoaderSqlAstCreationState(
-				query,
-				new SqlAliasBaseManager(),
-				new SimpleFromClauseAccessImpl(),
-				LockOptions.NONE,
-				(parent, creationState) -> ImmutableFetchList.EMPTY,
-				false,
-				new LoadQueryInfluencers( factory ),
-				factory.getSqlTranslationEngine()
-		);
-		final var element = persister.getElementPersister();
-		final var group = element.createRootTableGroup(
-				true,
-				new NavigablePath( element.getEntityName() ),
-				null,
-				null,
-				() -> query::applyPredicate,
-				state
-		);
-		query.getFromClause().addRoot( group );
-		final var live = (NamedTableReference) group.resolveTableReference( element.getTableName() );
-		// The root table group already contributed the discriminator predicate.
-		persister.applyWhereRestrictions( query::applyPredicate, group, true, null );
-		return live;
-	}
-
-	@Nonnull
 	private QuerySpec select(
-			@Nonnull QuerySpec query,
 			@Nonnull NamedTableReference source,
 			@Nonnull Expression type,
 			@Nullable Predicate restriction
 	) {
+		final var query = statement.from( source );
 		final var select = query.getSelectClause();
 		for ( var column : collection.columns() ) {
 			select.addSqlSelection( column.reference( source ) );
@@ -296,8 +248,7 @@ public final class CollectionAudit extends CollectionAuditRows {
 
 	@Nonnull
 	private QuerySpec additions() {
-		final var query = new QuerySpec( false );
-		final var live = liveTable( query );
+		final var live = table( tableName, "c" );
 		final var type = collection.modificationTypeMapping();
 		final var add = changeset.modificationType( ModificationType.ADD, type );
 		final Expression modification;
@@ -314,12 +265,8 @@ public final class CollectionAudit extends CollectionAuditRows {
 		else {
 			modification = add;
 		}
-		return select(
-				query,
-				live,
-				modification,
-				bag ? countChanged( live ) : not( previouslyPresent( live, collection.columns() ) )
-		);
+		final var added = bag ? countChanged( live ) : not( previouslyPresent( live, collection.columns() ) );
+		return select( live, modification, withDiscriminator( live, added ) );
 	}
 
 	@Nonnull
@@ -332,7 +279,6 @@ public final class CollectionAudit extends CollectionAuditRows {
 				: collection.columns();
 		final var removed = bag ? countChanged( old ) : not( currentlyPresent( old, columns ) );
 		return select(
-				statement.from( old ),
 				old,
 				changeset.modificationType( ModificationType.DEL, collection.modificationTypeMapping() ),
 				and( active( old ), removed )
@@ -341,15 +287,25 @@ public final class CollectionAudit extends CollectionAuditRows {
 
 	@Nonnull
 	private Predicate currentlyPresent(@Nonnull NamedTableReference old, @Nonnull List<Column> columns) {
-		final var query = new QuerySpec( false );
-		final var live = liveTable( query );
-		return statement.exists( query, match( live, old, columns ) );
+		final var live = table( tableName, "c" );
+		return statement.exists( statement.from( live ), withDiscriminator( live, match( live, old, columns ) ) );
 	}
 
 	@Nonnull
 	private Predicate previouslyPresent(@Nonnull NamedTableReference live, @Nonnull List<Column> columns) {
 		final var old = table( collection.auditTableName(), "p" );
 		return statement.exists( statement.from( old ), and( match( old, live, columns ), active( old ) ) );
+	}
+
+	/// The discriminator identifies the element type. Filters and SQL restrictions
+	/// determine visibility when the stored association is read.
+	@Nonnull
+	private Predicate withDiscriminator(@Nonnull NamedTableReference live, @Nonnull Predicate predicate) {
+		return persister.isOneToMany()
+				&& persister.getElementPersister() instanceof SingleTableEntityPersister element
+				&& element.needsDiscriminator()
+				? and( predicate, AuditStatements.discriminatorRestriction( element, live ) )
+				: predicate;
 	}
 
 	@Nonnull
@@ -379,18 +335,8 @@ public final class CollectionAudit extends CollectionAuditRows {
 		final var type = persister.getFactory().getTypeConfiguration().getBasicTypeForJavaType( Long.class );
 		final var current = table( tableName, "c" );
 		final var old = table( collection.auditTableName(), "s" );
-		final var positive = select(
-				statement.from( current ),
-				current,
-				new QueryLiteral<>( 1L, type ),
-				null
-		);
-		final var negative = select(
-				statement.from( old ),
-				old,
-				new QueryLiteral<>( -1L, type ),
-				active( old )
-		);
+		final var positive = select( current, new QueryLiteral<>( 1L, type ), null );
+		final var negative = select( old, new QueryLiteral<>( -1L, type ), active( old ) );
 		final var rows = new QueryGroup( false, SetOperator.UNION_ALL, List.of( positive, negative ) );
 		final List<String> names = new ArrayList<>();
 		for ( int i = 0; i < collection.columns().size(); i++ ) {

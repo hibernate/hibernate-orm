@@ -6,6 +6,7 @@ import java.util.List;
 import jakarta.persistence.Tuple;
 import org.hibernate.HibernateException;
 import org.hibernate.JDBCException;
+import org.hibernate.QueryException;
 import org.hibernate.community.dialect.SingleStoreDialect;
 import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.DB2Dialect;
@@ -13,6 +14,7 @@ import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.SQLServerDialect;
+import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.sql.exec.ExecutionException;
 
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.hibernate.orm.test.function.json.JsonTestHelper.assertNoInjection;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
@@ -67,6 +70,46 @@ public class JsonExistsTest {
 					.getResultList();
 			//end::hql-json-exists-example[]
 			assertEquals( 1, results.size() );
+		} );
+	}
+
+	@Test
+	@SkipForDialect(dialectClass = H2Dialect.class, reason = "The H2 emulation returns false instead of null for null JSON documents")
+	@SkipForDialect(dialectClass = CockroachDialect.class, reason = "The CockroachDB emulation returns false instead of null for null JSON documents and JSON null values")
+	public void testNullDocumentAndJsonNull(SessionFactoryScope scope) {
+		scope.inTransaction( em -> {
+			EntityWithJson nullDoc = new EntityWithJson();
+			nullDoc.setId( 2L );
+			nullDoc.setJson( null );
+			em.persist( nullDoc );
+		} );
+		scope.inSession( em -> {
+			assertEquals( true, em.createQuery( "select json_exists(e.json, '$.theNull') from EntityWithJson e where e.id = 1", Boolean.class )
+					.getSingleResult() );
+			assertEquals( List.of( 1L ), em.createQuery( "select e.id from EntityWithJson e where json_exists(e.json, '$.theString')", Long.class )
+					.getResultList() );
+			assertTrue( em.createQuery( "select e.id from EntityWithJson e where not json_exists(e.json, '$.theString')", Long.class )
+					.getResultList().isEmpty() );
+			assertEquals( List.of( 1L ), em.createQuery( "select e.id from EntityWithJson e where not json_exists(e.json, '$.nonExisting')", Long.class )
+					.getResultList() );
+		} );
+	}
+
+	@Test
+	@SkipForDialect(dialectClass = MariaDBDialect.class, reason = "MariaDB reports invalid JSON path as warning and returns null")
+	public void testEmptyPathRejected(SessionFactoryScope scope) {
+		scope.inSession( em -> {
+			try {
+				em.createQuery( "select json_exists(e.json, :path) from EntityWithJson e", Boolean.class )
+						.setParameter( "path", "" )
+						.getResultList();
+				fail( "empty path should fail" );
+			}
+			catch (HibernateException e) {
+				if ( !( e instanceof QueryException ) && !( e instanceof JDBCException ) && !( e instanceof ExecutionException ) ) {
+					throw e;
+				}
+			}
 		} );
 	}
 
@@ -163,6 +206,7 @@ public class JsonExistsTest {
 	@SkipForDialect(dialectClass = CockroachDialect.class, reason = "The CockroachDB emulation doesn't support quoted member names in JSON paths")
 	@SkipForDialect(dialectClass = SingleStoreDialect.class, reason = "The SingleStore emulation doesn't support quoted member names in JSON paths")
 	@SkipForDialect(dialectClass = DB2Dialect.class, reason = "DB2 doesn't support quoted member names in JSON paths")
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "The Spanner PostgreSQL emulation doesn't support quoted member names in JSON paths")
 	public void testPathQuoteRoundTrip(SessionFactoryScope scope) {
 		JsonValueTest.persistSpecialCharacterEntity( scope );
 		scope.inSession( em -> {
@@ -181,6 +225,7 @@ public class JsonExistsTest {
 	@SkipForDialect(dialectClass = CockroachDialect.class, reason = "The CockroachDB emulation doesn't support quoted member names in JSON paths")
 	@SkipForDialect(dialectClass = SingleStoreDialect.class, reason = "The SingleStore emulation doesn't support quoted member names in JSON paths")
 	@SkipForDialect(dialectClass = DB2Dialect.class, reason = "DB2 doesn't support quoted member names in JSON paths")
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "The Spanner PostgreSQL emulation doesn't support quoted member names in JSON paths")
 	public void testPathBackslashRoundTrip(SessionFactoryScope scope) {
 		JsonValueTest.persistSpecialCharacterEntity( scope );
 		scope.inSession( em -> {

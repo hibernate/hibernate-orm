@@ -14,7 +14,7 @@ import org.hibernate.sql.ast.spi.query.expression.JsonPathPassingClause;
 public class JsonPathHelper {
 
 	public static List<JsonPathElement> parseJsonPathElements(String jsonPath) {
-		if ( jsonPath.charAt( 0 ) != '$' ) {
+		if ( jsonPath.isEmpty() || jsonPath.charAt( 0 ) != '$' ) {
 			throw new QueryException( "Json path expression expression emulation only supports absolute paths i.e. must start with a '$' but got: " + jsonPath, (String) null );
 		}
 		final var jsonPathElements = new ArrayList<JsonPathElement>();

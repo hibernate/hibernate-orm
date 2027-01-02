@@ -36,14 +36,16 @@ public class NaturalIdCacheKey implements Serializable {
 			EntityPersister persister,
 			String entityName,
 			SharedSessionContractImplementor session) {
-		final var builder = new NaturalIdCacheKeyBuilder( entityName, session.getTenantIdentifier(), persister );
-		addTenantIdToCacheKey( session, builder );
+		final boolean shared = session.getTenantIdentifierValue() != null && TenantCacheKeys.isShared( persister );
+		final var builder =
+				new NaturalIdCacheKeyBuilder( entityName, shared ? null : session.getTenantIdentifier(), persister );
+		addTenantIdToCacheKey( shared ? null : session.getTenantIdentifierValue(), session, builder );
 		persister.getNaturalIdMapping().addToCacheKey( builder, naturalIdValues, session );
 		return builder.build();
 	}
 
-	private static void addTenantIdToCacheKey(SharedSessionContractImplementor session, NaturalIdCacheKeyBuilder builder) {
-		final Object tenantId = session.getTenantIdentifierValue();
+	private static void addTenantIdToCacheKey(
+			Object tenantId, SharedSessionContractImplementor session, NaturalIdCacheKeyBuilder builder) {
 		// Add the tenant id to the hash code
 		builder.addHashCode( tenantId == null ? 0
 				: session.getFactory().getTenantIdentifierJavaType().extractHashCode( tenantId ) );

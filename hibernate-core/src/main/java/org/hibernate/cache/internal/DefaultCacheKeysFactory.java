@@ -53,9 +53,13 @@ public class DefaultCacheKeysFactory implements CacheKeysFactory {
 		final var disassembledKey = keyType.disassemble( coercedId, factory );
 		final boolean idIsArray = disassembledKey.getClass().isArray();
 		final String role = persister.getRole();
-		return tenantIdentifier == null && !idIsArray
+		final String keyTenant =
+				tenantIdentifier == null || TenantCacheKeys.isShared( persister )
+						? null
+						: tenantIdentifier;
+		return keyTenant == null && !idIsArray
 				? new BasicCacheKeyImplementation( coercedId, disassembledKey, keyType, role )
-				: new CacheKeyImplementation( coercedId, disassembledKey, keyType, role, tenantIdentifier );
+				: new CacheKeyImplementation( coercedId, disassembledKey, keyType, role, keyTenant );
 	}
 
 	@Nonnull
@@ -69,9 +73,13 @@ public class DefaultCacheKeysFactory implements CacheKeysFactory {
 		final var disassembledKey = keyType.disassemble( coercedId, factory );
 		final boolean idIsArray = disassembledKey.getClass().isArray();
 		final String rootEntityName = persister.getRootEntityName();
-		return tenantIdentifier == null && !idIsArray
+		final String keyTenant =
+				tenantIdentifier == null || TenantCacheKeys.isShared( persister )
+						? null
+						: tenantIdentifier;
+		return keyTenant == null && !idIsArray
 				? new BasicCacheKeyImplementation( coercedId, disassembledKey, keyType, rootEntityName )
-				: new CacheKeyImplementation( coercedId, disassembledKey, keyType, rootEntityName, tenantIdentifier );
+				: new CacheKeyImplementation( coercedId, disassembledKey, keyType, rootEntityName, keyTenant );
 	}
 
 	@Nonnull

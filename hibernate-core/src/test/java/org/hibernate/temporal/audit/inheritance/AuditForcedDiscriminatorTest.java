@@ -223,6 +223,19 @@ class AuditForcedDiscriminatorTest {
 		}
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21552")
+	void findSubclassByIdOfSuperclassInstance(SessionFactoryScope scope) {
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			final Object found = log.find( Car.class, 3L, 1 );
+			assertThat( found ).isNull();
+			final Object foundIncludingDeletions = log.find( Car.class, 3L, 1, true );
+			assertThat( foundIncludingDeletions ).isNull();
+			assertThat( log.find( Vehicle.class, 3L, 1 ) ).isExactlyInstanceOf( Vehicle.class );
+			assertThat( log.find( Vehicle.class, 1L, 1 ) ).isExactlyInstanceOf( Car.class );
+		}
+	}
+
 	@Entity(name = "Vehicle")
 	@Audited
 	@Inheritance(strategy = InheritanceType.JOINED)

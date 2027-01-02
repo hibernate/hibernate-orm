@@ -17,6 +17,7 @@ import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
@@ -219,6 +220,19 @@ class AuditSingleTableInheritanceTest {
 			assertThat( history.get( 1 ).entity().name ).isEqualTo( "Sports Car" );
 			assertThat( history.get( 1 ).entity().seatCount ).isEqualTo( 2 );
 			assertThat( history.get( 2 ).entity() ).isNotNull();
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21552")
+	void findSubclassByIdOfSiblingInstance(SessionFactoryScope scope) {
+		try ( var auditLog = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			final Object found = auditLog.find( Car.class, 2L, revCreate );
+			assertThat( found ).isNull();
+			final Object foundIncludingDeletions = auditLog.find( Car.class, 2L, revCreate, true );
+			assertThat( foundIncludingDeletions ).isNull();
+			assertThat( auditLog.find( Truck.class, 2L, revCreate ) ).isExactlyInstanceOf( Truck.class );
+			assertThat( auditLog.find( Car.class, 1L, revCreate ) ).isExactlyInstanceOf( SportsCar.class );
 		}
 	}
 

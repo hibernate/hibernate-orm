@@ -123,10 +123,11 @@ public class OneToOneSecondPass implements SecondPass {
 				break;
 			}
 		}
+		final var owner = persistentClasses.get( ownerEntity );
 		if ( otherSideJoin != null ) {
 			//@OneToOne @JoinTable
 			final Join mappedByJoin = buildJoinFromMappedBySide(
-					persistentClasses.get( ownerEntity ), targetProperty, otherSideJoin
+					owner, targetProperty, otherSideJoin
 			);
 			final var manyToOne = createManyToOne( oneToOne, mappedByJoin.getTable() );
 			property.setValue( manyToOne );

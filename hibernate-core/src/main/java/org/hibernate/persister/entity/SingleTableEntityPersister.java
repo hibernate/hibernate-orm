@@ -6,6 +6,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
@@ -27,6 +28,7 @@ import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.persister.filter.internal.DynamicFilterAliasGenerator;
 import org.hibernate.persister.state.spi.StateManagement;
+import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.model.builder.MutationGroupBuilder;
@@ -368,6 +370,54 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 	@Override
 	public boolean hasDuplicateTables() {
 		return hasDuplicateTables;
+	}
+
+	/**
+	 * Find the mapped join position for a path when one physical table is joined
+	 * using distinct keys (for example, both sides of a self-referencing join table).
+	 * Joins with identical keys continue to share a table reference.
+	 */
+	public int resolveTableReferenceJoinIndex(
+			NavigablePath tableGroupPath,
+			@Nullable NavigablePath path,
+			String tableExpression) {
+		int first = -1;
+		boolean distinctKeys = false;
+		for ( int i = 1; i < subclassTableNameClosure.length; i++ ) {
+			if ( tableExpression.equals( subclassTableNameClosure[i] ) ) {
+				if ( first < 0 ) {
+					first = i;
+				}
+				else if ( !Arrays.equals( subclassTableKeyColumnClosure[first], subclassTableKeyColumnClosure[i] ) ) {
+					distinctKeys = true;
+				}
+			}
+		}
+		if ( !distinctKeys ) {
+			return -1;
+		}
+
+		// Find the top-level mapped property relative to this table group, not the
+		// physical name or a foreign-key selectable copied from the target id.
+		for ( var propertyPath = path; propertyPath != null; propertyPath = propertyPath.getParent() ) {
+			if ( tableGroupPath.equals( propertyPath.getParent() ) ) {
+				final int propertyIndex = getSubclassPropertyIndex( propertyPath.getLocalName() );
+				if ( propertyIndex >= 0 ) {
+					final int tableIndex = subclassPropertyTableNumberClosure[propertyIndex];
+					if ( tableExpression.equals( subclassTableNameClosure[tableIndex] ) ) {
+						for ( int i = first; i < tableIndex; i++ ) {
+							if ( tableExpression.equals( subclassTableNameClosure[i] )
+									&& Arrays.equals( subclassTableKeyColumnClosure[tableIndex], subclassTableKeyColumnClosure[i] ) ) {
+								return i;
+							}
+						}
+						return tableIndex;
+					}
+				}
+				break;
+			}
+		}
+		return first;
 	}
 
 	@Nonnull

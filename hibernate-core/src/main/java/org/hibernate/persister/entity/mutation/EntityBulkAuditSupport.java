@@ -11,8 +11,6 @@ import org.hibernate.audit.ModificationType;
 import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
-import org.hibernate.metamodel.mapping.DiscriminatorValue;
-import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.mutation.BulkAuditMapping.AuditedTable;
@@ -20,14 +18,10 @@ import org.hibernate.persister.state.spi.MutationAssignments;
 import org.hibernate.sql.ast.spi.query.expression.CaseSearchedExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
-import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
-import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
-import org.hibernate.type.BasicType;
 
-import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.persister.entity.mutation.BulkAuditChangeset.matchingKey;
 import static org.hibernate.persister.entity.mutation.BulkAuditMapping.references;
 import static org.hibernate.persister.entity.mutation.BulkStatement.and;
@@ -134,6 +128,9 @@ public class EntityBulkAuditSupport extends EntityBulkChangeSupport {
 					.removeCollections( mutations, session );
 		}
 		mutations.execute( session );
+		if ( removals ) {
+			CollectionAuditRemoval.removeDeletedChildrenInHierarchy( getRootPersister(), session );
+		}
 	}
 
 	/// Even an insert may need to end a DEL row from an earlier changeset.
@@ -219,7 +216,7 @@ public class EntityBulkAuditSupport extends EntityBulkChangeSupport {
 		final List<Predicate> restrictions = new ArrayList<>();
 		final var discriminated = table.discriminated();
 		if ( discriminated != null ) {
-			restrictions.add( discriminatorRestriction( discriminated, keySource ) );
+			restrictions.add( AuditStatements.discriminatorRestriction( discriminated, keySource ) );
 		}
 		if ( distinguishAdded && modificationType == ModificationType.ADD ) {
 			restrictions.add( added( changeset, key, table ) );
@@ -276,47 +273,5 @@ public class EntityBulkAuditSupport extends EntityBulkChangeSupport {
 		final var type = table.modificationTypeMapping();
 		final var deleted = type == null ? null : changeset.modificationType( ModificationType.DEL, type );
 		return changeset.copyRows( table, select, key, source, deleted );
-	}
-
-	/// Restricts the rows of a table shared by the hierarchy to entities of the
-	/// given subclass.
-	private static Predicate discriminatorRestriction(EntityPersister persister, NamedTableReference table) {
-		final var discriminatorMapping = castNonNull( persister.getDiscriminatorMapping() );
-		final var type = (BasicType<?>) discriminatorMapping.getJdbcMapping();
-		final var column = column( table, discriminatorMapping );
-		final List<DiscriminatorValue> values = discriminatorValues( persister );
-		final boolean includeNull = values.contains( DiscriminatorValue.Special.NULL );
-		// "not null" includes every non-null value except the literals of other types
-		final boolean negated = values.contains( DiscriminatorValue.Special.NOT_NULL );
-		final var literals = new InListPredicate( column, negated, null );
-		for ( var value : negated ? discriminatorValues( persister.getRootEntityDescriptor() ) : values ) {
-			if ( value instanceof DiscriminatorValue.Literal literal && ( !negated || !values.contains( value ) ) ) {
-				literals.addExpression( new QueryLiteral<>( literal.value(), type ) );
-			}
-		}
-		final List<Predicate> restrictions = new ArrayList<>();
-		if ( negated ) {
-			restrictions.add( not( isNull( column ) ) );
-		}
-		if ( !literals.getListExpressions().isEmpty() ) {
-			restrictions.add( literals );
-		}
-		if ( restrictions.isEmpty() ) {
-			assert includeNull;
-			return isNull( column );
-		}
-		final var restriction =
-				restrictions.size() == 1 ? restrictions.get( 0 ) : and( restrictions.toArray( new Predicate[0] ) );
-		return includeNull ? or( isNull( column ), restriction ) : restriction;
-	}
-
-	/// The discriminator values of the given type and its subtypes.
-	private static List<DiscriminatorValue> discriminatorValues(EntityMappingType type) {
-		final List<DiscriminatorValue> values = new ArrayList<>();
-		values.add( type.getDiscriminatorValue() );
-		for ( var subtype : type.getSubMappingTypes() ) {
-			values.add( subtype.getDiscriminatorValue() );
-		}
-		return values;
 	}
 }

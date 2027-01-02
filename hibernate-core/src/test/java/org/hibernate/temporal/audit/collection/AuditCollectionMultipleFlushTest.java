@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -33,6 +34,7 @@ import org.hibernate.annotations.Audited;
 import org.hibernate.annotations.CollectionId;
 import org.hibernate.annotations.CollectionIdJdbcTypeCode;
 import org.hibernate.annotations.ManyToAny;
+import org.hibernate.audit.AuditLogFactory;
 import org.hibernate.audit.DefaultChangelog;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.testing.orm.junit.AuditedTest;
@@ -46,6 +48,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hibernate.dialect.function.spi.WindowFunctionSupport.Feature.PARTITION_BY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /// Tests that members of an audited collection are recognized when several
@@ -60,7 +63,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 		AuditCollectionMultipleFlushTest.Badge.class,
 		DefaultChangelog.class
 })
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 class AuditCollectionMultipleFlushTest {
 	private static final List<String> COURSE_TABLES = List.of(
 			"student_courses_AUD",
@@ -128,6 +131,83 @@ class AuditCollectionMultipleFlushTest {
 		assertChildren( scope, created, 1 );
 		assertChildren( scope, changed, 1, 2 );
 		assertRowCounts( scope, CHILD_TABLES, 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21560")
+	void cancelledSetChange(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var courses = session.find( Student.class, 1 ).courses;
+			final var course = session.find( Course.class, 2 );
+			courses.add( course );
+			courses.remove( course );
+		} );
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			assertEquals( List.of( created ), log.getChangesets( Student.class, 1 ) );
+		}
+		assertRowCounts( scope, List.of( "REVINFO", "student_courses_AUD" ), 1 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21560")
+	void cancelledInsertCreatesNoChangeset(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var student = new Student();
+			student.id = 2;
+			student.courses.add( session.find( Course.class, 2 ) );
+			session.persist( student );
+			session.flush();
+			session.remove( student );
+		} );
+		assertRowCounts( scope, List.of( "REVINFO", "FlushStudent_AUD", "student_courses_AUD" ), 1 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void replaceIdentifiedElement(SessionFactoryScope scope) {
+		final var changed = scope.fromTransaction( session -> {
+			session.find( Student.class, 1 ).electives.set( 0, session.find( Course.class, 2 ) );
+			return session.getCurrentChangesetIdentifier();
+		} );
+		scope.inSession( session -> assertEquals( List.of( 0, 2 ), session.createNativeQuery(
+				"select REVTYPE from student_electives_AUD where REV = :rev order by REVTYPE",
+				Integer.class
+		).setParameter( "rev", changed ).getResultList() ) );
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			assertEquals( List.of( 1 ), ids( log.find( Student.class, 1, created ).electives ) );
+			assertEquals( List.of( 2 ), ids( log.find( Student.class, 1, changed ).electives ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
+	void repeatedBagElement(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var requests = session.find( Student.class, 1 ).requests;
+			final var course = session.find( Course.class, 2 );
+			for ( int i = 0; i < 100; i++ ) {
+				requests.add( new Enrollment( course ) );
+			}
+		} );
+		final var observer = scope.getCollectingStatementObserver();
+		observer.clear();
+		final var changed = scope.fromTransaction( session -> {
+			final var requests = session.find( Student.class, 1 ).requests;
+			requests.remove( new Enrollment( session.find( Course.class, 2 ) ) );
+			return session.getCurrentChangesetIdentifier();
+		} );
+		// Check the SQL shape instead of relying on the speed of the test database.
+		if ( scope.getSessionFactory().getJdbcServices().getDialect().getWindowFunctionSupport().supports( PARTITION_BY ) ) {
+			observer.assertQueries().map( sql -> sql.toLowerCase( Locale.ROOT ) )
+					.filteredOn( sql -> sql.startsWith( "insert into student_requests_aud" ) )
+					.singleElement().asString().contains( "partition by" );
+		}
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			final var requests = log.find( Student.class, 1, changed ).requests;
+			assertThat( requests ).hasSize( 100 );
+			assertThat( requests ).filteredOn( request -> request.course.id == 2 ).hasSize( 99 );
+		}
+		assertRowCounts( scope, List.of( "student_requests_AUD" ), 300 );
 	}
 
 	private static void addMembers(SessionImplementor session, Student student, int id) {

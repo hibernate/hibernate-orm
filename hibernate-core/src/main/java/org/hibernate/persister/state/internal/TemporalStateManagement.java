@@ -78,7 +78,9 @@ public final class TemporalStateManagement extends AbstractStateManagement {
 		@Nonnull
 		@Override
 		public CollectionMutationPlanContributor createCollectionMutationPlanContributor(@Nonnull CollectionPersister persister) {
-			return new TemporalCollectionMutationPlanContributor();
+			return new TemporalCollectionMutationPlanContributor(
+					castNonNull( persister.getAttributeMapping().getTemporalMapping() )
+			);
 		}
 	};
 

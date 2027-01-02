@@ -7,14 +7,10 @@ import java.util.function.Function;
 
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.metamodel.mapping.AuxiliaryMapping;
-import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
-import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpression;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
-import org.hibernate.sql.exec.internal.TemporalJdbcParameter;
-import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 
@@ -53,30 +49,8 @@ public class NamedTableReference extends AbstractTableReference {
 	}
 
 	public void applyAuxiliaryTable(AuxiliaryMapping mapping, LoadQueryInfluencers influencers) {
-		if ( mapping instanceof TemporalMapping temporalMapping
-				&& temporalMapping.getTableName().equals( getTableExpression() ) ) {
-			final var factory = influencers.getSessionFactory();
-			final var changesets = factory.getChangesetCoordinator();
-			final var dialect = factory.getJdbcServices().getDialect();
-			final var temporalTableSupport = dialect.getTemporalTableSupport();
-			final var temporalTableStrategy = factory.getSessionFactoryOptions().getTemporalTableStrategy();
-			// a temporal entity in an all-revisions query is read as its current state
-			final boolean current = influencers.getTemporalIdentifier() == null || influencers.isAllRevisions();
-			if ( changesets.isIdentifierTypeInstant()
-					&& temporalTableSupport.useAsOfOperator( temporalTableStrategy )
-					&& ( !current || temporalTableSupport.useAsOfOperatorForCurrent( temporalTableStrategy ) ) ) {
-				asOfTransactionIdentifier = current && changesets.useServerTimestamp( dialect )
-						? new SelfRenderingSqlFragmentExpression(
-								TemporalPreservationGuard.currentInstantExpression(
-										dialect,
-										temporalMapping.getJdbcMapping(),
-										factory.getSessionFactoryOptions().isTemporalPreservationEnabled(),
-										getTableExpression()
-								),
-								temporalMapping.getJdbcMapping()
-						)
-						: new TemporalJdbcParameter( temporalMapping.getEndingColumnMapping(), current );
-			}
+		if ( mapping != null ) {
+			asOfTransactionIdentifier = mapping.createAsOfExpression( getTableExpression(), influencers );
 		}
 	}
 

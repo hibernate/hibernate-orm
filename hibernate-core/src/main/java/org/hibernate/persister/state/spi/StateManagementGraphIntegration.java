@@ -24,7 +24,8 @@ public interface StateManagementGraphIntegration {
 	StateManagementGraphIntegration STANDARD = new StateManagementGraphIntegration() {
 	};
 
-	/// Creates the entity mutation-plan contributor for the given persister.
+	/// Creates the contributor shared by the insert, update, and delete
+	/// decomposers of the given entity persister.
 	@Nonnull
 	default EntityMutationPlanContributor createEntityMutationPlanContributor(@Nonnull EntityPersister persister) {
 		return EntityMutationPlanContributor.STANDARD;

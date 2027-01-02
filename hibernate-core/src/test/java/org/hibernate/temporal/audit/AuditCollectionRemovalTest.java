@@ -42,7 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 		AuditCollectionRemovalTest.Owner.class,
 		AuditCollectionRemovalTest.Parent.class,
 		AuditCollectionRemovalTest.Child.class,
-		AuditCollectionRemovalTest.Item.class
+		AuditCollectionRemovalTest.Item.class,
+		AuditCollectionRemovalTest.SpecialItem.class
 })
 @SessionFactory(useCollectingStatementObserver = true)
 @JiraKey("HHH-21304")
@@ -96,6 +97,16 @@ class AuditCollectionRemovalTest {
 		}
 	}
 
+	@Entity(name = "SpecialRemovalItem")
+	static class SpecialItem extends Item {
+		SpecialItem() {
+		}
+
+		SpecialItem(long id) {
+			super( id );
+		}
+	}
+
 	@AfterEach
 	void cleanUp(SessionFactoryScope scope) {
 		scope.dropData();
@@ -128,6 +139,14 @@ class AuditCollectionRemovalTest {
 			}
 			session.remove( owner );
 		} );
+		assertDeleted( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21564")
+	void deleteOwnerWithStatelessSession(SessionFactoryScope scope) {
+		createOwner( scope );
+		scope.inStatelessTransaction( session -> session.delete( newOwner() ) );
 		assertDeleted( scope );
 	}
 
@@ -238,12 +257,16 @@ class AuditCollectionRemovalTest {
 	}
 
 	private void createParent(SessionFactoryScope scope) {
+		createParent( scope, new Item( 1L ) );
+	}
+
+	private void createParent(SessionFactoryScope scope, Item first) {
 		scope.inTransaction( session -> {
 			var parent = new Parent();
 			parent.id = 1L;
 			parent.children.add( new Child( 1L ) );
 			parent.children.add( new Child( 2L ) );
-			parent.items.add( new Item( 1L ) );
+			parent.items.add( first );
 			parent.items.add( new Item( 2L ) );
 			session.persist( parent );
 		} );
@@ -306,6 +329,144 @@ class AuditCollectionRemovalTest {
 			var items = history.get( history.size() - 1 ).entity().items;
 			assertEquals( List.of( 1L, 2L ), items.stream().map( item -> item.id ).sorted().toList() );
 		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21560")
+	void removeAndAddWithoutClearingForeignKey(boolean clear, SessionFactoryScope scope) {
+		createParent( scope );
+		scope.inTransaction( session -> {
+			final var items = session.find( Parent.class, 1L ).items;
+			if ( clear ) {
+				items.clear();
+			}
+			else {
+				items.removeIf( item -> item.id == 1L );
+			}
+			items.add( new Item( 3L ) );
+		} );
+		assertItems( scope, lastParentRevision( scope, 1L ), 1L, List.of( 1L, 2L, 3L ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21560")
+	void removingItemWithoutChangingForeignKey(SessionFactoryScope scope) {
+		createParent( scope );
+		final var revision = scope.fromTransaction( session -> {
+			session.find( Parent.class, 1L ).items.removeIf( item -> item.id == 1L );
+			return session.getCurrentChangesetIdentifier();
+		} );
+		assertItems( scope, revision, 1L, List.of( 1L, 2L ) );
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			assertEquals( 1, log.getChangesets( Parent.class, 1L ).size() );
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21563")
+	void moveItems(boolean all, SessionFactoryScope scope) {
+		createParent( scope );
+		scope.inTransaction( session -> {
+			final var items = session.find( Parent.class, 1L ).items;
+			final var other = new Parent();
+			other.id = 2L;
+			session.persist( other );
+			for ( var item : List.copyOf( items ) ) {
+				if ( all || item.id == 1L ) {
+					items.remove( item );
+					other.items.add( item );
+				}
+			}
+		} );
+		final var revision = lastParentRevision( scope, 2L );
+		assertItems( scope, revision, 1L, all ? List.of() : List.of( 2L ) );
+		assertItems( scope, revision, 2L, all ? List.of( 1L, 2L ) : List.of( 1L ) );
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			assertEquals( 2, log.getChangesets( Parent.class, 1L ).size() );
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21564")
+	void reuseDeletedItemId(boolean all, SessionFactoryScope scope) {
+		createParent( scope );
+		scope.inTransaction( session -> {
+			final var items = session.find( Parent.class, 1L ).items;
+			for ( var item : List.copyOf( items ) ) {
+				if ( all || item.id == 1L ) {
+					items.remove( item );
+					session.remove( item );
+				}
+			}
+		} );
+		final var revision = recreateItemUnderAnotherParent( scope );
+		assertItems( scope, revision, 1L, all ? List.of() : List.of( 2L ) );
+		assertItems( scope, revision, 2L, List.of( 1L ) );
+	}
+
+	private static Object recreateItemUnderAnotherParent(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var other = new Parent();
+			other.id = 2L;
+			other.items.add( new Item( 1L ) );
+			session.persist( other );
+		} );
+		return lastParentRevision( scope, 2L );
+	}
+
+	private static Object lastParentRevision(SessionFactoryScope scope, long parentId) {
+		// The database may have rounded the changeset timestamp to its column precision.
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			final var revisions = log.getChangesets( Parent.class, parentId );
+			return revisions.get( revisions.size() - 1 );
+		}
+	}
+
+	enum ItemDeletion {
+		ENTITY, SUBCLASS, BULK
+	}
+
+	@ParameterizedTest
+	@EnumSource(ItemDeletion.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21564")
+	void deleteItemWithoutLoadingParent(ItemDeletion deletion, SessionFactoryScope scope) {
+		createParent( scope, deletion == ItemDeletion.SUBCLASS ? new SpecialItem( 1L ) : new Item( 1L ) );
+		scope.inTransaction( session -> {
+			switch ( deletion ) {
+				case ENTITY -> session.remove( session.find( Item.class, 1L ) );
+				case SUBCLASS -> session.remove( session.find( SpecialItem.class, 1L ) );
+				case BULK -> session.createMutationQuery( "delete from RemovalItem where id = 1" ).executeUpdate();
+			}
+		} );
+		final var revision = recreateItemUnderAnotherParent( scope );
+		assertItems( scope, revision, 1L, List.of( 2L ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21560")
+	void reorderUnindexedChildren(SessionFactoryScope scope) {
+		createParent( scope );
+		scope.inTransaction( session -> {
+			final var children = session.find( Parent.class, 1L ).children;
+			children.add( children.remove( 0 ) );
+		} );
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			assertEquals( 1, log.getChangesets( Parent.class, 1L ).size() );
+		}
+	}
+
+	private static void assertItems(SessionFactoryScope scope, Object revision, long parentId, List<Long> expected) {
+		scope.inSession( session -> assertEquals( expected, itemIds( session.find( Parent.class, parentId ) ) ) );
+		try ( var log = AuditLogFactory.create( scope.getSessionFactory() ) ) {
+			assertEquals( expected, itemIds( log.find( Parent.class, parentId, revision ) ) );
+		}
+	}
+
+	private static List<Long> itemIds(Parent parent) {
+		return parent.items.stream().map( item -> item.id ).sorted().toList();
 	}
 
 	@Test

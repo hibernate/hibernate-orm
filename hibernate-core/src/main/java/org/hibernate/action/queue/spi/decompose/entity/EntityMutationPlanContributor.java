@@ -4,7 +4,6 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import org.hibernate.Incubating;
-import org.hibernate.Internal;
 import org.hibernate.action.internal.AbstractEntityInsertAction;
 import org.hibernate.action.internal.EntityDeleteAction;
 import org.hibernate.action.internal.EntityUpdateAction;
@@ -14,8 +13,6 @@ import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.ast.spi.model.TableMutation;
-
-import static org.hibernate.persister.entity.mutation.TemporalMutationHelper.isRevisionFromCurrentTransaction;
 
 /// Contributes state-management-specific graph mutation plans for entity actions.
 ///
@@ -138,26 +135,6 @@ public interface EntityMutationPlanContributor {
 			Object previousVersion,
 			EntityEntry entityEntry,
 			UpdateCacheHandling.CacheUpdate cacheUpdate) {
-		/// A transaction may flush repeatedly, but all its updates belong to the same changeset.
-		public boolean requiresNewTemporalVersion() {
-			return !entityPersister.excludedFromTemporalVersioning( action.getDirtyFields(), action.hasDirtyCollection() )
-					&& !updatesRevisionFromCurrentTransaction();
-		}
-
-		public void recordRevisionAfterInsert(FlushOperation insert) {
-			final var key = session.generateEntityKey( identifier, entityPersister );
-			insert.setPostExecutionCallback( s -> s.getPersistenceContextInternal().registerUpdatedTemporalRevision( key ) );
-		}
-
-		public boolean updatesRevisionFromCurrentTransaction() {
-			return isBeingInserted() || isRevisionFromCurrentTransaction( entityPersister, identifier, session );
-		}
-
-		public boolean updatesInitialVersion() {
-			return isBeingInserted()
-					|| session.getPersistenceContextInternal().wasInsertedDuringTransaction( entityPersister, identifier );
-		}
-
 		public boolean isBeingDeleted() {
 			return decompositionContext != null && decompositionContext.isBeingDeletedInCurrentFlush( entity );
 		}
@@ -178,9 +155,5 @@ public interface EntityMutationPlanContributor {
 			Object version,
 			Object[] state,
 			PostDeleteHandling postDeleteHandling) {
-		@Internal
-		public boolean removesRevisionFromCurrentTransaction() {
-			return isRevisionFromCurrentTransaction( entityPersister, identifier, session );
-		}
 	}
 }

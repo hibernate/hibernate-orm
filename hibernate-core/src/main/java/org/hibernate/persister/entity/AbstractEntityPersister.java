@@ -20,6 +20,7 @@ import org.hibernate.PropertyValueException;
 import org.hibernate.QueryException;
 import org.hibernate.Timeouts;
 import org.hibernate.action.queue.internal.decompose.entity.DeleteDecomposerStandard;
+import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContributor;
 import org.hibernate.action.queue.spi.meta.ColumnDescriptor;
 import org.hibernate.action.queue.spi.meta.EntityTableDescriptor;
 import org.hibernate.action.queue.spi.meta.TableKeyDescriptor;
@@ -433,6 +434,8 @@ public abstract class AbstractEntityPersister
 
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
 	private EntityTableDescriptor[] tableDescriptors;
+	@SuppressWarnings("NullAway.Init") // Initialized by prepareLoaders().
+	private EntityMutationPlanContributor mutationPlanContributor;
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
 	private InsertDecomposer insertDecomposer;
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
@@ -3815,8 +3818,8 @@ public abstract class AbstractEntityPersister
 			auditMapping.getEntityLoader();
 		}
 
-		// tableDescriptors were built in buildTableDescriptorsEarly()
-		// Now we can safely create decomposers which may access tableDescriptors
+		// The contributor and decomposers can now use the table descriptors of the whole hierarchy.
+		mutationPlanContributor = stateManagement.getGraphIntegration().createEntityMutationPlanContributor( this );
 		insertDecomposer = buildInsertDecomposer( factory );
 		updateDecomposer = buildUpdateDecomposer( factory );
 		deleteDecomposer = buildDeleteDecomposer( factory );
@@ -3826,29 +3829,17 @@ public abstract class AbstractEntityPersister
 
 	@Nonnull
 	protected InsertDecomposer buildInsertDecomposer(@Nonnull SessionFactoryImplementor factory) {
-		return new InsertDecomposer(
-				this,
-				factory,
-				stateManagement.getGraphIntegration().createEntityMutationPlanContributor( this )
-		);
+		return new InsertDecomposer( this, factory, mutationPlanContributor );
 	}
 
 	@Nonnull
 	protected UpdateDecomposer buildUpdateDecomposer(@Nonnull SessionFactoryImplementor factory) {
-		return new UpdateDecomposer(
-				this,
-				factory,
-				stateManagement.getGraphIntegration().createEntityMutationPlanContributor( this )
-		);
+		return new UpdateDecomposer( this, factory, mutationPlanContributor );
 	}
 
 	@Nonnull
 	protected DeleteDecomposer buildDeleteDecomposer(@Nonnull SessionFactoryImplementor factory) {
-		return new DeleteDecomposerStandard(
-				this,
-				factory,
-				stateManagement.getGraphIntegration().createEntityMutationPlanContributor( this )
-		);
+		return new DeleteDecomposerStandard( this, factory, mutationPlanContributor );
 	}
 
 	@Override
@@ -3889,13 +3880,9 @@ public abstract class AbstractEntityPersister
 					createGeneratedValuesProcessor( UPDATE, updateGeneratedAttributes );
 		}
 
-		if ( getAuditMapping() != null ) {
-			entityAuditSupport = new EntityAuditSupport( this, getFactory() );
-		}
-		final var temporalMapping = getTemporalMapping();
-		if ( temporalMapping != null && !temporalMapping.getCopiedColumns( getIdentifierTableName() ).isEmpty() ) {
-			historyRevisionWriter = new HistoryRevisionWriter( this, getFactory() );
-		}
+		entityAuditSupport = EntityPersister.super.getEntityAuditSupport();
+		historyRevisionWriter = EntityPersister.super.getHistoryRevisionWriter();
+
 		final var legacyIntegration = stateManagement.getLegacyIntegration();
 		insertCoordinator = legacyIntegration.createInsertCoordinator( this );
 		updateCoordinator = legacyIntegration.createUpdateCoordinator( this );

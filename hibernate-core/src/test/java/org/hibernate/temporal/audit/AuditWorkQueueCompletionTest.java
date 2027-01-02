@@ -12,12 +12,13 @@ import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.mutation.EntityAuditSupport;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 import org.hibernate.type.Type;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -30,6 +31,7 @@ import static org.mockito.Mockito.when;
 ///
 /// @author Steve Ebersole
 class AuditWorkQueueCompletionTest {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21564")
 	@ParameterizedTest
 	@CsvSource({"false,rollback", "true,rollback", "false,commit", "true,commit", "false,failure", "true,failure"})
 	void completionReleasesPendingWork(boolean collectionFirst, String completion) {
@@ -39,7 +41,7 @@ class AuditWorkQueueCompletionTest {
 		when( factory.getServiceRegistry() ).thenReturn( mock( ServiceRegistryImplementor.class ) );
 		var queue = new AuditWorkQueue();
 		var entity = mock( EntityAuditSupport.class );
-		var collection = mock( CollectionAuditWriter.class, org.mockito.Mockito.CALLS_REAL_METHODS );
+		var collection = mock( CollectionAuditWriter.class );
 		var key = mock( EntityKey.class );
 		var persister = mock( CollectionPersister.class );
 		when( persister.getRole() ).thenReturn( "audit.values" );
@@ -47,7 +49,7 @@ class AuditWorkQueueCompletionTest {
 		when( persister.getOwnerEntityPersister() ).thenReturn( mock( EntityPersister.class ) );
 		var values = mock( PersistentCollection.class );
 		Runnable enqueueEntity = () -> queue.enqueue( key, ModificationType.ADD, entity );
-		Runnable enqueueCollection = () -> queue.enqueueCollection( persister, values, 1, null, collection, session );
+		Runnable enqueueCollection = () -> queue.enqueueCollection( persister, values, 1, collection, session );
 		if ( collectionFirst ) { enqueueCollection.run(); enqueueEntity.run(); }
 		else { enqueueEntity.run(); enqueueCollection.run(); }
 		if ( completion.equals( "failure" ) ) {
@@ -66,6 +68,7 @@ class AuditWorkQueueCompletionTest {
 		queue.writeAuditRows( session );
 		verify( next, times( 1 ) ).writeModification( any(), any(), any() );
 		verify( entity, times( completion.equals( "rollback" ) ? 0 : 1 ) ).writeModification( any(), any(), any() );
-		verify( collection, times( completion.equals( "commit" ) ? 1 : 0 ) ).writeCollectionAuditRows( any(), any(), isNull(), any() );
+		verify( collection, times( completion.equals( "rollback" ) ? 0 : 1 ) )
+				.writeCollectionAuditRows( any(), any(), eq( false ), any() );
 	}
 }

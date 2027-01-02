@@ -5,15 +5,24 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.junit.jupiter.api.Test;
+import org.hibernate.testing.orm.junit.Jira;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -23,57 +32,128 @@ import static org.mockito.Mockito.when;
 ///
 /// @author Steve Ebersole
 class ConcurrencyTestSupportTest {
-	@Test
-	void delayedDispatchWithoutOwnerLockFailsTheProof() throws Exception {
+	@ParameterizedTest
+	@ValueSource(ints = { 100, 25 })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21035")
+	void delayedDispatchWithoutOwnerLockFailsTheProof(int milliseconds) throws Exception {
 		try ( var connection = DriverManager.getConnection( "jdbc:h2:mem:" + UUID.randomUUID() ) ) {
 			seed( connection );
 			final var released = new AtomicBoolean();
+			final var ownerReleased = new CountDownLatch( 1 );
 			final var dispatchedBeforeRelease = new AtomicBoolean();
 			final var executions = new AtomicInteger();
-			final Connection delayed = (Connection) Proxy.newProxyInstance( Connection.class.getClassLoader(),
-					new Class<?>[] { Connection.class }, (proxy, method, arguments) -> {
+			final var delayed = (Connection) Proxy.newProxyInstance(
+					Connection.class.getClassLoader(),
+					new Class<?>[] { Connection.class },
+					(proxy, method, arguments) -> {
 						try {
 							final var value = method.invoke( connection, arguments );
 							if ( method.getName().equals( "prepareStatement" ) ) {
-								return Proxy.newProxyInstance( PreparedStatement.class.getClassLoader(),
-										new Class<?>[] { PreparedStatement.class }, (p, m, a) -> {
+								return Proxy.newProxyInstance(
+										PreparedStatement.class.getClassLoader(),
+										new Class<?>[] { PreparedStatement.class },
+										(p, m, a) -> {
 											try {
 												if ( m.getName().equals( "executeUpdate" ) && executions.getAndIncrement() == 0 ) {
-													Thread.sleep( 600 ); // exceeds the former 200 ms false-positive window
+													// A premature release (the former 200 ms proof) opens this gate.
+													// Otherwise dispatch SQL after the bounded gate wait.
+													ownerReleased.await( 250, TimeUnit.MILLISECONDS );
 													dispatchedBeforeRelease.set( !released.get() );
+													assertEquals( milliseconds, timeout( connection ) );
 												}
 												return m.invoke( value, a );
 											}
-											catch (InvocationTargetException failure) { throw failure.getCause(); }
-										} );
+											catch (InvocationTargetException failure) {
+												throw failure.getCause();
+											}
+										}
+								);
 							}
 							return value;
 						}
-						catch (InvocationTargetException failure) { throw failure.getCause(); }
-					} );
-			assertThrows( AssertionError.class, () -> ConcurrencyTestSupport.assertWriteProtected(
-					factory( delayed ), "sample", 1, () -> released.set( true ) ) );
+						catch (InvocationTargetException failure) {
+							throw failure.getCause();
+						}
+					}
+			);
+			assertThrows( AssertionError.class, () -> assertProtected( factory( delayed ), milliseconds, () -> {
+				released.set( true );
+				ownerReleased.countDown();
+			} ) );
 			assertTrue( dispatchedBeforeRelease.get(), "A delayed contender must still execute before owner release" );
 			assertTrue( released.get(), "Assertion failure must release the owner" );
 			assertEquals( 0, revision( connection ), "Failed proof must roll back the contender" );
 			assertEquals( 1897, timeout( connection ), "Restore the native timeout after failure" );
+			assertTrue( connection.getAutoCommit(), "Restore auto-commit after failure" );
 		}
 	}
 
-	@Test
-	void realLockConflictAndReleaseAreRequired() throws Exception {
+	@ParameterizedTest
+	@ValueSource(ints = { 100, 25 })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21035")
+	void realLockConflictAndReleaseAreRequired(int milliseconds) throws Exception {
 		final var url = "jdbc:h2:mem:" + UUID.randomUUID();
 		try ( var owner = DriverManager.getConnection( url ); var contender = DriverManager.getConnection( url ) ) {
 			seed( owner );
-			try ( var statement = contender.createStatement() ) { statement.execute( "set lock_timeout 1897" ); }
+			try ( var statement = contender.createStatement() ) {
+				statement.execute( "set lock_timeout 1897" );
+			}
 			owner.setAutoCommit( false );
-			try ( var statement = owner.createStatement() ) { statement.executeUpdate( "update sample set revision=1 where id=1" ); }
-			ConcurrencyTestSupport.assertWriteProtected( factory( contender ), "sample", 1, () -> {
-				try { owner.commit(); }
-				catch (java.sql.SQLException failure) { throw new IllegalStateException( failure ); }
+			try ( var statement = owner.createStatement() ) {
+				statement.executeUpdate( "update sample set revision=1 where id=1" );
+			}
+			assertProtected( factory( contender ), milliseconds, () -> {
+				try {
+					owner.commit();
+				}
+				catch (SQLException failure) {
+					throw new IllegalStateException( failure );
+				}
 			} );
 			assertEquals( 1, revision( contender ), "Only the owner's update persists" );
 			assertEquals( 1897, timeout( contender ), "Restore the native timeout after a real conflict" );
+			assertTrue( contender.getAutoCommit(), "Restore auto-commit after success" );
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 100, 25 })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21035")
+	void boundedWaitRestoresTheSelectedNativeTimeout(int milliseconds) throws Exception {
+		try ( var connection = DriverManager.getConnection( "jdbc:h2:mem:" + UUID.randomUUID() ) ) {
+			seed( connection );
+			final var factory = factory( connection );
+			try ( var wait = milliseconds == 100
+					? ConcurrencyTestSupport.boundedLockWait( connection, factory )
+					: ConcurrencyTestSupport.boundedLockWait( connection, factory, milliseconds ) ) {
+				assertEquals( milliseconds, timeout( connection ) );
+			}
+			assertEquals( 1897, timeout( connection ) );
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 0, -1 })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21035")
+	void invalidWaitRejectsBeforeAcquiringAContender(int milliseconds) {
+		final var released = new AtomicBoolean();
+		assertThrows( IllegalArgumentException.class, () -> ConcurrencyTestSupport.assertWriteProtected(
+				null, "sample", 1, milliseconds, () -> released.set( true )
+		) );
+		assertThrows( IllegalArgumentException.class, () -> ConcurrencyTestSupport.boundedLockWait( null, null, milliseconds ) );
+		assertFalse( released.get() );
+	}
+
+	private static void assertProtected(
+			SessionFactoryImplementor factory,
+			int milliseconds,
+			Runnable release
+	) throws Exception {
+		if ( milliseconds == 100 ) {
+			ConcurrencyTestSupport.assertWriteProtected( factory, "sample", 1, release );
+		}
+		else {
+			ConcurrencyTestSupport.assertWriteProtected( factory, "sample", 1, milliseconds, release );
 		}
 	}
 

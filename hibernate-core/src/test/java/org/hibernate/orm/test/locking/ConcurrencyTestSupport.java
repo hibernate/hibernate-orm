@@ -44,15 +44,33 @@ public final class ConcurrencyTestSupport {
 	/// The contender's actual post-release UPDATE always rolls back.
 	public static void assertWriteProtected(
 			SessionFactoryImplementor factory, String table, int id, Runnable release) throws Exception {
-		assertWriteProtection( factory, table, id, true, release );
+		assertWriteProtected( factory, table, id, 100, release );
+	}
+
+	/// Opt in to a shorter H2 native conflict wait; other dialect strategies are unchanged.
+	public static void assertWriteProtected(
+			SessionFactoryImplementor factory,
+			String table,
+			int id,
+			int h2LockTimeoutMillis,
+			Runnable release
+	) throws Exception {
+		checkH2LockTimeout( h2LockTimeoutMillis );
+		assertWriteProtection( factory, table, id, true, h2LockTimeoutMillis, release );
 	}
 
 	public static void assertWriteAllowed(SessionFactoryImplementor factory, String table, int id) throws Exception {
-		assertWriteProtection( factory, table, id, false, () -> {} );
+		assertWriteProtection( factory, table, id, false, 100, () -> {} );
 	}
 
 	private static void assertWriteProtection(
-			SessionFactoryImplementor factory, String table, int id, boolean protectedRow, Runnable release) throws Exception {
+			SessionFactoryImplementor factory,
+			String table,
+			int id,
+			boolean protectedRow,
+			int h2LockTimeoutMillis,
+			Runnable release
+	) throws Exception {
 		final boolean oracle = factory.getJdbcServices().getDialect() instanceof OracleDialect;
 		assumeTrue( !protectedRow || oracle || supportsNativeLockWait( factory ),
 				"No native lock-conflict proof available for " + factory.getJdbcServices().getDialect() );
@@ -64,7 +82,9 @@ public final class ConcurrencyTestSupport {
 		LockWait lockWait = null;
 		try {
 			connection.setAutoCommit( false );
-			if ( supportsNativeLockWait( factory ) ) lockWait = boundedLockWait( connection, factory );
+			if ( supportsNativeLockWait( factory ) ) {
+				lockWait = boundedLockWait( connection, factory, h2LockTimeoutMillis );
+			}
 			assertEquals( factory.getJdbcServices().getJdbcEnvironment().getJdbcMetadata().getTransactionIsolation(),
 					connection.getTransactionIsolation(), "Contender must share the factory configuration" );
 			statement = connection.prepareStatement( protectedRow && oracle
@@ -133,8 +153,23 @@ public final class ConcurrencyTestSupport {
 	}
 
 	public static LockWait boundedLockWait(Connection connection, SessionFactoryImplementor factory) throws SQLException {
+		return boundedLockWait( connection, factory, 100 );
+	}
+
+	public static LockWait boundedLockWait(
+			Connection connection,
+			SessionFactoryImplementor factory,
+			int h2LockTimeoutMillis
+	) throws SQLException {
+		checkH2LockTimeout( h2LockTimeoutMillis );
 		assumeTrue( supportsNativeLockWait( factory ), "No connection-level native lock-wait control for this fixture" );
-		return new LockWait( connection, factory );
+		return new LockWait( connection, factory, h2LockTimeoutMillis );
+	}
+
+	private static void checkH2LockTimeout(int milliseconds) {
+		if ( milliseconds <= 0 ) {
+			throw new IllegalArgumentException( "H2 lock timeout must be positive" );
+		}
 	}
 
 	/// Test-local timeout controls, including H2 and DB2 controls not exposed by
@@ -147,7 +182,11 @@ public final class ConcurrencyTestSupport {
 		private final String restore;
 		private final Timeout original;
 
-		private LockWait(Connection connection, SessionFactoryImplementor factory) throws SQLException {
+		private LockWait(
+				Connection connection,
+				SessionFactoryImplementor factory,
+				int h2LockTimeoutMillis
+		) throws SQLException {
 			this.connection = connection;
 			this.factory = factory;
 			final var dialect = factory.getJdbcServices().getDialect();
@@ -159,7 +198,7 @@ public final class ConcurrencyTestSupport {
 					assertTrue( rows.next() );
 					restore = command + rows.getInt( 1 );
 				}
-				execute( command + (h2 ? 100 : 1) );
+				execute( command + (h2 ? h2LockTimeoutMillis : 1) );
 				original = null;
 			}
 			else {

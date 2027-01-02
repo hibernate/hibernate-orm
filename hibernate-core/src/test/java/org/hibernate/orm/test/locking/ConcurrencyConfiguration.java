@@ -267,6 +267,16 @@ public record ConcurrencyConfiguration(int isolation, Boolean rcsi, Boolean mari
 			}
 		}
 
+		/// Prepare independent rows and cache state for a retained fixture's next invocation.
+		public void resetRows() {
+			factory.inTransaction( session -> {
+				session.createMutationQuery( "delete from ConcurrencyRow" ).executeUpdate();
+				session.persist( new Row( 1 ) );
+				session.persist( new Row( 2 ) );
+			} );
+			factory.getCache().evictEntityData( Row.class );
+		}
+
 		public void assertConfiguration(Connection connection) throws SQLException {
 			assertEquals( configuration.isolation, connection.getTransactionIsolation(), configuration.toString() );
 			if ( configuration.rcsi != null ) {

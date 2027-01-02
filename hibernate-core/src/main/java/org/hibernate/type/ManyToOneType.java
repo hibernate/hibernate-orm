@@ -167,7 +167,7 @@ public class ManyToOneType extends EntityType {
 			// property-ref, which might not be initialized
 			final Object id = getIdentifier( value, sessionFactory );
 			checkIdNotNull( id );
-			return getIdentifierType( sessionFactory.getRuntimeMetamodels() )
+			return getIdentifierOrUniqueKeyType( sessionFactory.getRuntimeMetamodels() )
 					.disassemble( id, sessionFactory );
 		}
 	}

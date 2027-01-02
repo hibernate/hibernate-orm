@@ -281,7 +281,11 @@ public abstract class GraphImpl<J> extends AbstractGraphNode<J> implements Graph
 
 	@Override
 	public AttributeNodeImplementor<?,?,?> getExistingNode(@Nonnull String attributeName) {
-		return attributeNodes == null ? null : attributeNodes.get( managedType.getAttribute( attributeName ) );
+		if ( attributeNodes == null ) {
+			return null;
+		}
+		final var attribute = findAttributeInSupertypes( attributeName );
+		return attribute == null ? null : attributeNodes.get( attribute );
 	}
 
 	private <T> AttributeNodeImplementor<T,?,?> getActiveNode(PersistentAttribute<?, T> attribute) {

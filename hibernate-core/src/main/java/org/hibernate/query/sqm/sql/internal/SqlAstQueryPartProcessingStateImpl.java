@@ -1,5 +1,6 @@
 package org.hibernate.query.sqm.sql.internal;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.util.HashMap;
@@ -7,6 +8,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import org.hibernate.metamodel.mapping.transform.spi.OpaqueColumnValueTransformer;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
 import org.hibernate.sql.ast.spi.creation.SqlAstProcessingState;
@@ -87,12 +89,25 @@ public class SqlAstQueryPartProcessingStateImpl
 	private Map<?, ?> sqlSelectionMap;
 	private int nextJdbcPosition = 1;
 
+	/// The state of a selected entity is read from its row as stored. A value
+	/// which is opaque to SQL depends on the key of the entity, which is selected
+	/// along with it, and so the rows of the query are the same without it.
+	private static @Nonnull Expression storedState(@Nonnull Expression expression, @Nullable FetchParent fetchParent) {
+		return fetchParent != null
+			&& expression instanceof ColumnReference column
+			&& column.getValueTransformer() instanceof OpaqueColumnValueTransformer
+			&& fetchParent.getRoot().getReferencedMappingType().asEntityMappingType() != null
+				? column.withoutValueTransformer()
+				: expression;
+	}
+
 	@Override
 	public SqlSelection resolveSqlSelection(
-			Expression expression,
+			@Nonnull Expression selected,
 			JavaType<?> javaType,
 			@Nullable FetchParent fetchParent,
 			TypeConfiguration typeConfiguration) {
+		final var expression = storedState( selected, fetchParent );
 		if ( nestingFetchParent != null ) {
 			final String selectableName;
 			if ( expression instanceof ColumnReference ) {

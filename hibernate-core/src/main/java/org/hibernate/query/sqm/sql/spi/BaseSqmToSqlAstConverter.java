@@ -10327,6 +10327,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		final var resolvedNavigablePath = fetchParent.resolveNavigablePath( fetchable );
 		final var sqlSelectionsToTrack = trackedFetchSelections( resolvedNavigablePath );
+		if ( sqlSelectionsToTrack != null ) {
+			// The query is ordered by the selections of this fetch, which are read as stored
+			fetchable.forEachSelectable( (index, selectable) -> {
+				if ( selectable.getValueTransformer() instanceof OpaqueColumnValueTransformer opaque ) {
+					throw new SemanticException( "Cannot use " + opaque.getValueDescription() + " in a SQL expression" );
+				}
+			} );
+		}
 		final int sqlSelectionStartIndexForFetch =
 				sqlSelectionsToTrack == null
 						? -1

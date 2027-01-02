@@ -14,6 +14,7 @@ import org.hibernate.annotations.Audited;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.audit.DefaultChangelog;
 import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.testing.orm.junit.AfterClassTemplate;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
@@ -22,6 +23,7 @@ import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.hibernate.type.SqlTypes;
 
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /// PostgreSQL's json type cannot be included in a primary key or compared for equality.
 @RequiresDialect(PostgreSQLDialect.class)
+@SkipForDialect(
+		dialectClass = SpannerPostgreSQLDialect.class,
+		reason = "Spanner PostgreSQL supports jsonb but has no json type"
+)
 @AuditedTest
 @DomainModel(annotatedClasses = { AuditJsonCollectionTest.Task.class, DefaultChangelog.class })
 @SessionFactory

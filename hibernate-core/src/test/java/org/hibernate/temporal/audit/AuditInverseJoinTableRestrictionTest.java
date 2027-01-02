@@ -31,6 +31,7 @@ import org.hibernate.testing.orm.junit.Setting;
 
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.cfg.StateManagementSettings.CHANGESET_ID_SUPPLIER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -129,17 +130,15 @@ class AuditInverseJoinTableRestrictionTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21532")
 	void orderByDistinctInverseKey(SessionFactoryScope scope) {
 		try ( var session = allChangesets( scope ) ) {
-			assertEquals(
-					List.of( 0, 11, 12 ),
-					session.createSelectionQuery(
-							"""
-							select distinct coalesce(fk(d.clerk), 0)
-							from Desk d
-							order by coalesce(fk(d.clerk), 0)
-							""",
-							Integer.class
-					).getResultList()
-			);
+			final var keys = session.createSelectionQuery(
+					"""
+					select distinct fk(d.clerk)
+					from Desk d
+					order by fk(d.clerk)
+					""",
+					Integer.class
+			).getResultList();
+			assertThat( keys ).isIn( Arrays.asList( null, 11, 12 ), Arrays.asList( 11, 12, null ) );
 		}
 	}
 

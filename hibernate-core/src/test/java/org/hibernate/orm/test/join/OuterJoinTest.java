@@ -507,7 +507,7 @@ public class OuterJoinTest {
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class)
 	public void testSubQueryInOnClause(EntityManagerFactoryScope scope) {
 		scope.inTransaction(
 				em -> {
@@ -524,7 +524,7 @@ public class OuterJoinTest {
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class)
 	public void testSubQueryCorrelationInOnClause(EntityManagerFactoryScope scope) {
 		scope.inTransaction(
 				em -> {

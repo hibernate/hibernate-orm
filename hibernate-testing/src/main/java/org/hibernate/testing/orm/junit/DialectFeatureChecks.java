@@ -910,14 +910,14 @@ abstract public class DialectFeatureChecks {
 
 	public static class SupportsSubqueryInOnClause implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
-			// TiDB and CUBRID do not support subqueries in an ON condition
-			return !( dialect instanceof TiDBDialect || dialect instanceof CUBRIDDialect );
+			return dialect.getSubquerySupport().supports( SubquerySupport.Feature.JOIN_PREDICATE );
 		}
 	}
 
 	public static class SupportsLateralOrSubqueryInOnClause implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
-			// without lateral, a lateral join is emulated with a subquery in the ON condition
+			// without lateral, a lateral join is emulated with a subquery in the ON condition,
+			// and a subquery which the ON condition cannot contain is moved into a lateral join
 			return dialect.getSubquerySupport().supports( SubquerySupport.Feature.LATERAL )
 					|| new SupportsSubqueryInOnClause().apply( dialect );
 		}
@@ -927,7 +927,7 @@ abstract public class DialectFeatureChecks {
 		public boolean apply(Dialect dialect) {
 			// with atChangeset(), the default audit strategy restricts
 			// a joined audit table with a subquery in the ON condition
-			return new SupportsSubqueryInOnClause().apply( dialect );
+			return new SupportsLateralOrSubqueryInOnClause().apply( dialect );
 		}
 	}
 

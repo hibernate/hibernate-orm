@@ -97,7 +97,7 @@ class UniqueKeyJoinTableComparisonTest {
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class)
 	void correlatedFavoriteInJoinPredicate(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertEquals( List.of( 1L, 1L, 2L, 3L ), session.createQuery(
 				"select c.id from Cart c left join c.items i on exists "

@@ -86,6 +86,7 @@ class AuditOneToManyRestrictionTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21317")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void fetchFilteredEmployees(SessionFactoryScope scope) {
 		try (var session = scope.getSessionFactory().withOptions().atChangeset( changeset ).openSession()) {
 			session.enableFilter( "firstByAlias" );

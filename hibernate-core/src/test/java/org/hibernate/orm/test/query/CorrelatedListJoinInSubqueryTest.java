@@ -63,7 +63,7 @@ public class CorrelatedListJoinInSubqueryTest {
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class)
 	public void testEntityJoin(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final List<Tuple> resultList = session.createQuery(

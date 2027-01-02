@@ -55,7 +55,7 @@ public class InferenceTest {
 
 	@Test
 	@JiraKey("HHH-17386")
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsLateralOrSubqueryInOnClause.class)
 	public void testInferenceSourceResetForOnClause(SessionFactoryScope factoryScope) {
 		factoryScope.inTransaction( session -> {
 			var hql = """

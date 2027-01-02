@@ -21,7 +21,6 @@ import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
 import org.hibernate.sql.ast.spi.query.SqlAstTreeHelper;
 import org.hibernate.sql.spi.StringBuilderDialectSqlAppender;
 import org.hibernate.sql.spi.mutation.jdbc.JdbcInsertMutation;
-import org.hibernate.temporal.TemporalTableStrategy;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.array.spi.ArraySupport;
 import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
@@ -8212,11 +8211,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( tableExpression );
 		}
 		registerAffectedTable( tableReference );
-		if ( renderAsOfClause( tableReference ) ) {
+		final var asOf = tableReference.getAsOfTransactionIdentifier();
+		if ( asOf != null && statementStack.getCurrent() instanceof SelectStatement ) {
+			final var strategy = sessionFactory.getSessionFactoryOptions().getTemporalTableStrategy();
 			appendSql( WHITESPACE );
-			appendSql( dialect.getTemporalTableSupport().getAsOfOperator( getTemporalTableStrategy() ) );
+			appendSql( dialect.getTemporalTableSupport().getAsOfOperator( strategy ) );
 			appendSql( WHITESPACE );
-			tableReference.getAsOfTransactionIdentifier().accept( this );
+			asOf.accept( this );
 		}
 		renderTableReferenceIdentificationVariable( tableReference );
 		if ( !unionTableReference ) {
@@ -8254,17 +8255,6 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				Timeouts.interpretMilliSeconds( getEffectiveLockTimeout( lockMode ) ),
 				tableExpression
 		) );
-	}
-
-	private boolean renderAsOfClause(NamedTableReference tableReference) {
-		return tableReference.getAsOfTransactionIdentifier() != null
-			&& sessionFactory.getChangesetCoordinator().isIdentifierTypeInstant()
-			&& statementStack.getCurrent() instanceof SelectStatement
-			&& dialect.getTemporalTableSupport().useAsOfOperator( getTemporalTableStrategy() );
-	}
-
-	private TemporalTableStrategy getTemporalTableStrategy() {
-		return sessionFactory.getSessionFactoryOptions().getTemporalTableStrategy();
 	}
 
 	@Override

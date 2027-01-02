@@ -259,7 +259,7 @@ public class LoaderHelper {
 		return session.getJdbcServices().getJdbcSelectExecutor().list(
 				jdbcOperation,
 				bindings,
-				new SingleIdExecutionContext(
+				new BatchIdExecutionContext(
 						entityId,
 						entityInstance,
 						rootEntityDescriptor,

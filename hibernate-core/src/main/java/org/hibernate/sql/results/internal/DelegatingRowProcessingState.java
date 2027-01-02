@@ -176,6 +176,11 @@ public abstract class DelegatingRowProcessingState extends BaseExecutionContext 
 	}
 
 	@Override
+	public boolean isEntityBatchLoad() {
+		return processingState.isEntityBatchLoad();
+	}
+
+	@Override
 	public String getEntityUniqueKeyAttributePath() {
 		return processingState.getEntityUniqueKeyAttributePath();
 	}

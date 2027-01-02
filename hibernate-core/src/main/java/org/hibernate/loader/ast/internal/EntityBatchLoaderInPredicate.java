@@ -137,7 +137,7 @@ public class EntityBatchLoaderInPredicate<T>
 						(jdbcParameterBindings, session1) -> {
 							// Create a RegistrationHandler for handling any
 							// subselect fetches we encounter handling this chunk
-							return new SingleIdExecutionContext(
+							return new BatchIdExecutionContext(
 									pkValue,
 									entityInstance,
 									getLoadable().getRootEntityDescriptor(),

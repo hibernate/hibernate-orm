@@ -202,16 +202,23 @@ class AuditIndexedElementCollectionTest {
 		// Recreate the ADD/DEL pair written by older versions for the same slot and revision.
 		scope.inTransaction( session -> {
 			for ( var table : List.of( "items", "entries" ) ) {
+				final var auditTable = "mod_" + table + "_AUD";
 				final var slot = table.equals( "items" ) ? "item_index" : "item_key";
 				final var slotValue = table.equals( "items" ) ? (Object) 0 : "a";
-				session.createNativeMutationQuery( "update mod_" + table + "_AUD set REVTYPE = 0 where REV = " + replaced )
+				// Spanner does not allow updating REVTYPE, which is part of the primary key.
+				session.createNativeMutationQuery(
+						"insert into " + auditTable + " (owner_id, " + slot + ", item_name, quantity, REV, REVTYPE)"
+								+ " select owner_id, " + slot + ", item_name, quantity, " + replaced
+								+ ", case when REV = " + replaced + " then 0 else 2 end"
+								+ " from " + auditTable
+								+ " where REV in (:before, " + replaced + ") and " + slot + " = :slot"
+				)
+						.setParameter( "before", before )
+						.setParameter( "slot", slotValue )
 						.executeUpdate();
 				session.createNativeMutationQuery(
-						"insert into mod_" + table + "_AUD (owner_id, " + slot + ", item_name, quantity, REV, REVTYPE)"
-								+ " select owner_id, " + slot + ", item_name, quantity, " + replaced + ", 2 from mod_" + table + "_AUD"
-								+ " where REV = :before and " + slot + " = :slot" )
-						.setParameter( "before", before ).setParameter( "slot", slotValue )
-						.executeUpdate();
+						"delete from " + auditTable + " where REV = " + replaced + " and REVTYPE = 1"
+				).executeUpdate();
 			}
 		} );
 		final var after = scope.fromTransaction( session -> {

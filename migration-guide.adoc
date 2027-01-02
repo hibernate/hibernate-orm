@@ -602,10 +602,6 @@ A runtime exception from `Interceptor.afterTransactionCompletion()` is reported 
 outcome still applies. If completion already failed, the callback exception is attached as a suppressed exception.
 For container-managed JTA transactions, the transaction manager controls which exceptions reach the application.
 
-// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-// XSD changes
-// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
 [[tenant-shared-cache-entries]]
 === Second-level cache entries of entities without a tenant id
 
@@ -613,6 +609,10 @@ When a model uses `@TenantId`, second-level cache entries of entities without a 
 Previously, each tenant had its own entry, which could become stale after an update by another tenant.
 This does not apply when a multi-tenant connection provider or a `TenantSchemaMapper` is configured.
 Applications which separate the data of such entities in another way, for example by switching schemas in a `StatementInspector`, should disable caching for these entities.
+
+// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+// XSD changes
+// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 [[xsd-changes]]
 == Changes in XSD

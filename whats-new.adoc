@@ -18,6 +18,13 @@ IMPORTANT: If migrating from earlier versions, be sure to also check out the lin
 Query plans may now be cached when filters are enabled.
 Sessions with the same enabled filters and parameter list sizes share plans, even when the filter parameter values differ.
 
+[[multi-valued-query-plan-caching]]
+== Query plan caching with multi-valued parameters
+
+Query plans may now be cached when a collection of basic values is bound to a parameter, as in `where b.isbn in (:isbns)`.
+Executions which bind collections of the same size share a plan.
+With `hibernate.query.in_clause_parameter_padding` enabled, so do collections which are padded to the same size.
+
 [[nested-collection-fetching]]
 == Fetching collections nested in the query of their owner
 

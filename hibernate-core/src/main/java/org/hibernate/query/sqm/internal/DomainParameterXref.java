@@ -55,6 +55,7 @@ public class DomainParameterXref implements SqmParameterMapping {
 	private Map<SqmParameter<?>,List<SqmParameter<?>>> expansions;
 	private Set<AssociationKeyAccess> associationKeyAccesses;
 	private boolean lookupAssociationKeys;
+	private Map<QueryParameterImplementor<?>, Integer> exactSizes;
 
 	private DomainParameterXref() {
 		sqmParamsByQueryParam = new LinkedHashMap<>( 0 );
@@ -148,10 +149,25 @@ public class DomainParameterXref implements SqmParameterMapping {
 		associationKeyAccesses.add( access );
 	}
 
+	@Override
+	public void registerExactSize(QueryParameterImplementor<?> queryParameter, int size) {
+		if ( exactSizes == null ) {
+			exactSizes = new IdentityHashMap<>();
+		}
+		exactSizes.put( queryParameter, size );
+	}
+
 	public boolean matches(QueryParameterBindings bindings) {
 		if ( associationKeyAccesses != null ) {
 			for ( var access : associationKeyAccesses ) {
 				if ( !access.matches( bindings ) ) {
+					return false;
+				}
+			}
+		}
+		if ( exactSizes != null ) {
+			for ( var entry : exactSizes.entrySet() ) {
+				if ( bindings.getBinding( entry.getKey() ).getBindValues().size() != entry.getValue() ) {
 					return false;
 				}
 			}

@@ -139,6 +139,17 @@ public interface AuxiliaryMapping {
 		return getTableName();
 	}
 
+	/// The expression following the dialect's AS OF operator for this table,
+	/// or `null` if the table needs no AS OF clause.
+	/// @since 8.1
+	@Nullable
+	default Expression createAsOfExpression(
+			@Nonnull String tableExpression,
+			@Nonnull LoadQueryInfluencers influencers
+	) {
+		return null;
+	}
+
 	/// Whether this mapping provides historical versions of the mapped state.
 	default boolean hasHistory() {
 		return false;

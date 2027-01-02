@@ -4,10 +4,15 @@ import org.hibernate.Hibernate;
 import org.hibernate.proxy.HibernateProxy;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
@@ -71,6 +76,60 @@ public class ProxyNarrowingTest {
 					session.remove( concreteEntityProxy );
 				}
 		);
+	}
+
+	@Test
+	@JiraKey("HHH-21551")
+	public void detachingOldProxyKeepsReplacementManaged(SessionFactoryScope scope) {
+		final var id = persistConcreteEntity( scope );
+		scope.inTransaction( session -> {
+			final var proxy = session.getReference( AbstractEntity.class, id );
+			Hibernate.initialize( proxy );
+			final var concrete = session.find( ConcreteEntity.class, id );
+			assertSame( Hibernate.unproxy( proxy ), concrete );
+			session.detach( concrete );
+			assertFalse( session.contains( proxy ) );
+
+			final var replacement = session.find( ConcreteEntity.class, id );
+			assertNotSame( concrete, replacement );
+			replacement.setContent( "updated" );
+			session.detach( proxy );
+			assertTrue( session.contains( replacement ) );
+		} );
+		scope.inTransaction( session -> {
+			final var reloaded = session.find( ConcreteEntity.class, id );
+			assertEquals( "updated", reloaded.getContent() );
+			session.remove( reloaded );
+		} );
+	}
+
+	@Test
+	@JiraKey("HHH-21551")
+	public void detachingOldProxyDetachesItsOwnEntity(SessionFactoryScope scope) {
+		final var id = persistConcreteEntity( scope );
+		scope.inTransaction( session -> {
+			final var proxy = session.getReference( AbstractEntity.class, id );
+			Hibernate.initialize( proxy );
+			final var concrete = session.find( ConcreteEntity.class, id );
+			session.detach( proxy );
+			assertFalse( session.contains( proxy ) );
+			assertFalse( session.contains( concrete ) );
+			concrete.setContent( "ignored" );
+		} );
+		scope.inTransaction( session -> {
+			final var reloaded = session.find( ConcreteEntity.class, id );
+			assertEquals( "text", reloaded.getContent() );
+			session.remove( reloaded );
+		} );
+	}
+
+	private static Integer persistConcreteEntity(SessionFactoryScope scope) {
+		return scope.fromTransaction( session -> {
+			final var entity = new ConcreteEntity();
+			entity.setContent( "text" );
+			session.persist( entity );
+			return entity.getId();
+		} );
 	}
 
 }

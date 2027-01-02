@@ -1758,7 +1758,18 @@ public class StatelessSessionImpl
 	@Override
 	public Object getContextEntityIdentifier(@Nonnull Object object) {
 		checkOpen();
-		return null;
+		final var lazyInitializer = extractLazyInitializer( object );
+		if ( lazyInitializer != null ) {
+			return lazyInitializer.getInternalIdentifier();
+		}
+		else if ( isPersistentAttributeInterceptable( object )
+				&& asPersistentAttributeInterceptable( object ).$$_hibernate_getInterceptor()
+						instanceof EnhancementAsProxyLazinessInterceptor lazinessInterceptor ) {
+			return lazinessInterceptor.getIdentifier();
+		}
+		else {
+			return null;
+		}
 	}
 
 	@Override

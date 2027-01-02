@@ -22,6 +22,7 @@ import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.DialectSpecificSettings;
+import org.hibernate.community.dialect.CUBRIDDialect;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.MySQLDialect;
@@ -56,6 +57,22 @@ class EncryptedMappingTest {
 				assertThat( table.getColumn( Identifier.toIdentifier( "largeData" ) ).getSqlType() )
 						.isEqualTo( extended ? "raw(8258)" : "blob" );
 			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21487")
+	void cubridBitStorage() {
+		try ( var registry = builder()
+				.applySetting( AvailableSettings.DIALECT, CUBRIDDialect.class.getName() ).build() ) {
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedBlindIndexTest.Account.class ).buildMetadata();
+			final var table = metadata.getEntityBinding( EncryptedBlindIndexTest.Account.class.getName() ).getTable();
+			// CUBRID measures the length of bit varying in bits
+			assertThat( table.getColumn( Identifier.toIdentifier( "email" ) ).getSqlType() )
+					.isEqualTo( "bit varying(8592)" );
+			assertThat( table.getColumn( Identifier.toIdentifier( "email_hmac" ) ).getSqlType() )
+					.isEqualTo( "bit varying(256)" );
 		}
 	}
 

@@ -10,6 +10,7 @@ import jakarta.persistence.Query;
 import org.hibernate.engine.jdbc.proxy.NClobProxy;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -150,6 +151,50 @@ public class NClobAttributeQueryUpdateTest {
 		);
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21561")
+	public void testReadTwice(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var testEntity = session.find( TestEntity.class, 1 );
+			checkNClobValue( testEntity, INITIAL_TEXT );
+			checkNClobValue( testEntity, INITIAL_TEXT );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21561")
+	public void testUpdateAfterRead(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var testEntity = session.find( TestEntity.class, 1 );
+			checkNClobValue( testEntity, INITIAL_TEXT );
+			testEntity.setName( "updated" );
+		} );
+
+		scope.inTransaction( session -> {
+			final var testEntity = session.find( TestEntity.class, 1 );
+			assertThat( testEntity.getName() ).isEqualTo( "updated" );
+			checkNClobValue( testEntity, INITIAL_TEXT );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21561")
+	public void testMergeAfterRead(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var testEntity = session.find( TestEntity.class, 1 );
+			checkNClobValue( testEntity, INITIAL_TEXT );
+			session.detach( testEntity );
+			testEntity.setName( "merged" );
+			session.merge( testEntity );
+		} );
+
+		scope.inTransaction( session -> {
+			final var testEntity = session.find( TestEntity.class, 1 );
+			assertThat( testEntity.getName() ).isEqualTo( "merged" );
+			checkNClobValue( testEntity, INITIAL_TEXT );
+		} );
+	}
+
 	private static void checkNClobValue(TestEntity testEntity, String expectedValue) {
 		try ( Reader reader = testEntity.getNClobValue().getCharacterStream();
 			BufferedReader bufferedReader = new BufferedReader( reader ) ) {
@@ -181,6 +226,14 @@ public class NClobAttributeQueryUpdateTest {
 
 		public Integer getId() {
 			return id;
+		}
+
+		public String getName() {
+			return name;
+		}
+
+		public void setName(String name) {
+			this.name = name;
 		}
 
 		public NClob getNClobValue() {

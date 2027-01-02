@@ -41,10 +41,7 @@ public class CharacterStreamImpl implements CharacterStream {
 
 	@Override
 	public Reader asReader() {
-		if ( reader == null ) {
-			reader = new StringReader( string );
-		}
-		return reader;
+		return string == null ? reader : new StringReader( string );
 	}
 
 	@Override

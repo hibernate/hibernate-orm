@@ -8,6 +8,7 @@ import org.hibernate.PropertyNotFoundException;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
+import org.hibernate.processor.util.EnumValueIndex;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.CollectionType;
 import org.hibernate.type.CompositeType;
@@ -55,6 +56,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static java.util.Arrays.stream;
+import static java.util.stream.Collectors.toUnmodifiableSet;
 import static org.hibernate.internal.util.StringHelper.qualify;
 import static org.hibernate.internal.util.StringHelper.split;
 import static org.hibernate.processor.util.Constants.JAVA_OBJECT;
@@ -269,19 +271,42 @@ public abstract class ProcessorSessionFactory extends MockSessionFactory {
 	}
 
 	private @Nullable Set<String> getIndexedEnumTypesByValue(String value) {
-		try (Reader reader = filer.getResource( StandardLocation.SOURCE_OUTPUT, ENTITY_INDEX, value )
-				.openReader( true ); BufferedReader buffered = new BufferedReader( reader )) {
-			return Set.of( split( " ", buffered.readLine() ) );
+		final var resourceName = EnumValueIndex.resourceName( value );
+		final var source = readEnumIndex( StandardLocation.SOURCE_OUTPUT, EnumValueIndex.RESOURCE_PACKAGE, resourceName );
+		if ( source != null ) {
+			return source;
+		}
+		final var legacySource = readLegacyEnumIndex( StandardLocation.SOURCE_OUTPUT, '.' + value, value );
+		if ( legacySource != null ) {
+			return legacySource;
+		}
+		final var classPath = readEnumIndex( StandardLocation.CLASS_PATH, EnumValueIndex.RESOURCE_PACKAGE, resourceName );
+		return classPath != null ? classPath : readLegacyEnumIndex( StandardLocation.CLASS_PATH, '.' + value, value );
+	}
+
+	private @Nullable Set<String> readLegacyEnumIndex(StandardLocation location, String resourceName, String key) {
+		final var types = readEnumIndex( location, ENTITY_INDEX, resourceName );
+		if ( types == null ) {
+			return null;
+		}
+		final var matching = types.stream()
+				.filter( name -> {
+					final var type = elementUtil.getTypeElement( name );
+					return type != null && EnumValueIndex.matchesLegacyKey( type, key );
+				} )
+				.collect( toUnmodifiableSet() );
+		return matching.isEmpty() ? null : matching;
+	}
+
+	private @Nullable Set<String> readEnumIndex(StandardLocation location, String packageName, String resourceName) {
+		try (Reader reader = filer.getResource( location, packageName, resourceName ).openReader( true );
+				BufferedReader buffered = new BufferedReader( reader )) {
+			final var line = buffered.readLine();
+			return line == null ? null : Set.of( split( " ", line ) );
 		}
 		catch (IOException ignore) {
+			return null;
 		}
-		try (Reader reader = filer.getResource( StandardLocation.CLASS_PATH, ENTITY_INDEX, '.' + value )
-				.openReader( true ); BufferedReader buffered = new BufferedReader( reader )) {
-			return Set.of( split( " ", buffered.readLine() ) );
-		}
-		catch (IOException ignore) {
-		}
-		return null;
 	}
 
 	private static Type elementCollectionElementType(TypeElement elementType,

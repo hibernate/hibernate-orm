@@ -158,7 +158,6 @@ public sealed class CollectionKey implements Serializable permits TemporalCollec
 	public void serialize(ObjectOutputStream oos) throws IOException {
 		oos.writeObject( role );
 		oos.writeObject( key );
-		oos.writeObject( keyType );
 		oos.writeObject( getChangesetId() );
 	}
 
@@ -177,11 +176,12 @@ public sealed class CollectionKey implements Serializable permits TemporalCollec
 			SessionImplementor session) throws IOException, ClassNotFoundException {
 		final String role = (String) ois.readObject();
 		final Object key = ois.readObject();
-		final Type keyType = (Type) ois.readObject();
 		final Object changesetId = ois.readObject();
-		final SessionFactoryImplementor factory = session.getFactory();
+		final CollectionPersister persister =
+				session.getFactory().getMappingMetamodel()
+						.getCollectionDescriptor( role );
 		return changesetId != null
-				? new TemporalCollectionKey( role, key, keyType, factory, changesetId )
-				: new CollectionKey( role, key, keyType, factory, 0 );
+				? new TemporalCollectionKey( persister, key, changesetId )
+				: new CollectionKey( persister, key );
 	}
 }

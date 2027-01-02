@@ -17,6 +17,7 @@ import org.hibernate.annotations.Changelog;
 import org.hibernate.audit.AuditStrategy;
 import org.hibernate.audit.ChangesetListener;
 import org.hibernate.audit.spi.ChangelogSupplier;
+import org.hibernate.boot.model.naming.ColumnNamingContext;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategy;
 import org.hibernate.boot.model.relational.Database;
@@ -174,12 +175,13 @@ public final class AuditHelper {
 					? resolveExcludedColumns( rootClass, table )
 					: Set.<String>of();
 			copyTableColumns( table, auditLogTable, excludedColumns );
+			final var namingContext = ColumnNamingContexts.forModel( auditable );
 			final var changesetIdColumn =
 					createAuditColumn( csIdColumnName,
-							getChangesetIdType( context ), auditLogTable, context );
+							getChangesetIdType( context ), auditLogTable, context, namingContext );
 			final var modificationTypeColumn =
 					createAuditColumn( modTypeColumnName,
-							Byte.class, auditLogTable, context );
+							Byte.class, auditLogTable, context, namingContext );
 			auditLogTable.addColumn( changesetIdColumn );
 			auditLogTable.addColumn( modificationTypeColumn );
 			if ( auditable instanceof Collection collection && !table.hasPrimaryKey() ) {
@@ -189,7 +191,7 @@ public final class AuditHelper {
 					columns.add( auditLogTable.getColumn( column ) );
 				}
 				columns.add( changesetIdColumn );
-				new IndexBinder( context ).bindIndex( auditLogTable, columns );
+				new IndexBinder( context, namingContext ).bindIndex( auditLogTable, columns );
 			}
 			else {
 				createAuditPrimaryKey( auditLogTable, changesetIdColumn, table.getPrimaryKey().getColumns() );
@@ -200,7 +202,7 @@ public final class AuditHelper {
 			}
 			enableAudit( auditable, auditLogTable, changesetIdColumn, modificationTypeColumn );
 			createChangesetForeignKey( auditLogTable, changesetIdColumn, context );
-			addTransactionEndColumns( auditTable, auditable, auditLogTable, context );
+			addTransactionEndColumns( auditTable, auditable, auditLogTable, context, namingContext );
 		} );
 	}
 
@@ -233,7 +235,8 @@ public final class AuditHelper {
 								classDetails,
 								context
 						),
-						context
+						context,
+						ColumnNamingContexts.forEntity( owner )
 				);
 				createAuditTableForeignKey(
 						secondaryAuditTable,
@@ -352,6 +355,7 @@ public final class AuditHelper {
 		for ( var subclass : parent.getDirectSubclasses() ) {
 			if ( subclass instanceof TableOwner ) {
 				final var effective = entityAuditTable( subclass, auditTable, context );
+				final var namingContext = ColumnNamingContexts.forEntity( subclass );
 				final var subclassAuditTable = createAuditTable(
 						subclass.getTable(),
 						csIdColumnName,
@@ -360,17 +364,18 @@ public final class AuditHelper {
 						effective != null ? nullIfBlank( effective.catalog() ) : null,
 						// Only the subclass's own @Audited.Table names its audit table, never the root's
 						effective != null && effective != auditTable ? nullIfBlank( effective.name() ) : null,
-						context
+						context,
+						namingContext
 				);
 				subclass.addAuxiliaryColumn( CHANGESET_ID, subclassAuditTable.getPrimaryKey().getColumn( 0 ) );
 				if ( subclass instanceof UnionSubclass ) {
 					// TABLE_PER_CLASS: each table is self-contained, needs its own REVTYPE and REVEND
 					final var modificationTypeColumn =
 							createAuditColumn( modTypeColumnName,
-									Byte.class, subclassAuditTable, context );
+									Byte.class, subclassAuditTable, context, namingContext );
 					subclassAuditTable.addColumn( modificationTypeColumn );
 					subclass.addAuxiliaryColumn( MODIFICATION_TYPE, modificationTypeColumn );
-					addTransactionEndColumns( auditTable, subclass, subclassAuditTable, context );
+					addTransactionEndColumns( auditTable, subclass, subclassAuditTable, context, namingContext );
 				}
 				else {
 					// JOINED: REVTYPE/REVEND only on root table; FK to parent audit table
@@ -447,24 +452,27 @@ public final class AuditHelper {
 				keyColumns.add( copyColumnRemovingUnique( column, middleAuditTable ) );
 			}
 			// Audit columns
+			final var namingContext = ColumnNamingContexts.forCollection( collection );
 			final var changesetIdColumn = createAuditColumn(
 					csIdColumnName,
 					getChangesetIdType( context ),
 					middleAuditTable,
-					context
+					context,
+					namingContext
 			);
 			final var modificationTypeColumn = createAuditColumn(
 					modTypeColumnName,
 					Byte.class,
 					middleAuditTable,
-					context
+					context,
+					namingContext
 			);
 			middleAuditTable.addColumn( changesetIdColumn );
 			middleAuditTable.addColumn( modificationTypeColumn );
 			createAuditPrimaryKey( middleAuditTable, changesetIdColumn, keyColumns );
 			createChangesetForeignKey( middleAuditTable, changesetIdColumn, context );
 			enableAudit( collection, middleAuditTable, changesetIdColumn, modificationTypeColumn );
-			addTransactionEndColumns( auditTable, collection, middleAuditTable, context );
+			addTransactionEndColumns( auditTable, collection, middleAuditTable, context, namingContext );
 		} );
 	}
 
@@ -726,7 +734,8 @@ public final class AuditHelper {
 			@Nullable String schemaOverride,
 			@Nullable String catalogOverride,
 			@Nullable String customAuditTableName,
-			@Nonnull MetadataBuildingContext context) {
+			@Nonnull MetadataBuildingContext context,
+			@Nonnull ColumnNamingContext namingContext) {
 		final var collector = context.getMetadataCollector();
 		final String auditTableName =
 				customAuditTableName != null
@@ -742,7 +751,7 @@ public final class AuditHelper {
 				sourceTable.getNameIdentifier().isExplicit()
 		);
 		copyTableColumns( sourceTable, auditTable, excludedColumns );
-		final var revColumn = createAuditColumn( csIdColumnName, getChangesetIdType( context ), auditTable, context );
+		final var revColumn = createAuditColumn( csIdColumnName, getChangesetIdType( context ), auditTable, context, namingContext );
 		auditTable.addColumn( revColumn );
 		createAuditPrimaryKey( auditTable, revColumn, sourceTable.getPrimaryKey().getColumns() );
 		createChangesetForeignKey( auditTable, revColumn, context );
@@ -821,7 +830,8 @@ public final class AuditHelper {
 			@Nonnull String columnName,
 			@Nonnull Class<?> javaType,
 			@Nonnull Table table,
-			@Nonnull MetadataBuildingContext context) {
+			@Nonnull MetadataBuildingContext context,
+			@Nonnull ColumnNamingContext namingContext) {
 		final var column = new Column();
 		column.setNullable( false );
 		final var value = javaType == Instant.class
@@ -832,7 +842,7 @@ public final class AuditHelper {
 
 		final var database = context.getMetadataCollector().getDatabase();
 		setColumnName( columnName, column, database,
-				context.getBuildingOptions().getPhysicalNamingStrategy() );
+				context.getBuildingOptions().getPhysicalNamingStrategy(), namingContext );
 		return column;
 	}
 
@@ -872,11 +882,13 @@ public final class AuditHelper {
 			@Nonnull String name,
 			@Nonnull Column column,
 			@Nonnull Database database,
-			@Nonnull PhysicalNamingStrategy physicalNamingStrategy) {
+			@Nonnull PhysicalNamingStrategy physicalNamingStrategy,
+			@Nonnull ColumnNamingContext namingContext) {
 		final Identifier physicalColumnName =
 				physicalNamingStrategy.toPhysicalColumnName(
 						database.toIdentifier( name ),
-						database.getJdbcEnvironment()
+						database.getJdbcEnvironment(),
+						namingContext
 				);
 		column.setName( physicalColumnName.render( database.getDialect() ) );
 	}
@@ -889,14 +901,15 @@ public final class AuditHelper {
 			@Nullable Audited.Table auditTableAnnotation,
 			@Nonnull AuxiliaryTableHolder holder,
 			@Nonnull Table auditTable,
-			@Nonnull MetadataBuildingContext context) {
+			@Nonnull MetadataBuildingContext context,
+			@Nonnull ColumnNamingContext namingContext) {
 		if ( isValidityStrategy( context ) ) {
 			final var revEndColumn =
 					createAuditColumn(
 							auditTableAnnotation == null
 									? DEFAULT_INVALIDATING_CHANGESET_ID_COLUMN_NAME
 									: auditTableAnnotation.invalidatingChangesetIdColumn(),
-							getChangesetIdType( context ), auditTable, context );
+							getChangesetIdType( context ), auditTable, context, namingContext );
 			revEndColumn.setNullable( true );
 			auditTable.addColumn( revEndColumn );
 			holder.addAuxiliaryColumn( INVALIDATING_CHANGESET_ID, revEndColumn );

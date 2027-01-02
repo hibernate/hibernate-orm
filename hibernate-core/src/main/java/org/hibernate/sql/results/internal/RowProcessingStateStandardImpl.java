@@ -244,6 +244,11 @@ public class RowProcessingStateStandardImpl extends BaseExecutionContext impleme
 	}
 
 	@Override
+	public boolean isEntityBatchLoad() {
+		return executionContext.isEntityBatchLoad();
+	}
+
+	@Override
 	public String getEntityUniqueKeyAttributePath() {
 		return executionContext.getEntityUniqueKeyAttributePath();
 	}

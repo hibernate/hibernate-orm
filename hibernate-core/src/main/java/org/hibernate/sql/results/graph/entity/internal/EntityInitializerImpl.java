@@ -191,6 +191,7 @@ public class EntityInitializerImpl
 							: null;
 			canUseEmbeddedIdentifierInstanceAsEntity = initializer.isResultInitializer()
 					&& rowProcessingState.getEntityId() != null
+					&& !rowProcessingState.isEntityBatchLoad()
 					&& initializer.couldUseEmbeddedIdentifierInstanceAsEntity;
 			hasCallbackActions = rowProcessingState.hasCallbackActions();
 			allRevisionsQuery = rowProcessingState.getSession().getLoadQueryInfluencers().isAllRevisions();

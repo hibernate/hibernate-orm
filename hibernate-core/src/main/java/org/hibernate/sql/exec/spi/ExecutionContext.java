@@ -60,6 +60,10 @@ public interface ExecutionContext {
 		return null;
 	}
 
+	default boolean isEntityBatchLoad() {
+		return false;
+	}
+
 	default String getEntityUniqueKeyAttributePath() {
 		return null;
 	}

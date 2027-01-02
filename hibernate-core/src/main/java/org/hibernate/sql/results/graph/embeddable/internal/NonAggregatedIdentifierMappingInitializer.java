@@ -77,6 +77,7 @@ public class NonAggregatedIdentifierMappingInitializer
 				@Nonnull RowProcessingState rowProcessingState) {
 			return !initializer.hasIdClass
 				&& rowProcessingState.getEntityId() != null
+				&& !rowProcessingState.isEntityBatchLoad()
 				&& initializer.navigablePath.getParent().getParent() == null
 				&& initializer.navigablePath instanceof EntityIdentifierNavigablePath;
 		}

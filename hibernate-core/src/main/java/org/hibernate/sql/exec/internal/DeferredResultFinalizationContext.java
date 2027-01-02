@@ -92,6 +92,11 @@ final class DeferredResultFinalizationContext implements ExecutionContext {
 	}
 
 	@Override
+	public boolean isEntityBatchLoad() {
+		return delegate.isEntityBatchLoad();
+	}
+
+	@Override
 	public String getEntityUniqueKeyAttributePath() {
 		return delegate.getEntityUniqueKeyAttributePath();
 	}

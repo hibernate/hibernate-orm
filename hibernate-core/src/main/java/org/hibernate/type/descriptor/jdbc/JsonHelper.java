@@ -79,7 +79,7 @@ public class JsonHelper {
 					assert currentSelectableData == null;
 
 					final String selectableName = reader.getObjectKeyName();
-					final int selectableIndex = currentEmbeddableMappingType.getSelectableIndex( selectableName );
+					final int selectableIndex = getSelectableIndex( currentEmbeddableMappingType, selectableName, options );
 					if ( selectableIndex < 0 ) {
 						throw new IllegalArgumentException(
 								String.format(
@@ -202,6 +202,17 @@ public class JsonHelper {
 			}
 		}
 		throw new IllegalArgumentException( "Expected JSON object end, but none found." );
+	}
+
+	private static int getSelectableIndex(
+			EmbeddableMappingType embeddableMappingType,
+			String name,
+			WrapperOptions options) {
+		final int selectableIndex = embeddableMappingType.getSelectableIndex( name );
+		return selectableIndex < 0
+				? embeddableMappingType.getSelectableIndex(
+						options.getDialect().getIdentifierSupport().toQuotedIdentifier( name ) )
+				: selectableIndex;
 	}
 
 	/**

@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.lang.reflect.Array;
 import java.util.Collection;
 
+import static org.hibernate.internal.util.StringHelper.unquote;
 import static org.hibernate.type.descriptor.jdbc.StructHelper.getSubPart;
 
 /**
@@ -244,7 +245,7 @@ public class JsonGeneratingVisitor {
 			WrapperOptions options,
 			JsonDocumentWriter writer) throws IOException {
 		if ( modelPart instanceof SelectableMapping selectableMapping ) {
-			writer.objectKey( selectableMapping.getSelectableName() );
+			writer.objectKey( unquote( selectableMapping.getSelectableName(), options.getDialect() ) );
 			visit( modelPart.getMappedType(), value, options, writer );
 		}
 		else if ( modelPart instanceof EmbeddedAttributeMapping embeddedAttribute ) {
@@ -255,7 +256,7 @@ public class JsonGeneratingVisitor {
 					serializeObjectValues( mappingType, value, options, writer );
 				}
 				else {
-					final String name = aggregateMapping.getSelectableName();
+					final String name = unquote( aggregateMapping.getSelectableName(), options.getDialect() );
 					writer.objectKey( name );
 					visit( mappingType, value, options, writer );
 				}
